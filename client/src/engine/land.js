@@ -11,14 +11,15 @@ const ease = (a, b, v) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))
 // one material for all open land: grass, dry earth, sand and rock, mixed by the numbers in `mixes`
 export function landMaterial(mats) {
   if (mats.land) return mats.land; const m = (mats.land = new THREE.MeshStandardMaterial({ map: mats.texture('grass_c.webp', 1, true), normalMap: mats.plain ? null : mats.texture('grass_n.webp', 1), vertexColors: true, roughness: 1 })); m.normalScale?.setScalar(0.6);
-  const earth = mats.texture('wall_plaster_clay_c.webp', 3, true), rock = mats.texture('wall_stone_c.webp', 3, true);
+  const earth = mats.texture('wall_plaster_clay_c.webp', 3, true);
   m.onBeforeCompile = (s) => {
-    s.uniforms.tEarth = { value: earth }; s.uniforms.tRock = { value: rock }; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 mixes; varying vec3 vMix; varying vec3 vLand;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvMix = mixes; vLand = (modelMatrix * vec4(position, 1.0)).xyz;');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D tEarth, tRock; varying vec3 vMix; varying vec3 vLand;').replace('#include <map_fragment>', `
+    s.uniforms.tEarth = { value: earth }; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 mixes; varying vec3 vMix; varying vec3 vLand;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvMix = mixes; vLand = (modelMatrix * vec4(position, 1.0)).xyz;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D tEarth; varying vec3 vMix; varying vec3 vLand;').replace('#include <map_fragment>', `
       vec2 at = vLand.xz * vec2(1.0, -1.0); float away = length(vLand - cameraPosition), wide = smoothstep(12.0, 90.0, away);
       vec3 g1 = texture2D(map, at * 0.21).rgb, g2 = texture2D(map, at * 0.037 + 0.3).rgb; float patchy = dot(texture2D(tEarth, at * 0.011).rgb, vec3(0.333));
       vec3 land = mix(g1, g2, 0.35 + 0.4 * wide) * (0.78 + 0.5 * patchy); vec3 e = texture2D(tEarth, at * 0.23).rgb * mix(vec3(1.0), texture2D(tEarth, at * 0.031).rgb * 1.6, 0.5);
-      vec3 rockC = texture2D(tRock, mat2(0.8, 0.6, -0.6, 0.8) * (abs(vLand.y) > 0.0 ? vec2(vLand.x + vLand.z * 0.4, vLand.y * 0.8 + vLand.z * 0.3) : at) * 0.12).rgb * (0.7 + 0.6 * texture2D(tRock, at * 0.013).g);
+      vec2 rq = mat2(0.8, 0.6, -0.6, 0.8) * vec2(vLand.x + vLand.z * 0.7, vLand.y * 1.3 + vLand.z * 0.25); float r1 = texture2D(tEarth, rq * 0.013).g, r2 = texture2D(tEarth, rq.yx * 0.061 + 0.4).g, r3 = texture2D(tEarth, rq * 0.31).g, bed = texture2D(tEarth, vec2(vLand.y * 0.045 + r1 * 0.5, 0.37)).g;
+      vec3 rockC = mix(vec3(0.13, 0.12, 0.11), vec3(0.42, 0.39, 0.35), clamp((r1 * 0.9 + r2 * 0.8 + bed * 0.7 + r3 * 0.5) * 1.5 - 1.05, 0.0, 1.0));
       land = mix(land, e * vec3(1.05, 0.98, 0.84), vMix.x); land = mix(land, e * vec3(1.5, 1.42, 1.22), vMix.y); land = mix(land, rockC, vMix.z);
       land = mix(vec3(dot(land, vec3(0.3, 0.59, 0.11))), land, 0.8) * vec3(1.18, 1.1, 1.1); diffuseColor.rgb *= land;`).replace('#include <normal_fragment_maps>', THREE.ShaderChunk.normal_fragment_maps.replace(/vNormalMapUv/g, '(vLand.xz * 0.21)'));
   }; m.customProgramCacheKey = () => 'land'; m.defines = { ...m.defines }; return m;
@@ -28,7 +29,7 @@ const GREEN = [new THREE.Color('#b9cf8b'), new THREE.Color('#a6bf78'), new THREE
 export function lookOf(x, z, y, steep, c, o) {
   const use = landUse(x, z), a = noise(x / 70, z / 70, 90) * 0.5 + 0.5; o[0] = 0.08 * a; o[1] = 0; o[2] = 0; c.copy(GREEN[0]).lerp(a < 0.5 ? GREEN[1] : GREEN[2], Math.abs(a - 0.5) * 1.4);
   if (use === 'forest') { c.lerp(WOOD, 0.75); o[0] = 0.25 + 0.2 * a; } else if (use === 'field') { const u = x * 0.94 + z * 0.34, v = z * 0.94 - x * 0.34, k = Math.floor(hash2(Math.floor(u / 130), Math.floor(v / 90), 92) * 4); c.copy(FIELD[k]); o[0] = [0.55, 0.12, 0.8, 0.1][k]; }
-  else if (use === 'city') { c.setRGB(0.52, 0.51, 0.5); o[0] = 0; o[1] = 1; }
+  else if (use === 'city') { c.setRGB(2.1, 2.1, 2.15); o[0] = 0; o[2] = 1; return c; }
   const r = ease(0.55, 1.05, steep + (a - 0.5) * 0.2) * 0.95, hi = ease(330, 430, y + (a - 0.5) * 60); o[2] = Math.max(r, hi * 0.9); c.lerp(PALE, o[2] * 0.6); if (y > 440) { const s = ease(440, 520, y + (a - 0.5) * 50) * (1 - ease(0.9, 1.5, steep)); if (s > 0) { o[1] = s * 0.2; o[2] *= 1 - s; o[0] = 0; c.lerp(SNOW, s); c.multiplyScalar(1 + s * 2.2); } }
   if (y < 6) { const s = toSea(x, z), k = (1 - ease(46, 74, s + (a - 0.5) * 14)) * (1 - ease(3.4, 5.5, y)); if (k > 0) { o[1] = Math.max(o[1], k); o[0] *= 1 - k; o[2] *= 1 - k; c.lerp(PALE, k); } }
   if (steep < 0.5 || y < 40) { const w = riverAt(x, z); if (w && w.d < 14) { const k = 1 - ease(2, 14, w.d); o[0] = Math.max(o[0], k * 0.8); c.lerp(PALE, k * 0.5); } } return c;
@@ -56,7 +57,7 @@ function section(k, r, a, b, deck, lite) {
   strip('road', -h, h, 0, 0, r.kind === 'highway' ? '#e6e6ea' : '#ffffff');
   for (const s of [1, -1]) {
     const S = (m, near, far, yn, yf, c) => (s > 0 ? strip(m, near, far, yn, yf, c) : strip(m, -far, -near, yf, yn, c));
-    if (city) { S('wall_concrete', h, h + 0.001, 0, LAND, KERB); S('wall_concrete', h, h + 0.17, LAND, LAND, KERB); if (r.walk > 0.4) S(r.kind === 'avenue' ? 'pave_slab' : 'paving', h + 0.17, w, LAND, LAND, WALK); if (!deck) { S('wall_concrete', w, w + 0.02, LAND, LAND - 1.6, '#b5b0a5'); if (!lite) S(a.town ? 'paving' : 'grass', w, w + 1.5, LAND - 0.01, -0.45, a.town ? '#d8d4ca' : '#c3c9ab'); } }
+    if (city) { S('wall_concrete', h, h + 0.001, 0, LAND, KERB); S('wall_concrete', h, h + 0.17, LAND, LAND, KERB); if (r.walk > 0.4) S(r.kind === 'avenue' ? 'pave_slab' : 'paving', h + 0.17, w, LAND, LAND, WALK); if (!deck) { S('wall_concrete', w, w + 0.02, LAND, LAND - 1.6, '#b5b0a5'); if (!lite) a.town ? S('paving', w, w + 4, LAND - 0.012, LAND - 0.1, '#d8d4ca') : S('grass', w, w + 1.5, LAND - 0.01, -0.45, '#c3c9ab'); } }
     else if (r.kind === 'highway') { if (r.walk) S('asphalt', h, w, 0, 0, '#cfccc4'); if (!deck) S('wall_concrete', w, w + 0.02, 0, -1.4, '#b5b0a5'); } else S('wall_plaster_clay', h, w + 0.5, 0, -0.35, '#b9b2a2');
   }
 }

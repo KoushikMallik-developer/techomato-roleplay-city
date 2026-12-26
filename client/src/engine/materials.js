@@ -26,7 +26,7 @@ export class Materials {
   dead(name) { const k = `${name}_off`; if (!this.m.has(k)) { if (name === 'win') { this.m.set(k, windows({ night: { value: 0 }, day: this.sky.day })); return this.m.get(k); } const m = this.get(name).clone(); m.emissiveIntensity = 0; this.m.set(k, m); } return this.m.get(k); }
   ready() { return Promise.all(this.pending); }
   waiting() { return this.left > 0; }
-  all() { return [...Object.keys(SURF), 'paint', 'gloss', 'glassy', 'line', 'metal', 'glass', 'glassLit', 'ceil', 'lining', 'daylight', 'shade', 'win', 'pane', 'letters', 'glow', 'slab', 'lampOn', 'screen', 'water', 'ceramic', ...Object.keys(FACADES)]; }
+  all() { return [...Object.keys(SURF), 'paint', 'gloss', 'glassy', 'line', 'metal', 'glass', 'glassLit', 'ceil', 'lining', 'daylight', 'shade', 'win', 'pane', 'letters', 'glow', 'slab', 'lampOn', 'pool', 'screen', 'water', 'ceramic', ...Object.keys(FACADES)]; }
   get(name) { if (!this.m.has(name)) this.m.set(name, this.make(name)); return this.m.get(name); }
   make(name) {
     if (FACADES[name]) return facade(FACADES[name], this);
@@ -50,6 +50,8 @@ export class Materials {
       case 'letters': { letters(' '); return new THREE.MeshStandardMaterial({ map: sheet.tex, vertexColors: true, transparent: true, depthWrite: false, roughness: 0.6, emissive: 0xffffff, emissiveMap: sheet.tex, emissiveIntensity: 0.06, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }); }
       case 'glow': return S({ emissive: 0xffe2b0, emissiveIntensity: 0.2, roughness: 0.5 });
       case 'slab': { const m = S({ normalMap: this.texture('floor_concrete_n.webp', 3), roughnessMap: this.texture('floor_concrete_r.webp', 3), roughness: 1 }); return m; }
+      // the light that a street lamp throws on the ground; costs no real lamp
+      case 'pool': { const n = 64, a = new Uint8Array(n * n * 4); for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const d = Math.hypot(x - 31.5, y - 31.5) / 31.5, v = Math.max(0, 1 - d) ** 1.7 * 255; a.set([v, v, v, 255], (y * n + x) * 4); } const t = new THREE.DataTexture(a, n, n); t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true; const m = new THREE.MeshBasicMaterial({ map: t, vertexColors: true, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8 }); m.color.setScalar(this.night || 0); m.visible = (this.night || 0) > 0.02; return m; }
       case 'lampOn': return S({ emissive: 0xfff4e0, emissiveIntensity: 0.9, roughness: 0.6 });
       case 'screen': return S({ color: 0x0b0e14, roughness: 0.15, emissive: 0x2c5a8c, emissiveIntensity: 0.5 });
       case 'water': return new THREE.MeshStandardMaterial({ color: 0x2f8fa8, roughness: 0.05, metalness: 0.25, transparent: true, opacity: 0.86 });
@@ -57,7 +59,7 @@ export class Materials {
       default: throw new Error(`No material called ${name}`);
     }
   }
-  setNight(n) { this.night = n; this.sky.night.value = n; this.sky.day.value = 1 - n * 0.94; const w = this.m.get('daylight'); if (w) w.color.setScalar(0.06 + this.sky.day.value * 0.95); const a = this.m.get('glassLit'); if (a) a.emissiveIntensity = n * 1.15; const q = this.m.get('letters'); if (q) q.emissiveIntensity = 0.06 + n * 0.5; const g = this.m.get('glow'); if (g) g.emissiveIntensity = 0.15 + n * 2.4; }
+  setNight(n) { this.night = n; this.sky.night.value = n; this.sky.day.value = 1 - n * 0.94; const w = this.m.get('daylight'); if (w) w.color.setScalar(0.06 + this.sky.day.value * 0.95); const a = this.m.get('glassLit'); if (a) a.emissiveIntensity = n * 1.15; const q = this.m.get('letters'); if (q) q.emissiveIntensity = 0.06 + n * 0.5; const g = this.m.get('glow'); if (g) g.emissiveIntensity = 0.15 + n * 2.4; const o = this.m.get('pool'); if (o) { o.color.setScalar(n * 0.55); o.visible = n > 0.02; } const l = this.m.get('lampOn'); if (l) l.emissiveIntensity = 0.9 + n * 3; }
 }
 const ROOM = `float rnd1(vec2 p) { p = mod(p, 197.0); return fract(sin(dot(p, vec2(12.9898, 78.233))) * 4375.8545); }
       vec3 roomBehind(vec2 at, vec2 pane, float mirror, out float shut) {

@@ -1,6 +1,7 @@
 // What stands along the streets: trees, lamps, traffic lights, stop signs, power poles, hydrants, benches, letter boxes.
 // Worked out from the map, so the server and every browser know the same solid things.
-import { AREA, LAND, PLOTS, near, along, surface, hash2, toWorld, padAt, districtAt, groundAt } from './world.js';
+import { AREA, LAND, PLOTS, near, along, surface, hash2, toWorld, padAt, districtAt, groundAt, landUse, roadNear, riverAt } from './world.js';
+import { noise } from './terrain.js';
 
 const S = {}, on = (x, z, kind) => { surface(x, z, Infinity, S); return S.kind === kind && !S.deck ? S.y : null; };
 // green for the two arms that lie across from each other, one pair after the other. Seconds
@@ -27,6 +28,12 @@ export function roadside(i, j) {
       const g = hash2(r.id, q, 404); if (g < 0.5) { const w = g < 0.25 ? 1 : -1, s2 = Math.min(b, s + 7), e = along(r, s2), off = (r.half + 0.6) * w, x = e.x + e.dz * off, z = e.z - e.dx * off; if (Math.round(x / AREA) === i && Math.round(z / AREA) === j && on(x, z, 'pave') !== null && !nearGate(x, z)) { const t = g < 0.14 ? 'hydrant' : g < 0.24 && big ? 'postbox' : g < 0.36 ? 'bin' : big ? 'seat' : 'hydrant'; o.things.push({ t, x, z, y: S.y, h: Math.atan2(-e.dz * w, e.dx * w) }); post(x, z, S.y, 0.3, 1, true); } } } }
   for (const n of at.junctions) { if (n.arms.length < 3) continue; const lights = hasLights(n), top = Math.max(...n.arms.map((a) => a.r.half)); for (const arm of n.arms) { const r = arm.r; if (r.kind === 'dirt' || r.kind === 'highway' || (!lights && r.half >= top && r.kind !== 'lane')) continue; const s = arm.out > 0 ? arm.T + 1 : r.len - arm.T - 1, p = along(r, s), dx = p.dx * arm.out, dz = p.dz * arm.out, off = r.half + 0.5; // cars that come in keep to their left: seen from the middle of the junction, on the right hand of the arm
       const x = p.x - dz * off, z = p.z + dx * off; if (on(x, z, 'pave') === null) continue; const h = Math.atan2(dx, dz); if (lights) { o.signals.push({ n, arm, x, z, y: S.y, h, reach: Math.max(3, r.half * 0.62) }); post(x, z, S.y, 0.16, 6.5); } else { o.signs.push({ x, z, y: S.y, h, t: 'stop' }); post(x, z, S.y, 0.08, 2.4, true); } } }
+  return o;
+}
+// trees that grow by themselves: forests in the hills, groups in the meadows, rows at the edge of fields
+export function wild(i, j) {
+  const o = [], g = 8; for (let a = 0; a < 12; a++) for (let b = 0; b < 12; b++) { const X = i * 12 + a, Z = j * 12 + b, q = hash2(X, Z, 411), x = (i - 0.5) * AREA + (a + 0.15 + 0.7 * hash2(X, Z, 412)) * g, z = (j - 0.5) * AREA + (b + 0.15 + 0.7 * hash2(X, Z, 413)) * g, use = landUse(x, z), n = noise(x / 46, z / 46, 414);
+    if (use === 'city' || q > (use === 'forest' ? 0.42 + 0.3 * n : use === 'meadow' ? 0.02 + 0.2 * Math.max(0, n - 0.1) : 0.012)) continue; surface(x, z, Infinity, S); if (S.kind !== 'grass' && S.kind !== 'dirt') continue; if (S.road >= 0 || S.ny < 0.8 || S.y > 330 || S.water !== null || padAt(x, z)) continue; const near2 = roadNear(x, z, 14, () => true); if (near2 && near2.d < near2.r.half + near2.r.walk + 3) continue; if (riverAt(x, z)?.d < 6) continue; const y = S.y; if (S.y > 260 && q > 0.2) continue; o.push({ x, y: y - 0.1, z, s: 0.9 + hash2(X, Z, 415) * 0.9, k: hash2(X, Z, 416) < 0.45 ? 0 : 1 }); }
   return o;
 }
 // is this in front of somebody's gate, door or drive?
