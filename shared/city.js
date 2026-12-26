@@ -7,7 +7,7 @@ import { ROOMS, roomShape } from './rooms.js';
 import { roadside as bySide } from './roadside.js';
 import { kindOf, houseOf, lotShape } from './lots.js';
 
-export { LAND, PLOT, hash2, PLOTS_MAX, SITES, ROADS, JUNCTIONS, DISTRICTS, BOUNDS, plotInfo, plotGate, plotsOfBlock, toWorld, toLocal, along, lane, roadNear, roadAt, nearJunction, routeTo, districtAt, landUse, openPlots, groundAt, toSea, toHills } from './world.js';
+export { LAND, PLOT, hash2, PLOTS_MAX, SITES, PARKS, ROADS, JUNCTIONS, DISTRICTS, BOUNDS, plotInfo, plotGate, plotsOfBlock, toWorld, toLocal, along, lane, roadNear, roadAt, nearJunction, routeTo, districtAt, landUse, openPlots, groundAt, toSea, toHills } from './world.js';
 export { solidOf, LOOSE } from './plans.js';
 const { LAND, SITES, toWorld, toLocal, AREA } = W;
 export const P = AREA; // things are handed out in squares of this size, metres
@@ -68,6 +68,8 @@ export const PLACES = {
   flats: { ...spots('flats', 'flats'), hall: { lift: { x: hall.x + hall.inside.spots.lift[0], z: hall.z + hall.inside.spots.lift[1], y: LAND, h: Math.PI / 2 }, doors: hall.inside.spots.doors.map(([x, z]) => ({ x: hall.x + x, z: hall.z + z, y: LAND, h: 0 })) } },
   hospitalBed: at('hospital', -12, 4),
 };
+// the rentable shops of Market Row: the till, and the place in front of the counter. The number is the shop's own
+export const MARKET = ground.market.plan.buildings.filter((b) => b.room === 'shop').sort((a, b) => a.shop - b.shop).map((b) => { const f = ([x, z, r = 0]) => at('market', b.x + x, b.z + z, (r * Math.PI) / 2, b.inside.base || 0); return { shop: b.shop, till: f(b.inside.spots.till), front: f(b.inside.spots.duty) }; });
 export const SPAWN = { ...at('hotel', -4, 27, Math.PI) };
 
 /* ---------- bus lines: loops through the city that keep their stops on the left ---------- */
@@ -100,6 +102,8 @@ export function roadside(i, j) {
 }
 export const shopKind = (p) => (p.kind ??= kindOf(p, W.districtAt(p.x, p.z), W.ROADS[p.road].kind === 'avenue'));
 export const houseKind = (p) => (p.kind ??= houseOf(p, W.districtAt(p.x, p.z)));
+// the pavement in front of every shop and office
+export const SHOPFRONTS = W.SHOPS.map((p) => { const [x, z] = toWorld(p, 0, p.d / 2 + 0.6); return { x, z, y: p.y + LAND, h: p.h }; });
 // the pillars and walls of bridges, and the walls around plots
 const FENCE = [[-W.PLOT.w / 2 - 0.09, -W.PLOT.d / 2, -W.PLOT.w / 2 + 0.09, W.PLOT.d / 2], [W.PLOT.w / 2 - 0.09, -W.PLOT.d / 2, W.PLOT.w / 2 + 0.09, W.PLOT.d / 2], [-W.PLOT.w / 2, W.PLOT.d / 2 - 0.1, -1.6, W.PLOT.d / 2 + 0.1], [1.6, W.PLOT.d / 2 - 0.1, W.PLOT.w / 2, W.PLOT.d / 2 + 0.1]].map(([x0, z0, x1, z1]) => ({ x0, z0, x1, z1, y0: -0.5, y1: LAND + 0.48, low: true }));
 const plans = new Map();
@@ -137,3 +141,26 @@ export function roomAt(x, z) {
   if (inCell(x, z)) return Math.abs(x - hall.x) < hall.w / 2 && Math.abs(z - hall.z) < hall.d / 2 ? hall : null;
   const p = W.padAt(x, z); if (p?.t !== 'site') return null; const [u, v] = toLocal(p, x, z); for (const b of ground[p.id].plan.buildings) if (b.inside && Math.abs(u - b.x) < b.w / 2 && Math.abs(v - b.z) < b.d / 2) return Object.assign(b, { site: p }); return null;
 }
+
+/* ---------- rounds through the streets, for the driving test and the street race ---------- */
+// from a road on, always the next street on the left, until it is back where it began
+export function leftLoop(id, way = 1) {
+  const r0 = W.ROADS[id], out = []; let e = r0, w = way; for (let k = 0; k < 40; k++) {
+    out.push([e, w]); const n = w > 0 ? e.b : e.a, q = W.along(e, w > 0 ? e.len : 0, {}), ax = q.dx * w, az = q.dz * w; let best = null, ba = Infinity;
+    for (const f of n.e) if (!f.air && f.kind !== 'dirt' && f.kind !== 'highway') for (const v of [1, -1]) { if ((v > 0 ? f.a : f.b) !== n || (f === e && v === -w)) continue; const g = W.along(f, v > 0 ? 0 : f.len, {}), bx = g.dx * v, bz = g.dz * v, t = Math.atan2(ax * bz - az * bx, ax * bx + az * bz); if (t < ba) { ba = t; best = [f, v]; } }
+    if (!best) break; [e, w] = best; if (e === r0 && w === way) break;
+  }
+  return out;
+}
+// places in the left lane along such a round, about this far apart and never on a junction
+export function loopPoints(loop, step = 120) { const out = []; for (const [r, w] of loop) { const a = (r.t0 || 0) + 8, b = r.len - (r.t1 || 0) - 8, n = Math.max(1, Math.round((b - a) / step)); if (b < a) continue; for (let k = 0; k < n; k++) { const f = (k + 0.5) / n, p = W.lane(r, w > 0 ? a + (b - a) * f : b - (b - a) * f, w); out.push({ x: p.x, y: p.y, z: p.z, h: p.h }); } } return out; }
+// the same along the way from one place to another
+export function wayPoints(from, to, step = 120) { const l = W.routeTo(from, to), out = []; let d = step / 2; for (let k = 1; k < l.length; k++) { const a = l[k - 1], b = l[k], m = Math.hypot(b.x - a.x, b.z - a.z); if (!m) continue; d += m; if (d < step) continue; const o = W.roadNear(b.x, b.z, 12); if (!o || o.s < (o.r.t0 || 0) + 6 || o.s > o.r.len - (o.r.t1 || 0) - 6) continue; d = 0; const p = W.along(o.r, o.s), w = p.dx * (b.x - a.x) + p.dz * (b.z - a.z) > 0 ? 1 : -1, q = W.lane(o.r, o.s, w); out.push({ x: q.x, y: q.y, z: q.z, h: q.h }); } return out; }
+
+/* ---------- where work turns up ---------- */
+const PAVED = W.ROADS.filter((r) => !r.air && r.walk > 1.2 && r.kind !== 'highway' && r.len - (r.t0 || 0) - (r.t1 || 0) > 24), nearBy = new Map();
+const roadsBy = (at, reach) => { const k = `${Math.round(at.x)},${Math.round(at.z)},${reach}`; let l = nearBy.get(k); if (!l) { l = PAVED.filter((r) => Math.hypot(r.mid[0] - at.x, r.mid[1] - at.z) < reach); let sum = 0; l = l.map((r) => [r, (sum += r.len)]); if (nearBy.size > 200) nearBy.clear(); nearBy.set(k, l); } return l; };
+// some street within reach of a place: { r, s, way }
+export function someStreet(at, reach = 700, rnd = Math.random) { const l = roadsBy(at, reach); if (!l.length) return someStreet(at, reach * 2, rnd); const t = rnd() * l.at(-1)[1], [r] = l.find((q) => q[1] >= t), a = (r.t0 || 0) + 8, b = r.len - (r.t1 || 0) - 8; return { r, s: a + (b - a) * rnd(), way: rnd() < 0.5 ? 1 : -1 }; }
+export function pavementAt({ r, s, way }) { const p = W.lane(r, s, way, r.half + Math.min(1.5, r.walk * 0.55)); return { x: p.x, z: p.z, y: p.y + LAND, h: p.h - Math.PI / 2 }; }
+export function laneAt({ r, s, way }) { const p = W.lane(r, s, way); return { x: p.x, z: p.z, y: p.y, h: p.h }; }

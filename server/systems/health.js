@@ -1,5 +1,5 @@
 // Inside the hospital: citizens who ask for a doctor, textbook cases to learn from, first-aid boxes in the streets, and supplies that run out.
-import { PLACES, STOPS, landY } from '../../shared/city.js';
+import { PLACES, STOPS } from '../../shared/city.js';
 import { ILLS, FEES, TASKS, CASE_PAY } from '../../shared/jobs.js';
 import * as bank from '../bank.js';
 import { need, dist, pickOf } from './util.js';
@@ -19,7 +19,7 @@ export default {
   makeCall(g, dept, post) {
     if (dept !== 'medical' || post === 'ward') return null; // the ward waits for real citizens
     const open = [...g.calls.values()].filter((c) => c.kind === 'aidbox'); if (open.filter((c) => !c.taken).length > 2) return null;
-    const s = pickOf(STOPS.filter((q) => !open.some((c) => dist(c, q.wait) < 12))); if (!s) return null; const x = s.wait.x + (landY(s.wait.x + 1.6, s.wait.z) ? 1.6 : -1.6); return g.addCall('aidbox', { x, z: s.wait.z, place: s.name, note: 'Plasters and bandages are running out' });
+    const s = pickOf(STOPS.filter((q) => !open.some((c) => dist(c, q.wait) < 12))); if (!s) return null; return g.addCall('aidbox', { x: s.wait.x + Math.sin(s.h) * 1.6, z: s.wait.z + Math.cos(s.h) * 1.6, place: s.name, note: 'Plasters and bandages are running out' });
   },
   holdCheck(g, p, c) { if (TASKS[c.kind].supply && c.step === 0) need(g.medicine > 0, 'The hospital has run out of medicine. A courier has to bring more.'); },
   async stepDone(g, p, c) {

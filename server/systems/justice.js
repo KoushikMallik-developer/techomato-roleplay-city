@@ -1,16 +1,16 @@
 // Police work between players: robbing a till, arrest, custody, bail or community work, towed cars, and the records.
-import { PLACES, blockPlan, onRoad, INNER } from '../../shared/city.js';
+import { PLACES, MARKET, onRoad, someStreet, pavementAt, tooDeep } from '../../shared/city.js';
 import { CRIMES, FEES, LABOUR, bailFor } from '../../shared/jobs.js';
 import * as bank from '../bank.js';
 import { need, dist, between } from './util.js';
 
 const { cells, book, impound, free } = PLACES.police;
-export const TILLS = blockPlan(-1, -1).buildings.filter((b) => b.room === 'shop').map((b) => ({ x: b.x + b.inside.spots.till[0], z: b.z + b.inside.spots.till[1] }));
+export const TILLS = MARKET.map((m) => m.till);
 const cop = (p) => need(p.dept === 'police', 'Only police can do that');
 const jailTime = (p) => p.wanted.reduce((s, w) => s + (w.jail || 0), 0);
-const WORK_AREA = 175; // metres from City Hall in which community work is done
-// something to pick up on the pavements around the park and City Hall
-const spotToClean = () => { const j = Math.random() < 0.5 ? 0 : 1, s = Math.random() < 0.5 ? -1 : 1, k = (Math.random() - 0.5) * 2 * (INNER - 6), e = INNER + 1.4; return Math.random() < 0.5 ? { x: k, z: j * 96 + s * e } : { x: s * e, z: j * 96 + k }; };
+const WORK_AREA = 330; // metres from Police Headquarters in which community work is done
+// something to pick up on the pavements around it
+const spotToClean = () => { for (let n = 0; ; n++) { const q = pavementAt(someStreet(free, 220)); if (n > 20 || (dist(q, free) < WORK_AREA - 60 && !tooDeep(q.x, q.z))) return { x: q.x, y: q.y, z: q.z }; } };
 
 const methods = {
   record(id, what, outcome, officer = null) { return this.db.q('INSERT INTO offences (citizen_id, what, outcome, officer) VALUES ($1, $2, $3, $4)', [id, what, outcome, officer]); },
@@ -43,12 +43,12 @@ export default {
       if (p.escort) {
         const q = g.players.get(p.escort), v = p.car && g.cars.get(p.car); if (!q || p.downed) { g.release(p); g.me(p); continue; }
         if (now - p.escortAt > 300000) { g.toast(p, `You took too long. ${q.name} had to be released.`, 'bad'); g.release(p); g.me(p); continue; }
-        if (v && q.car !== v.id) { const s = v.seats.findIndex((x, i) => i && !x); if (s > 0) { if (q.car) g.getOut(q); v.seats[s] = q.id; q.car = v.id; q.seat = s; g.send(q, { t: 'in', v: v.id, seat: s, x: v.x, z: v.z, h: v.h, type: v.type }); } } else if (!v && q.car) g.getOut(q);
-        if (!q.car) { q.x = p.x - Math.sin(p.h) * 1.1 + Math.cos(p.h) * 0.4; q.z = p.z - Math.cos(p.h) * 1.1 - Math.sin(p.h) * 0.4; q.y = p.y; q.h = p.h; q.a = Math.abs(p.sp) > 3.2 ? 'run' : Math.abs(p.sp) > 0.25 ? 'walk' : 'idle'; q.budget = 5; } else { q.x = v.x; q.z = v.z; }
+        if (v && q.car !== v.id) { const s = v.seats.findIndex((x, i) => i && !x); if (s > 0) { if (q.car) g.getOut(q); v.seats[s] = q.id; q.car = v.id; q.seat = s; g.send(q, { t: 'in', v: v.id, seat: s, x: v.x, y: v.y, z: v.z, h: v.h, type: v.type }); } } else if (!v && q.car) g.getOut(q);
+        if (!q.car) { q.x = p.x - Math.sin(p.h) * 1.1 + Math.cos(p.h) * 0.4; q.z = p.z - Math.cos(p.h) * 1.1 - Math.sin(p.h) * 0.4; q.y = p.y; q.h = p.h; q.a = Math.abs(p.sp) > 3.2 ? 'run' : Math.abs(p.sp) > 0.25 ? 'walk' : 'idle'; q.budget = 5; } else { q.x = v.x; q.y = v.y; q.z = v.z; }
         q.seen = now;
       }
       if (p.jail > 0) { p.jail -= dt; p.seen = now; if (p.jail <= 0) g.setFree(p, 'You served your time. You are free.'); else if (g.tick % 50 === 0) g.me(p); }
-      if (p.labour > 0 && Math.hypot(p.x, p.z - 48) > WORK_AREA && !p.downed) { g.later(p, async () => { if (!p.labour) return; await g.record(p.id, CRIMES.escape.what, 'back in custody'); g.toast(p, 'You ran from community work, so you are back in a cell.', 'bad'); const left = p.labour * LABOUR + CRIMES.escape.jail; p.labour = 0; g.lockUp(p, left); g.all({ t: 'who', who: g.card(p) }); }); }
+      if (p.labour > 0 && dist(p, free) > WORK_AREA && !p.downed) { g.later(p, async () => { if (!p.labour) return; await g.record(p.id, CRIMES.escape.what, 'back in custody'); g.toast(p, 'You ran from community work, so you are back in a cell.', 'bad'); const left = p.labour * LABOUR + CRIMES.escape.jail; p.labour = 0; g.lockUp(p, left); g.all({ t: 'who', who: g.card(p) }); }); }
       if (p.loot && now - p.loot.at > 600000) p.loot = null;
     }
   },
@@ -82,7 +82,7 @@ export default {
   },
   actions: {
     async bail(p) { need(p.jail > 0, 'You are not in custody'); const cost = bailFor(p.jail); p.money = await bank.fee(this.db, p.id, cost, 'Bail', 'fines'); this.setFree(p, `Bail paid: ${cost}`); },
-    labour(p) { need(p.jail > 0, 'You are not in custody'); const n = Math.ceil(p.jail / LABOUR); this.setFree(p, `Clean ${n} spots around City Hall and the park. Leave the centre and you are back in a cell.`); p.labour = n; this.nextLitter(p); this.all({ t: 'who', who: this.card(p) }); },
+    labour(p) { need(p.jail > 0, 'You are not in custody'); const n = Math.ceil(p.jail / LABOUR); this.setFree(p, `Clean ${n} spots in the streets around Police Headquarters. Go further away and you are back in a cell.`); p.labour = n; this.nextLitter(p); this.all({ t: 'who', who: this.card(p) }); },
     async release(p, m) { cop(p); need(p.escort, 'You have nobody with you'); this.release(p); this.me(p); },
     async impounded(p, m) { need(dist(p, impound) < 6, 'Go to the desk in Police Headquarters'); const g = p.garage.find((c) => c.id === m.id && c.impounded); need(g, 'That car is not here'); p.money = await bank.fee(this.db, p.id, FEES.impound, 'Towed car', 'fines'); await this.db.q('UPDATE cars SET impounded = false WHERE id = $1', [g.id]); g.impounded = false; const s = this.freeSpot(PLACES.police.garage); if (s) { for (const [k, v] of this.cars) if (v.garage === g.id) this.cars.delete(k); this.addCar({ type: g.type, color: g.color, ...s, owner: p.id, garage: g.id, cond: g.cond ?? 100 }); } this.me(p); this.toast(p, s ? 'Your car is outside' : 'Your car is back. Call it from Your cars.', 'good'); },
   },

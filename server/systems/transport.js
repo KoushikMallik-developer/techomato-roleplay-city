@@ -1,10 +1,11 @@
 // Buses and taxis. Citizens drive them. With nobody on duty the driverless shuttle still brings people from stop to stop.
-import { P, STOPS, PLACES, placeName, plotGate } from '../../shared/city.js';
+import { STOPS, PLACES, LINES as ROUTES, placeName, nearestRoad } from '../../shared/city.js';
 import { BUS_FARE, cabFare } from '../../shared/jobs.js';
 import * as bank from '../bank.js';
+import { hold } from '../../shared/edge.js';
 import { need, dist, free } from './util.js';
 
-const LINES = [1, 2].map((l) => STOPS.filter((s) => s.line === l)), ROUND = 5;
+const LINES = ROUTES.map((_, k) => k + 1).map((l) => STOPS.filter((s) => s.line === l)), ROUND = 5;
 const methods = {
   cabs(p) { return this.onDuty('transport').some((q) => q !== p && q.post === 'taxi'); },
   // the ride ends: the passenger pays for the way, the driver gets a wage on top of it
@@ -18,7 +19,7 @@ export default {
   methods,
   makeCall(g, dept, post) {
     if (dept !== 'transport') return null;
-    if (post === 'bus') { const open = [...g.calls.values()].filter((c) => c.kind === 'busline'); if (open.filter((c) => !c.taken).length > 1) return null; const line = open.at(-1)?.line === 1 ? 1 : 0, L = LINES[line], from = Math.floor(Math.random() * L.length), legs = Array.from({ length: ROUND }, (_, k) => { const s = L[(from + k) % L.length]; return { x: s.x, z: s.z, name: s.name, stop: s.id }; }); return g.addCall('busline', { ...legs[0], place: legs[0].name, legs, leg: 0, line: line + 1, on: 0, fares: 0, note: `Line ${line + 1}: ${ROUND} stops, from ${legs[0].name} to ${legs.at(-1).name}` }); }
+    if (post === 'bus') { const open = [...g.calls.values()].filter((c) => c.kind === 'busline'); if (open.filter((c) => !c.taken).length > 1) return null; const line = open.length ? open.at(-1).line % LINES.length : Math.floor(Math.random() * LINES.length), L = LINES[line], from = Math.floor(Math.random() * L.length), legs = Array.from({ length: ROUND }, (_, k) => { const s = L[(from + k) % L.length]; return { x: s.x, y: s.y, z: s.z, name: s.name, stop: s.id }; }); return g.addCall('busline', { ...legs[0], place: legs[0].name, legs, leg: 0, line: line + 1, on: 0, fares: 0, note: `Line ${line + 1}: ${ROUND} stops, from ${legs[0].name} to ${legs.at(-1).name}` }); }
     return null; // taxis wait for real citizens
   },
   holdCheck(g, p, c) {
@@ -54,8 +55,8 @@ export default {
     callTaxi(p, m) {
       if (!m.on) { const c = [...this.calls.values()].find((x) => x.kind === 'cabcall' && x.who === p.id); need(c && c.step === 0, 'You have not called a taxi'); this.endCall(c, 'The passenger does not need it any more'); this.toast(p, 'Your taxi is called off'); this.me(p); return; }
       need(!p.car && !p.downed && !p.cuffed, 'Not right now'); need(this.cabs(p), 'No taxi driver is on duty. The driverless taxi on the map takes you at once.'); need(![...this.calls.values()].some((c) => c.kind === 'cabcall' && c.who === p.id), 'Your taxi is on its way');
-      const edge = (this.rings + 0.5) * P; let g; if (m.to === 'home') g = this.homeGate(p, m.plot); else if (Object.hasOwn(PLACES, m.to || '')) g = PLACES[m.to].door || PLACES[m.to].duty; else if (Number.isFinite(m.x) && Number.isFinite(m.z) && Math.abs(m.x) < edge && Math.abs(m.z) < edge) g = { x: m.x, z: m.z }; need(g, 'Where do you want to go?'); need(dist(p, g) > 60, 'That is close enough to walk');
-      const i = Math.round(g.x / P) * P, j = Math.round(g.z / P) * P, ex = Math.abs(g.x - i), ez = Math.abs(g.z - j), goal = ex > ez ? { x: i + Math.sign(g.x - i || 1) * (P / 2 - 3.1), z: g.z } : { x: g.x, z: j + Math.sign(g.z - j || 1) * (P / 2 - 3.1) }, to = m.to === 'home' ? 'their home' : placeName(g.x, g.z), fare = cabFare(dist(p, goal));
+      let g; if (m.to === 'home') g = this.homeGate(p, m.plot); else if (Object.hasOwn(PLACES, m.to || '')) g = PLACES[m.to].door || PLACES[m.to].duty; else if (Number.isFinite(m.x) && Number.isFinite(m.z) && hold(m.x, m.z).every((v, k) => v === [m.x, m.z][k])) g = { x: m.x, z: m.z }; need(g, 'Where do you want to go?'); need(dist(p, g) > 60, 'That is close enough to walk');
+      const k = nearestRoad(g.x, g.z), goal = { x: k.x, y: k.y, z: k.z }, to = m.to === 'home' ? 'their home' : placeName(g.x, g.z), fare = cabFare(dist(p, goal));
       this.addCall('cabcall', { x: p.x, z: p.z, who: p.id, goal, to, fare, hidden: true, note: `${p.name} (#${p.id}) wants to go to ${to}` }); this.toast(p, `A taxi is called. The ride costs about ${fare}.`, 'good'); this.me(p);
     },
   },

@@ -19,7 +19,7 @@ export function Custody({ g }) {
 export function Bound({ g }) {
   const me = useStore((s) => s.me), left = useLeft(me.jail), who = useStore((s) => s.people[s.me.cuffed || s.me.escort]);
   if (me.jail) return <div className="card task"><small className="warm">In custody</small><b>{clock(left)}</b><button className="btn small" onClick={() => set({ panel: 'custody' })}>Your options <Key k="E" /></button></div>;
-  if (me.labour) return <div className="card task"><small className="warm">Community work</small><b>{me.labour.left} {me.labour.left === 1 ? 'spot' : 'spots'} to clean</b><p>Follow the yellow line and hold E. Stay in the centre.</p></div>;
+  if (me.labour) return <div className="card task"><small className="warm">Community work</small><b>{me.labour.left} {me.labour.left === 1 ? 'spot' : 'spots'} to clean</b><p>Follow the yellow line and hold E. Stay near Police Headquarters.</p></div>;
   if (me.cuffed) return <div className="card task"><small className="warm">In handcuffs</small><b>You follow Officer {who?.name}</b><p>You can still talk.</p></div>;
   if (me.escort) return <div className="card task"><small className="warm">In your custody</small><b>{who?.name}</b><p>Take them to Custody in Police Headquarters. They get into the back of your car with you.</p><button className="btn small ghost" onClick={() => g.net.send({ t: 'release' })}>Let them go</button></div>;
   return null;

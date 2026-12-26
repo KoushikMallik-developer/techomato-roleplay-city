@@ -1,6 +1,6 @@
 import WebSocket from 'ws';
 import { startApp } from '../server/app.js';
-import { plotInfo, SPAWN } from '../shared/city.js';
+import { plotInfo, SPAWN, standY, groundAt } from '../shared/city.js';
 import { DEFAULTS } from '../shared/safety.js';
 DEFAULTS.lots = 0; // no auctions unless a test wants them
 
@@ -32,7 +32,7 @@ export class Client {
 export async function enter(c, u, name, own = true) { const r = await c.signUp(u, name); if (r.status !== 200) throw new Error(r.body.error); const k = new Client(c.base, r.cookie); const h = k.wait('hello'), m = k.wait('calls'); await k.open; await h; await m; k.id = r.body.id; k.cookie = r.cookie; if (own) await settle(c, k); return k; }
 export async function settle(c, k) { const p = c.game.players.get(k.id), w = k.wait((m) => m.t === 'me' && m.plot !== null && !m.dim); await c.game.givePlot(k.id); await w; c.game.put(p, SPAWN.x + (Math.random() - 0.5) * 10, SPAWN.z + Math.random() * 4); await k.wait('fix').catch(() => {}); return k; }
 // put a citizen somewhere without walking (test shortcut on the server side, not reachable from the network)
-export function put(c, k, x, z) { const p = c.game.players.get(k.id); p.x = x; p.z = z; return p; }
+export function put(c, k, x, z) { const p = c.game.players.get(k.id); p.x = x; p.z = z; p.y = standY(x, z, groundAt(x, z) + 2.6); return p; }
 export const atPlot = (c, k) => { const i = plotInfo(c.game.players.get(k.id).plot); return put(c, k, i.x, i.z); };
 export const bad = (m) => m.t === 'toast' && m.kind === 'bad';
 // a city whose clock only moves when the test says so

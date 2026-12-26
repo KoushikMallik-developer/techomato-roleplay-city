@@ -1,5 +1,5 @@
 // Homes: plots are bought at auction, and until then the hotel has a room for everyone. Rooms are one model that every guest sees in a dimension of their own.
-import { PLACES, LAND, FLAT_FLOORS, ringOfPlot, plotInfo, plotGate, roomAt } from './city.js';
+import { PLACES, SITES, LAND, FLAT_FLOORS, ringOfPlot, plotInfo, plotGate, roomAt } from './city.js';
 import { ITEM } from './catalog.js';
 import { problem, box } from './build.js';
 export const HOMES_MAX = 4; // homes one citizen may have, owned and rented together. A setting
@@ -16,8 +16,7 @@ export const PLOTS_MAX = 10000; // the city ends here
 // 0 is the city everybody shares. Every other number is a copy of a room that only the people in it can see.
 export const DIM = { room: 1000000, hall: 2000000, flat: 3000000 };
 export const roomDim = (citizen) => DIM.room + citizen;
-// the hotel: the world's building when it is there, and a door in front of the tower beside City Bank until then
-export const HOTEL = PLACES.hotel?.door ? { door: PLACES.hotel.door, desk: PLACES.hotel.desk || PLACES.hotel.door } : { door: { x: 74, z: 131.6, h: 0 }, desk: { x: 74, z: 131.6 } };
+export const HOTEL = { door: PLACES.hotel.door, desk: PLACES.hotel.desk };
 const UP = 48; // rooms stand this high above their building, so the windows look out over the city
 const row = (from, to, f) => { const o = []; for (let v = from; v <= to; v += 2) o.push(f(v)); return o; };
 const W = (t, x, z, r = 0, c = 0) => ({ t, x, z, l: 0, r, c, w: 0, d: 0 });
@@ -32,8 +31,9 @@ const ROOM = [...shell(-4, 4, -3, 3, 'floor_carpet', (s, at) => (s === 'n' && at
   W('bed_double', -2.75, 0.25, 1, 8), W('nightstand', -3.5, -1.25, 1, 9), W('nightstand', -3.5, 1.75, 1, 9), W('lamp_table', -3.5, -1.25), W('lamp_table', -3.5, 1.75), W('rug_large', -1, 0.25, 1, 7), W('art_frame_landscape', -3.75, 0.25, 1),
   W('wardrobe', 3, 2.5, 2, 9), W('desk', 1, -2.5, 0, 9), W('chair_desk', 1, -1.75, 2, 10), W('chair_lounge_midcentury', -0.75, -2, 0), W('plant_floor_tall', -3.5, -2.5), W('curtains', -3, -2.75, 0, 7), W('curtains', -1, -2.75, 0, 7), W('curtains', 1, -2.75, 0, 7), W('light_pendant_modern', 0, 0.5), W('mirror_tall', 1.5, 2.75, 2), W('clock_wall', 0.5, 2.75, 2),
   W('shower', 3.25, -2.25, 0), W('toilet', 3.5, -0.75, 3), W('basin', 3, 0.5, 2)];
-const S = (id, name, at, box, pieces, spots) => ({ id, name, x: at.x, z: at.z, y: UP, box, pieces, spots });
-const over = PLACES.hotel?.door ? { x: Math.round(PLACES.hotel.door.x), z: Math.round(PLACES.hotel.door.z) - 14 } : { x: 74, z: 116 };
+const S = (id, name, at, box, pieces, spots) => ({ id, name, x: at.x, z: at.z, y: at.y + UP, box, pieces, spots });
+const above = (id) => ({ x: Math.round(SITES[id].x), z: Math.round(SITES[id].z), y: Math.round(SITES[id].y) });
+const over = above('hotel');
 // box: how far people can walk, and spots, both from the middle of the room
 export const SETS = { room: S('room', 'Your room', over, [-3.75, -2.75, 3.75, 2.75], ROOM, { in: { x: -0.6, z: 1.2, h: Math.PI }, bed: { x: -1.2, z: 0.3 }, out: { x: -1, z: 2.4 } }) };
 export const floorOf = (s) => s.y + LAND + 0.15;
@@ -57,8 +57,8 @@ const FLAT = [...shell(-6, 6, -5, 5, 'floor_oak', (s, at) => (s === 'n' ? 'wall_
   W('shower', 5.25, 1.75), W('toilet', 5.5, 3.25, 3), W('basin', 3.5, 4.5, 2), W('light_pendant_modern', -2, 0), W('light_pendant_modern', 4, -2), W('light_pendant_modern', 4, 3)];
 export const FLAT_BASE = FLAT.map((p, i) => ({ ...p, id: -1000 - i })); // what is built in has numbers below zero, so nobody can move or sell it
 export const DOORWAY = [-2, 3.5, 0, 5]; // stays free, or nobody gets in
-const tower = PLACES.flats?.door ? { x: Math.round(PLACES.flats.door.x), z: Math.round(PLACES.flats.door.z) - 16 } : { x: 118, z: 116 };
-SETS.flat = S('flat', 'Flat', tower, [-5.75, -4.75, 5.75, 4.75], FLAT_BASE, { in: { x: -1, z: 3.4, h: Math.PI }, out: { x: -1, z: 4.5 } }); SETS.flat.y = UP + 7; // clear of whatever stands on the roof
+const tower = above('flats');
+SETS.flat = S('flat', 'Flat', tower, [-5.75, -4.75, 5.75, 4.75], FLAT_BASE, { in: { x: -1, z: 3.4, h: Math.PI }, out: { x: -1, z: 4.5 } }); SETS.flat.y += 7; // clear of whatever stands on the roof
 // the hallway is a room of the world itself, so it has no pieces
 const hallRoom = PLACES.flats?.hall && roomAt(PLACES.flats.hall.lift.x, PLACES.flats.hall.lift.z);
 if (hallRoom) { const at = (q) => ({ x: q.x - hallRoom.x, z: q.z - hallRoom.z, h: q.h }), h = PLACES.flats.hall; SETS.hall = { id: 'hall', name: 'Hallway', world: true, x: hallRoom.x, z: hallRoom.z, y: 0, box: [-hallRoom.w / 2, -hallRoom.d / 2, hallRoom.w / 2, hallRoom.d / 2], pieces: [], spots: { in: at(h.lift), lift: at(h.lift), doors: h.doors.map(at) } }; }

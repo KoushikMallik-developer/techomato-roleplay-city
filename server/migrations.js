@@ -132,4 +132,8 @@ CREATE UNIQUE INDEX leases_open ON leases (plot) WHERE state = 'open';
 CREATE INDEX leases_tenant ON leases (tenant) WHERE state = 'open';
 CREATE INDEX leases_owner ON leases (owner) WHERE state = 'open';
 `,
+  // 12: the city has hills and bridges now, so a saved place needs a height
+  `
+ALTER TABLE citizens ADD COLUMN y real;
+`,
 ];

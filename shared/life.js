@@ -1,5 +1,5 @@
 // Life after work: courses at City School, sports, events, and the numbers behind them.
-import { P, PLACES, STOPS, nodePos, LANE } from './city.js';
+import { PLACES, SITES, PARKS, LAND, spotOf, leftLoop, loopPoints, landY } from './city.js';
 
 /* ---------- City School ---------- */
 // each question: text, then answers with the right one first
@@ -23,24 +23,28 @@ export function homework(rnd = Math.random) { const a = 2 + Math.floor(rnd() * 1
 export const MARK = { sheets: 4, pay: 55 };
 
 /* ---------- sports ---------- */
-const S = { x: 2 * P, z: 2 * P + 5 }; // the middle of the pitch
+const S = spotOf('sports', 0, 5); // the middle of the pitch, turned like the ground it lies on
+const C = Math.cos(S.h), N = Math.sin(S.h);
+// from the pitch's own directions (a along its length, b across) to the city's, and back
+export const pitchAt = (a, b) => ({ x: S.x + a * C + b * N, z: S.z - a * N + b * C, y: S.y }), onPitch = (x, z) => { const u = x - S.x, v = z - S.z; return [u * C - v * N, u * N + v * C]; };
 export const PITCH = { ...S, w: 18.5, d: 12, goal: 3, goalH: 2.1, kick: 1.9, secs: 240, need: 2, max: 10 };
 export const TEAMS = { red: { name: 'Red', color: '#a3271f' }, blue: { name: 'Blue', color: '#24476b' } };
-const round = (n, w, d, k = 0.55) => Array.from({ length: n }, (_, i) => { const a = (i / n) * Math.PI * 2, c = Math.cos(a), s = Math.sin(a); return { x: S.x + Math.sign(c) * Math.abs(c) ** k * w, z: S.z + Math.sign(s) * Math.abs(s) ** k * d }; });
+const round = (n, w, d, k = 0.55) => Array.from({ length: n }, (_, i) => { const a = (i / n) * Math.PI * 2, c = Math.cos(a), s = Math.sin(a); return pitchAt(Math.sign(c) * Math.abs(c) ** k * w, Math.sign(s) * Math.abs(s) ** k * d); });
 export const TRACK = { points: round(12, 32, 21.7).map((_, i, l) => l[(i + 3) % 12]), r: 5 }; // starts in front of the club side, then once around
-// the street race goes around the inner ring, on the left like everybody else
-export const STREETS = { points: [...STOPS.filter((s) => s.line === 1), STOPS[0]].map((s) => ({ x: s.x, z: s.z })), r: 9, laps: 1, start: { x: nodePos(1) + LANE - 5, z: -40, h: Math.PI } };
+// the street race: one round through the old town, always turning left
+const ROUND = loopPoints(leftLoop(130, -1), 110);
+export const STREETS = { points: [...ROUND.slice(1), ROUND[0]], r: 9, laps: 1, start: ROUND[0] };
 
 /* ---------- events ---------- */
 export const SPOTS = {
-  park: { name: 'Central Park', x: 0, z: P + 13 }, hall: { name: 'City Hall square', x: 0, z: 26 }, sports: { name: 'Sports Ground', x: S.x + 12, z: S.z - 30.5 }, school: { name: 'City School', x: -2 * P - 5, z: -2 * P + 20 }, market: { name: 'Market Row', x: -P, z: -P + 28 }, home: { name: 'At my home', home: true },
+  park: { name: 'Central Park', x: PARKS[0].x, z: PARKS[0].z, y: landY(PARKS[0].x, PARKS[0].z), h: 0 }, hall: { name: 'City Hall square', ...spotOf('cityhall', 0, 26) }, sports: { name: 'Sports Ground', ...pitchAt(12, -30.5), h: S.h }, school: { name: 'City School', ...spotOf('school', -5, 20) }, market: { name: 'Market Row', ...spotOf('market', 0, 28) }, home: { name: 'At my home', home: true },
 };
 export const EVENTS = {
   party: { name: 'Concert or party', icon: 'star', mins: 20, spots: ['park', 'hall', 'market', 'home'] }, meet: { name: 'Meeting', icon: 'users', mins: 20, spots: ['park', 'hall', 'sports', 'school', 'market', 'home'] },
   football: { name: 'Football match', icon: 'flag', mins: 8, at: 'sports' }, run: { name: 'Running race', icon: 'arrow', mins: 8, at: 'sports' }, race: { name: 'Street race', icon: 'car', mins: 10, start: STREETS.start },
 };
 export const EVENT = { fee: 100, minWait: 2, maxWait: 1440, prize: [200, 120, 60], prizeFrom: 3 };
-export const whereOf = (e) => (e.kind === 'race' ? { name: 'First Avenue corner', ...STREETS.start } : EVENTS[e.kind].at ? SPOTS[EVENTS[e.kind].at] : SPOTS[e.place]);
+export const whereOf = (e) => (e.kind === 'race' ? { name: 'Azad Avenue', ...STREETS.start } : EVENTS[e.kind].at ? SPOTS[EVENTS[e.kind].at] : SPOTS[e.place]);
 export const NEW_LOOK = 250;
 export const HOME = { mates: 6, guests: 20 };
 export const VOICE = { near: 26, far: 32, peers: 8 };

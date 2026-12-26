@@ -1,11 +1,11 @@
 // Things people carry, hunger and thirst, clothes, worn cars, and the shops of Market Row: the city's own, and the ones citizens rent.
-import { PLACES, blockPlan, roomAt } from '../../shared/city.js';
+import { PLACES, MARKET, roomAt } from '../../shared/city.js';
 import { GOODS, COOP, SHOP_KINDS, RENT, MAX_DAYS, SHELF_MAX, NEEDS, WEARS, WEAR, slowOf, carryOf, priceRange, goodsOf } from '../../shared/goods.js';
 import { CAR_COLORS } from '../../shared/catalog.js';
 import * as bank from '../bank.js';
 import { need, dist, whole, pickOf, Refused } from './util.js';
 
-const SHOPS = blockPlan(-1, -1).buildings.filter((b) => b.room === 'shop').map((b) => ({ till: { x: b.x + b.inside.spots.till[0], z: b.z + b.inside.spots.till[1] }, front: { x: b.x + b.inside.spots.duty[0], z: b.z + b.inside.spots.duty[1] } }));
+const SHOPS = MARKET;
 const COOP_LIST = [['bread', 'cake', 'sandwich', 'coffee', 'water'], ['fruit', 'bread', 'curry', 'water', 'juice', 'bandage'], null, null, ['coffee', 'cake', 'sandwich', 'curry', 'juice'], null];
 const isGood = (k) => typeof k === 'string' && Object.hasOwn(GOODS, k), count = (bag) => Object.values(bag).reduce((s, n) => s + n, 0), DAY = 86400e3;
 // one citizen's things, inside a transaction
