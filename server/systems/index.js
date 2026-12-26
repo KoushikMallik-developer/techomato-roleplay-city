@@ -1,0 +1,18 @@
+// The parts of the city, in the order they are asked. Each may offer: start, stop, join, entered, leave, hello, me, card, before, tick, boarded, legDone, newDay, actions.
+import safety from './safety.js';
+import justice from './justice.js';
+import health from './health.js';
+import government from './government.js';
+import licences from './licences.js';
+import goods from './goods.js';
+import money from './money.js';
+import utility from './utility.js';
+import trade from './trade.js';
+import transport from './transport.js';
+import school from './school.js';
+import social from './social.js';
+import sport from './sport.js';
+import events from './events.js';
+import voice from './voice.js';
+
+export const SYSTEMS = [safety, justice, health, government, licences, goods, money, utility, trade, transport, school, social, sport, events, voice];

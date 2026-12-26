@@ -1,0 +1,13 @@
+// Join through the form, look at the welcome window, take a taxi home, build a ready home and a sofa, open every window.
+import { $, click, type, key, mouse, text, until, wait, photo, errors } from './screen.js';
+const srv = (code) => new Promise((r) => { process.once('message', (m) => r(m.r)); process.send({ do: code }); });
+try {
+  await until(() => $('.gate')); await type('.door input', 'Olive Owner', 0); await click('.looks button:nth-child(3)'); await type('.door input', 'oliveowner', 1); await type('.door input', 'correct horse', 2); await photo('u_gate');
+  await click('.agree input'); await click('.door .btn'); console.log('error shown:', text('.err')); await until(() => S.loading >= 100, 25); await wait(1.5); console.log('in', S.you?.id, S.me?.money, text('.panel h2')); await photo('u_welcome');
+  await click('.panel footer .btn', 'Taxi'); await wait(1.5); console.log(S.place, S.me.money, S.toasts.map((t) => t.text)); await photo('u_home');
+  await key('KeyB'); await wait(0.5); console.log('build open', !!$('.build')); await click('.homecard', 'cottage') .catch(async () => click('.homecard')); await wait(3); await click('.cat .tabs button', 'Living'); await click('.items button', 'Three-seat'); await mouse('mousemove', 1050, 520); await wait(1); console.log('tip', text('.build > .tip')); await photo('u_build'); await mouse('mousedown', 1050, 520); await mouse('mouseup', 1050, 520); await wait(0.6); console.log('money', S.me.money, 'pieces', S.plots[S.you.plot]);
+  await key('Escape'); await click('.bar button', 'Name and lock'); console.log(text('.panel h2')); await type('.pay input', 'Mango Villa'); await click('.pay .btn'); await wait(0.4); console.log(S.toasts.map((t) => t.text)); await click('.panel .x'); await click('.bar .done'); await wait(0.4); console.log('build closed', !$('.build'));
+  for (const [k, n] of [['KeyJ', 'jobs'], ['KeyM', 'map'], ['KeyK', 'wallet'], ['KeyV', 'garage'], ['KeyP', 'people'], ['KeyX', 'emotes'], ['KeyH', 'help']]) { await key(k); await wait(0.5); console.log(k, text('.panel h2')); if (['jobs', 'map', 'wallet'].includes(n)) await photo(`u_${n}`); await key('Escape'); if ($('.panel')) console.log('  did not close'); }
+  await key('Enter'); await wait(0.2); await type('.chat input', 'Hello city'); $('.chat form').dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true })); await wait(0.5); console.log('chat', text('.log')); await wait(1.5); await photo('u_play');
+  console.log('errors', errors.length, errors.slice(0, 6)); process.exit(0);
+} catch (e) { console.log(e.stack.slice(0, 900), 'errors', errors.slice(0, 6)); process.exit(1); }

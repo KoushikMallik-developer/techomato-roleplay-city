@@ -1,0 +1,35 @@
+// What E offers at each place in the city. Places come from the shared plan, so they are where the server expects them.
+import { PLACES, STOPS, blockPlan } from '../../shared/city.js';
+
+const SHOPS = blockPlan(-1, -1).buildings.filter((b) => b.room === 'shop');
+export const TILLS = SHOPS.map((b) => ({ shop: b.shop, x: b.x + b.inside.spots.till[0], z: b.z + b.inside.spots.till[1] })), FRONTS = SHOPS.map((b) => ({ shop: b.shop, x: b.x + b.inside.spots.duty[0], z: b.z + b.inside.spots.duty[1] }));
+// each: where, how near, when it shows, what it offers
+const POINTS = [
+  { at: () => PLACES.police.book, r: 4, on: (s) => s.escort, e: { label: 'Book into custody', hold: { k: 'book' } } },
+  { at: () => PLACES.police.impound, r: 3, on: (s) => s.cars.some((c) => c.impounded), e: { label: 'Get your towed car back', panel: 'towed' } },
+  { at: () => PLACES.police.records, r: 3, on: (s) => s.dept === 'police', e: { label: 'Police computer', panel: 'computer' } },
+  { at: () => PLACES.medical.counter, r: 3, on: (s) => s.hp < 95 && s.dept !== 'medical', e: { label: 'See a doctor', panel: 'clinic' } },
+  { at: () => PLACES.gov.ballot, r: 3, on: (s, st) => st.city?.election, e: { label: 'Ballot box', panel: 'city', target: 'vote' } },
+  { at: () => PLACES.gov.laws, r: 3, on: () => true, e: { label: 'Read the laws', panel: 'city', target: 'laws' } },
+  { at: () => PLACES.gov.licence, r: 3, on: () => true, e: { label: 'Licences', panel: 'licences' } },
+  { at: () => PLACES.gov.mayor, r: 3.4, on: (s) => s.mayor, e: { label: 'Your desk', panel: 'city', target: 'desk' } },
+  { at: () => PLACES.school.duty, r: 3, on: () => true, e: { label: 'City School', panel: 'school' } },
+  { at: () => PLACES.school.board, r: 4, on: (s) => s.dept === 'school', e: { label: 'Give a lesson', panel: 'lesson' } },
+  { at: () => PLACES.school.desk, r: 3, on: (s) => s.dept === 'school', e: { label: 'Mark homework', send: { t: 'markNext' } } },
+  { at: () => PLACES.school.class, r: 8, on: (s, st) => !s.dept && st.lesson?.state === 'open' && !st.lesson.in, e: { label: 'Sit down for the lesson', send: { t: 'lessonJoin' } } },
+  { at: () => PLACES.sports.duty, r: 3, on: () => true, e: { label: 'Sports Club', panel: 'sports' } },
+  { at: () => STOPS.map((s) => ({ ...s.wait, id: s.id })), r: 4, on: (s) => !s.dept, e: (q) => ({ label: `Bus stop: ${STOPS[q.id].name}`, panel: 'bus', target: q.id }) },
+  { at: () => FRONTS, r: 2.6, on: () => true, e: (q, s) => ({ label: s.shop === q.shop ? 'Your shop' : 'Buy something', panel: 'shop', target: q.shop }) },
+  { at: () => PLACES.bank.counter, r: 3, on: () => true, e: { label: 'City Bank', panel: 'bank', target: 'counter' } },
+  { at: () => PLACES.bank.atm, r: 2.6, on: () => true, e: { label: 'Cash machine', panel: 'bank', target: 'atm' } },
+];
+export function pointNear(g, me, s, state) {
+  const near = (q, r) => Math.hypot(q.x - me.x, q.z - me.z) <= r;
+  if (s.jail) return { label: 'Custody', panel: 'custody' };
+  if (s.labour?.at) return near(s.labour.at, 2.6) ? { label: 'Clean this up', hold: { k: 'litter' } } : null;
+  for (const p of POINTS) { if (!p.on(s, state)) continue; const q = [p.at(g)].flat().find((x) => x && near(x, p.r)); if (q) return typeof p.e === 'function' ? p.e(q, s, state) : p.e; }
+  if (!s.dept && (state.city?.duty?.police || 0) > 0) for (const t of TILLS) if (near(t, 1.9)) return { label: 'Rob the till', hold: { k: 'rob', id: t.shop } };
+  if (s.dept === 'police' && !s.escort) for (const [id, c] of g.cars) { const q = c.o.root.position; if (c.owner && c.owner !== g.you.id && !c.d && near(q, 4)) return { label: 'Tow this car', hold: { k: 'tow', id } }; }
+  if (state.bag?.repairkit) for (const [id, c] of g.cars) if (c.cond < 9.5 && !c.d && near(c.o.root.position, 4)) return { label: 'Repair this car', hold: { k: 'repair', id } };
+  return null;
+}

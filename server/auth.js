@@ -1,0 +1,95 @@
+// Accounts: scrypt-hashed passwords, random session tokens in an HttpOnly cookie, only their hash in the database.
+import crypto from 'node:crypto';
+import { promisify } from 'node:util';
+import { enrol, Refused } from './bank.js';
+import { LOOKS } from '../shared/catalog.js';
+import { EMAIL_RE } from './mail.js';
+import { DEFAULTS } from '../shared/safety.js';
+
+const scrypt = promisify(crypto.scrypt);
+const sha = (s) => crypto.createHash('sha256').update(s).digest('hex');
+const DAYS = 30;
+export const COOKIE = 'tc_session';
+
+export async function hashPass(p) { const salt = crypto.randomBytes(16); return `${salt.toString('base64')}:${(await scrypt(p, salt, 32)).toString('base64')}`; }
+export async function checkPass(p, stored) { const [s, h] = stored.split(':'); const a = Buffer.from(h, 'base64'); return crypto.timingSafeEqual(a, await scrypt(p, Buffer.from(s, 'base64'), a.length)); }
+const DUMMY = await hashPass(crypto.randomBytes(9).toString('hex'));
+
+export const NAME_RE = /^[\p{L}\p{M}][\p{L}\p{M}' .-]{1,22}[\p{L}\p{M}.]$/u;
+// Who runs the city: the username in OWNER when it is set, otherwise citizen number 1.
+export const roleOf = (c) => { const o = String(process.env.OWNER || '').trim().toLowerCase(); return (o ? c.username_key === o : c.id === 1) ? 'admin' : c.role; };
+const emailOf = (v) => { const e = String(v ?? '').trim(); if (!e) return null; if (e.length > 200 || !EMAIL_RE.test(e)) throw new Refused('That email address does not look right'); return e; };
+const strong = (p) => { if (p.length < 8 || p.length > 200) throw new Refused('Passwords need at least 8 characters'); return p; };
+const banText = (c) => `You were removed from the city${new Date(c.banned_until).getFullYear() > 9000 ? '' : ` until ${new Date(c.banned_until).toUTCString().slice(5, 22)} UTC`}: ${c.ban_reason}`;
+export async function register(db, b, conf = DEFAULTS) {
+  const username = String(b?.username ?? '').trim(), password = String(b?.password ?? ''), name = String(b?.name ?? '').trim().replace(/\s+/g, ' ').normalize('NFC');
+  if (!/^[A-Za-z0-9_]{3,20}$/.test(username)) throw new Refused('Usernames are 3 to 20 letters, numbers or underscores');
+  strong(password); const email = emailOf(b?.email);
+  if (!NAME_RE.test(name)) throw new Refused('Citizen names are 3 to 24 letters');
+  if (!LOOKS.includes(b?.look)) throw new Refused('Choose how your citizen looks');
+  if (conf.words.some((w) => w.length > 1 && `${name} ${username}`.toLowerCase().includes(w))) throw new Refused('Please choose another name');
+  if (b?.agree !== true) throw new Refused(`You need to be ${conf.minAge} or older and accept the city rules`);
+  return enrol(db, { username, pass: await hashPass(password), name, look: b.look, email });
+}
+export async function login(db, b) {
+  const [c] = await db.q('SELECT id, pass, banned_until, ban_reason, closed FROM citizens WHERE username_key = $1', [String(b?.username ?? '').trim().toLowerCase()]);
+  const ok = await checkPass(String(b?.password ?? '').slice(0, 200), c?.pass || DUMMY); // same work whether or not the name exists
+  if (!c || !ok || c.closed) throw new Refused('Wrong username or password');
+  if (c.banned_until && new Date(c.banned_until) > new Date()) throw new Refused(banText(c));
+  return c.id;
+}
+export async function openSession(db, id) {
+  const token = crypto.randomBytes(32).toString('base64url');
+  await db.q(`INSERT INTO sessions (token_hash, citizen_id, expires) VALUES ($1, $2, now() + interval '${DAYS} days')`, [sha(token), id]);
+  await db.q('DELETE FROM sessions WHERE expires < now()');
+  return token;
+}
+export const cookieFor = (token, secure) => `${COOKIE}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${token ? DAYS * 86400 : 0}${secure ? '; Secure' : ''}`;
+const read = (req) => (req.headers.cookie || '').split(/;\s*/).find((c) => c.startsWith(`${COOKIE}=`))?.slice(COOKIE.length + 1);
+export async function whoIs(db, req) {
+  const tok = read(req);
+  if (!tok) return null;
+  const [s] = await db.q('SELECT citizen_id FROM sessions WHERE token_hash = $1 AND expires > now()', [sha(tok)]);
+  return s ? s.citizen_id : null;
+}
+export const tokenOf = (req) => { const t = read(req); return t ? sha(t) : ''; };
+export async function closeSession(db, req) { const tok = read(req); if (tok) await db.q('DELETE FROM sessions WHERE token_hash = $1', [sha(tok)]); }
+
+/* ---------- email and forgotten passwords ---------- */
+// a link that works once. Only its hash is stored, and it sits behind # so it never reaches a server log
+export async function linkFor(db, id, kind, hours, email = null) {
+  const token = crypto.randomBytes(32).toString('base64url');
+  await db.q('DELETE FROM tokens WHERE (citizen_id = $1 AND kind = $2) OR expires < now()', [id, kind]);
+  await db.q(`INSERT INTO tokens (hash, citizen_id, kind, email, expires) VALUES ($1, $2, $3, $4, now() + $5 * interval '1 hour')`, [sha(token), id, kind, email, hours]);
+  return `/#${kind}=${token}`;
+}
+export async function askConfirm(db, mail, id, name, email) { if (!email || !mail.on) return; const path = await linkFor(db, id, 'verify', 48, email); await mail.send(email, 'Confirm your email for Techomato Citizens', `Hello ${name},\n\nOpen this link to confirm that this is your email address:\n${mail.site}${path}\n\nIt works for two days. If you did not ask for this, you can ignore this mail.`); }
+export async function forgot(db, mail, who) {
+  const s = String(who ?? '').trim().toLowerCase().slice(0, 200); if (!s || !mail.on) return;
+  const [c] = await db.q("SELECT id, name, email FROM citizens WHERE email_ok AND NOT closed AND (username_key = $1 OR lower(email) = $1)", [s]); if (!c) return;
+  const path = await linkFor(db, c.id, 'reset', 1); await mail.send(c.email, 'A new password for Techomato Citizens', `Hello ${c.name},\n\nOpen this link to choose a new password:\n${mail.site}${path}\n\nIt works once, for one hour. If you did not ask for this, your password stays as it is.`);
+}
+const spend = async (t, token, kind) => { const [k] = await t.q('DELETE FROM tokens WHERE hash = $1 AND kind = $2 AND expires > now() RETURNING citizen_id, email', [sha(String(token ?? '').slice(0, 100)), kind]); if (!k) throw new Refused('This link has been used or is too old. Ask for a new one.'); return k; };
+export async function reset(db, b) { const pass = await hashPass(strong(String(b?.password ?? ''))); return db.tx(async (t) => { const k = await spend(t, b?.token, 'reset'); await t.q('UPDATE citizens SET pass = $2 WHERE id = $1', [k.citizen_id, pass]); await t.q('DELETE FROM sessions WHERE citizen_id = $1', [k.citizen_id]); return k.citizen_id; }); }
+export const verify = (db, b) => db.tx(async (t) => {
+  const k = await spend(t, b?.token, 'verify'); const [o] = await t.q('SELECT id FROM citizens WHERE lower(email) = lower($1) AND email_ok AND id <> $2', [k.email, k.citizen_id]); if (o) throw new Refused('Another citizen already uses this email address');
+  const [r] = await t.q('UPDATE citizens SET email_ok = true WHERE id = $1 AND email = $2 RETURNING id', [k.citizen_id, k.email]); if (!r) throw new Refused('This link is for an older address'); return k.citizen_id;
+});
+// changes a signed-in citizen makes to their own account; each needs the password again
+export async function account(db, mail, id, keep, b) {
+  const [c] = await db.q('SELECT pass, name FROM citizens WHERE id = $1', [id]); if (!(await checkPass(String(b?.password ?? '').slice(0, 200), c.pass))) throw new Refused('That is not your password');
+  if (b.what === 'password') { const pass = await hashPass(strong(String(b.next ?? ''))); await db.tx(async (t) => { await t.q('UPDATE citizens SET pass = $2 WHERE id = $1', [id, pass]); await t.q('DELETE FROM sessions WHERE citizen_id = $1 AND token_hash <> $2', [id, keep]); await t.q("DELETE FROM tokens WHERE citizen_id = $1 AND kind = 'reset'", [id]); }); return { text: 'Your password is changed. Other devices were signed out.' }; }
+  if (b.what === 'email') { const email = emailOf(b.email); await db.tx(async (t) => { await t.q('UPDATE citizens SET email = $2, email_ok = false WHERE id = $1', [id, email]); await t.q('DELETE FROM tokens WHERE citizen_id = $1', [id]); }); if (email) await askConfirm(db, mail, id, c.name, email); return { email, text: !email ? 'Your email is removed' : mail.on ? 'Open the link in the mail we sent you to confirm it' : 'Saved' }; }
+  if (b.what === 'close') {
+    if (id === 1 && !process.env.OWNER) throw new Refused('The city owner cannot leave the city');
+    await db.tx(async (t) => { await t.q("UPDATE citizens SET closed = true, name = 'Former citizen', username = 'closed ' || id, username_key = 'closed ' || id, pass = $2, email = NULL, email_ok = false, role = 'citizen' WHERE id = $1", [id, await hashPass(crypto.randomBytes(24).toString('hex'))]); await t.q('UPDATE plots SET name = NULL WHERE citizen_id = $1', [id]); for (const q of ['sessions', 'tokens', 'notices', 'blocks']) await t.q(`DELETE FROM ${q} WHERE citizen_id = $1`, [id]); }); return { closed: true, text: 'Your account is closed' };
+  }
+  throw new Refused('Nothing to change');
+}
+
+// a small sliding window per key, enough to slow down guessing
+export class Limiter {
+  constructor(max, ms) { this.max = max; this.ms = ms; this.m = new Map(); }
+  hit(key) { const now = Date.now(); const a = (this.m.get(key) || []).filter((t) => now - t < this.ms); a.push(now); this.m.set(key, a); if (this.m.size > 5000) for (const [k, v] of this.m) if (now - v.at(-1) > this.ms) this.m.delete(k); return a.length <= this.max; }
+  clear(key) { this.m.delete(key); }
+}

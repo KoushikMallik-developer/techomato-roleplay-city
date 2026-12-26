@@ -1,0 +1,11 @@
+// One player in its own process: the real browser game code, steered by key presses from the test.
+import { player, run, snap, join, THREE } from './world.js'; import { state } from '../../client/src/store.js';
+import * as city from '../../shared/city.js';
+const [, , base, user, name, look, q] = process.argv; const g = await player(base, await join(base, user, name, look), 1600, 900, q || 'medium');
+const press = async (k, s = 0.1) => { g.key(k, true); await run([g], s); g.key(k, false); };
+// walk or drive to a point by turning the camera and holding W, like a player would
+const go = async (x, z, near = 1.5, max = 60, runs = true) => { const t0 = performance.now(); let side = 0, stuck = 0, last = null; while (performance.now() - t0 < max * 1000) { const me = g.drive || g.walk, dx = x - me.x, dz = z - me.z, d = Math.hypot(dx, dz); if (d < near) break; const want = Math.atan2(dx, dz); if (g.drive) { let a = ((want - g.drive.h + 9.42478) % 6.28319) - 3.14159; g.key('KeyA', a > 0.06); g.key('KeyD', a < -0.06); const fast = Math.abs(a) > 0.5 ? 5 : Math.min(15, d * 0.6 + 2); g.key('KeyW', g.drive.v < fast); g.key('KeyS', g.drive.v > fast + 2); } else { g.yaw = want + side; g.key('KeyW', true); g.key('ShiftLeft', runs); if (last && Math.hypot(me.x - last.x, me.z - last.z) < 0.15) { stuck++; if (stuck > 2) side = side ? -side : 0.9; } else { stuck = 0; if (Math.random() < 0.3) side = 0; } last = { x: me.x, z: me.z }; } await run([g], 0.12); } for (const k of ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ShiftLeft']) g.key(k, false); const me = g.drive || g.walk; return Math.hypot(x - me.x, z - me.z); };
+const until = async (f, s = 10) => { const t = performance.now(); while (!f()) { if (performance.now() - t > s * 1000) return false; await run([g], 0.1); } return true; };
+let busy = Promise.resolve(); const idle = setInterval(() => {}, 1e6);
+process.on('message', (m) => { busy = busy.then(async () => { let r, e; try { r = await new Function('g', 'state', 'run', 'snap', 'press', 'go', 'until', 'city', 'THREE', `return (async () => { ${m.eval} })()`)(g, state, (s) => run([g], s), (n) => snap(g, n), press, go, until, city, THREE); } catch (x) { e = x.stack; } process.send({ id: m.id, r: r ?? null, e }); }); });
+await run([g], 5); process.send({ ready: true, id: 0 });

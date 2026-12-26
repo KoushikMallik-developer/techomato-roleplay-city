@@ -1,0 +1,250 @@
+// The game in the browser: draws the city, moves you, and shows what the server says about everyone else.
+import * as THREE from 'three';
+import { P, PLACES, LAND, SPAWN, INNER, plotInfo, plotsOfBlock, plotAt, placeName, landY, hash2, toLocal, roomAt } from '../../shared/city.js';
+import { CAR_SPEC, CAR_SIZE, CAR_COLORS, LOOKS } from '../../shared/catalog.js';
+import { DEPTS, TASKS, dayTime, carOf } from '../../shared/jobs.js';
+import { Materials } from './engine/materials.js';
+import { CityView } from './engine/cityview.js';
+import { Sky } from './engine/sky.js';
+import { Cars, Car } from './engine/cars.js';
+import { People, Person, nameTag } from './engine/people.js';
+import { HomeView, Furniture } from './engine/homes.js';
+import { Rooms } from './engine/rooms.js';
+import { Walker, Driver, around, clearTo } from './engine/body.js';
+import { Ball, Stage, Blaze, Leak, Spray, Marker, callObject, deptColor } from './engine/fx.js';
+import { Builder } from './engine/builder.js';
+import { Sound } from './engine/audio.js';
+import { slowOf } from '../../shared/goods.js';
+import { PITCH, whereOf } from '../../shared/life.js';
+import { Voice } from './voice.js';
+import { Net } from './net.js';
+import { state, set, toast } from './store.js';
+import { pointNear } from './points.js';
+
+export const KICK_OK = () => state.match?.state === 'play' && !!state.me?.team && !state.panel;
+const PHONE = globalThis.matchMedia?.('(pointer: coarse)').matches && !globalThis.matchMedia('(any-pointer: fine)').matches; // a small sharp screen, so it needs a finer picture to look the same
+export const QUALITY = { low: { shadow: 0, radius: 1, ratio: PHONE ? 1.25 : 0.8, walkers: 6, homes: 45, see: PHONE ? 20 : 35 }, medium: { shadow: 2048, radius: 2, ratio: PHONE ? 1.6 : 1, walkers: 12, homes: 70, see: PHONE ? 35 : 60 }, high: { shadow: 4096, radius: 3, ratio: 2, walkers: 20, homes: 110, see: 80 } };
+export const groundY = (q) => landY(q.x, q.z) + (q.y || 0);
+const lerp = (a, b, f) => a + (b - a) * f, lerpA = (a, b, f) => a + ((((b - a) % 6.28319) + 9.42478) % 6.28319 - 3.14159) * f;
+const DELAY = 170; // others are shown this many ms in the past, so there is always a next position to move towards
+export const uniformFor = (who) => (who.vest ? `roads_${/_m/.test(who.look) ? 'm' : 'f'}` : who.dept && DEPTS[who.dept].uniform ? `${DEPTS[who.dept].uniform}_${/_m/.test(who.look) ? 'm' : 'f'}` : who.look);
+// team colours go over whatever someone is wearing
+export const wearFor = (who) => (who.team ? { ...who.wear, t: `team_${who.team}` } : who.wear);
+// where the current step of a call happens
+export function spotOf(c) { const s = TASKS[c.kind].steps[c.step]; return s?.to ? PLACES[c.dept][s.to] : c.goal || c; }
+
+class Track { // the last few known positions of something that moves
+  constructor() { this.b = []; }
+  add(t, x, y, z, h, v = 0, st = 0) { const l = this.b.at(-1); if (l && Math.hypot(l.x - x, l.z - z) > 40) this.b = []; this.b.push({ t, x, y, z, h, v, st }); if (this.b.length > 12) this.b.shift(); }
+  at(t) { const b = this.b; if (!b.length) return null; let i = b.length - 1; while (i > 0 && b[i].t > t) i--; const p = b[i], q = b[i + 1]; if (!q) return p; if (t <= p.t) return p; const f = (t - p.t) / (q.t - p.t); return { x: lerp(p.x, q.x, f), y: lerp(p.y, q.y, f), z: lerp(p.z, q.z, f), h: lerpA(p.h, q.h, f), v: lerp(p.v, q.v, f), st: lerp(p.st, q.st, f) }; }
+}
+
+export class Game {
+  constructor({ canvas, renderer, base = '', load, loadHdr, loader, quality = state.quality, socket = true } = {}) {
+    const q = (this.q = QUALITY[quality]); this.canvas = canvas; this.renderer = renderer || new THREE.WebGLRenderer({ canvas, antialias: quality !== 'low', powerPreference: 'high-performance' });
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping; this.renderer.shadowMap.enabled = q.shadow > 0; this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.scene = new THREE.Scene(); this.cam = new THREE.PerspectiveCamera(58, 16 / 9, 0.12, 1800); this.mats = new Materials({ base, ...(loader && { loader }) }); this.sky = new Sky({ scene: this.scene, renderer: this.renderer, shadow: q.shadow, base, loadHdr }); this.cars3 = new Cars(); this.city = new CityView({ scene: this.scene, mats: this.mats, cars: this.cars3, radius: q.radius, lite: q.shadow === 0 }); this.trees = this.city.trees; this.furn = new Furniture({ base, load }); this.rooms = new Rooms({ scene: this.scene, mats: this.mats, cars: this.cars3, furn: this.furn }); this.people3 = new People({ base, ...(load && { load }) });
+    Object.assign(this, { homes: new Map(), people: new Map(), cars: new Map(), npc: new Map(), movers: new Map(), calls: new Map(), who: new Map(), callFx: new Map(), keys: {}, stick: { x: 0, y: 0, gas: null }, yaw: 0, pitch: 0.24, dist: 5.2, t: 0, sent: 0, looked: 0, walkers: [], money: 0, sound: new Sound(state.sound) });
+    this.marks = Object.entries(DEPTS).map(([d, v]) => ({ d, m: new Marker(v.color) })); this.marks.push({ d: 'dealer', m: new Marker('#c8381f') }); for (const k of this.marks) { const q2 = PLACES[k.d].duty; k.m.at(q2.x, groundY(q2), q2.z); this.scene.add(k.m.root); }
+    this.goal = new Marker('#ffd35a', true); this.goal.root.visible = false; this.scene.add(this.goal.root); this.spray = new Spray(); this.scene.add(this.spray.root);
+    this.lamps = Array.from({ length: 7 }, () => { const l = new THREE.PointLight(0xffd9a0, 0, 24, 1.6); this.scene.add(l); return l; }); this.beams = [-1, 1].map(() => { const l = new THREE.SpotLight(0xfff2dc, 0, 60, 0.5, 0.6, 1.3); this.scene.add(l, l.target); return l; });
+    this.city.onBlock = (i, j, on) => this.block(i, j, on); this.ui = set; this.ball = new Ball(); this.scene.add(this.ball.root); this.stages = new Map(); this.voice = new Voice(this); if (socket) this.net = new Net((m) => this.on(m), (s) => set({ link: s }));
+  }
+  say(t, k) { toast(t, k); if (k === 'bad') this.sound.bad(); }
+
+  /* ---------- what the server tells us ---------- */
+  on(m) { const f = this[`on_${m.t}`]; if (f) f.call(this, m); }
+  on_hello(m) {
+    this.net.sync(m.now); this.net.send({ t: 'see', n: this.q.see }); this.you = m.you; this.who = new Map(m.people.map((p) => [p.id, p])); for (const p of this.people.values()) p.o.dispose(); this.people.clear(); for (const c of this.cars.values()) c.o.dispose(); this.cars.clear(); this.drive = null; this.ride = null;
+    const { rings, ...city } = m.city; set({ you: m.you, rules: m.rules, account: m.account, medicine: m.medicine, bag: m.bag, wear: m.you.wear || {}, deal: null, city: { rings, ...city }, people: Object.fromEntries(this.who), car: null, events: m.events || [], match: m.match || null, voice: { can: m.voice, on: false, open: this.voice.open, live: false, talkers: [] }, lesson: null }); if (this.voice.on) { this.voice.off(); } this.city.broken = new Set(m.broken); this.on_shops({ list: m.shops }); this.city.setOut(m.out); this.dark = new Set(m.dark); if (this.city.rings !== rings || !this.city.wood) this.city.setRings(rings);
+    if (!this.walk || m.first) { this.walk = new Walker(m.you.x, m.you.z, m.first ? Math.PI : 0); this.yaw = m.first ? Math.PI : 0; } else Object.assign(this.walk, { x: m.you.x, z: m.you.z, y: landY(m.you.x, m.you.z), sp: 0 }); if (!this.self) { this.self = new Person(this.people3, uniformFor(m.you)); this.scene.add(this.self.root); } else this.self.setLook(uniformFor(m.you)); this.self.wear(wearFor(m.you)); for (const h of this.homes.keys()) this.askPlots([h]); if (m.first) set({ help: true });
+  }
+  on_me(m) { const up = m.money - this.money; this.money = m.money; const was = state.me; set({ me: m, moneyUp: was && up ? { v: up, k: performance.now() } : state.moneyUp || null }); if (this.you && this.you.dept !== m.dept) { this.you.dept = m.dept; if (m.dept && state.panel === 'duty') set({ panel: 'jobs' }); this.self?.setLook(uniformFor(this.you)); } if (this.you && !!this.you.vest !== !!m.labour) { this.you.vest = m.labour ? 1 : 0; this.self?.setLook(uniformFor(this.you)); } this.litter(m.labour?.at); if (!!m.downed !== !!this.down) { this.down = !!m.downed; if (this.down) { document.exitPointerLock?.(); set({ panel: null }); this.closeBuild(); } } }
+  on_city(m) { const { t: _, ...city } = m; set({ city }); if (this.city.rings !== m.rings) this.city.setRings(m.rings); }
+  on_who(m) { this.who.set(m.who.id, m.who); const p = this.people.get(m.who.id); if (p) { p.o.setLook(uniformFor(m.who)); p.o.wear(wearFor(m.who)); this.tag(p, m.who); } else if (m.who.id === this.you?.id) { if (this.you.look !== m.who.look) { this.you.look = m.who.look; this.self?.setLook(uniformFor(this.you)); set({ you: { ...this.you } }); } this.self?.wear(wearFor(m.who)); } set({ people: Object.fromEntries(this.who) }); }
+  on_join(m) { this.on_who(m); toast(`${m.who.name} (#${m.who.id}) entered the city`); }
+  on_left(m) { this.who.delete(m.id); const p = this.people.get(m.id); if (p) { p.o.dispose(); this.people.delete(m.id); } set({ people: Object.fromEntries(this.who) }); }
+  on_bye(m) { set({ bye: m.text }); }
+  on_notice(m) { set((s) => ({ notices: [...s.notices, m] })); document.exitPointerLock?.(); }
+  on_announce(m) { set({ announce: m }); this.sound.call(); }
+  on_rules(m) { set({ rules: m.rules }); }
+  on_account(m) { set({ account: m }); }
+  on_renamed(m) { this.you.name = m.name; set({ you: { ...this.you } }); }
+  on_mod(m) { set({ mod: m }); }
+  on_found(m) { set({ found: m.list }); }
+  on_link(m) { set({ resetLink: m }); }
+  on_toast(m) { toast(m.text, m.kind); if (m.kind === 'bad') this.sound.bad(); if (m.kind === 'call') this.sound.call(); }
+  on_paid(m) { set({ paid: { ...m, k: performance.now() } }); this.sound.paid(); }
+  on_chat(m) { set((s) => ({ chat: [...s.chat.slice(-60), { ...m, k: performance.now() }] })); const p = this.people.get(m.id); if (m.ch === 'near') { const o = m.id === this.you.id ? this.self : p?.o; if (o) this.bubble(o, m.text); } }
+  on_broken(m) { this.city.broken = new Set(m.list); }
+  on_calls(m) { this.calls = new Map(m.list.map((c) => [c.id, c])); this.callsChanged(); }
+  on_call(m) { this.calls.set(m.c.id, m.c); this.callsChanged(); }
+  on_uncall(m) { this.calls.delete(m.id); this.callsChanged(); }
+  // the thing to clean up during community work
+  litter(at) { const k = at ? `${at.x},${at.z}` : ''; if (k === this.litterKey) return; this.litterKey = k; this.litterObj?.removeFromParent(); this.litterObj = null; if (!at) return; const o = callObject({ kind: 'litter', x: at.x, z: at.z, id: 1 }, this.mats); this.litterObj = o; this.scene.add(o); }
+  callsChanged() { set({ calls: Object.fromEntries(this.calls) }); for (const [id, f] of this.callFx) if (!this.calls.has(id)) { f.root.removeFromParent(); f.root.traverse?.((o) => o.geometry?.dispose()); this.callFx.delete(id); } for (const c of this.calls.values()) { const at = `${c.x},${c.z},${c.step}`, was = this.callFx.get(c.id); if (was && c.legs && was.leg !== at) { was.root.removeFromParent(); this.callFx.delete(c.id); } if (this.callFx.has(c.id) || (c.kind === 'bins' && c.step)) continue; if (c.kind === 'blaze' || c.kind === 'leak') { const b = c.kind === 'blaze' ? new Blaze() : new Leak(); b.root.position.set(c.x, LAND, c.z); if (c.kind === 'leak') b.root.add(callObject({ ...c, x: 0, z: 0 }, this.mats)); this.scene.add(b.root); this.callFx.set(c.id, b); } else { const o = callObject(c, this.mats); if (o) { this.scene.add(o); this.callFx.set(c.id, { root: o, leg: at }); } } } }
+  // life after work
+  on_pose(m) { this.emote = m.a; }
+  on_phone(m) { set({ phone: m }); }
+  on_dm(m) { const other = m.m.from === this.you.id ? m.m.to : m.m.from; set((s) => ({ dms: s.dms?.id === other ? { ...s.dms, list: [...s.dms.list, m.m] } : s.dms })); if (m.m.from !== this.you.id) { this.sound.ring(); if (state.panel === 'phone' && state.dms?.id === other) this.net.send({ t: 'dmOpen', id: other }); else toast(`${m.name}: ${m.m.text}`, 'call'); } if (state.panel === 'phone') this.net.send({ t: 'phone' }); }
+  on_dms(m) { set({ dms: m }); }
+  on_lesson(m) { const was = state.lesson; set({ lesson: m.l }); if (m.l && (m.l.in || m.l.by === this.you.id) && (m.l.state !== was?.state || m.l.k !== was?.k)) document.exitPointerLock?.(); if (!m.l && this.emote === 'sit') this.emote = null; }
+  on_study(m) { set({ study: m, studyDone: null, panel: 'school' }); }
+  on_studyDone(m) { set({ study: null, studyDone: m }); }
+  on_marking(m) { set({ marking: m.list, markDone: null, panel: 'marking' }); document.exitPointerLock?.(); }
+  on_markDone(m) { set({ marking: null, markDone: m }); }
+  on_match(m) { const was = state.match; set({ match: m.m }); if (!m.m) this.ball.root.visible = false; if (this.you?.team && m.m?.state === 'play' && was?.state !== 'play') this.sound.whistle(); }
+  on_ball(m) { this.ball.at(m.b); }
+  on_goal(m) { set({ goal: { ...m, k: performance.now() } }); if (Math.hypot((this.walk?.x || 0) - PITCH.x, (this.walk?.z || 0) - PITCH.z) < 90) this.sound.whistle(); }
+  on_board(m) { set({ board: m }); }
+  on_events(m) { set({ events: m.list }); }
+  on_voice(m) { this.voice.answer(m); }
+  on_vpeers(m) { this.voice.people(m.list); }
+  on_vsig(m) { this.voice.hear(m); }
+  speaking(id, on) { const p = this.people.get(id); if (!p || p.talking === on) return; p.talking = on; const w = this.who.get(id); if (w) this.tag(p, w); }
+  // the camera looks where the ball will fly
+  kick() { if (!this.you?.team && !state.me?.team) return; this.walk.h = this.yaw; this.net.send({ t: 'kick', h: this.yaw, up: Math.max(0, 0.45 - this.pitch) * 1.4 }); if (Math.hypot(this.ball.to.x - this.walk.x, this.ball.to.z - this.walk.z) < PITCH.kick) this.sound.thump(); }
+  stagesNear(me) {
+    const want = new Set(); for (const e of state.events || []) { if (e.kind !== 'party' || e.state !== 'on') continue; const w = whereOf(e), h = w.home && plotInfo(e.plot); if (h) continue; want.add(e.id); if (!this.stages.has(e.id)) { const s = new Stage(this.mats); s.root.position.set(w.x, landY(w.x, w.z), w.z - 9); this.scene.add(s.root); this.stages.set(e.id, s); } }
+    for (const [id, s] of this.stages) if (!want.has(id)) { s.root.removeFromParent(); s.root.traverse((o) => { if (o.isMesh) o.geometry.dispose(); }); this.stages.delete(id); }
+    let near = 0; for (const e of state.events || []) if (e.kind === 'party' && e.state === 'on') { const w = whereOf(e), q = w.home ? plotInfo(e.plot) : w; near = Math.max(near, 1 - Math.hypot(q.x - me.x, q.z - me.z) / 75); } this.party = Math.max(0, near);
+  }
+  on_plot(m) { const h = this.homes.get(m.d.idx); if (h) h.set(m.d.pieces, m.d); set((s) => ({ plots: { ...s.plots, [m.d.idx]: { owner: m.d.owner, ownerName: m.d.ownerName, name: m.d.name, locked: m.d.locked, lock: m.d.lock, mates: m.d.mates, guests: m.d.guests, build: m.d.build, n: m.d.pieces.length } } })); }
+  on_pieces(m) { const h = this.homes.get(m.plot); if (h) h.set(h.pieces.filter((p) => !m.gone.includes(p.id)).concat(m.added)); if ((m.plot === this.you.plot || m.plot === this.build?.idx) && h) set((s) => ({ plots: { ...s.plots, [m.plot]: { ...s.plots[m.plot], n: h.pieces.length } } })); }
+  on_plotInfo(m) { const h = this.homes.get(m.idx); if (h?.meta) { h.meta.name = m.name; h.relock(m.locked); h.board(); } set((s) => ({ plots: { ...s.plots, [m.idx]: { ...s.plots[m.idx], name: m.name, locked: m.locked, lock: m.lock, mates: m.mates, guests: m.guests, build: m.build } } })); }
+  on_fix(m) { if (this.drive) { Object.assign(this.drive, { x: m.x, z: m.z, v: 0 }); return; } const w = this.walk; w.x = m.x; w.z = m.z; w.y = Math.max(m.y || 0, landY(m.x, m.z) + (roomAt(m.x, m.z)?.inside.base || 0)); w.vy = 0; if (m.hard) this.city.update(m.x, m.z, 3); }
+  on_in(m) { this.ride = m.v; set({ car: { id: m.v, type: m.type, seat: m.seat, siren: false, cond: m.cond ?? 100 }, near: null }); if (m.seat === 0) { this.drive = new Driver(m, specOf(m.type, m.cond ?? 100), CAR_SIZE[m.type]); this.yaw = m.h; } }
+  on_out(m) { this.drive = null; this.ride = null; this.sound.engine(null); Object.assign(this.walk, { x: m.x, z: m.z, h: m.h, y: landY(m.x, m.z), sp: 0, vy: 0, air: false }); set({ car: null }); }
+  on_hold(m) { this.holding = m.on ? { t: performance.now(), s: m.s, act: m.act } : null; set({ hold: this.holding }); }
+  on_hit() { set({ hitAt: performance.now() }); this.sound.bump(8); }
+  on_desk(m) { set({ desk: m, deskDone: null, panel: 'desk' }); document.exitPointerLock?.(); }
+  on_deskDone(m) { set({ deskDone: m, desk: null }); }
+  on_case(m) { set({ case: m, cured: null, panel: 'case' }); document.exitPointerLock?.(); }
+  on_cured(m) { set({ cured: m, case: null }); }
+  on_record(m) { set({ record: m }); }
+  on_medicine(m) { set({ medicine: m.n }); }
+  on_gov(m) { set({ gov: m }); }
+  on_theory(m) { set({ theory: m.list, theoryDone: null, panel: 'licences' }); }
+  on_theoryDone(m) { set({ theory: null, theoryDone: m, panel: 'licences' }); }
+  on_bag(m) { set({ bag: m.bag, wear: m.wear }); }
+  on_shops(m) { set({ shops: m.list }); this.rooms.shops = Object.fromEntries(m.list.map((s) => [s.id, s])); this.city.setShops(m.list); }
+  on_shop(m) { set({ shop: m }); }
+  on_deal(m) { set({ deal: m.on ? m : null }); if (m.on) document.exitPointerLock?.(); }
+  on_power(m) { this.city.setOut(m.blocks); }
+  on_dark(m) { this.dark = new Set(m.plots); }
+  on_cond(m) { if (this.drive && m.v === this.ride) { this.drive.spec = specOf(state.car.type, m.c); set({ car: { ...state.car, cond: m.c } }); } }
+  on_ledger(m) { set({ ledger: m.list }); }
+  on_mark(m) { this.pin = { ...m, until: performance.now() + 90000 }; }
+  on_s(m) {
+    const seen = new Set(); this.taskAt = m.g;
+    for (const [id, x, y, z, h, a, car, seat] of m.p) { seen.add(id); let p = this.people.get(id); if (!p) { const w = this.who.get(id); if (!w) continue; p = { o: new Person(this.people3, uniformFor(w)), k: new Track() }; p.o.wear(wearFor(w)); this.tag(p, w); this.scene.add(p.o.root); this.people.set(id, p); } p.k.add(m.now, x, y, z, h); p.a = a; p.car = car; p.seat = seat; }
+    for (const [id, p] of this.people) if (!seen.has(id)) { p.o.dispose(); this.people.delete(id); }
+    seen.clear(); for (const [id, type, color, x, z, h, v, st, siren, d, r, owner, cond] of m.v) { seen.add(id); let c = this.cars.get(id); if (!c) { c = { o: new Car(this.cars3, CAR_SPEC[type].style, LIVERY[type] || CAR_COLORS[color]), k: new Track(), type }; this.scene.add(c.o.root); this.cars.set(id, c); } c.k.add(m.now, x, 0, z, h, v, st); c.siren = !!siren; c.d = d; c.r = r; c.owner = owner; c.cond = cond; }
+    for (const [id, c] of this.cars) if (!seen.has(id)) { c.o.dispose(); this.cars.delete(id); }
+    seen.clear(); for (const [id, style, color, x, z, h, v, flag] of m.n) { seen.add(id); let c = this.npc.get(id); if (!c) { c = { o: new Car(this.cars3, style, this.cars3.npcColor(color)), k: new Track() }; this.scene.add(c.o.root); this.npc.set(id, c); } c.k.add(m.now, x, 0, z, h, v); c.flag = flag; }
+    for (const [id, c] of this.npc) if (!seen.has(id)) { c.o.dispose(); this.npc.delete(id); }
+    seen.clear(); for (const [id, x, z, h, a, y] of m.m) { seen.add(id); let p = this.movers.get(id); if (!p) { const c = this.calls.get(id); if (!c) continue; p = { o: new Person(this.people3, c.look), k: new Track() }; this.scene.add(p.o.root); this.movers.set(id, p); } p.k.add(m.now, x, landY(x, z) + y, z, h); p.a = a; }
+    for (const [id, p] of this.movers) if (!seen.has(id)) { p.o.dispose(); this.movers.delete(id); }
+  }
+  tag(p, w) { p.tag?.removeFromParent(); p.tag = nameTag(`${w.mayor ? 'Mayor ' : ''}${w.name}${p.talking ? '  \u25CF' : ''}`, w.id, p.talking ? '#7fe0a0' : w.mayor ? '#ffd35a' : w.team ? { red: '#ff8d73', blue: '#8dbcff' }[w.team] : w.dept ? deptColor(w.dept) : '#ffffff'); p.o.root.add(p.tag); }
+  bubble(o, text) { o.bub?.removeFromParent(); const s = nameTag(text.length > 42 ? `${text.slice(0, 41)}…` : text, '', '#ffffff'); s.position.y = 2.32; o.root.add(s); o.bub = s; clearTimeout(o.bt); o.bt = setTimeout(() => s.removeFromParent(), 6000); }
+
+  /* ---------- homes near us ---------- */
+  block(i, j, on) { const ids = plotsOfBlock(i, j); if (on) { const want = []; for (const idx of ids) if (!this.homes.has(idx)) { const h = new HomeView({ scene: this.scene, mats: this.mats, furn: this.furn, trees: this.trees, idx }); h.onBuilt = (n, on) => this.city.setBuilt(n, on); this.homes.set(idx, h); want.push(idx); } if (want.length) this.askPlots(want); } else for (const idx of ids) { if (this.build && idx === this.build.idx) continue; this.homes.get(idx)?.dispose(); this.homes.delete(idx); } }
+  askPlots(ids) { this.net?.send({ t: 'plots', ids }); }
+
+  /* ---------- input ---------- */
+  key(code, down) {
+    this.keys[code] = down; if (code === 'KeyT' && this.voice.on) this.voice.push(down); if (!down) { if (code === 'KeyE' && this.eHold) { this.eHold = false; this.net.send({ t: 'hold', on: false }); } return; }
+    if (this.build) { if (code === 'KeyB') this.closeBuild(); else if (!this.build.key(code) && code === 'Escape') this.closeBuild(); return; }
+    if (code === 'KeyE') this.use('E'); else if (code === 'KeyF') this.use('F'); else if (code === 'KeyG' && state.car?.seat === 0) { const c = this.cars.get(this.ride), on = !c?.siren; this.net.send({ t: 'siren', on }); set({ car: { ...state.car, siren: on } }); } else if (code === 'KeyB') this.openBuild(); else if (['KeyW', 'KeyA', 'KeyS', 'KeyD'].includes(code)) this.emote = null;
+  }
+  use(k) { const n = state.near; if (this.down) return; if (k === 'F') { if (this.ride) this.net.send({ t: 'exit' }); else if (n?.car) this.net.send({ t: 'enter', v: n.car.id }); return; } if (!n?.e) return; if (n.e.kick) this.kick(); else if (n.e.hold) { this.eHold = true; this.net.send({ t: 'hold', on: true, ...(n.e.hold === true ? {} : n.e.hold) }); } else if (n.e.send) this.net.send(n.e.send); else if (n.e.panel) { set({ panel: n.e.panel, target: n.e.target ?? null }); document.exitPointerLock?.(); } }
+  bag() { return state.bag; }
+  play(e) { if (this.ride) return; this.emote = e; this.net.send({ t: 'emote', e }); }
+  look(dx, dy) { if (this.build) { this.build.turn(dx, dy); return; } this.yaw -= dx * 0.0024; this.pitch = Math.max(-0.35, Math.min(1.2, this.pitch + dy * 0.0021)); this.looked = performance.now(); }
+  wheel(d) { if (this.build) this.build.zoom(d); else this.dist = Math.max(1.6, Math.min(11, this.dist * (d > 0 ? 1.12 : 0.89))); }
+  openBuild() { if (this.ride || this.down) return; const at = plotAt(this.walk.x, this.walk.z), mate = at !== this.you.plot && (state.me?.homes || []).some((h) => h.plot === at && h.build), idx = mate ? at : this.you.plot, p = plotInfo(idx); if (Math.hypot(this.walk.x - p.x, this.walk.z - p.z) > 40) { this.say(`Go to your plot to build: ${p.address}`, 'bad'); return; } document.exitPointerLock?.(); this.build = new Builder(this, idx); set({ panel: null }); this.build.tell(); }
+  closeBuild() { if (!this.build) return; this.build.close(); this.build = null; set({ build: null }); }
+
+  /* ---------- every frame ---------- */
+  resize(w, h) { this.w = w; this.h = h; this.renderer.setPixelRatio(Math.min(globalThis.devicePixelRatio || 1, this.q.ratio)); this.renderer.setSize(w, h, false); this.cam.aspect = w / h; this.cam.updateProjectionMatrix(); }
+  start() { let last = performance.now(), n = 0, at = last; const loop = (now) => { this.raf = requestAnimationFrame(loop); const dt = Math.min(0.1, (now - last) / 1000); last = now; n++; if (now - at > 1000) { if (Math.abs(state.fps - n) > 3) set({ fps: n }); n = 0; at = now; } this.frame(dt); }; this.raf = requestAnimationFrame(loop); }
+  stop() { cancelAnimationFrame(this.raf); this.voice.off(); this.net?.close(); this.sound.c?.close(); this.renderer.dispose(); }
+  frame(dt) {
+    this.t += dt; this.pad?.update(dt); if (!this.walk) return; const server = (this.net ? this.net.now() : Date.now()) / 1000, at = server * 1000 - DELAY; this.move(dt); const me = this.drive || this.walk;
+    if (this.ride && !this.drive) { const c = this.cars.get(this.ride)?.k.at(at); if (c) Object.assign(this.walk, { x: c.x, z: c.z, h: c.h }); }
+    if (!this.city.update(me.x, me.z, this.ready ? 1 : 4)) { if (!this.ready) set({ loading: Math.min(95, 100 * (this.city.blocks.size / (2 * Math.min(this.q.radius, this.city.rings) + 1) ** 2)) }); } else if (!this.ready) { this.ready = true; set({ loading: 100 }); }
+    this.others(dt, at); this.city.animate(server); if (this.ready) this.rooms.update(this.t, dt, this.city.blocks, me.x, me.z, [...(this.ride ? [] : [this.walk]), ...[...this.people.values()].filter((p) => !p.car).map((p) => p.o.root.position), ...[...this.movers.values()].map((p) => p.o.root.position)]); for (const f of this.callFx.values()) f.update?.(this.t); this.strollers(dt, server);
+    const hour = this.build?.day ? 11 : this.hourFix ?? dayTime(server); if (this.build) this.build.camera(this.cam, dt, this.keys); else this.camera(dt); this.sky.update(hour, this.build ? { x: this.build.info.x, z: this.build.info.z } : me, this.t); if (Math.abs((this.wasNight ?? -1) - this.sky.night) > 0.01) { this.wasNight = this.sky.night; this.mats.setNight(this.sky.night); this.cars3.setNight(this.sky.night); this.trees.setNight(this.sky.night); }
+    this.lights(me); this.ball.update(dt); for (const s of this.stages.values()) s.update(server, this.sky.night); this.sound.music(this.party || 0, server); this.voice.update(); this.build?.update(this.cam); this.homesNear(dt, me); this.markers(me);
+    if (this.t - (this.slow || -1) > 0.15) { this.slow = this.t; this.look4(me, hour); this.stagesNear(me); }
+    if (this.t - this.sent > 0.1) { this.sent = this.t; this.tellServer(); }
+    this.renderer.render(this.scene, this.cam);
+  }
+  move(dt) {
+    const k = this.keys, q = this.stick, lim = (v) => Math.max(-1, Math.min(1, v)), s = lim((k.KeyA || k.ArrowLeft ? 1 : 0) - (k.KeyD || k.ArrowRight ? 1 : 0) - q.x); let f = lim((k.KeyW || k.ArrowUp ? 1 : 0) - (k.KeyS || k.ArrowDown ? 1 : 0) + (this.drive ? 0 : q.y)); if (this.drive && q.gas !== null) f = lim(q.gas); if (q.x || q.y) this.emote = null;
+    if (this.drive) { const d = this.drive, others = []; for (const [id, c] of this.cars) if (id !== this.ride && !c.o.gone) { const p = c.o.root.position; if (Math.hypot(p.x - d.x, p.z - d.z) < 12) this.discs(others, p, c.o); } for (const c of this.npc.values()) { const p = c.o.root.position; if (Math.hypot(p.x - d.x, p.z - d.z) < 12) this.discs(others, p, c.o); } d.bump = 0; d.step(dt, this.build ? 0 : f, this.build ? 0 : s, !!k.Space, others, this.homes); if (d.bump > 2) { this.sound.bump(d.bump); if (d.bump > 3) this.net.send({ t: 'bump', f: +d.bump.toFixed(1) }); } this.sound.engine(d.v, f > 0); if (performance.now() - this.looked > 1400 && Math.abs(d.v) > 2) this.yaw = lerpA(this.yaw, d.v < -1 ? d.h : d.h, Math.min(1, 2.6 * dt)); const c = this.cars.get(this.ride); if (c) { c.o.root.position.set(d.x, landY(d.x, d.z), d.z); c.o.root.rotation.y = d.h; c.o.update(dt, d.v, d.st, c.siren, this.t); } return; }
+    const lead = state.me?.cuffed && this.people.get(state.me.cuffed); if (lead && !this.ride) { const r = lead.o.root, w = this.walk, h = r.rotation.y, x = r.position.x - Math.sin(h) * 1.1 + Math.cos(h) * 0.4, z = r.position.z - Math.cos(h) * 1.1 - Math.sin(h) * 0.4, d = Math.hypot(x - w.x, z - w.z); w.sp = Math.min(6.4, d / Math.max(dt, 0.02)); const f = Math.min(1, 9 * dt); w.x += (x - w.x) * f; w.z += (z - w.z) * f; w.y = r.position.y; w.h = lerpA(w.h, h, f); w.sp = Math.min(6.4, (d * f) / Math.max(dt, 0.001)); return; }
+    if (this.ride || this.build || this.down) { this.walk.step(dt, { x: 0, z: 0 }, false, false, this.homes); return; }
+    const m = Math.hypot(f, s), l = Math.max(1, m), run = !!(k.ShiftLeft || k.ShiftRight) || Math.hypot(q.x, q.y) > 0.96, sin = Math.sin(this.yaw), cos = Math.cos(this.yaw); // the camera looks along (sin, cos)
+    const w = { x: ((sin * f + cos * s) / l) * (f || s ? 1 : 0), z: ((cos * f - sin * s) / l) * (f || s ? 1 : 0) }; if (this.holding) { w.x = w.z = 0; } const n = Math.max(1, Math.ceil(dt / 0.034)); for (let i = 0; i < n; i++) this.walk.step(dt / n, w, run, !!k.Space && !i, this.homes);
+    this.foot = (this.foot || 0) + this.walk.sp * dt; if (this.foot > (this.walk.sp > 3 ? 1.5 : 0.78) && !this.walk.air) { this.foot = 0; this.sound.step(landY(this.walk.x, this.walk.z) > 0); }
+  }
+  disc1(p, o) { const out = []; this.discs(out, p, o); return out; }
+  discs(out, p, o) { const L = o.T.L, r = o.T.W / 2; for (const q of [-(L / 2 - r), 0, L / 2 - r]) out.push({ x: p.x + Math.sin(o.root.rotation.y) * q, z: p.z + Math.cos(o.root.rotation.y) * q, r }); }
+  moveName() { if (this.down) return 'down'; if (this.holding) return { patient: 'crouch', downed: 'crouch', thief: 'talk', reckless: 'note', report: 'note', inspect: 'note', light: 'work', pothole: 'crouch', debris: 'work', blaze: 'work', parcel: 'work', leak: 'crouch', powercut: 'work', meter: 'note', bins: 'work' }[this.calls.get(state.me?.task)?.kind] || 'work'; const s = this.walk.sp; return s > 3.2 ? 'run' : s > 0.25 ? 'walk' : this.emote || 'idle'; }
+  others(dt, at) {
+    if (this.self) { const w = this.walk; this.self.root.visible = !this.ride && !(this.build) && this.dist > 0.9; this.self.root.position.set(w.x, w.y, w.z); this.self.root.rotation.y = w.h; const a = this.moveName(); if (a !== this.self.a) this.self.play(a); this.self.update(dt, w.sp); }
+    const crowd = (p, vis) => { const s = p.k.at(at); if (!s) return; const r = p.o.root, d = Math.hypot(r.position.x - s.x, r.position.z - s.z); p.sp = THREE.MathUtils.damp(p.sp || 0, dt > 0 ? Math.min(8, d / dt) : 0, 9, dt); r.position.set(s.x, Math.max(s.y, landY(s.x, s.z)), s.z); r.rotation.y = s.h; r.visible = vis; const a = (p.a === 'walk' || p.a === 'run') && p.sp < 0.15 ? 'idle' : p.a; if (a !== p.o.a) p.o.play(a); if (vis) p.o.watch(this.cam, dt, p.sp); };
+    for (const p of this.people.values()) crowd(p, !p.car); for (const p of this.movers.values()) crowd(p, true);
+    let siren = 0; const roll = (c, id) => { if (id === this.ride && this.drive) { if (c.siren) siren = 1; return; } const s = c.k.at(at); if (!s) return; c.o.root.position.set(s.x, landY(s.x, s.z), s.z); c.o.root.rotation.y = s.h; const d = Math.hypot(s.x - this.cam.position.x, s.z - this.cam.position.z); c.o.root.visible = d < 260; c.o.update(dt, s.v, s.st, c.siren || (c.flag === 1 && false), this.t); if (c.siren) siren = Math.max(siren, 1 - d / 160); };
+    for (const [id, c] of this.cars) roll(c, id); for (const c of this.npc.values()) roll(c); this.sound.siren(Math.max(0, siren));
+  }
+  // passers-by: the same for everyone, because they only depend on the shared clock
+  strollers(dt, t) {
+    const me = this.walk && (this.drive || this.walk), R = this.city.rings; if (this.t - (this.strollAt ?? -9) > 1.2) { this.strollAt = this.t; const l = []; const ci = Math.round(me.x / P), cj = Math.round(me.z / P); for (let i = ci - 1; i <= ci + 1; i++) for (let j = cj - 1; j <= cj + 1; j++) { if (Math.max(Math.abs(i), Math.abs(j)) > R) continue; for (let n = 0; n < (Math.max(Math.abs(i), Math.abs(j)) < 2 ? 5 : 2); n++) { const s = this.stroll(i, j, n, t); l.push({ i, j, n, d: Math.hypot(s.x - me.x, s.z - me.z) }); } } l.sort((a, b) => a.d - b.d); const keep = new Map(l.slice(0, this.q.walkers).map((s) => [`${s.i},${s.j},${s.n}`, s])); this.walkers = this.walkers.filter((w) => { if (keep.has(w.k)) { keep.delete(w.k); return true; } w.o.dispose(); return false; }); for (const [k, s] of keep) { const o = new Person(this.people3, LOOKS[Math.floor(hash2(s.i * 9 + s.n, s.j, 8) * LOOKS.length)]); o.a = 'walk'; this.scene.add(o.root); this.walkers.push({ ...s, k, o }); } }
+    for (const w of this.walkers) { const s = this.stroll(w.i, w.j, w.n, t); w.o.root.position.set(s.x, LAND, s.z); w.o.root.rotation.y = lerpA(w.o.root.rotation.y, s.h, Math.min(1, 6 * dt)); if (w.o.a !== 'walk') w.o.play('walk'); w.o.root.visible = true; w.o.watch(this.cam, dt, s.v); }
+  }
+  stroll(i, j, n, t) { const e = INNER + 1.1 + hash2(i + n, j, 11) * 0.7, side = 2 * e, v = 1.05 + hash2(i, j + n, 12) * 0.5, dir = n % 2 ? 1 : -1; let s = (((t * v * dir + hash2(i * 3 + n, j, 13) * side * 4) % (side * 4)) + side * 4) % (side * 4); const k = Math.floor(s / side), q = s - k * side - e; const [x, z, h] = [[q, e, Math.PI / 2], [e, -q, Math.PI], [-q, -e, -Math.PI / 2], [-e, q, 0]][k]; return { x: i * P + x, z: j * P + z, h: dir > 0 ? h : h + Math.PI, v }; }
+  camera(dt) {
+    const d = this.drive, r = !d && this.ride, me = d || this.walk, long = this.ride ? CAR_SIZE[state.car?.type]?.[1] || 5 : 0, want = this.ride ? long * 0.75 + this.dist * 0.75 : this.dist, up = this.ride ? 1.5 : 1.52, inside = !this.ride && (this.indoors(me) || roomAt(me.x, me.z)); const p = this.pitch + (inside ? 0.16 : 0) + (this.ride ? -0.02 : 0); if (r) this.yaw = lerpA(this.yaw, me.h, Math.min(1, 1.5 * dt));
+    const a = { x: me.x, y: (this.walk && !d ? this.walk.y : landY(me.x, me.z)) + up, z: me.z }; const dir = { x: -Math.sin(this.yaw) * Math.cos(p), y: Math.sin(p), z: -Math.cos(this.yaw) * Math.cos(p) }, side = this.ride || inside ? 0 : 0.38; a.x -= Math.cos(this.yaw) * side; a.z += Math.sin(this.yaw) * side; const L = inside ? Math.min(want, 4.2) : want, b = { x: a.x + dir.x * L, y: Math.max(0.35, a.y + dir.y * L), z: a.z + dir.z * L }; const solids = around(me.x, me.z, this.homes, 16).filter((s) => !s.carOnly && s.y1 - s.y0 > 1.6 && s.x1 - s.x0 + s.z1 - s.z0 > 1.2); for (const [id, c] of this.cars) if (id !== this.ride) { const q = c.o.root.position; if (Math.hypot(q.x - me.x, q.z - me.z) < 14) { const h = c.o.T.H || 1.5; for (const e of this.disc1(q, c.o)) solids.push({ x0: e.x - e.r, x1: e.x + e.r, z0: e.z - e.r, z1: e.z + e.r, y0: 0, y1: h }); } } const f = Math.max(0.12, clearTo(a, b, solids) - 0.04); this.cf = f < (this.cf ?? 1) ? f : THREE.MathUtils.damp(this.cf ?? 1, f, 5, dt); const y = THREE.MathUtils.damp(this.cy ?? a.y, a.y, 14, dt); this.cy = y;
+    this.cam.position.set(a.x + (b.x - a.x) * this.cf, y + (b.y - a.y) * this.cf, a.z + (b.z - a.z) * this.cf); this.cam.lookAt(a.x, y, a.z); const fov = 58 + (d ? Math.min(14, Math.abs(d.v) * 0.32) : 0); if (Math.abs(fov - this.cam.fov) > 0.1) { this.cam.fov = lerp(this.cam.fov, fov, Math.min(1, 4 * dt)); this.cam.updateProjectionMatrix(); }
+  }
+  // the home we are inside of, if there is a roof or a floor over our head
+  indoors(me) { const idx = plotAt(me.x, me.z), h = idx >= 0 && this.homes.get(idx); if (!h || !h.pieces.length) return null; const [u, v] = toLocal(plotInfo(idx), me.x, me.z), f = h.shape.floors.some((q) => q.y < 7 && u > q.b[0] - 0.1 && u < q.b[2] + 0.1 && v > q.b[1] - 0.1 && v < q.b[3] + 0.1 && Math.abs(q.y + LAND - me.y) < 0.8 && q.y >= 0.1); return f ? h : null; }
+  homesNear(dt, me) { const inn = !this.build && !this.ride && this.indoors(this.walk); for (const [idx, h] of this.homes) { const far = Math.hypot(h.info.x - me.x, h.info.z - me.z), [u, v] = toLocal(h.info, this.walk.x, this.walk.z); h.update(dt, this.ride ? 99 : u, this.ride ? 99 : this.walk.y - LAND, v, far < this.q.homes || !!this.build); if (!(this.build && idx === this.build.idx)) h.show(h === inn ? Math.floor((this.walk.y - LAND + 0.4) / 3) : 9); } }
+  lights(me) {
+    const n = this.sky.night; if (this.dark && this.t - (this.darkAt ?? -9) > 1) { this.darkAt = this.t; for (const [idx, h] of this.homes) h.power(!this.dark.has(idx) && !this.city.out.has(`${h.info.i},${h.info.j}`)); } if (this.t - (this.lampAt ?? -9) > 0.4) { this.lampAt = this.t; const l = n > 0.08 ? this.city.nearLamps(me.x, me.z, 5) : []; const home = []; for (const h of this.homes.values()) if (!h.off && Math.hypot(h.info.x - me.x, h.info.z - me.z) < 40) for (const q of h.lights) { const f = h.info.rot === 2 ? -1 : 1; home.push({ x: h.info.x + q.x * f, y: q.y + LAND, z: h.info.z + q.z * f, c: q.c, home: true }); } const room = this.ride ? [] : this.rooms.lampsNear(me.x, me.z); if (room.length) { home.length = 0; home.push(...room); } home.sort((a, b) => Math.hypot(a.x - me.x, a.z - me.z) - Math.hypot(b.x - me.x, b.z - me.z)); const all = [...home.slice(0, room.length ? 5 : l.length ? 3 : 5), ...l]; this.lamps.forEach((q, i) => { const s = all[i]; q.userData.on = !!s; if (!s) return; q.position.set(s.x, s.y, s.z); q.color.set(s.c || '#ffd49a'); q.distance = s.room ? 17 : s.home ? 11 : 24; q.userData.k = s.room ? 19 : s.home ? 9 : 85; }); }
+    for (const q of this.lamps) q.intensity = q.userData.on ? q.userData.k * (q.userData.k < 20 ? 0.35 + 0.65 * n : n) : 0;
+    const c = this.drive; this.beams.forEach((b, i) => { b.intensity = c && n > 0.1 ? 90 * n : 0; if (!c) return; const L = CAR_SIZE[state.car.type][1] / 2, s = (i ? 1 : -1) * 0.65, sx = Math.sin(c.h), cx = Math.cos(c.h); b.position.set(c.x + sx * L + cx * s, 0.8, c.z + cx * L - sx * s); b.target.position.set(c.x + sx * (L + 20) + cx * s * 2, 0.2, c.z + cx * (L + 20) - sx * s * 2); });
+  }
+  markers(me) {
+    for (const k of this.marks) { const r = k.m.root; r.visible = Math.hypot(r.position.x - me.x, r.position.z - me.z) < 90 && !this.build; if (r.visible) k.m.update(this.t); }
+    const c = this.calls.get(state.me?.task), pin = this.pin && performance.now() < this.pin.until && !this.ride && !this.holding && Math.hypot(this.pin.x - me.x, this.pin.z - me.z) > 4 && !(c && c.step) ? this.pin : null; let g = null; if (pin) g = pin; else if (c) g = this.callSpot(c); else if (state.me?.labour?.at) g = state.me.labour.at; else if (state.me?.test && this.ride === state.me.test.car) g = state.me.test.next; else if (state.me?.race) g = state.me.race.next; else if (state.waypoint) g = state.waypoint; this.goalAt = g; this.goal.root.visible = !!g && !this.build; if (g) { const far = Math.hypot(g.x - me.x, g.z - me.z) > 9; this.goal.beam.visible = this.goal.pin.visible = far; this.goal.at(g.x, groundY(g), g.z); this.goal.update(this.t); } if (this.pin && (this.ride || !pin)) this.pin = null; if (state.waypoint && Math.hypot(state.waypoint.x - me.x, state.waypoint.z - me.z) < 6) set({ waypoint: null });
+    const on = this.holding && c?.kind === 'blaze'; this.spray.root.visible = !!on; if (on) { const w = this.walk; w.h = Math.atan2(c.x - w.x, c.z - w.z); this.spray.update(this.t, { x: w.x + Math.sin(w.h) * 0.5, y: w.y + 1.15, z: w.z + Math.cos(w.h) * 0.5 }, { x: c.x, y: LAND + 1.2, z: c.z }); }
+  }
+  callSpot(c) { const t = c.id === state.me?.task && this.taskAt; return t ? { x: t[0], z: t[1] } : spotOf(c); }
+  // what can be done here with E and F
+  look4(me, hour) {
+    let e = null, car = null; const s = state.me, near = (q, r) => Math.hypot(q.x - me.x, q.z - me.z) <= r, c = this.calls.get(s?.task);
+    if (!this.down && !this.build && s) {
+      const st = c && TASKS[c.kind].steps[c.step]; const g = c && this.callSpot(c); if (st && !st.auto && near(g, st.r) && (!this.ride || st.car)) e = { label: st.act, hold: true };
+      if (!e && !this.ride) {
+        if (s.dept === 'gov' && near(PLACES.gov.desk, 3.6)) e = { label: 'Take the next application', send: { t: 'deskNext' } };
+        if (!e && s.team && state.match?.state === 'play' && near(this.ball.to, 1.9)) e = { label: 'Kick the ball', kick: true };
+        if (!e) e = pointNear(this, me, s, state);
+        for (const d of Object.keys(DEPTS)) if (!e && near(PLACES[d].duty, d === 'courier' ? 4 : 2.6)) e = s.dept === d ? { label: `${DEPTS[d].name} desk`, panel: 'jobs' } : s.dept ? null : { label: `Work here: ${DEPTS[d].role}`, panel: 'duty', target: d };
+        if (!e && near(PLACES.dealer.duty, 5)) e = { label: 'Look at cars', panel: 'dealer' };
+        if (!e) { let b = 3; for (const [id, p] of this.people) { const d = p.o.root.position.distanceTo(this.self.root.position); if (!p.car && d < b) { b = d; const q = this.who.get(id); e = q?.wanted && s.dept === 'police' && !s.escort ? { label: `Arrest ${q.name}`, hold: { k: 'arrest', id } } : { label: `${q?.name || 'Citizen'} (#${id})`, panel: 'person', target: id }; } } }
+        let b = 4.6; for (const [id, q] of this.cars) { const p = q.o.root.position, d = Math.hypot(p.x - me.x, p.z - me.z) - q.o.T.L / 2 + 1.6, mine = q.owner === this.you.id || s.test?.car === id || (s.dept && q.type === carOf(s.dept, s.post)); if (d < b && (q.d ? !q.r : mine)) { b = d; car = { id, label: q.d ? 'Get in as passenger' : 'Drive' }; } }
+      }
+    }
+    const key = JSON.stringify([e, car]); if (key !== this.nearKey) { this.nearKey = key; set({ near: e || car ? { e, car } : null }); } const place = placeName(me.x, me.z), kmh = this.drive ? Math.round(Math.abs(this.drive.v) * 3.6) : null; if (place !== state.place || Math.abs(hour - state.hour) > 0.016 || kmh !== state.kmh) set({ place, hour, kmh });
+  }
+  tellServer() { if (!this.net || this.down || state.me?.cuffed) return; const d = this.drive, w = this.walk; if (this.ride && !d) return; if (d) this.net.send({ t: 'mv', v: 1, x: +d.x.toFixed(2), z: +d.z.toFixed(2), h: +(d.h % 6.28319).toFixed(3), sp: +d.v.toFixed(2), st: +d.st.toFixed(2) }); else this.net.send({ t: 'mv', x: +w.x.toFixed(2), y: +w.y.toFixed(2), z: +w.z.toFixed(2), h: +(w.h % 6.28319).toFixed(3), a: this.moveName(), sp: +w.sp.toFixed(2) }); }
+}
+const specOf = (type, cond) => ({ ...CAR_SPEC[type], vmax: CAR_SPEC[type].vmax * slowOf(cond) });
+const LIVERY = { taxi: '#e2b21a', utility: '#2f6f8f', gov: '#1e1e22', courier: '#e8e8e4', school: '#e0a51c' };
+export { SPAWN };

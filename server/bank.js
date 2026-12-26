@@ -1,0 +1,105 @@
+// Money only ever changes here, inside a database transaction, with a line in the ledger.
+import { START_MONEY } from '../shared/jobs.js';
+import { wageFor, cutOf } from '../shared/government.js';
+import { REFUND, priceOf, CARS, CAR_COLORS } from '../shared/catalog.js';
+
+// Every transaction touches the citizen's row before the city's, so two of them can never wait on each other.
+export class Refused extends Error {}
+const whole = (n) => { if (!Number.isSafeInteger(n)) throw new Refused('Amounts are whole numbers'); return n; };
+
+export async function change(t, id, delta, reason) {
+  whole(delta);
+  const [r] = await t.q('UPDATE citizens SET money = money + $1 WHERE id = $2 AND money + $1 >= 0 RETURNING money', [delta, id]);
+  if (!r) throw new Refused('You do not have enough money');
+  await t.q('INSERT INTO ledger (citizen_id, delta, balance, reason) VALUES ($1, $2, $3, $4)', [id, delta, r.money, reason]);
+  return r.money;
+}
+// The treasury is what the city really has. It never goes below zero: the state pays what is missing. Every change is counted by day and kind, for all citizens to read.
+export async function treasury(t, delta, kind = 'other') {
+  const [r] = await t.q('UPDATE city SET treasury = GREATEST(0, treasury + $1), grants = grants + GREATEST(0, -(treasury + $1)) WHERE id = 1 RETURNING treasury', [whole(delta)]);
+  if (delta) await t.q('INSERT INTO cityledger (day, kind, amount) VALUES (current_date, $1, $2) ON CONFLICT (day, kind) DO UPDATE SET amount = cityledger.amount + $2', [kind, delta]);
+  return r.treasury;
+}
+
+// A new citizen: number, money and plot in one step. The city row is locked, so numbers are handed out one by one, with no gaps.
+export async function enrol(db, { username, pass, name, look, email = null }) {
+  return db.tx(async (t) => {
+    const [c] = await t.q('SELECT next_citizen, next_plot FROM city WHERE id = 1 FOR UPDATE');
+    const [taken] = await t.q('SELECT id FROM citizens WHERE username_key = $1', [username.toLowerCase()]);
+    if (taken) throw new Refused('That username is taken');
+    const id = c.next_citizen, plot = c.next_plot;
+    await t.q('INSERT INTO citizens (id, username, username_key, pass, name, look, money, email, rules_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, now())', [id, username, username.toLowerCase(), pass, name, look, START_MONEY, email]);
+    await t.q('INSERT INTO ledger (citizen_id, delta, balance, reason) VALUES ($1, $2, $2, $3)', [id, START_MONEY, 'Welcome grant']);
+    await t.q('INSERT INTO plots (idx, citizen_id) VALUES ($1, $2)', [plot, id]);
+    await t.q('UPDATE city SET next_citizen = next_citizen + 1, next_plot = next_plot + 1 WHERE id = 1');
+    return { id, plot };
+  });
+}
+export const wage = (db, id, dept, base, reason, policy) => db.tx(async (t) => {
+  const [s] = await t.q('INSERT INTO service (citizen_id, dept) VALUES ($1, $2) ON CONFLICT (citizen_id, dept) DO UPDATE SET done = service.done RETURNING done', [id, dept]);
+  const [c] = await t.q('SELECT treasury FROM city WHERE id = 1'), { gross, tax, net } = wageFor(base, s.done, dept, policy, c.treasury);
+  const money = await change(t, id, net, reason);
+  await treasury(t, -gross, 'wages'); const left = await treasury(t, tax, 'tax');
+  const [n] = await t.q('UPDATE service SET done = done + 1, earned = earned + $3 WHERE citizen_id = $1 AND dept = $2 RETURNING done', [id, dept, net]);
+  return { money, net, tax, done: n.done, treasury: left, cut: cutOf(c.treasury) };
+});
+export const fee = (db, id, amount, reason, kind = 'fees') => db.tx(async (t) => { const money = await change(t, id, -amount, reason); await treasury(t, amount, kind); return money; });
+// money from the city, for a race won
+export const prize = (db, id, amount, reason) => db.tx(async (t) => { const money = await change(t, id, amount, reason); await treasury(t, -amount, 'events'); return money; });
+// a fine or a hospital bill takes what is there, never more
+export const feeUpTo = (db, id, amount, reason, kind = 'fines') => db.tx(async (t) => {
+  const [c] = await t.q('SELECT money FROM citizens WHERE id = $1 FOR UPDATE', [id]);
+  const a = Math.min(amount, c.money);
+  if (!a) return { money: c.money, paid: 0 };
+  const money = await change(t, id, -a, reason); await treasury(t, a, kind);
+  return { money, paid: a };
+});
+export const send = (db, from, to, amount) => db.tx(async (t) => {
+  if (whole(amount) < 1) throw new Refused('Send at least 1');
+  if (from === to) throw new Refused('That is you');
+  // lock both rows in number order so two payments crossing each other cannot block
+  const rows = await t.q('SELECT id, name FROM citizens WHERE id = ANY($1::int[]) ORDER BY id FOR UPDATE', [[from, to]]);
+  const b = rows.find((r) => r.id === to), a = rows.find((r) => r.id === from);
+  if (!b) throw new Refused('There is no citizen with that number');
+  const fromMoney = await change(t, from, -amount, `Paid to ${b.name} (#${to})`);
+  const toMoney = await change(t, to, amount, `Received from ${a.name} (#${from})`);
+  return { fromMoney, toMoney, toName: b.name };
+});
+
+const row = (r) => ({ id: r.id, t: r.t, x: r.x, z: r.z, l: r.l, r: r.r, c: r.c, w: r.w, d: r.d, paid: r.paid });
+export const loadPieces = async (db, plot) => (await db.q('SELECT * FROM pieces WHERE plot = $1 ORDER BY id', [plot])).map(row);
+const refund = (paid) => Math.floor(paid * REFUND);
+// pays for the new pieces, refunds the ones they replace, stores the lot; all or nothing
+// furniture bought in a shop is used first: it costs nothing here, and sells back for what the shop's wholesaler asked
+export const buyPieces = (db, id, plot, list, replaced, reason, bag = {}) => db.tx(async (t) => {
+  const left = { ...bag }, used = {}, paid = list.map((p) => { const k = `piece_${p.t}`; if (left[k] > 0) { left[k]--; used[k] = (used[k] || 0) + 1; return Math.floor(priceOf(p) * 0.5); } return priceOf(p); });
+  for (const [k, n] of Object.entries(used)) { const [u] = await t.q('UPDATE items SET qty = qty - $3 WHERE citizen_id = $1 AND item = $2 AND qty >= $3 RETURNING qty', [id, k, n]); if (!u) throw new Refused('Your things have just changed, try again'); }
+  let back = 0;
+  if (replaced.length) { const gone = await t.q('DELETE FROM pieces WHERE plot = $1 AND id = ANY($2::bigint[]) RETURNING paid', [plot, replaced]); if (gone.length !== replaced.length) throw new Refused('Your plot has just changed, try again'); back = gone.reduce((s, g) => s + refund(g.paid), 0); }
+  const free = { ...used }, cost = list.reduce((s, p) => (free[`piece_${p.t}`] > 0 ? (free[`piece_${p.t}`]--, s) : s + priceOf(p)), 0);
+  const money = back === cost ? (await t.q('SELECT money FROM citizens WHERE id = $1', [id]))[0].money : await change(t, id, back - cost, reason);
+  await treasury(t, cost - back, 'build');
+  const out = [];
+  for (let k = 0; k < list.length; k += 200) {
+    const part = list.slice(k, k + 200), args = [], vals = part.map((p, i) => { const n = args.length; args.push(plot, p.t, p.x, p.z, p.l, p.r, p.c, p.w, p.d, paid[k + i]); return `(${Array.from({ length: 10 }, (_, i) => `$${n + i + 1}`).join(',')})`; });
+    out.push(...(await t.q(`INSERT INTO pieces (plot, t, x, z, l, r, c, w, d, paid) VALUES ${vals.join(',')} RETURNING *`, args)).map(row));
+  }
+  return { money, pieces: out, cost: cost - back, used: Object.keys(used).length };
+});
+export const sellPieces = (db, id, plot, ids, reason) => db.tx(async (t) => {
+  const gone = await t.q('DELETE FROM pieces WHERE plot = $1 AND id = ANY($2::bigint[]) RETURNING id, paid', [plot, ids]);
+  const back = gone.reduce((s, g) => s + refund(g.paid), 0);
+  if (!gone.length) throw new Refused('That piece is already gone');
+  const money = back ? await change(t, id, back, reason) : (await t.q('SELECT money FROM citizens WHERE id = $1', [id]))[0].money;
+  await treasury(t, -back, 'build');
+  return { money, ids: gone.map((g) => g.id), back };
+});
+export const buyCar = (db, id, type, color) => db.tx(async (t) => {
+  const c = Object.hasOwn(CARS, type) && CARS[type];
+  if (!c || !Number.isInteger(color) || !CAR_COLORS[color]) throw new Refused('That car is not for sale');
+  const [n] = await t.q('SELECT count(*)::int AS n FROM cars WHERE citizen_id = $1', [id]);
+  if (n.n >= 5) throw new Refused('Your garage is full: five cars at most');
+  const money = await change(t, id, -c.price, `Bought a ${c.name}`); await treasury(t, c.price, 'build');
+  const [r] = await t.q('INSERT INTO cars (citizen_id, type, color) VALUES ($1, $2, $3) RETURNING id, type, color, impounded', [id, type, color]);
+  return { money, car: r };
+});

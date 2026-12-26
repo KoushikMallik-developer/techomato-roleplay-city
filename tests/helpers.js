@@ -1,0 +1,37 @@
+import WebSocket from 'ws';
+import { startApp } from '../server/app.js';
+import { plotInfo } from '../shared/city.js';
+
+export const URL_ = process.env.TEST_DATABASE_URL;
+export async function city(o = {}) {
+  if (!o.db && process.env.TEST_ALL_POSTGRES) o = { ...o, db: { url: URL_ } }; // every test against a real PostgreSQL: run them one at a time
+  if (o.db?.url) { const pg = (await import('pg')).default, k = new pg.Client(o.db.url); await k.connect(); await k.query('DROP SCHEMA public CASCADE; CREATE SCHEMA public'); await k.end(); } // the test database starts empty
+  const app = await startApp({ port: 0, host: '127.0.0.1', db: { memory: true, ...o.db }, log: o.log || ((...a) => { if (/fail/.test(String(a[0]))) console.error(...a); }), limits: { signUps: 1e6, tries: 1e6, mails: 1e6, ...o.limits }, game: o.game, mail: o.mail, link: o.link });
+  const base = `http://127.0.0.1:${app.port}`;
+  const post = async (p, body, h = {}) => { const r = await fetch(base + p, { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: base, ...h }, body: JSON.stringify(body) }); return { status: r.status, body: await r.json(), cookie: r.headers.getSetCookie()[0]?.split(';')[0], raw: r.headers.getSetCookie()[0] }; };
+  const signUp = (u, name = 'Test Citizen', more = {}) => post('/api/register', { username: u, password: 'correct horse', name, look: 'citizen_m1', agree: true, ...more });
+  return { app, base, post, signUp, game: app.game, db: app.db };
+}
+export class Client {
+  constructor(base, cookie, origin = base) {
+    this.log = []; this.waits = [];
+    this.ws = new WebSocket(`${base.replace('http', 'ws')}/ws`, { headers: { Cookie: cookie || '', Origin: origin } });
+    this.open = new Promise((ok, no) => { this.ws.on('open', ok); this.ws.on('unexpected-response', (_, r) => no(new Error(String(r.statusCode)))); this.ws.on('error', no); });
+    this.open.catch(() => {});
+    this.ws.on('message', (d) => { const m = JSON.parse(d); if (m.t === 'me') this.me = m; if (m.t === 'hello') this.hello = m; if (m.t === 's') this.snap = m; else this.log.push(m); this.waits = this.waits.filter((w) => !w(m)); });
+    this.closed = new Promise((ok) => { this.ws.on('close', (c) => ok(c)); });
+  }
+  send(m) { this.ws.send(JSON.stringify(m)); }
+  wait(f, ms = 4000) { const g = typeof f === 'string' ? (m) => m.t === f : f; return new Promise((ok, no) => { const t = setTimeout(() => no(new Error(`waited for ${f} in vain; last: ${JSON.stringify(this.log.slice(-4))}`)), ms); this.waits.push((m) => { if (!g(m)) return false; clearTimeout(t); ok(m); return true; }); }); }
+  ask(m, f, ms) { const w = this.wait(f, ms); this.send(m); return w; }
+  close() { this.ws.close(); return this.closed; }
+}
+export async function enter(c, u, name) { const r = await c.signUp(u, name); if (r.status !== 200) throw new Error(r.body.error); const k = new Client(c.base, r.cookie); const h = k.wait('hello'), m = k.wait('calls'); await k.open; await h; await m; k.id = r.body.id; k.cookie = r.cookie; return k; }
+// put a citizen somewhere without walking (test shortcut on the server side, not reachable from the network)
+export function put(c, k, x, z) { const p = c.game.players.get(k.id); p.x = x; p.z = z; return p; }
+export const atPlot = (c, k) => { const i = plotInfo(c.game.players.get(k.id).plot); return put(c, k, i.x, i.z); };
+export const bad = (m) => m.t === 'toast' && m.kind === 'bad';
+// a city whose clock only moves when the test says so
+export const still = (o = {}) => city({ ...o, game: { run: false, ...o.game } });
+export const run = async (c, ms, step = 100) => { for (let t = 0; t < ms; t += step) { c.game.step(c.game.last + step); await new Promise((r) => setImmediate(r)); } };
+export async function until(f, what = 'it', ms = 5000) { const end = Date.now() + ms; for (;;) { const v = await f(); if (v) return v; if (Date.now() > end) throw new Error(`waited for ${what} in vain`); await new Promise((r) => setTimeout(r, 10)); } }

@@ -1,0 +1,1 @@
+{"name":"citizens-visual-checks","private":true,"type":"module","dependencies":{"@napi-rs/canvas":"^1.2.0","esbuild":"^0.28.2","gl":"10.0.0-rc.3","jsdom":"^31.3.0","sharp":"^0.34.0"}}

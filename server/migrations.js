@@ -1,0 +1,80 @@
+// The shape of the city's records, in steps. Each step runs once per city, in order, so a saved city keeps everything after an update.
+// Never change a step that has been released: add a new one at the end.
+export const MIGRATIONS = [
+  // 1: the first playable city. Safe on a city saved before steps were counted.
+  `
+CREATE TABLE IF NOT EXISTS city (id int PRIMARY KEY CHECK (id = 1), next_citizen int NOT NULL, next_plot int NOT NULL, treasury bigint NOT NULL, grants bigint NOT NULL DEFAULT 0);
+INSERT INTO city (id, next_citizen, next_plot, treasury) VALUES (1, 1, 0, 1000000) ON CONFLICT DO NOTHING;
+CREATE TABLE IF NOT EXISTS citizens (
+  id int PRIMARY KEY CHECK (id > 0), username text NOT NULL, username_key text NOT NULL UNIQUE, pass text NOT NULL, name text NOT NULL, look text NOT NULL,
+  money bigint NOT NULL CHECK (money >= 0), hp int NOT NULL DEFAULT 100, x real, z real, created timestamptz NOT NULL DEFAULT now(), seen timestamptz NOT NULL DEFAULT now());
+CREATE TABLE IF NOT EXISTS sessions (token_hash text PRIMARY KEY, citizen_id int NOT NULL REFERENCES citizens(id) ON DELETE CASCADE, expires timestamptz NOT NULL);
+CREATE TABLE IF NOT EXISTS plots (idx int PRIMARY KEY, citizen_id int NOT NULL UNIQUE REFERENCES citizens(id), name text, locked boolean NOT NULL DEFAULT false);
+CREATE TABLE IF NOT EXISTS pieces (id bigserial PRIMARY KEY, plot int NOT NULL REFERENCES plots(idx) ON DELETE CASCADE, t text NOT NULL, x real NOT NULL, z real NOT NULL, l smallint NOT NULL, r smallint NOT NULL, c smallint NOT NULL, w smallint NOT NULL, d smallint NOT NULL, paid int NOT NULL);
+CREATE INDEX IF NOT EXISTS pieces_plot ON pieces(plot);
+CREATE TABLE IF NOT EXISTS cars (id bigserial PRIMARY KEY, citizen_id int NOT NULL REFERENCES citizens(id), type text NOT NULL, color smallint NOT NULL);
+CREATE INDEX IF NOT EXISTS cars_owner ON cars(citizen_id);
+CREATE TABLE IF NOT EXISTS ledger (id bigserial PRIMARY KEY, at timestamptz NOT NULL DEFAULT now(), citizen_id int NOT NULL REFERENCES citizens(id), delta bigint NOT NULL, balance bigint NOT NULL, reason text NOT NULL);
+CREATE INDEX IF NOT EXISTS ledger_citizen ON ledger(citizen_id, id DESC);
+CREATE TABLE IF NOT EXISTS service (citizen_id int NOT NULL REFERENCES citizens(id), dept text NOT NULL, done int NOT NULL DEFAULT 0, earned bigint NOT NULL DEFAULT 0, PRIMARY KEY (citizen_id, dept));
+CREATE TABLE IF NOT EXISTS requests (id bigserial PRIMARY KEY, citizen_id int NOT NULL REFERENCES citizens(id), kind text NOT NULL, body text NOT NULL, status text NOT NULL DEFAULT 'open', decided_by int, at timestamptz NOT NULL DEFAULT now());
+`,
+  // 2: safe to open. Roles, email, rules, blocking, reports and what moderators did.
+  `
+ALTER TABLE citizens ADD COLUMN role text NOT NULL DEFAULT 'citizen', ADD COLUMN email text, ADD COLUMN email_ok boolean NOT NULL DEFAULT false, ADD COLUMN muted_until timestamptz, ADD COLUMN banned_until timestamptz, ADD COLUMN ban_reason text, ADD COLUMN rules_at timestamptz, ADD COLUMN closed boolean NOT NULL DEFAULT false;
+CREATE UNIQUE INDEX citizens_email ON citizens (lower(email)) WHERE email IS NOT NULL AND email_ok;
+CREATE TABLE settings (key text PRIMARY KEY, value jsonb NOT NULL);
+CREATE TABLE tokens (hash text PRIMARY KEY, citizen_id int NOT NULL REFERENCES citizens(id) ON DELETE CASCADE, kind text NOT NULL, email text, expires timestamptz NOT NULL);
+CREATE TABLE blocks (citizen_id int NOT NULL REFERENCES citizens(id), other int NOT NULL REFERENCES citizens(id), PRIMARY KEY (citizen_id, other));
+CREATE TABLE reports (id bigserial PRIMARY KEY, by_id int NOT NULL REFERENCES citizens(id), about int NOT NULL REFERENCES citizens(id), kind text NOT NULL, body text NOT NULL, evidence jsonb NOT NULL DEFAULT '[]', status text NOT NULL DEFAULT 'open', closed_by int, answer text, at timestamptz NOT NULL DEFAULT now(), closed_at timestamptz);
+CREATE INDEX reports_open ON reports (status, id);
+CREATE TABLE modlog (id bigserial PRIMARY KEY, by_id int NOT NULL, about int, action text NOT NULL, note text NOT NULL DEFAULT '', at timestamptz NOT NULL DEFAULT now());
+CREATE INDEX modlog_about ON modlog (about, id DESC);
+CREATE TABLE notices (id bigserial PRIMARY KEY, citizen_id int NOT NULL REFERENCES citizens(id) ON DELETE CASCADE, title text NOT NULL, body text NOT NULL, at timestamptz NOT NULL DEFAULT now());
+`,
+  // 3: courts and care. Time to serve, records, impounded cars, hospital supplies.
+  `
+ALTER TABLE citizens ADD COLUMN jail int NOT NULL DEFAULT 0, ADD COLUMN labour int NOT NULL DEFAULT 0, ADD COLUMN wanted jsonb NOT NULL DEFAULT '[]';
+ALTER TABLE cars ADD COLUMN impounded boolean NOT NULL DEFAULT false;
+CREATE TABLE offences (id bigserial PRIMARY KEY, citizen_id int NOT NULL REFERENCES citizens(id), what text NOT NULL, outcome text NOT NULL, officer int, at timestamptz NOT NULL DEFAULT now());
+CREATE INDEX offences_citizen ON offences (citizen_id, id DESC);
+CREATE TABLE stock (place text NOT NULL, item text NOT NULL, qty int NOT NULL CHECK (qty >= 0), PRIMARY KEY (place, item));
+INSERT INTO stock VALUES ('hospital', 'medicine', 40);
+`,
+  // 4: a government. Mayor, elections, the city's own books, licences.
+  `
+ALTER TABLE city ADD COLUMN mayor int, ADD COLUMN mayor_until timestamptz, ADD COLUMN mayor_grants int NOT NULL DEFAULT 0;
+CREATE TABLE cityledger (day date NOT NULL, kind text NOT NULL, amount bigint NOT NULL, PRIMARY KEY (day, kind));
+CREATE TABLE citylog (id bigserial PRIMARY KEY, at timestamptz NOT NULL DEFAULT now(), citizen_id int, body text NOT NULL);
+CREATE TABLE elections (id serial PRIMARY KEY, state text NOT NULL DEFAULT 'open', made timestamptz NOT NULL, vote_from timestamptz NOT NULL, ends timestamptz NOT NULL, winner int);
+CREATE UNIQUE INDEX elections_open ON elections (state) WHERE state = 'open';
+CREATE TABLE candidates (election int NOT NULL REFERENCES elections(id), citizen_id int NOT NULL REFERENCES citizens(id), pitch text NOT NULL, votes int NOT NULL DEFAULT 0, PRIMARY KEY (election, citizen_id));
+CREATE TABLE voted (election int NOT NULL REFERENCES elections(id), citizen_id int NOT NULL REFERENCES citizens(id), PRIMARY KEY (election, citizen_id));
+CREATE TABLE petition (citizen_id int PRIMARY KEY REFERENCES citizens(id), at timestamptz NOT NULL DEFAULT now());
+CREATE TABLE licences (citizen_id int NOT NULL REFERENCES citizens(id), kind text NOT NULL, state text NOT NULL, points int NOT NULL DEFAULT 0, name text, at timestamptz NOT NULL DEFAULT now(), PRIMARY KEY (citizen_id, kind));
+`,
+  // 5: business. Things people carry, hunger, shops, savings and loans, bills, worn cars.
+  `
+ALTER TABLE citizens ADD COLUMN food real NOT NULL DEFAULT 80, ADD COLUMN drink real NOT NULL DEFAULT 80, ADD COLUMN wear jsonb NOT NULL DEFAULT '{}', ADD COLUMN savings bigint NOT NULL DEFAULT 0 CHECK (savings >= 0), ADD COLUMN loan bigint NOT NULL DEFAULT 0 CHECK (loan >= 0), ADD COLUMN bill int NOT NULL DEFAULT 0, ADD COLUMN autopay boolean NOT NULL DEFAULT true;
+ALTER TABLE cars ADD COLUMN cond real NOT NULL DEFAULT 100;
+CREATE TABLE items (citizen_id int NOT NULL REFERENCES citizens(id), item text NOT NULL, qty int NOT NULL CHECK (qty >= 0), PRIMARY KEY (citizen_id, item));
+CREATE TABLE shops (id int PRIMARY KEY, owner int UNIQUE REFERENCES citizens(id), kind text, name text, until timestamptz, till bigint NOT NULL DEFAULT 0 CHECK (till >= 0));
+INSERT INTO shops (id) VALUES (0), (1), (2), (3), (4), (5);
+CREATE TABLE shopstock (shop int NOT NULL REFERENCES shops(id), item text NOT NULL, qty int NOT NULL CHECK (qty >= 0), price int NOT NULL CHECK (price > 0), PRIMARY KEY (shop, item));
+CREATE TABLE freight (id bigserial PRIMARY KEY, shop int NOT NULL REFERENCES shops(id), item text NOT NULL, qty int NOT NULL, at timestamptz NOT NULL DEFAULT now());
+`,
+  // 6: a bigger life. Friends and messages, keys to a home, diplomas, sports, events.
+  `
+ALTER TABLE citizens ADD COLUMN dm_friends boolean NOT NULL DEFAULT false;
+CREATE TABLE friends (citizen_id int NOT NULL REFERENCES citizens(id), other int NOT NULL REFERENCES citizens(id), ok boolean NOT NULL DEFAULT false, PRIMARY KEY (citizen_id, other));
+CREATE INDEX friends_other ON friends (other);
+CREATE TABLE messages (id bigserial PRIMARY KEY, from_id int NOT NULL REFERENCES citizens(id), to_id int NOT NULL REFERENCES citizens(id), body text NOT NULL, at timestamptz NOT NULL DEFAULT now(), seen boolean NOT NULL DEFAULT false);
+CREATE INDEX messages_pair ON messages (LEAST(from_id, to_id), GREATEST(from_id, to_id), id DESC);
+CREATE INDEX messages_new ON messages (to_id) WHERE NOT seen;
+CREATE TABLE homekeys (plot int NOT NULL REFERENCES plots(idx), citizen_id int NOT NULL REFERENCES citizens(id), build boolean NOT NULL DEFAULT false, PRIMARY KEY (plot, citizen_id));
+CREATE TABLE diplomas (citizen_id int NOT NULL REFERENCES citizens(id), course text NOT NULL, at timestamptz NOT NULL DEFAULT now(), PRIMARY KEY (citizen_id, course));
+CREATE TABLE sport (citizen_id int PRIMARY KEY REFERENCES citizens(id), goals int NOT NULL DEFAULT 0, games int NOT NULL DEFAULT 0, wins int NOT NULL DEFAULT 0, lap real, street real, medals int NOT NULL DEFAULT 0);
+CREATE TABLE events (id bigserial PRIMARY KEY, by_id int REFERENCES citizens(id), kind text NOT NULL, name text NOT NULL, place text NOT NULL, at timestamptz NOT NULL, state text NOT NULL DEFAULT 'planned');
+CREATE INDEX events_open ON events (at) WHERE state = 'planned';
+`,
+];
