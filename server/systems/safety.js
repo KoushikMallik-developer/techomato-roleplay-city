@@ -46,7 +46,6 @@ const methods = {
 
 export default {
   methods,
-  whenDown: ['report', 'block', 'modAct', 'modOpen', 'modClose', 'modFind'],
   async start(g) { const [n] = await g.db.q("SELECT count(*)::int AS n FROM reports WHERE status = 'open'"); g.openReports = n.n; },
   async join(g, p, c) {
     if (c.banned_until && new Date(c.banned_until) > new Date()) throw new Refused('Removed from the city');

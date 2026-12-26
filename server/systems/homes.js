@@ -60,7 +60,6 @@ const methods = {
 };
 export default {
   methods,
-  whenDown: ['homes'],
   async start(g) { g.owned = new Set((await g.db.q('SELECT idx FROM plots WHERE citizen_id IS NOT NULL')).map((r) => r.idx)); await g.loadLots(); await g.openLots(); },
   async join(g, p) { await g.ownHomes(p); },
   hello(g, p, o) { o.lots = g.lotList(); },

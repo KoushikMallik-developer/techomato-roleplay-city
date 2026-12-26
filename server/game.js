@@ -1,6 +1,7 @@
 // The live city. The server owns everything that matters: who is where, what they own, which jobs are open and what they pay.
 import { P, INNER, LANE, ROAD_HALF, PLACES, SPAWN, nodePos, nearNode, plotInfo, plotGate, plotAt, blockPlan, blockType, ringsFor, busyRings, placeName } from '../shared/city.js';
 import { hold } from '../shared/edge.js';
+import { DOWN_MAY } from '../shared/care.js';
 import { DEPTS, TASKS, carOf, DESK_PAY, FEES, EMOTES, RULES, rankOf } from '../shared/jobs.js';
 import { COUNCIL, fineFor } from '../shared/government.js';
 import { titleOf } from '../shared/orgs.js';
@@ -29,6 +30,7 @@ const BILLS = [['Street lamps', 'Roads & Traffic', 180], ['Road signs', 'Roads &
 // buildings a parcel can go to, besides the homes of citizens
 const DOORS = ['gov', 'medical', 'police', 'fire', 'bank', 'school', 'sports', 'dealer', 'roads', 'utility', 'transport'].filter((k) => PLACES[k]?.door);
 
+export const knows = () => Object.keys(ACTIONS); // every kind of message a citizen can send
 export class Game {
   constructor(db, { log = console.log, mail } = {}) {
     this.mail = mail instanceof Mailer ? mail : new Mailer(mail); this.conf = { ...DEFAULTS }; this.policy = { ...COUNCIL };
@@ -118,8 +120,8 @@ export class Game {
   async act(p, m) {
     const f = Object.hasOwn(ACTIONS, m?.t) && ACTIONS[m.t];
     if (!f || this.players.get(p.id) !== p) return;
+    if (p.downed && !DOWN_MAY.has(m.t)) throw new Refused('You are knocked out. You can only call the medical staff.');
     this.hookNow('before', p, m);
-    if (p.downed && !WHEN_DOWN.has(m.t)) throw new Refused('You are knocked out');
     await f.call(this, p, m);
   }
 
@@ -189,7 +191,7 @@ export class Game {
     const T = TASKS[kind], c = { id: this.nextId++, kind, dept: T.dept, step: 0, taken: null, at: Date.now(), a: 'idle', h: 0, ...o };
     c.place = o.place || placeName(c.x, c.z);
     this.calls.set(c.id, c); this.pushCall(c);
-    for (const p of this.onDuty(c.dept)) if (!p.task && (!T.post || T.post === p.post)) this.toast(p, `${T.title}: ${c.place}`, 'call');
+    for (const p of this.onDuty(c.dept)) if (!p.task && !p.downed && (!T.post || T.post === p.post)) this.toast(p, `${T.title}: ${c.place}`, 'call');
     return c;
   }
   endCall(c, why) {
@@ -354,7 +356,6 @@ const ahead = (v, now) => { const s = v.seats[0] && v.at ? Math.max(0, Math.min(
 const moving = (c) => (c?.who && !c.step && ['downed', 'clinic', 'breakdown'].includes(c.kind) ? [r2(c.x), r2(c.z)] : undefined); // where the citizen who called is now
 const need = (ok, why) => { if (!ok) throw new Refused(why); };
 const HOLDS = {}; // what E can do besides a job: filled by the systems
-const WHEN_DOWN = new Set(['chat', 'plots', 'duty']);
 const ACTIONS = {
   async plots(p, m) { if (!Array.isArray(m.ids)) return; for (const idx of m.ids.slice(0, 60)) { const d = await this.plotData(idx); if (d) this.send(p, { t: 'plot', d: this.plotFor(p, d) }); } },
   async place(p, m) {
@@ -479,5 +480,5 @@ const ACTIONS = {
   async ledger(p) { this.send(p, { t: 'ledger', list: await this.db.q('SELECT extract(epoch FROM at) * 1000 AS at, delta, balance, reason FROM ledger WHERE citizen_id = $1 ORDER BY id DESC LIMIT 30', [p.id]) }); },
   emote(p, m) { if (Object.hasOwn(EMOTES, m.e)) p.a = m.e; },
 };
-for (const s of SYSTEMS) { Object.assign(Game.prototype, s.methods); for (const [k, f] of Object.entries(s.actions || {})) { if (ACTIONS[k]) throw new Error(`Two actions called ${k}`); ACTIONS[k] = f; } for (const k of s.whenDown || []) WHEN_DOWN.add(k); Object.assign(HOLDS, s.holds); }
+for (const s of SYSTEMS) { Object.assign(Game.prototype, s.methods); for (const [k, f] of Object.entries(s.actions || {})) { if (ACTIONS[k]) throw new Error(`Two actions called ${k}`); ACTIONS[k] = f; } Object.assign(HOLDS, s.holds); }
 export const ACTION_NAMES = Object.keys(ACTIONS);

@@ -11,12 +11,12 @@ const callOf = (g, p) => [...g.calls.values()].find((c) => c.kind === 'downed' &
 const methods = {
   // someone's health is gone. why: a few words for their screen
   knockOut(p, why) {
-    if (p.in) this.leaveRoom(p); if (p.task) this.dropTask(p, 'dropped'); if (p.escort) this.release(p); p.hp = 0; p.downed = Date.now(); p.downLeft = this.conf.downSecs; p.downWhy = why; p.downCall = 0; p.weak = 0; p.a = 'down'; p.hold = null; this.hold2(p, null);
+    if (p.in) this.leaveRoom(p); if (p.car) this.getOut(p); if (p.deal) this.endDeal(p.deal, `The trade ended: ${p.name} is knocked out`); for (const c of [...this.calls.values()]) if (c.kind === 'cabcall' && c.who === p.id && !c.over) this.endCall(c, 'The passenger is knocked out'); if (p.task) this.dropTask(p, 'dropped'); if (p.escort) this.release(p); p.hp = 0; p.downed = Date.now(); p.downLeft = this.conf.downSecs; p.downWhy = why; p.downCall = 0; p.weak = 0; p.a = 'down'; p.sp = 0; p.hold = null; this.hold2(p, null); this.all({ t: 'who', who: this.card(p) });
     for (const q of this.players.values()) if (q !== p && !q.downed && q.bag?.medikit > 0 && dist(p, q) < 40) this.toast(q, `${p.name} is knocked out near you. Your medikit can help.`, 'call');
   },
   medicCall(p) { if (callOf(this, p)) return; p.downCall = Date.now(); this.addCall('downed', { x: p.x, z: p.z, who: p.id, look: null, hidden: true, place: placeName(p.x, p.z), note: `${p.name} (#${p.id}) is knocked out` }); this.me(p); },
   // back on their feet, still shaky for a moment
-  standUp(p, hp = REVIVE.hp) { p.downed = 0; p.downLeft = 0; p.downCall = 0; p.hp = hp; p.a = 'idle'; p.weak = this.conf.weakSecs > 0 ? Date.now() + this.conf.weakSecs * 1000 : 0; this.me(p); },
+  standUp(p, hp = REVIVE.hp) { p.downed = 0; p.downLeft = 0; p.downCall = 0; p.hp = hp; p.a = 'idle'; p.weak = this.conf.weakSecs > 0 ? Date.now() + this.conf.weakSecs * 1000 : 0; this.me(p); this.all({ t: 'who', who: this.card(p) }); },
   async wakeUp(p) {
     if (!p.downed) return; const c = callOf(this, p); if (c) this.endCall(c, 'They are in hospital now'); const r = this.conf.hospitalBill ? await bank.feeUpTo(this.db, p.id, this.conf.hospitalBill, 'Treatment at City Hospital') : { paid: 0, money: p.money };
     p.money = r.money; await this.treated(p.id, null, 'Brought in after being knocked out'); this.standUp(p, 100); p.weak = 0; if (!(p.jail > 0)) { if (p.car) this.getOut(p); const b = PLACES.hospitalBed; this.place(p, b.x, b.z); } this.me(p);
@@ -26,8 +26,8 @@ const methods = {
 };
 export default {
   methods,
-  whenDown: ['callMedic', 'phone', 'dm', 'dmOpen', 'voice', 'vsig', 'report', 'block', 'tabHold'],
   join(g, p, c) { p.weak = 0; p.reviver = null; p.downLeft = 0; if (c.down_left > 0) { p.downed = Date.now(); p.downLeft = c.down_left; p.downWhy = c.down_why; p.downCall = 0; p.hp = 0; p.a = 'down'; } },
+  card(g, p, c) { if (p.downed) c.down = 1; }, // the others switch their voice off
   me(g, p, m) { m.downed = p.downed ? g.downState(p) : null; const w = p.weak ? Math.ceil((p.weak - Date.now()) / 1000) : 0; m.weak = w > 0 ? w : 0; },
   tick(g, now, dt) {
     const helped = new Map(); for (const q of g.players.values()) { const h = q.hold; if (!h) continue; const id = h.revive || (h.task && g.calls.get(h.task)?.kind === 'downed' ? g.calls.get(h.task).who : 0); if (id) helped.set(id, q.id); }

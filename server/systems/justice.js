@@ -26,7 +26,6 @@ const methods = {
 
 export default {
   methods,
-  whenDown: ['bail', 'labour'],
   start(g) { g.tills = TILLS.map(() => 0); },
   join(g, p, c) { p.jail = c.jail; p.labour = c.labour; p.cuffed = null; p.escort = null; p.pen = null; p.litter = null; p.robAt = 0; p.loot = null; },
   entered(g, p) { if (p.jail > 0) g.lockUp(p, p.jail); else if (p.labour > 0) { g.nextLitter(p); g.toast(p, `Community work: ${p.labour} spots to go`); } },

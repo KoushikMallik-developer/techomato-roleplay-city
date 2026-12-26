@@ -17,7 +17,6 @@ const methods = {
 };
 export default {
   methods,
-  whenDown: ['voice', 'vsig'],
   start(g) { g.voiceOn = E.VOICE !== 'off'; },
   join(g, p) { p.voice = false; p.peers = new Set(); p.sigs = 0; p.sigAt = 0; },
   hello(g, p, o) { o.voice = g.voiceOn; },

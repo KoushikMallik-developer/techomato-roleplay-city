@@ -85,7 +85,6 @@ const methods = {
 const guard = (p, k) => { need(Object.hasOwn(TOOLS, k), 'No such tool'); need(ROLES[p.role] >= TOOLS[k], `That needs ${TOOLS[k] === 3 ? 'the city owner' : `the rank of ${ROLE_NAMES.senior.toLowerCase()}`}`); };
 export default {
   methods,
-  whenDown: ['admHome', 'admList', 'admSee', 'admDo', 'admCity', 'admLog'],
   start(g) { g.seenOnline = []; g.stepMs = 0; },
   tick(g, now) { if (g.tick % 600 === 1) { g.seenOnline.push([now, g.players.size]); if (g.seenOnline.length > 1440) g.seenOnline.shift(); } if (g.tick % 50 === 7 && g.conf.boost && g.conf.boost.until < now) { g.conf.boost = null; g.setConf('boost', null).catch((e) => g.log('bonus failed', e)); g.dutyChanged(); } },
   actions: {
