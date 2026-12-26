@@ -7,6 +7,7 @@ const FURN = ['sofa_three_seat', 'chair_arm_modern', 'chair_lounge_midcentury', 
 export const GOODS = {
   bread: G('food', 'Fresh bread', 5, 9, { food: 25 }), sandwich: G('food', 'Sandwich', 9, 16, { food: 40 }), curry: G('food', 'Rice and curry', 16, 28, { food: 65, drink: 10 }), fruit: G('food', 'Fruit', 5, 10, { food: 15, drink: 12 }), cake: G('food', 'Cake', 7, 13, { food: 20 }),
   water: G('food', 'Water', 3, 6, { drink: 40 }), juice: G('food', 'Orange juice', 6, 11, { drink: 45, food: 5 }), coffee: G('food', 'Coffee', 5, 10, { drink: 25 }), bandage: G('food', 'First aid kit', 14, 26, { hp: 35 }),
+  medikit: G('aid', 'Medikit', 60, 120, { note: 'Brings someone who is knocked out back to their feet. Stand next to them and hold E.' }), // only City Hospital sells it
   cap: G('clothes', 'Cap', 25, 45, { wear: 'h' }), beanie: G('clothes', 'Wool hat', 22, 40, { wear: 'h' }), sunhat: G('clothes', 'Sun hat', 32, 58, { wear: 'h' }), headphones: G('clothes', 'Headphones', 60, 110, { wear: 'h' }),
   shades: G('clothes', 'Sunglasses', 38, 70, { wear: 'e' }), glasses: G('clothes', 'Glasses', 30, 55, { wear: 'e' }), backpack: G('clothes', 'Backpack', 70, 130, { wear: 'b' }), satchel: G('clothes', 'Shoulder bag', 55, 100, { wear: 'b' }),
   ...Object.fromEntries(DYES.flatMap((_, i) => [[`top${i}`, G('clothes', `${DYE_NAMES[i]} top`, 35, 65, { wear: 't', dye: i })], [`legs${i}`, G('clothes', `${DYE_NAMES[i]} trousers`, 30, 55, { wear: 'l', dye: i })]])),

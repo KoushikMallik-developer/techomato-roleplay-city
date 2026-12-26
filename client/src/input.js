@@ -42,18 +42,18 @@ export function nextFocus(list, from, dx, dy) {
 export class Pad {
   constructor(game) { this.g = game; this.was = []; this.again = 0; }
   read() { let l = []; try { l = [...(navigator.getGamepads?.() || [])]; } catch { /* the page may not be allowed to */ } return l.find((p) => p?.connected && p.buttons.length >= 10) || null; }
-  root() { return document.querySelector('.veil .panel') || document.querySelector('.down section') || document.querySelector('.build') || document.querySelector('.gate'); }
+  root() { return document.querySelector('.veil .panel, .veil .tablet') || document.querySelector('.knock section') || document.querySelector('.build') || document.querySelector('.gate'); }
   spots(root) { return [...root.querySelectorAll(REACH)].map((el) => { const r = el.getBoundingClientRect(); return { el, x: r.x + r.width / 2, y: r.y + r.height / 2, w: r.width }; }).filter((q) => q.w > 0); }
   go(dx, dy) { const root = this.root(); if (!root) return; const l = this.spots(root), a = document.activeElement, from = l.find((q) => q.el === a), el = nextFocus(l, from, dx, dy); if (el) { el.focus(); el.scrollIntoView?.({ block: 'nearest', inline: 'nearest' }); this.focus = true; } else if (from?.el.type === 'range') from.el[dx > 0 ? 'stepUp' : 'stepDown'](); }
   press() { const a = document.activeElement; if (!a || a === document.body || !a.matches?.(REACH)) return false; if (a.type === 'range') return true; a.click(); if (a.matches('input:not([type=checkbox]):not([type=radio]), textarea')) a.focus(); return true; }
-  shut() { const x = document.querySelector('.veil .x'); if (x) x.click(); else set({ panel: null, target: null, desk: null, deskDone: null }); }
+  shut() { const x = document.querySelector('.veil .x, .tablet .tbar button'); if (x) x.click(); else set({ panel: null, target: null, desk: null, deskDone: null }); }
   update(dt) {
     const p = this.read(), g = this.g, s = g.stick; if (!p) { if (this.on) { this.on = false; Object.assign(s, { x: 0, y: 0, gas: null }); if (state.how === 'pad') how('keys'); } return; }
     const v = (i) => p.buttons[i]?.value ?? 0, now = p.buttons.map((b) => b.pressed), hit = (i) => now[i] && !this.was[i], off = (i) => !now[i] && this.was[i], [lx, ly, rx, ry] = [0, 1, 2, 3].map((i) => dead(p.axes[i] || 0)), used = now.some(Boolean) || lx || ly || rx || ry; this.on = true;
     if (used && state.how !== 'pad') { how('pad'); g.sound.start(); } if (state.how !== 'pad') { this.was = now; return; }
     const open = !!(state.panel || state.me?.downed), b = g.build; const cross = [[UP, 0, -1], [DOWN, 0, 1], [LEFT, -1, 0], [RIGHT, 1, 0]].find(([i]) => now[i]), t = performance.now();
     if (open || b) { const lean = open && !cross && Math.max(Math.abs(lx), Math.abs(ly)) > 0.6 ? (Math.abs(lx) > Math.abs(ly) ? [0, Math.sign(lx), 0] : [0, 0, Math.sign(ly)]) : null, c = cross || lean; if (!c) this.again = 0; else if (t > this.again) { this.go(c[1], c[2]); this.again = t + (this.again ? 150 : 340); } }
-    if (open) { Object.assign(s, { x: 0, y: 0, gas: null }); if (ry) { const q = document.querySelector('.veil .body'); if (q) q.scrollTop += ry * dt * 900; } if (hit(A)) this.press(); if (hit(B) || hit(START)) this.shut(); }
+    if (open) { Object.assign(s, { x: 0, y: 0, gas: null }); if (ry) { const q = document.querySelector('.veil .body, .tablet .tfile, .tablet .tlist, .tablet .tview'); if (q) q.scrollTop += ry * dt * 900; } if (hit(A)) this.press(); if (hit(START) && state.me?.downed && !state.panel) set({ panel: 'settings', target: null }); else if (hit(B) || hit(START)) this.shut(); }
     else if (b) {
       if (lx || ly || rx || ry) this.focus = false; b.over = true; b.mouse.set(0, 0.12); b.pan(-lx * dt * 620, -ly * dt * 620); if (rx || ry) b.turn(rx * dt * 420, ry * dt * 300); if (v(RT) > 0.1) b.zoom(-1 * v(RT)); if (v(LT) > 0.1) b.zoom(v(LT));
       if (hit(A)) { if (this.focus) this.press(); else b.down(g.cam); } if (off(A) && !this.focus) b.up(); if (hit(X)) b.key('KeyR'); if (hit(Y)) { if (b.sel) b.move(); } if (hit(B)) { if (!b.key('Escape')) g.closeBuild(); } if (hit(LB)) b.key('PageDown'); if (hit(RB)) b.key('PageUp'); if (hit(BACK)) g.closeBuild();

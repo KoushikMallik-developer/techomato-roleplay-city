@@ -21,6 +21,10 @@ export const DEFAULTS = {
   lotMins: 15, // how long an auction runs after its first bid
   plotPrice: 100, // the first price of a plot, in percent
   hotelPrice: 0, // one day in the hotel
+  downSecs: 180, // from being knocked out to waking up in hospital
+  hospitalBill: 150, // for that treatment; nobody ends up below zero
+  weakSecs: 60, // slow and with little health after being brought back
+  medikitPrice: 120, // at the hospital reception, the only place that has them
   words: [],
   rules: [
     'Be kind. No insults, hate, threats or sexual messages.',

@@ -19,7 +19,7 @@ export function Hold({ on, off, cls = '', label, children }) {
 }
 const K = ({ g, code, ...o }) => <Hold on={() => g.key(code, true)} off={() => g.key(code, false)} {...o} />;
 export default function Touch({ g }) {
-  const how = useStore((s) => s.how), near = useStore((s) => s.near), car = useStore((s) => s.car), voice = useStore((s) => s.voice), panel = useStore((s) => s.panel), hold = useStore((s) => s.hold), typing = useStore((s) => s.typing); if (how !== 'touch' || panel || typing) return null;
+  const how = useStore((s) => s.how), near = useStore((s) => s.near), car = useStore((s) => s.car), voice = useStore((s) => s.voice), panel = useStore((s) => s.panel), hold = useStore((s) => s.hold), typing = useStore((s) => s.typing), down = useStore((s) => !!s.me?.downed); if (how !== 'touch' || panel || typing || down) return null;
   const drive = car?.seat === 0, spec = car && CAR_SPEC[car.type], pedal = (v) => ({ on: () => { g.stick.gas = v; }, off: () => { g.stick.gas = null; } });
   return <div className="touchpad"><Stick g={g} key={drive ? 'car' : 'walk'} />
     <div className="thumbs">

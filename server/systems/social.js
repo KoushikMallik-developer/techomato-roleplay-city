@@ -33,7 +33,6 @@ const methods = {
 };
 export default {
   methods,
-  whenDown: ['dm', 'dmOpen', 'phone', 'friend', 'dmFriends'],
   async join(g, p, c) {
     p.dmFriends = c.dm_friends; p.invites = new Map();
     p.friends = new Map((await g.db.q('SELECT f.citizen_id, f.other, f.ok, a.name AS an, b.name AS bn FROM friends f JOIN citizens a ON a.id = f.citizen_id JOIN citizens b ON b.id = f.other WHERE f.citizen_id = $1 OR f.other = $1', [p.id])).map((r) => { const mine = r.citizen_id === p.id, id = mine ? r.other : r.citizen_id; return [id, { id, name: mine ? r.bn : r.an, state: r.ok ? 'ok' : mine ? 'asked' : 'asks' }]; }));

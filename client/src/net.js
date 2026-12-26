@@ -11,6 +11,6 @@ export class Net {
   ping() { this.send({ t: 'ping', c: performance.now() }); }
   now() { return performance.now() + this.offset; } // server time in ms
   sync(ms) { if (this.best > 1e8) this.offset = ms - performance.now(); }
-  send(m) { if (this.ws.readyState === 1) this.ws.send(JSON.stringify(m)); }
+  send(m) { if (this.mute?.(m)) return; if (this.ws.readyState === 1) this.ws.send(JSON.stringify(m)); }
   close() { this.done = true; clearTimeout(this.retry); clearInterval(this.timer); this.ws.close(); }
 }
