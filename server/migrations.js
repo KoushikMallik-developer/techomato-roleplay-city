@@ -132,4 +132,10 @@ CREATE UNIQUE INDEX leases_open ON leases (plot) WHERE state = 'open';
 CREATE INDEX leases_tenant ON leases (tenant) WHERE state = 'open';
 CREATE INDEX leases_owner ON leases (owner) WHERE state = 'open';
 `,
+// 12: ranks of the staff. Every line of the log keeps the rank it was done with and what it was worth.
+`
+ALTER TABLE modlog ADD COLUMN rank text, ADD COLUMN worth bigint NOT NULL DEFAULT 0;
+UPDATE modlog SET rank = c.role FROM citizens c WHERE c.id = modlog.by_id AND c.role <> 'citizen';
+CREATE INDEX modlog_by ON modlog (by_id, at DESC);
+`,
 ];

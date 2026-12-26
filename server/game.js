@@ -151,7 +151,7 @@ export class Game {
   // someone who left the game where a new street or building stands now is put on the pavement in front of it
   unstick(p) {
     if (p.car) return; let [x, z] = hold(p.x, p.z, this.rings); const i = Math.round(x / P), j = Math.round(z / P);
-    if (Math.max(Math.abs(i), Math.abs(j)) <= this.rings && blockPlan(i, j).solid.some((s) => !s.low && !s.carOnly && s.y1 > 1 && x > s.x0 - 0.2 && x < s.x1 + 0.2 && z > s.z0 - 0.2 && z < s.z1 + 0.2)) { const u = x - i * P, v = z - j * P, e = INNER + 1.4; if (Math.abs(u) > Math.abs(v)) x = i * P + Math.sign(u) * e; else z = j * P + (Math.sign(v) || 1) * e; }
+    if (Math.max(Math.abs(i), Math.abs(j)) <= this.rings && blockPlan(i, j).solid.some((s) => !s.low && !s.carOnly && s.y1 > 1 && !(s.y0 > 1.5) && x > s.x0 - 0.2 && x < s.x1 + 0.2 && z > s.z0 - 0.2 && z < s.z1 + 0.2)) { const u = x - i * P, v = z - j * P, e = INNER + 1.4; if (Math.abs(u) > Math.abs(v)) x = i * P + Math.sign(u) * e; else z = j * P + (Math.sign(v) || 1) * e; }
     if (x === p.x && z === p.z) return; if (this.players.get(p.id) === p) this.place(p, x, z, p.h); else { p.x = x; p.z = z; }
   }
   // puts someone somewhere in the open city. A room they were in is left behind

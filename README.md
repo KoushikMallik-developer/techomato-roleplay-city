@@ -41,7 +41,7 @@ The game keeps itself smooth: when frames drop for three seconds, it makes the p
 
 ## You are the owner
 
-Citizen number 1 runs the city, so sign up first yourself. To give that to another citizen, set `OWNER` to their username. The owner sees **Admin** in the menu: the city at a glance, every citizen with tools for money, things, cars, jobs, licences, healing, moving and custody, the leaders of all services, shop prices, bonus time, the time of day, the treasury, reports, the city rules and words nobody may use. The owner can make others **moderator** (reports, warnings, muting, removing, help on the spot) or **administrator** (all of that, and money, things, cars, jobs and city events). Every use of a tool is written to the staff log, which nobody can change from the game.
+Citizen number 1 runs the city, so sign up first yourself. To give that to another citizen, set `OWNER` to their username. The owner sees **Admin** in the menu: the city at a glance, every citizen with tools for money, things, cars, jobs, licences, healing, moving and custody, the leaders of all services, shop prices, bonus time, the time of day, the treasury, reports, the city rules and words nobody may use. Under **Admin**, **Staff** the owner makes **chief admins**, who can do everything except make another chief admin. Owner and chief admins appoint **admins** (money, things, cars and jobs up to a daily limit), **senior moderators** and **moderators** (reports, warnings, muting, removing, help on the spot). Every use of a tool is written to the staff log, which nobody can change from the game.
 
 ## Settings you can add
 

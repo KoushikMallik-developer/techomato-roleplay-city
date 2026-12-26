@@ -4,7 +4,7 @@ import { carOf, DEPTS, TASKS, RANKS, EMOTES, RULES, FEES, DESK_PAY } from '../..
 import { titleOf } from '../../../shared/orgs.js';
 import { CARS, CAR_SPEC, CAR_COLORS } from '../../../shared/catalog.js';
 import { FILES } from '../../../shared/tablet.js';
-import { ROLE_NAMES } from '../../../shared/safety.js';
+import { ROLE_NAMES } from '../../../shared/ranks.js';
 import { PLACES } from '../../../shared/city.js';
 import { state, set, useStore } from '../store.js';
 import { spotOf } from '../game.js';

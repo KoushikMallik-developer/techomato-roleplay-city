@@ -2,6 +2,7 @@
 import React, { useEffect, useState } from 'react';
 import { POLICY, KINDS, VOTE_JOBS, STAND_JOBS, STAND_FEE, GRANT_MAX, GRANT_TERM, LICENCE, MAX_LAWS } from '../../../shared/government.js';
 import { PLACES } from '../../../shared/city.js';
+import { can } from '../../../shared/ranks.js';
 import { state, set, useStore } from '../store.js';
 import { Panel, Icon, Money, Tabs, money, thumb } from './parts.jsx';
 
@@ -37,7 +38,7 @@ export function City({ g }) {
   const d = useGov(g), aim = useStore((s) => s.target), role = useStore((s) => s.me.role), [tab, setTab] = useState(typeof aim === 'string' ? aim : 'gov'), w = g.walk; if (!d) return <Panel wide title="City" onClose={close}><p>Fetching the city's papers.</p></Panel>;
   const mine = d.mayor?.id === state.you.id, desk = mine && Math.hypot(PLACES.gov.mayor.x - w.x, PLACES.gov.mayor.z - w.z) < 8, sum = (f) => d.books.filter((b) => f(b.amount)).reduce((s, b) => s + b.amount, 0);
   return <Panel wide title="City" sub={d.mayor ? `Mayor: ${d.mayor.name} (#${d.mayor.id}), until ${when(d.mayor.until)}` : 'No mayor yet. The city council decides.'} onClose={close}><Tabs list={[['gov', 'Government'], ['laws', 'Laws'], ['vote', 'Election'], ['books', 'Money'], ['log', 'Decisions'], ...(mine ? [['desk', 'Mayor\'s desk']] : [])]} value={tab} onChange={setTab} />
-    {tab === 'gov' && <><dl className="facts">{Object.entries(POLICY).map(([k, P]) => <div key={k}><dt>{P.name}</dt><dd>{val(k, d.policy[k])}</dd></div>)}</dl><p className="note">{d.cut}</p>{role === 'admin' && <Owner g={g} d={d} />}</>}
+    {tab === 'gov' && <><dl className="facts">{Object.entries(POLICY).map(([k, P]) => <div key={k}><dt>{P.name}</dt><dd>{val(k, d.policy[k])}</dd></div>)}</dl><p className="note">{d.cut}</p>{can(role, 'gov') && <Owner g={g} d={d} />}</>}
     {tab === 'laws' && <><ol className="cityrules">{d.laws.map((x) => <li key={x}>{x}</li>)}</ol><p className="note">The mayor writes the laws. The city rules, which keep people safe, belong to the owner and always come first.</p></>}
     {tab === 'vote' && <Election g={g} d={d} />}
     {tab === 'books' && <><div className="balance"><Money n={d.treasury} size={30} /><span>In the treasury now</span></div><p className="note">{d.cut}</p><h3>The last seven days</h3><ul className="ledger wideledger">{d.books.sort((a, b) => b.amount - a.amount).map((b) => <li key={b.kind}><span>{KINDS[b.kind] || b.kind}</span><b className={b.amount < 0 ? 'minus' : 'plus'}>{b.amount > 0 ? '+' : ''}{money(b.amount)}</b></li>)}<li><span><b>Together</b></span><b>{money(sum(() => true))}</b></li></ul></>}
