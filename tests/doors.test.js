@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import WebSocket from 'ws';
-import { city, Client, until } from './helpers.js';
+import { city, Client, until, settle } from './helpers.js';
 import { openDoor } from '../server/door.js';
 import { show, CROWD, seeFrom, VIEW } from '../server/crowd.js';
 
@@ -10,7 +10,7 @@ const secret = 'only for this test, thirty letters';
 async function withDoors(n, o = {}) {
   const c = await city({ link: secret, ...o }), doors = []; for (let i = 0; i < n; i++) doors.push(await openDoor({ city: c.base, secret, port: 0, host: '127.0.0.1', log: () => {} }));
   await until(() => doors.every((d) => d.ready()), 'the doors');
-  const via = async (d, u, name) => { const base = `http://127.0.0.1:${d.port}`, r = await fetch(`${base}/api/register`, { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: base }, body: JSON.stringify({ username: u, password: 'correct horse', name, look: 'citizen_m1', agree: true }) }); assert.equal(r.status, 200); const id = (await r.json()).id, cookie = r.headers.getSetCookie()[0].split(';')[0]; return Object.assign(await open(base, cookie), { id, cookie, base }); };
+  const via = async (d, u, name) => { const base = `http://127.0.0.1:${d.port}`, r = await fetch(`${base}/api/register`, { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: base }, body: JSON.stringify({ username: u, password: 'correct horse', name, look: 'citizen_m1', agree: true }) }); assert.equal(r.status, 200); const id = (await r.json()).id, cookie = r.headers.getSetCookie()[0].split(';')[0]; const k = Object.assign(await open(base, cookie), { id, cookie, base }); return settle(c, k); };
   const open = async (base, cookie) => { const k = new Client(base, cookie), h = k.wait('hello'), m = k.wait('calls'); await k.open; await h; await m; return k; };
   return { c, doors, via, open, async close() { for (const d of doors) await d.close(); await c.app.close(); } };
 }

@@ -27,7 +27,7 @@ const methods = {
 };
 export default {
   methods,
-  async start(g) { await g.db.q("UPDATE events SET state = 'missed' WHERE state = 'on' OR (state = 'planned' AND at < now() - interval '10 minutes')"); g.events = (await g.db.q("SELECT e.*, c.name AS by_name, p.idx FROM events e LEFT JOIN citizens c ON c.id = e.by_id LEFT JOIN plots p ON p.citizen_id = e.by_id WHERE e.state = 'planned' ORDER BY e.at LIMIT 50")).filter((r) => EVENTS[r.kind]).map((r) => ({ id: Number(r.id), by: r.by_id, byName: r.by_name, plot: r.idx, kind: r.kind, name: r.name, place: r.place, at: +new Date(r.at), state: 'planned', until: 0, going: new Set() })); g.nextOwn = Date.now() + 15 * 60000; },
+  async start(g) { await g.db.q("UPDATE events SET state = 'missed' WHERE state = 'on' OR (state = 'planned' AND at < now() - interval '10 minutes')"); g.events = (await g.db.q("SELECT e.*, c.name AS by_name, p.idx FROM events e LEFT JOIN citizens c ON c.id = e.by_id LEFT JOIN plots p ON p.idx = c.home WHERE e.state = 'planned' ORDER BY e.at LIMIT 50")).filter((r) => EVENTS[r.kind]).map((r) => ({ id: Number(r.id), by: r.by_id, byName: r.by_name, plot: r.idx, kind: r.kind, name: r.name, place: r.place, at: +new Date(r.at), state: 'planned', until: 0, going: new Set() })); g.nextOwn = Date.now() + 15 * 60000; },
   hello(g, p, o) { o.events = g.eventList(); },
   tick(g, now) {
     if (g.tick % 10) return;

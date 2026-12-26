@@ -3,7 +3,7 @@ export const ROLES = { citizen: 0, mod: 1, senior: 2, admin: 3 };
 export const ROLE_NAMES = { citizen: 'Citizen', mod: 'Moderator', senior: 'Administrator', admin: 'City owner' };
 export const ROLE_TEXT = { mod: 'Reads reports, warns, mutes and removes people, helps on the spot and can hold someone in custody.', senior: 'All of that, and also money, items, cars, jobs, licences and city events.', admin: 'Everything, and names the others.' };
 // the admin panel: which rank each tool needs. The server checks it on every single use.
-export const TOOLS = { goto: 1, bring: 1, send: 1, heal: 1, jail: 1, unjail: 1, kick: 1, money: 2, item: 2, car: 2, carGone: 2, carFix: 2, licence: 2, wanted: 2, job: 2, jobOut: 2, lead: 3 };
+export const TOOLS = { goto: 1, bring: 1, send: 1, heal: 1, jail: 1, unjail: 1, kick: 1, money: 2, item: 2, car: 2, carGone: 2, carFix: 2, licence: 2, wanted: 2, job: 2, jobOut: 2, lead: 3, plot: 3 };
 export const JAILS = [[5, '5 minutes'], [15, '15 minutes'], [30, '30 minutes'], [60, '1 hour'], [180, '3 hours']];
 export const SEND_TO = { home: 'Their home', gov: 'City Hall', medical: 'City Hospital', police: 'Police Headquarters', fire: 'Fire Station', bank: 'City Bank', courier: 'Market Row', dealer: 'Motor House', school: 'City School', sports: 'Sports Ground', roads: 'Roads & Traffic', utility: 'Water & Power', transport: 'Bus station' };
 export const GIVE_MAX = 1000000, ITEM_MAX = 50, CARS_MAX = 20;
@@ -16,6 +16,11 @@ export const DEFAULTS = {
   hour: null, // a fixed time of day, or null for the city's own clock
   boost: null, // a bonus event: { pay, until }
   prices: 100, // what the city's own shops ask, in percent
+  homes: 4, // homes one citizen may have, owned and rented together
+  lots: 6, // plots the city keeps up for auction
+  lotMins: 15, // how long an auction runs after its first bid
+  plotPrice: 100, // the first price of a plot, in percent
+  hotelPrice: 0, // one day in the hotel
   words: [],
   rules: [
     'Be kind. No insults, hate, threats or sexual messages.',

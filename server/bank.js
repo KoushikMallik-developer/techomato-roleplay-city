@@ -21,18 +21,17 @@ export async function treasury(t, delta, kind = 'other') {
   return r.treasury;
 }
 
-// A new citizen: number, money and plot in one step. The city row is locked, so numbers are handed out one by one, with no gaps.
+// A new citizen: number and money in one step. A plot is bought later, at auction. The city row is locked, so numbers are handed out one by one, with no gaps.
 export async function enrol(db, { username, pass, name, look, email = null }) {
   return db.tx(async (t) => {
-    const [c] = await t.q('SELECT next_citizen, next_plot FROM city WHERE id = 1 FOR UPDATE');
+    const [c] = await t.q('SELECT next_citizen FROM city WHERE id = 1 FOR UPDATE');
     const [taken] = await t.q('SELECT id FROM citizens WHERE username_key = $1', [username.toLowerCase()]);
     if (taken) throw new Refused('That username is taken');
-    const id = c.next_citizen, plot = c.next_plot;
+    const id = c.next_citizen;
     await t.q('INSERT INTO citizens (id, username, username_key, pass, name, look, money, email, rules_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, now())', [id, username, username.toLowerCase(), pass, name, look, START_MONEY, email]);
     await t.q('INSERT INTO ledger (citizen_id, delta, balance, reason) VALUES ($1, $2, $2, $3)', [id, START_MONEY, 'Welcome grant']);
-    await t.q('INSERT INTO plots (idx, citizen_id) VALUES ($1, $2)', [plot, id]);
-    await t.q('UPDATE city SET next_citizen = next_citizen + 1, next_plot = next_plot + 1 WHERE id = 1');
-    return { id, plot };
+    await t.q('UPDATE city SET next_citizen = next_citizen + 1 WHERE id = 1');
+    return { id };
   });
 }
 // rank: the one someone holds in an organisation. Without it finished jobs decide

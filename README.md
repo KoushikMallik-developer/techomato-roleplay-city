@@ -1,6 +1,6 @@
 # techomato-roleplay-city
 
-**Techomato Citizens**: A 3D city in the browser, run by its players. Everyone who signs up becomes a citizen with a number (1, 2, 3 and so on), gets 5,000 in city money and a plot of land to build a home on. Citizens do the city's work: hospital, police, fire, City Hall, roads and traffic, buses and taxis, school, water and power, and deliveries.
+**Techomato Citizens**: A 3D city in the browser, run by its players. Everyone who signs up becomes a citizen with a number (1, 2, 3 and so on), gets 5,000 in city money and a free hotel room, and can buy a plot of land at auction to build a home on. Citizens do the city's work: hospital, police, fire, City Hall, roads and traffic, buses and taxis, school, water and power, and deliveries.
 
 ## Play it on Windows
 

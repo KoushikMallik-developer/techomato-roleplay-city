@@ -1,6 +1,8 @@
 import WebSocket from 'ws';
 import { startApp } from '../server/app.js';
-import { plotInfo } from '../shared/city.js';
+import { plotInfo, SPAWN } from '../shared/city.js';
+import { DEFAULTS } from '../shared/safety.js';
+DEFAULTS.lots = 0; // no auctions unless a test wants them
 
 export const URL_ = process.env.TEST_DATABASE_URL;
 export async function city(o = {}) {
@@ -26,7 +28,9 @@ export class Client {
   ask(m, f, ms) { const w = this.wait(f, ms); this.send(m); return w; }
   close() { this.ws.close(); return this.closed; }
 }
-export async function enter(c, u, name) { const r = await c.signUp(u, name); if (r.status !== 200) throw new Error(r.body.error); const k = new Client(c.base, r.cookie); const h = k.wait('hello'), m = k.wait('calls'); await k.open; await h; await m; k.id = r.body.id; k.cookie = r.cookie; return k; }
+// a citizen with a plot, standing at the spawn point. own: false for someone fresh from the hotel
+export async function enter(c, u, name, own = true) { const r = await c.signUp(u, name); if (r.status !== 200) throw new Error(r.body.error); const k = new Client(c.base, r.cookie); const h = k.wait('hello'), m = k.wait('calls'); await k.open; await h; await m; k.id = r.body.id; k.cookie = r.cookie; if (own) await settle(c, k); return k; }
+export async function settle(c, k) { const p = c.game.players.get(k.id), w = k.wait((m) => m.t === 'me' && m.plot !== null && !m.dim); await c.game.givePlot(k.id); await w; c.game.put(p, SPAWN.x + (Math.random() - 0.5) * 10, SPAWN.z + Math.random() * 4); await k.wait('fix').catch(() => {}); return k; }
 // put a citizen somewhere without walking (test shortcut on the server side, not reachable from the network)
 export function put(c, k, x, z) { const p = c.game.players.get(k.id); p.x = x; p.z = z; return p; }
 export const atPlot = (c, k) => { const i = plotInfo(c.game.players.get(k.id).plot); return put(c, k, i.x, i.z); };

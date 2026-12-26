@@ -88,4 +88,16 @@ CREATE TABLE orgbars (citizen_id int NOT NULL REFERENCES citizens(id), org text 
 CREATE TABLE orglog (id bigserial PRIMARY KEY, org text NOT NULL, citizen_id int REFERENCES citizens(id), body text NOT NULL, at timestamptz NOT NULL DEFAULT now());
 CREATE INDEX orglog_org ON orglog (org, id DESC);
 `,
+  // 8: plots are bought at auction. A plot can belong to nobody, a citizen can have several, and one of them is the home they wake up in. Everyone who has a plot keeps it.
+  `
+ALTER TABLE plots ALTER COLUMN citizen_id DROP NOT NULL;
+ALTER TABLE plots DROP CONSTRAINT IF EXISTS plots_citizen_id_key;
+CREATE INDEX plots_citizen ON plots (citizen_id);
+ALTER TABLE citizens ADD COLUMN home int REFERENCES plots(idx), ADD COLUMN room_day date;
+UPDATE citizens c SET home = p.idx FROM plots p WHERE p.citizen_id = c.id;
+CREATE TABLE auctions (id bigserial PRIMARY KEY, plot int NOT NULL REFERENCES plots(idx), seller int REFERENCES citizens(id), start bigint NOT NULL CHECK (start > 0), bid bigint CHECK (bid >= start), bidder int REFERENCES citizens(id), bids int NOT NULL DEFAULT 0, at timestamptz NOT NULL DEFAULT now(), ends timestamptz, state text NOT NULL DEFAULT 'open', CHECK ((bid IS NULL) = (bidder IS NULL)));
+CREATE UNIQUE INDEX auctions_open ON auctions (plot) WHERE state = 'open';
+CREATE INDEX auctions_bidder ON auctions (bidder) WHERE state = 'open';
+CREATE TABLE bids (id bigserial PRIMARY KEY, auction bigint NOT NULL REFERENCES auctions(id), citizen_id int NOT NULL REFERENCES citizens(id), amount bigint NOT NULL, at timestamptz NOT NULL DEFAULT now());
+`,
 ];

@@ -9,12 +9,12 @@ for (const kind of URL_ ? ['embedded', 'postgres'] : ['embedded']) describe(kind
   before(async () => { c = await city({ db: kind === 'postgres' ? { url: URL_ } : {} }); });
   after(() => c.app.close());
 
-  test('60 people registering at the same moment get the numbers 1 to 60, each with 5000 and their own plot', async () => {
+  test('60 people registering at the same moment get the numbers 1 to 60, each with 5000 and no plot yet', async () => {
     const rs = await Promise.all(Array.from({ length: 60 }, (_, k) => c.signUp(`rush_${k}`)));
     assert.ok(rs.every((r) => r.status === 200), JSON.stringify(rs.find((r) => r.status !== 200)?.body));
     assert.deepEqual(rs.map((r) => r.body.id).sort((a, b) => a - b), Array.from({ length: 60 }, (_, k) => k + 1));
-    const rows = await c.db.q('SELECT c.id, c.money, p.idx FROM citizens c JOIN plots p ON p.citizen_id = c.id ORDER BY c.id');
-    assert.equal(rows.length, 60); assert.ok(rows.every((r) => r.money === 5000)); assert.equal(new Set(rows.map((r) => r.idx)).size, 60);
+    const rows = await c.db.q('SELECT id, money, home FROM citizens ORDER BY id');
+    assert.equal(rows.length, 60); assert.ok(rows.every((r) => r.money === 5000 && r.home === null)); const got = await Promise.all(rows.map((r) => c.game.givePlot(r.id))); assert.equal(new Set(got).size, 60, 'plots handed out at the same moment are never the same');
   });
   test('a refused registration uses up no number, and the same name cannot race itself', async () => {
     assert.equal((await c.signUp('RUSH_1')).status, 400);
