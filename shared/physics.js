@@ -91,9 +91,9 @@ export class Vehicle {
     for (const o of this.wheels) {
       const px = this.x + s * o.a + c * o.b, pz = this.z + c * o.a - s * o.b; o.x = px; o.z = pz; const at = this.y + o.a * this.pitch + o.b * this.roll, S = world.surface(px, pz, at, o.s), g = Math.max(S.y, o.floor), ux = this.vx + this.w * (pz - this.z), uz = this.vz - this.w * (px - this.x), dn = this.vy + o.a * this.vp + o.b * this.vr + (ux * S.nx + uz * S.nz) / S.ny; let sink = g - at; o.g = g; const need = g - o.a * this.pitch - o.b * this.roll; if (need > low) { low = need; rise = -(ux * S.nx + uz * S.nz) / S.ny; } if (S.water !== null && S.water > at + 0.15) wet = Math.max(wet, S.water - at); if (sink > 0.16) sink = 0.16 + (sink - 0.16) * 3; // the end of the spring
       o.n = Math.max(0, Math.min(o.n0 * 3.4, o.n0 * (1 + sink * this.k - dn * this.c))); o.up = clamp(g - at, -0.12, 0.14); up += o.n; tp += o.a * o.n; tr += o.b * o.n; if (o.b > 0) gl += g; else gr += g; o.kind = o.floor >= S.y ? 'pave' : S.kind;
-      if (o.n <= 0) { o.slip = 0; continue; } touching++; off += HEAVY[o.kind] || 0; const X0 = (o.n * S.nx) / S.ny, Z0 = (o.n * S.nz) / S.ny; fx += X0; fz += Z0; sx += X0; sz += Z0; tq += X0 * (pz - this.z) - Z0 * (px - this.x);
+      if (o.n <= 0) { o.slip = 0; continue; } touching++; off += (HEAVY[o.kind] || 0) * t.rough; const X0 = (o.n * S.nx) / S.ny, Z0 = (o.n * S.nz) / S.ny; fx += X0; fz += Z0; sx += X0; sz += Z0; tq += X0 * (pz - this.z) - Z0 * (px - this.x);
       const cs = o.front ? Math.cos(steer) : 1, sn = o.front ? Math.sin(steer) : 0, wx = s * cs + c * sn, wz = c * cs - s * sn, kx = c * cs - s * sn, kz = -s * cs - c * sn; // rolling direction, and left of it
-      const a = ux * wx + uz * wz, b = ux * kx + uz * kz, sp = Math.hypot(a, b), grip = t.grip * 1.02 * (GRIP[o.kind] || 1) * (world.grip || 1) * o.n, own = o.n0 / G;
+      const a = ux * wx + uz * wz, b = ux * kx + uz * kz, sp = Math.hypot(a, b), grip = t.grip * 1.02 * Math.max(0.3, 1 - (1 - (GRIP[o.kind] || 1)) * t.rough) * (world.grip || 1) * o.n, own = o.n0 / G;
       let F, Q;
       if (hand && !o.front && sp > 1e-4 && !two) { const f = Math.min(grip * 0.82, (own * sp) / dt); F = (-f * a) / sp; Q = (-f * b) / sp; o.slip = sp > 2 ? 1 : 0; } else {
         Q = -grip * tyre(Math.atan2(b, Math.max(Math.abs(a), 0.6))); const cap = (own * Math.abs(b) * 0.55) / dt; Q = clamp(Q, -cap, cap);
