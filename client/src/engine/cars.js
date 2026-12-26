@@ -4,6 +4,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { CarFactory, wheelGeometry, STYLES } from './cars3d.js';
 import { Kit } from './kit.js';
 import { signTexture } from './materials.js';
+import { Garage, Vehicle3 } from '../vehicles/show.js';
 
 const V = THREE.Vector3;
 const tinted = (g, c) => { const o = g.index ? g.toNonIndexed() : g.clone(), n = o.attributes.position.count, a = new Float32Array(n * 3), q = new THREE.Color(c); for (let i = 0; i < n; i++) q.toArray(a, i * 3); for (const k of Object.keys(o.attributes)) if (!['position', 'normal'].includes(k)) o.deleteAttribute(k); o.setAttribute('color', new THREE.BufferAttribute(a, 3)); return o; };
@@ -52,8 +53,8 @@ WORK.bus = (d) => {
   return { k, L, W: w, R: 0.48, front: 3.05, rear: -3.0, H: 3.2 };
 };
 export class Cars {
-  constructor() {
-    this.f = new CarFactory(); this.t = new Map(); this.paints = new Map();
+  constructor({ fine = true, far = 1 } = {}) {
+    this.garage = new Garage({ fine, far }); this.f = new CarFactory(); this.t = new Map(); this.paints = new Map();
     this.mat = { trim: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.4, metalness: 0.35 }), gloss: new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.32, metalness: 0.08, clearcoat: 0.7, clearcoatRoughness: 0.12 }), glassy: new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.05, metalness: 0.1 }), metal: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.38, metalness: 0.8 }), lamp: new THREE.MeshStandardMaterial({ color: 0xf4f6f8, emissive: 0xfff2d8, emissiveIntensity: 0.5, roughness: 0.2 }), amber: new THREE.MeshStandardMaterial({ color: 0xc26a10, emissive: 0xff8a10, emissiveIntensity: 0.25, roughness: 0.3 }), tail: new THREE.MeshStandardMaterial({ color: 0x5a0808, emissive: 0xff1020, emissiveIntensity: 0.7, roughness: 0.3 }), brake: new THREE.MeshStandardMaterial({ color: 0x7a0a0a, emissive: 0xff1020, emissiveIntensity: 4, roughness: 0.3 }), wheel: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0.45 }) };
     this.barMats = { red: ['#300000', '#ff0a1e'], blue: ['#000030', '#1a4dff'], amber: ['#3a2000', '#ff9010'] };
   }
@@ -75,8 +76,11 @@ export class Cars {
   }
   paint(type, color) { const k = type + color; if (!this.paints.has(k)) { const m = this.template(type).paint.clone(); if (type !== 'police') m.color.set(color); this.paints.set(k, m); } return this.paints.get(k); }
   npcColor(i) { return NPC[i % NPC.length]; }
-  still(type, color) { return new Car(this, type, color).root; }
-  setNight(n) { this.mat.lamp.emissiveIntensity = 0.4 + n * 5; this.mat.tail.emissiveIntensity = 0.7 + n * 1.6; for (const m of this.paints.values()) m.emissiveIntensity = 0.5 + n * 3; }
+  // a car that only stands there. plate: { text, yellow }
+  still(type, color, plate = null) { return this.garage.has(type) ? new Vehicle3(this.garage, type, color, { own: false, plate }).root : new Car(this, type, color).root; }
+  make(type, color, plate = null) { return this.garage.has(type) ? new Vehicle3(this.garage, type, color, { plate }) : new Car(this, type, color); }
+  get waiting() { return this.garage.waiting; }
+  setNight(n) { this.garage.night = n; this.mat.lamp.emissiveIntensity = 0.4 + n * 5; this.mat.tail.emissiveIntensity = 0.7 + n * 1.6; for (const m of this.paints.values()) m.emissiveIntensity = 0.5 + n * 3; }
 }
 const BAR = new THREE.BoxGeometry(1, 0.13, 0.26);
 export class Car {

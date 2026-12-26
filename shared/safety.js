@@ -21,6 +21,10 @@ export const DEFAULTS = {
   lotMins: 15, // how long an auction runs after its first bid
   plotPrice: 100, // the first price of a plot, in percent
   hotelPrice: 0, // one day in the hotel
+  flatPrice: 100, // the city's price of a flat, in percent
+  rentMax: 500, // the highest rent for one day
+  letNotice: 2, // days between a notice and the last day
+  letGrace: 2, // days a tenant has to pay a rent that is late
   downSecs: 180, // from being knocked out to waking up in hospital
   hospitalBill: 150, // for that treatment; nobody ends up below zero
   weakSecs: 60, // slow and with little health after being brought back

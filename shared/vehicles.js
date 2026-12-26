@@ -6,8 +6,19 @@ import { CAR_SIZE } from './catalog.js';
 
 const D = { wheels: 4, drive: 'f', grip: 1, brake: 1, turn: 0.6, cg: 0.52, soft: 1, gears: 5, low: 0.33, loose: 0, tough: 1, voice: 1 };
 const OWN = {
+  city: { m: 780, pull: 4.4, turn: 0.64, voice: 1.16, soft: 1.1 },
+  eighties: { m: 650, pull: 3.8, turn: 0.66, grip: 0.9, brake: 0.86, soft: 1.25, gears: 4, voice: 1.2, tough: 1.25 },
+  tall: { m: 850, pull: 4.5, cg: 0.6, soft: 1.15, turn: 0.64, voice: 1.12 },
+  evhatch: { m: 1240, pull: 6.4, cg: 0.42, gears: 1, low: 0.9, voice: 2, soft: 0.9 },
+  compact: { m: 1020, pull: 4.9, voice: 1.04 },
+  family: { m: 1450, pull: 5.9, soft: 1.05, voice: 0.96 },
+  classic: { m: 1140, pull: 3.7, drive: 'r', grip: 0.86, brake: 0.78, soft: 1.6, gears: 4, loose: 0.3, cg: 0.6, voice: 0.88, tough: 0.8 },
+  mini: { m: 1190, pull: 5.2, cg: 0.6, soft: 1.1 },
+  seven: { m: 1380, pull: 4.7, cg: 0.6, soft: 1.15, voice: 0.94 },
+  big: { m: 2050, pull: 5, cg: 0.74, soft: 1.4, drive: 'a', grip: 0.97, tough: 0.7, voice: 0.78 },
+  evsuv: { m: 1980, pull: 7, cg: 0.46, gears: 1, low: 0.9, drive: 'a', voice: 1.9, tough: 0.85 },
   hatch: { m: 960, pull: 5, voice: 1.08 },
-  sedan: { m: 1240, pull: 5.4 },
+  sedan: { m: 1180, pull: 5.8 },
   suv: { m: 1720, pull: 5.3, cg: 0.66, soft: 1.25, drive: 'a', tough: 0.85, voice: 0.86 },
   van: { m: 1650, pull: 4.2, cg: 0.72, soft: 1.2, drive: 'r', grip: 0.94, turn: 0.62, voice: 0.84 },
   coupe: { m: 1390, pull: 7.8, cg: 0.44, soft: 0.7, drive: 'r', grip: 1.12, brake: 1.12, gears: 6, loose: 0.8, voice: 1.12 },
@@ -30,7 +41,7 @@ const OWN = {
   army_jeep: { m: 1650, pull: 4.9, cg: 0.72, soft: 1.3, drive: 'a', grip: 0.98, tough: 0.7, voice: 0.82 },
 };
 // where the axles are, metres from the middle: [front, rear], and the distance between left and right wheels
-const AXLES = { hatch: [1.3, -1.28, 1.58], school: [1.3, -1.28, 1.58], ambulance: [2, -1.75, 1.8], service: [2, -1.75, 1.8], utility: [2, -1.75, 1.8], firetruck: [2.85, -2.35, 2.1], bus: [3.05, -3, 2.1], van: [1.7, -1.5, 1.7], courier: [1.7, -1.5, 1.7] };
+const AXLES = { city: [1.12, -1.12, 1.36], school: [1.12, -1.12, 1.36], hatch: [1.21, -1.2, 1.47], tall: [1.15, -1.14, 1.39], eighties: [1.05, -1.04, 1.26], evhatch: [1.23, -1.22, 1.51], compact: [1.22, -1.14, 1.44], taxi: [1.22, -1.14, 1.44], sedan: [1.36, -1.27, 1.49], family: [1.42, -1.33, 1.53], gov: [1.42, -1.33, 1.53], classic: [1.31, -1.22, 1.45], mini: [1.21, -1.15, 1.5], suv: [1.4, -1.33, 1.55], police: [1.4, -1.33, 1.55], seven: [1.4, -1.33, 1.5], big: [1.43, -1.36, 1.58], evsuv: [1.35, -1.28, 1.53], coupe: [1.36, -1.27, 1.56], van: [1.72, -1.5, 1.64], courier: [1.72, -1.5, 1.64], ambulance: [2, -1.75, 1.8], service: [2, -1.75, 1.8], utility: [2, -1.75, 1.8], firetruck: [2.85, -2.35, 2.1], bus: [3.05, -3, 2.1] };
 const made = new Map();
 export function handling(type, size = CAR_SIZE[type] || [1.9, 4.6]) {
   if (made.has(type)) return made.get(type);

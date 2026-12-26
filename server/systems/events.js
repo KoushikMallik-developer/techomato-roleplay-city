@@ -1,6 +1,6 @@
 // What is on in the city: parties, meetings, matches and races that citizens or the mayor plan, and a few the city holds by itself.
 import { EVENTS, EVENT, STREETS, TRACK, whereOf } from '../../shared/life.js';
-import { plotGate } from '../../shared/city.js';
+import { homeGate } from '../../shared/homes.js';
 import * as bank from '../bank.js';
 import { need, dist, line, whole, free, pickOf } from './util.js';
 
@@ -8,7 +8,7 @@ const OWN = [['run', 'City run'], ['football', 'Football for everyone'], ['race'
 const methods = {
   eventList() { return this.events.map((e) => ({ id: e.id, kind: e.kind, name: e.name, place: e.place, by: e.by, byName: e.byName, plot: e.plot, at: e.at, state: e.state, until: e.until, n: e.going.size, going: [...e.going].slice(0, 60) })); },
   tellEvents() { this.all({ t: 'events', list: this.eventList() }); },
-  spotOfEvent(e) { if (e.kind !== 'race' && e.place === 'home') return plotGate(e.plot); const w = whereOf(e); return { x: w.x, z: w.z }; },
+  spotOfEvent(e) { if (e.kind !== 'race' && e.place === 'home') return homeGate(e.plot); const w = whereOf(e); return { x: w.x, z: w.z }; },
   async addEvent({ by, kind, name, place, at }) { const p = by && this.players.get(by), [r] = await this.db.q('INSERT INTO events (by_id, kind, name, place, at) VALUES ($1, $2, $3, $4, $5) RETURNING id', [by || null, kind, name, place, new Date(at)]); this.events.push({ id: Number(r.id), by: by || null, byName: p?.name || null, plot: p?.plot ?? null, kind, name, place, at, state: 'planned', until: 0, going: new Set(by ? [by] : []) }); this.events.sort((a, b) => a.at - b.at); this.tellEvents(); return r.id; },
   closeEvent(e, state) { this.events = this.events.filter((x) => x !== e); this.db.q('UPDATE events SET state = $2 WHERE id = $1', [e.id, state]).catch((x) => this.log('event failed', x.message)); this.tellEvents(); },
   openEvent(e, now) {

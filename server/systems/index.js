@@ -21,5 +21,6 @@ import sport from './sport.js';
 import events from './events.js';
 import voice from './voice.js';
 import roads from './roads.js';
+import lets from './lets.js';
 
-export const SYSTEMS = [safety, admin, justice, health, orgs, down, tablet, government, licences, goods, homes, rooms, money, utility, trade, transport, school, social, sport, events, voice, roads];
+export const SYSTEMS = [safety, admin, justice, health, orgs, down, tablet, government, licences, goods, homes, lets, rooms, money, utility, trade, transport, school, social, sport, events, voice, roads];
