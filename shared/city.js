@@ -235,6 +235,7 @@ export function blockPlan(i, j) {
 const at = (i, j, x, z, h = 0) => ({ x: i * P + x, z: j * P + z, h });
 export const buildingOf = (i, j, room) => blockPlan(i, j).buildings.find((b) => b.room === room);
 function spots(i, j, room) { const b = buildingOf(i, j, room), R = b.inside, y = R.base || 0, to = ([x, z, r = 0]) => ({ x: b.x + x, z: b.z + z, y, h: (r * Math.PI) / 2 }), out = { door: { x: b.x + R.door.x, z: b.z + b.d / 2 + (R.base ? 9 : 3), h: 0 } }; for (const [k, v] of Object.entries(R.spots)) out[k] = Array.isArray(v[0]) ? v.map(to) : to(v); return out; }
+export const FLAT_FLOORS = 12; // floors with flats in the apartment tower, two flats on each
 export const PLACES = {
   gov: { ...spots(0, 0, 'cityhall'), garage: [at(0, 0, -30, 34, Math.PI / 2), at(0, 0, -24, 34, Math.PI / 2)] },
   medical: { ...spots(0, -1, 'hospital'), drop: at(0, -1, 16, 6), garage: [0, 1, 2, 3].map((k) => at(0, -1, 14 + k * 6, 26)) },
@@ -247,7 +248,7 @@ export const PLACES = {
   transport: { ...spots(2, -2, 'station'), garage: [-26, -19, -12, -5].map((k) => at(2, -2, k, 16)), rank: [6, 12, 18, 24, 30].map((k) => at(2, -2, k, 12)) },
   hotel: spots(1, 1, 'hotel'), agency: spots(-1, 1, 'agency'), store: spots(-1, 1, 'store'), gunshop: spots(-1, 1, 'gunshop'),
   fbi: { ...spots(3, -4, 'fbi'), garage: [at(3, -4, 9, 13), at(3, -4, 15, 13), at(3, -4, 23, 13), at(3, -4, 29, 13)] },
-  flats: { ...spots(1, 1, 'flats'), floors: 12, hall: (() => { const b = blockPlan(2, CELLS.j).buildings[0], to = ([x, z]) => ({ x: b.x + x, z: b.z + z, h: 0 }); return { lift: { ...to(b.inside.spots.lift), h: Math.PI / 2 }, doors: b.inside.spots.doors.map(to) }; })() },
+  flats: { ...spots(1, 1, 'flats'), hall: (() => { const b = blockPlan(2, CELLS.j).buildings[0], to = ([x, z]) => ({ x: b.x + x, z: b.z + z, h: 0 }); return { lift: { ...to(b.inside.spots.lift), h: Math.PI / 2 }, doors: b.inside.spots.doors.map(to) }; })() },
   hospitalBed: at(0, -1, -12, 4),
 };
 export function landY(x, z) { const b = beyond?.land(x, z); if (b !== undefined && b !== null) return b; const dx = Math.abs(x - Math.round(x / P) * P), dz = Math.abs(z - Math.round(z / P) * P), e = INNER + WALK; return dx < e && dz < e ? LAND : 0; }
