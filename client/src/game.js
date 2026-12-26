@@ -8,7 +8,8 @@ import { Materials } from './engine/materials.js';
 import { CityView } from './engine/cityview.js';
 import { Pace, STEPS } from './engine/pace.js';
 import { Sky } from './engine/sky.js';
-import { Cars, Car } from './engine/cars.js';
+import { Cars } from './engine/cars.js';
+import { plateOf } from '../../shared/tablet.js';
 import { People, Person, nameTag } from './engine/people.js';
 import { HomeView, Furniture } from './engine/homes.js';
 import { Rooms } from './engine/rooms.js';
@@ -49,7 +50,7 @@ export class Game {
   constructor({ canvas, renderer, base = '', load, loadHdr, loader, quality = state.quality, socket = true } = {}) {
     const q = (this.q = QUALITY[quality]); this.canvas = canvas; this.renderer = renderer || new THREE.WebGLRenderer({ canvas, antialias: quality !== 'low', powerPreference: 'high-performance' });
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping; this.renderer.shadowMap.enabled = q.shadow > 0; this.renderer.shadowMap.type = quality === 'high' ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
-    this.scene = new THREE.Scene(); this.cam = new THREE.PerspectiveCamera(58, 16 / 9, 0.12, 1800); this.mats = new Materials({ base, plain: q.shadow === 0, ...(loader && { loader }) }); this.sky = new Sky({ scene: this.scene, renderer: this.renderer, shadow: q.shadow, base, loadHdr }); this.cars3 = new Cars(); this.city = new CityView({ scene: this.scene, mats: this.mats, cars: this.cars3, radius: q.radius, lite: q.shadow === 0 }); this.trees = this.city.trees; this.furn = new Furniture({ base, load }); this.jobs = this.city.jobs; this.rooms = new Rooms({ scene: this.scene, mats: this.mats, cars: this.cars3, furn: this.furn, jobs: this.jobs }); this.people3 = new People({ base, ...(load && { load }) });
+    this.scene = new THREE.Scene(); this.cam = new THREE.PerspectiveCamera(58, 16 / 9, 0.12, 1800); this.mats = new Materials({ base, plain: q.shadow === 0, ...(loader && { loader }) }); this.sky = new Sky({ scene: this.scene, renderer: this.renderer, shadow: q.shadow, base, loadHdr }); this.cars3 = new Cars({ fine: quality !== 'low', far: quality === 'high' ? 1.25 : PHONE || quality === 'low' ? 0.6 : 1 }); this.city = new CityView({ scene: this.scene, mats: this.mats, cars: this.cars3, radius: q.radius, lite: q.shadow === 0 }); this.trees = this.city.trees; this.furn = new Furniture({ base, load }); this.jobs = this.city.jobs; this.rooms = new Rooms({ scene: this.scene, mats: this.mats, cars: this.cars3, furn: this.furn, jobs: this.jobs }); this.people3 = new People({ base, ...(load && { load }) });
     Object.assign(this, { homes: new Map(), people: new Map(), cars: new Map(), calls: new Map(), who: new Map(), callFx: new Map(), keys: {}, stick: { x: 0, y: 0, gas: null }, yaw: 0, pitch: 0.24, dist: 5.2, t: 0, sent: 0, looked: 0, money: 0, sound: new Sound(state.sound) });
     this.marks = Object.entries(DEPTS).map(([d, v]) => ({ d, m: new Marker(v.color) })); this.marks.push({ d: 'dealer', m: new Marker('#c8381f') }); for (const k of this.marks) { const q2 = PLACES[k.d].duty; k.m.at(q2.x, groundY(q2), q2.z); this.scene.add(k.m.root); }
     this.goal = new Marker('#ffd35a', true); this.goal.root.visible = false; this.scene.add(this.goal.root); this.spray = new Spray(); this.scene.add(this.spray.root);
@@ -161,7 +162,7 @@ export class Game {
     const seen = new Set(); this.taskAt = m.g;
     for (const [id, x, y, z, h, a, car, seat] of m.p) { seen.add(id); let p = this.people.get(id); if (!p) { const w = this.who.get(id); if (!w) continue; p = { o: new Person(this.people3, uniformFor(w)), k: new Track() }; p.o.wear(wearFor(w)); this.tag(p, w); this.scene.add(p.o.root); this.people.set(id, p); } p.k.add(m.now, x, y, z, h); p.a = a; p.car = car; p.seat = seat; }
     for (const [id, p] of this.people) if (!seen.has(id)) { p.o.dispose(); this.people.delete(id); }
-    seen.clear(); for (const [id, type, color, x, z, h, v, st, siren, d, r, owner, cond, dents, y] of m.v) { seen.add(id); let c = this.cars.get(id); if (!c) { c = { o: new Car(this.cars3, CAR_SPEC[type].style, LIVERY[type] || CAR_COLORS[color]), type }; this.scene.add(c.o.root); this.cars.set(id, c); } this.traffic.row(c, m.now, x, z, h, v, st, siren, d, dents, y); c.d = d; c.r = r; c.owner = owner; c.cond = cond; }
+    seen.clear(); for (const [id, type, color, x, z, h, v, st, siren, d, r, owner, cond, dents, y, garage] of m.v) { seen.add(id); let c = this.cars.get(id); if (!c) { c = { o: this.cars3.make(CAR_SPEC[type].style, LIVERY[type] || CAR_COLORS[color], { text: garage ? plateOf(garage) : `TC ${String(1 + (id % 9)).padStart(2, '0')} G ${String(id % 10000).padStart(4, '0')}`, yellow: PAID.has(type) }), type }; this.scene.add(c.o.root); this.cars.set(id, c); } this.traffic.row(c, m.now, x, z, h, v, st, siren, d, dents, y); c.d = d; c.o.driven = !!d; c.r = r; c.owner = owner; c.cond = cond; }
     for (const [id, c] of this.cars) if (!seen.has(id)) { c.o.dispose(); this.cars.delete(id); }
   }
   tag(p, w) { p.tag?.removeFromParent(); p.tag = nameTag(`${w.mayor ? 'Mayor ' : ''}${w.name}${p.talking ? '  \u25CF' : ''}`, w.id, p.talking ? '#7fe0a0' : w.mayor ? '#ffd35a' : w.team ? { red: '#ff8d73', blue: '#8dbcff' }[w.team] : w.dept ? deptColor(w.dept) : '#ffffff'); p.o.root.add(p.tag); }
@@ -198,12 +199,12 @@ export class Game {
     this.ready = true; this.pace.n = this.pace.sum = 0; set({ loading: 100 });
   }
   *warming() {
-    while (!this.jobs.run(30)) yield 0; const names = this.mats.all(), t0 = performance.now(); for (const n of names) { this.mats.get(n); } yield 0.05;
+    while (!this.jobs.run(30) || this.cars3.waiting) yield 0; const names = this.mats.all(), t0 = performance.now(); for (const n of names) { this.mats.get(n); } yield 0.05;
     while (this.mats.waiting() && performance.now() - t0 < 12000) yield 0.1; // pictures still on their way
     const tex = [...this.mats.tex.values()]; for (const [i, t] of tex.entries()) { if (t.image?.width || t.image?.data) this.renderer.initTexture?.(t); yield 0.1 + (0.4 * i) / tex.length; }
     // one small shape of every material, so that its program is built. Once with the lamps of the night, once without
     const g = new THREE.Group(), tri = new THREE.PlaneGeometry(0.01, 0.01), n = tri.attributes.position.count; tri.setAttribute('color', new THREE.BufferAttribute(new Float32Array(n * 3).fill(1), 3)); for (const name of names) { const m = new THREE.Mesh(tri, this.mats.get(name)); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; g.add(m); const b = m.clone(); b.receiveShadow = false; g.add(b); } g.position.copy(this.cam.position); g.position.y -= 40; this.scene.add(g);
-    const was = this.nights.visible, off = []; this.scene.traverse((m) => { if (m.frustumCulled && (m.isMesh || m.isPoints)) { m.frustumCulled = false; off.push(m); } }); yield 0.55;
+    for (const [i, t] of ['hatch', 'suv'].entries()) { const c = this.cars3.make(t, '#888888', { text: 'TC 01 AA 0001' }); c.root.position.set(i * 3, 0, 0); c.show?.(i ? 2 : 1); g.add(c.root); } const was = this.nights.visible, off = []; this.scene.traverse((m) => { if (m.frustumCulled && (m.isMesh || m.isPoints)) { m.frustumCulled = false; off.push(m); } }); yield 0.55;
     for (const on of [true, false]) { this.nights.visible = on; this.renderer.compile?.(this.scene, this.cam); yield on ? 0.65 : 0.8; this.renderer.render(this.scene, this.cam); yield on ? 0.75 : 0.95; }
     for (const m of off) m.frustumCulled = true; this.nights.visible = was; g.removeFromParent(); tri.dispose();
   }
@@ -283,5 +284,6 @@ export class Game {
   }
   tellServer() { if (!this.net || this.down || state.me?.cuffed) return; const d = this.drive, w = this.walk; if (this.ride && !d) return; if (d) this.net.send({ t: 'mv', v: 1, x: +d.x.toFixed(2), y: +d.y.toFixed(2), z: +d.z.toFixed(2), h: +(d.h % 6.28319).toFixed(3), sp: +d.v.toFixed(2), st: +(d.steer / 0.45).toFixed(2), ...(d.skid > 0.45 && { k: 1 }) }); else this.net.send({ t: 'mv', x: +w.x.toFixed(2), y: +(w.y - (this.inside?.y || 0)).toFixed(2), z: +w.z.toFixed(2), h: +(w.h % 6.28319).toFixed(3), a: this.moveName(), sp: +w.sp.toFixed(2) }); }
 }
+const PAID = new Set(['taxi', 'bus', 'auto', 'courier', 'minitruck', 'lorry', 'school']); // yellow number plates
 const LIVERY = { taxi: '#e2b21a', utility: '#2f6f8f', gov: '#1e1e22', courier: '#e8e8e4', school: '#e0a51c' };
 export { SPAWN };

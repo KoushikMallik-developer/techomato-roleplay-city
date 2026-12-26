@@ -324,7 +324,7 @@ export class Game {
     const d = {}; for (const p of this.players.values()) if (p.dim) d[p.id] = p.dim;
     const frame = { now, g, d,
       p: [...this.players.values()].map((q) => [q.id, r2(q.x), r2(q.y), r2(q.z), r2(q.h), q.downed ? 'down' : q.a, q.car || 0, q.seat]),
-      v: [...this.cars.values()].map((v) => [v.id, v.type, v.color, ...ahead(v, now), r2(v.v), r2(v.st), (v.siren ? 1 : 0) | (v.hand ? 2 : 0), v.seats[0] || 0, v.seats.every((s, i) => !i || s) ? 1 : 0, v.owner || 0, r2((v.cond ?? 100) / 10), v.dents || 0, r2(v.y ?? heightAt(v.x, v.z))]),
+      v: [...this.cars.values()].map((v) => [v.id, v.type, v.color, ...ahead(v, now), r2(v.v), r2(v.st), (v.siren ? 1 : 0) | (v.hand ? 2 : 0), v.seats[0] || 0, v.seats.every((s, i) => !i || s) ? 1 : 0, v.owner || 0, r2((v.cond ?? 100) / 10), v.dents || 0, r2(v.y ?? heightAt(v.x, v.z)), v.garage || 0]),
     };
     this.links?.frame(frame); // the doors work out what their own players see
     const here = []; for (const p of this.players.values()) if (p.ws?.readyState === 1 && !p.ws.door && p.ws.bufferedAmount < 400000) { p.ws.id = p.id; here.push(p.ws); }

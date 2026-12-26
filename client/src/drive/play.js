@@ -10,7 +10,7 @@ import { Loose } from './loose.js';
 import { around } from '../engine/body.js';
 
 export const specOf = (type, cond) => ({ ...CAR_SPEC[type], vmax: CAR_SPEC[type].vmax * slowOf(cond) });
-const TALL = { van: 2.1, courier: 2.1, ambulance: 2.8, firetruck: 3.1, service: 2.3, utility: 2.3, bus: 3.2, suv: 1.8, auto: 1.75, lorry: 3, army_truck: 2.9, minitruck: 1.85, army_jeep: 1.85, scooter: 1.1, bike: 1.1 };
+const TALL = { suv: 1.8, big: 1.88, seven: 1.75, mini: 1.68, evsuv: 1.7, tall: 1.67, police: 1.9, classic: 1.62, van: 2.05, courier: 2.05, ambulance: 2.8, firetruck: 3.1, service: 2.3, utility: 2.3, bus: 3.2, auto: 1.75, lorry: 3, army_truck: 2.9, minitruck: 1.85, army_jeep: 1.85, scooter: 1.1, bike: 1.1 };
 const GROUND = {};
 export class Traffic {
   constructor(game) { this.g = game; this.fx = new Effects(game.scene); this.loose = new Loose({ scene: game.scene, mats: game.mats, amber: game.cars3.mat.amber }); this.met = new Map(); this.send = 0; this.blow = null; this.shove = new Map(); this.shake = 0; this.list = []; }
