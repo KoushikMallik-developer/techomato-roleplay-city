@@ -6,14 +6,16 @@ const ROOT = path.resolve(import.meta.dirname, '..');
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.webp': 'image/webp', '.jpg': 'image/jpeg', '.png': 'image/png', '.glb': 'model/gltf-binary', '.woff2': 'font/woff2', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.txt': 'text/plain; charset=utf-8', '.hdr': 'application/octet-stream', '.bin': 'application/octet-stream' };
 export const HEADERS = { 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'same-origin', 'X-Frame-Options': 'SAMEORIGIN' };
 
+const look = (f) => { try { return fs.statSync(f, { throwIfNoEntry: false }); } catch { return undefined; } };
 export function file(req, res, url) {
   if (req.method !== 'GET' && req.method !== 'HEAD') { res.writeHead(405, HEADERS); return res.end(); }
   let rel; try { rel = decodeURIComponent(url); } catch { res.writeHead(400, HEADERS); return res.end(); }
+  if (rel.length > 300 || /[\0-\x1f]/.test(rel)) { res.writeHead(404, HEADERS); return res.end('Not found'); } // nothing here has such a name
   const dir = rel.startsWith('/assets/') ? path.join(ROOT, 'public') : path.join(ROOT, 'dist');
   let f = path.join(dir, path.normalize(rel));
   if (f !== dir && !f.startsWith(dir + path.sep)) { res.writeHead(403, HEADERS); return res.end(); }
-  let st = fs.statSync(f, { throwIfNoEntry: false });
-  if (!st?.isFile()) { if (path.extname(rel)) { res.writeHead(404, HEADERS); return res.end('Not found'); } f = path.join(ROOT, 'dist', 'index.html'); st = fs.statSync(f, { throwIfNoEntry: false }); if (!st) { res.writeHead(503, HEADERS); return res.end('The game is not built yet: run npm run build'); } }
+  let st = look(f);
+  if (!st?.isFile()) { if (path.extname(rel)) { res.writeHead(404, HEADERS); return res.end('Not found'); } f = path.join(ROOT, 'dist', 'index.html'); st = look(f); if (!st) { res.writeHead(503, HEADERS); return res.end('The game is not built yet: run npm run build'); } }
   const tag = `"${st.size.toString(36)}-${st.mtimeMs.toString(36)}"`;
   const cache = f.endsWith('.html') ? 'no-cache' : rel.startsWith('/js/') ? 'public, max-age=31536000, immutable' : 'public, max-age=3600';
   if (req.headers['if-none-match'] === tag) { res.writeHead(304, { ...HEADERS, ETag: tag, 'Cache-Control': cache }); return res.end(); }

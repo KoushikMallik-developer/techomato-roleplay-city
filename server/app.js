@@ -50,13 +50,15 @@ export async function startApp({ port = 3000, host = '0.0.0.0', db: dbOpts, log 
     }
     return json(res, 404, { error: 'Not found' });
   }
-  const server = http.createServer((req, res) => {
+  // whatever goes wrong with one visitor stays with that visitor: the city goes on for everyone else
+  const server = http.createServer((req, res) => { try { answer(req, res); } catch (e) { log('request failed', e); if (!res.headersSent) json(res, 500, { error: 'Something went wrong' }); else res.destroy(); } });
+  function answer(req, res) {
     const url = (req.url || '/').split('?')[0];
     if (url === '/health') { db.q('SELECT 1 AS ok').then(() => json(res, 200, { ok: true, online: game.players.size }), () => json(res, 503, { ok: false })); return; }
     if (url.startsWith('/api/')) { api(req, res, url).catch((e) => { if (e instanceof Refused) json(res, 400, { error: e.message }); else { log('request failed', url, e); if (!res.headersSent) json(res, 500, { error: 'Something went wrong' }); } }); return; }
     if (middleware && !url.startsWith('/assets/')) { middleware(req, res, () => file(req, res, url)); return; }
     file(req, res, url);
-  });
+  }
 
   const wss = new WebSocketServer({ noServer: true, maxPayload: 64 * 1024 }), doorWss = link ? new WebSocketServer({ noServer: true, maxPayload: 16 * 1024 * 1024, perMessageDeflate: false }) : null;
   server.on('upgrade', async (req, socket, head) => {
@@ -79,7 +81,7 @@ export async function startApp({ port = 3000, host = '0.0.0.0', db: dbOpts, log 
       let m; try { m = JSON.parse(raw); } catch { return; }
       if (m?.t === 'ping') { ws.send(JSON.stringify({ t: 'pong', c: m.c, now })); return; }
       if (m?.t === 'see') { ws.see = seeFrom(m); return; }
-      if (p) game.handle(p, m); else if (early.length < 20) early.push(m);
+      if (!p) { if (early.length < 20) early.push(m); return; } try { game.handle(p, m); } catch (e) { log('message failed', m?.t, e); }
     });
     ws.alive = true; ws.on('pong', () => { ws.alive = true; });
     try { const q = await game.join(id, ws); if (ws.readyState !== 1) { await game.leave(q); return; } p = q; early.forEach((m) => game.handle(p, m)); } catch (e) { log('join failed', e); ws.close(1011, 'Could not enter the city'); }

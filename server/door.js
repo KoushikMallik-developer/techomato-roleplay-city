@@ -11,14 +11,15 @@ export async function openDoor({ city, secret, port = 3000, host = '0.0.0.0', be
   const inside = new Map(), base = new URL(city); let link = null, pipe = null, next = 1, closed = false, lead = -Infinity, tries = 0, again;
   const text = (res, code, s) => { if (res.headersSent) return res.destroy(); res.writeHead(code, { ...HEADERS, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify({ error: s })); };
   const ip = (req) => (behindProxy && String(req.headers['x-forwarded-for'] || '').split(',')[0].trim()) || req.socket.remoteAddress || '?';
-  const server = http.createServer((req, res) => {
+  const server = http.createServer((req, res) => { try { answer(req, res); } catch (e) { log('request failed', e.message); text(res, 500, 'Something went wrong'); } });
+  function answer(req, res) {
     const url = (req.url || '/').split('?')[0];
     if (url === '/health' && link?.readyState !== 1) return text(res, 503, 'The city is not open');
     if (url !== '/health' && !url.startsWith('/api/')) return file(req, res, url);
     const headers = Object.fromEntries(Object.entries(req.headers).filter(([k]) => !DROP.has(k))); headers['x-door'] = secret; headers['x-forwarded-for'] = ip(req); if (behindProxy && req.headers['x-forwarded-proto'] === 'https') headers['x-forwarded-proto'] = 'https';
     const to = http.request({ host: base.hostname, port: base.port || 80, method: req.method, path: req.url, headers, timeout: 20000 }, (r) => { res.writeHead(r.statusCode, r.headers); r.pipe(res); });
     to.on('timeout', () => to.destroy(new Error('slow'))); to.on('error', () => text(res, 503, 'The city is not open just now. Try again in a moment.')); req.on('error', () => to.destroy()); req.pipe(to);
-  });
+  }
   const wss = new WebSocketServer({ noServer: true, maxPayload: 64 * 1024 });
   const refuse = (socket, code) => socket.end(`HTTP/1.1 ${code} ${http.STATUS_CODES[code]}\r\n\r\n`);
   server.on('upgrade', (req, socket, head) => {
