@@ -54,7 +54,7 @@ export const PARKS = [['Central Park', -640, 640, 330, 300, 8], ['Signal Hill Pa
 // headquarters and other public places on a big road: where they should be, and how much land they need
 const Q = (id, x, z, w = 82, d = 82, o) => ({ id, x, z, w, d, ...o });
 export const SITES = [
-  Q('cityhall', -240, 700), Q('bank', -60, 90), Q('hospital', -1050, 480), Q('police', 640, -560), Q('fire', 1740, 760), Q('roads', -1640, 1420), Q('works', 830, 1690), Q('school', -760, -420), Q('station', -760, 300), Q('courier', -2560, 1420), Q('fbi', -1420, -1000), Q('hotel', -500, 330, 60, 60), Q('dealer', 880, 560), Q('market', -340, 1500), Q('sports', 1300, 1310), Q('flats', 200, 2350, 60, 60), Q('college', 1500, -1530), Q('mall', 2380, 1000, 100, 90), Q('offices', 1500, -860), Q('garden', -1000, 2620),
+  Q('cityhall', -240, 700), Q('bank', -60, 90), Q('hospital', -1050, 480), Q('police', 640, -560), Q('fire', 1740, 760), Q('roads', -1640, 1420), Q('works', 830, 1690), Q('school', -760, -420), Q('station', -760, 300), Q('courier', -2560, 1420), Q('fbi', -1420, -1000), Q('hotel', -500, 330, 60, 60), Q('dealer', 880, 560), Q('market', -340, 1500), Q('sports', 1300, 1310), Q('flats', 200, 2350, 60, 60), Q('college', 1500, -1530), Q('mall', 2380, 1000, 100, 90), Q('offices', 1500, -860), Q('garden', -1000, 2620), Q('showroom', -640, 2790, 66, 46), Q('harbour', 1480, 2930, 74, 50), Q('heliport', -2560, 2060, 52, 52),
   { id: 'airport', x: -3180, z: 2740, w: 620, d: 1220, free: true, deg: 90, gap: 34 }, { id: 'army', x: 1560, z: -2580, w: 270, d: 215, free: true, deg: 0, gap: 24 },
 ];
 // smaller ones on any street

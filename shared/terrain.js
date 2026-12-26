@@ -43,27 +43,34 @@ export const LAKE = { name: 'Moti Lake', x: -1760, z: 460, rx: 430, rz: 290, y: 
 export const HILLS = [[1950, -780, 640, 64], [-880, 1760, 480, 38], [2160, 760, 420, 30], [300, -1720, 560, 40], [-2130, 1560, 480, 34], [1560, 2060, 360, 24], [-1900, -1250, 460, 32], [2750, -2000, 520, 36]];
 // valleys through the mountains, for the highway and the roads: [x, z, height, width]
 export const PASSES = [smooth([[-4700, 640, 74, 90], [-4100, 760, 66, 90], [-3600, 900, 52, 110], [-3050, 1010, 36, 150], [-2700, 1090, 26, 200]], 60)].map((p) => new Line(p, 420));
-const coast = new Line(COAST, 900, 240), foot = new Line(FOOT, 2600, 600), rivers = Object.values(RIVERS).map((r) => new Line(r.p, 330)), A = {}, B = {}, C = {};
+const coast = new Line(COAST, 900, 240), foot = new Line(FOOT, 4200, 600), rivers = Object.values(RIVERS).map((r) => new Line(r.p, 1000)), A = {}, B = {}, C = {};
 
 // distance to the sea, negative in the water, at most 900
 const LAND = [...COAST, [4700, -4700], [-4700, -4700]];
 const isLand = (x, z) => { let on = false; for (let i = 0, j = LAND.length - 1; i < LAND.length; j = i++) { const a = LAND[i], b = LAND[j]; if (a[1] > z !== b[1] > z && x < ((b[0] - a[0]) * (z - a[1])) / (b[1] - a[1]) + a[0]) on = !on; } return on; };
 export function toSea(x, z) { const o = coast.near(x, z, A); if (o) return o.side > 0 ? -o.d : o.d; return isLand(x, z) ? 900 : -900; }
 // distance into the mountains, negative in the lowland
-export function toHills(x, z) { const o = foot.near(x, z, B); return o ? (o.side < 0 ? o.d : -o.d) : -2600; }
+export function toHills(x, z) { const o = foot.near(x, z, B); return o ? (o.side < 0 ? o.d : -o.d) : -4200; }
 export function lakeAt(x, z) { const u = (x - LAKE.x) / LAKE.rx, v = (z - LAKE.z) / LAKE.rz, r = Math.sqrt(u * u + v * v), n = 1 + 0.17 * noise(x / 210 + 7, z / 210, 31) + 0.05 * noise(x / 60, z / 60, 32); return (r / n - 1) * (LAKE.rx + LAKE.rz) * 0.5; } // metres outside its shore
 // the river nearest to a place: { d: metres outside its water, y: level, w: width }
 export function riverAt(x, z) { let best = null; for (const r of rivers) { const o = r.near(x, z, C); if (!o) continue; const w = r.val(o, 3), d = o.d - w / 2; if (!best || d < best.d) best = { d, y: Math.max(0, r.val(o, 2)), w }; } return best; }
 export function waterAt(x, z) { if (toSea(x, z) < 0) return 0; const l = lakeAt(x, z); if (l < 0) return LAKE.y; const r = riverAt(x, z); return r && r.d < 0 ? r.y : null; }
 
+// 0 in the valleys, 1 on the highest crests
+function crest(x, z) { let s = 0, w = 1, a = 0.58, X = x / 1050, Z = z / 1050; for (let o = 0; o < 5; o++) { let n = 1 - Math.abs(slopeNoise(X, Z, 71 + o)) * 1.75; n = n > 0 ? n * n : 0; s += n * w * a; w = Math.min(1, n * 1.9); a *= 0.43; const u = X * 1.62 - Z * 1.18; Z = X * 1.18 + Z * 1.62 + 5.3; X = u; } return Math.min(1.05, s); }
+// noise without a visible grid: every corner has a direction instead of a height. About -0.7 to 0.7, stretched to -1 to 1
+const DIRS = Array.from({ length: 16 }, (_, i) => [Math.cos(i * 0.3926991), Math.sin(i * 0.3926991)]);
+function slopeNoise(x, z, k) { const i = Math.floor(x), j = Math.floor(z), u = x - i, v = z - j, g = (a, b) => { const d = DIRS[(hash2(i + a, j + b, k) * 16) & 15]; return d[0] * (u - a) + d[1] * (v - b); }, f = u * u * u * (u * (u * 6 - 15) + 10), q = v * v * v * (v * (v * 6 - 15) + 10); return 1.4 * mix(mix(g(0, 0), g(1, 0), f), mix(g(0, 1), g(1, 1), f), q); }
 export function terrain(x, z) {
   const s = toSea(x, z), m = toHills(x, z), low = -m;
   let y = 4 + 8 * ease(0, 900, s) + 4.5 * ease(1500, 0, low) + 14 * ease(500, 0, low) + fbm(x / 620, z / 620, 11) * 5 * ease(40, 400, s);
   const wx = x + noise(x / 260, z / 260, 41) * 130, wz = z + noise(x / 260, z / 260, 43) * 130;
   for (const [hx, hz, r, h] of HILLS) { const q = ((wx - hx) ** 2 + (wz - hz) ** 2) / (r * r); if (q < 1) y += h * (1 - q) * (1 - q) * (1 + 0.22 * fbm(x / 170, z / 170, 17, 3)); }
-  if (m > 0) { const e = ease(0, 1500, m), ridge = 1 - Math.abs(fbm(x / 1150, z / 1150, 21, 3)) * 2.1, big = 46 * ease(0, 420, m) + 400 * e * (0.34 + 0.66 * ridge) + 30 * fbm(x / 330, z / 330, 25, 3) * ease(60, 700, m); y += big; }
+  // mountains: sharp ridges that branch, with valleys between them
+  if (m > 0) { const X = x + fbm(x / 700, z / 700, 61, 2) * 190, Z = z + fbm(x / 700, z / 700, 63, 2) * 190, e = ease(0, 1500, m), a = crest(X, Z); y += 40 * ease(0, 420, m) * (0.5 + 0.7 * a) + 520 * e * (0.06 + 0.94 * a) + 34 * (a - 0.35) * ease(40, 500, m); }
   for (const p of PASSES) { const o = p.near(x, z, C); if (o) { const w = p.val(o, 3); y = mix(p.val(o, 2), y, ease(w * 0.5, w * 0.5 + 230, o.d)); } }
-  const r = riverAt(x, z); if (r) { const bank = r.y + 2.4; y = r.d < 0 ? mix(r.y - 0.6, r.y - 2.6, ease(0, r.w * 0.3, -r.d)) : mix(bank, y + Math.max(0, bank - y) * (1 - ease(170, 300, r.d)), ease(10, 190, r.d)); if (r.d >= 0 && r.d < 10) y = mix(r.y - 0.6, y, ease(0, 10, r.d)); }
+  const r = riverAt(x, z); if (r && r.d > 0 && m > -250) { const cut = r.y + 3 + r.d * (0.3 + 0.16 * noise(x / 210, z / 210, 81)) + r.d * r.d * 0.0005, k = y - cut; if (k > -20) y = k > 20 ? cut + 4 * Math.log(1 + (k - 20) * 0.06) : cut - 20 + ((k + 20) * (60 - k)) / 80 + 0; } // a river in the mountains has worn a valley
+  if (r && r.d < 300) { const bank = r.y + 2.4; y = r.d < 0 ? mix(r.y - 0.6, r.y - 2.6, ease(0, r.w * 0.3, -r.d)) : mix(bank, y + Math.max(0, bank - y) * (1 - ease(170, 300, r.d)), ease(10, 190, r.d)); if (r.d >= 0 && r.d < 10) y = mix(r.y - 0.6, y, ease(0, 10, r.d)); }
   const l = lakeAt(x, z); if (l < 220) { const bank = LAKE.y + 1.6; y = l < 0 ? LAKE.y - 0.5 - 4 * ease(0, 90, -l) : l < 12 ? mix(LAKE.y - 0.5, bank, ease(0, 12, l)) : mix(bank, y, ease(12, 220, l)); }
   if (s < 70) { const beach = s < 0 ? -0.4 + s * 0.05 : 3.4 * ease(0, 70, s) - 0.4 * (1 - ease(0, 8, s)); y = s < 0 ? Math.max(-9, Math.min(beach, y)) : r && r.d < 10 ? Math.min(y, beach) : mix(beach, y, ease(30, 70, s)); }
   return y;
