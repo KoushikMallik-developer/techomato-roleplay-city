@@ -9,6 +9,7 @@ import { pieceY, homeShape } from '../../../shared/build.js';
 import { Kit } from './kit.js';
 import { GEN } from './furniture.js';
 import { signTexture } from './materials.js';
+import { whole, bytesOf } from './jobs.js';
 
 const LH = PLOT.levelH, T = 0.2;
 const FR = '#f1efe9';
@@ -61,26 +62,29 @@ export async function pieceObject(p, { mats, furn, trees }) {
   g.add(k.build(mats)); return g;
 }
 export class HomeView {
-  constructor({ scene, mats, furn, trees, idx }) { const p = plotInfo(idx); Object.assign(this, { mats, furn, trees, idx, info: p, pieces: [], shape: homeShape([]), lights: [], doors: [] }); this.root = new THREE.Group(); this.root.position.set(p.x, LAND, p.z); this.root.rotation.y = p.rot === 2 ? Math.PI : 0; scene.add(this.root); this.levels = []; this.cut = 9; }
+  constructor({ scene, mats, furn, trees, idx, jobs = null }) { const p = plotInfo(idx); Object.assign(this, { mats, furn, trees, idx, jobs, info: p, pieces: [], shape: homeShape([]), lights: [], doors: [] }); this.root = new THREE.Group(); this.root.position.set(p.x, LAND, p.z); this.root.rotation.y = p.rot === 2 ? Math.PI : 0; scene.add(this.root); this.levels = []; this.cut = 9; }
   // meta: {owner, ownerName, name, locked}
-  set(pieces, meta) { this.pieces = pieces; if (meta) this.meta = { ...this.meta, ...meta }; this.shape = homeShape(pieces, this.meta?.locked); this.rebuild(); this.board(); this.onBuilt?.(this.idx, pieces.length > 0); }
+  set(pieces, meta) { this.pieces = pieces; if (meta) this.meta = { ...this.meta, ...meta }; this.shape = homeShape(pieces, this.meta?.locked); if (this.jobs && !this.levels.length && pieces.length) this.jobs.add(`home ${this.idx}`, this.making(), () => 30); else this.rebuild(); this.board(); this.onBuilt?.(this.idx, pieces.length > 0); }
   relock(on) { this.meta.locked = on; this.shape = homeShape(this.pieces, on); }
-  rebuild() {
-    const v = (this.v = (this.v || 0) + 1), old = this.levels; this.levels = []; this.lights = []; this.doors = [];
+  rebuild() { this.jobs?.stop(`home ${this.idx}`); whole(this.making()); }
+  // in small steps, and shown when all of it is there
+  *making() {
+    const v = (this.v = (this.v || 0) + 1), old = this.levels, levels = [], lights = [], doors = []; let steps = 0; yield;
     for (let l = 0; l < PLOT.levels; l++) {
       const list = this.pieces.filter((p) => p.l === l); if (!list.length) continue; const k = new Kit(), kp = new Kit(), kr = new Kit(), g = new THREE.Group(), props = new THREE.Group(), roof = new THREE.Group(), ends = new Map(), plants = [];
       for (const p of list) {
-        const i = ITEM[p.t], c = i.paint ? PAINTS[p.c || 0] : '#ffffff', y = pieceY(this.pieces, p), ry = (p.r * Math.PI) / 2;
+        if (++steps % 14 === 0) yield; const i = ITEM[p.t], c = i.paint ? PAINTS[p.c || 0] : '#ffffff', y = pieceY(this.pieces, p), ry = (p.r * Math.PI) / 2;
         if (i.kind === 'floor') { const t = l ? 0.2 : i.ground ? 0.02 + PLOT.base : PLOT.base; if (i.ground) k.at(0, 0, 0).box(i.mat, p.x, 0, p.z, 2, 0.03, 2, c, 'b'); else { k.at(0, 0, 0).box(i.mat, p.x, y - t, p.z, 2, t, 2, c, 'nsewb'); const has = (dx, dz) => list.some((q) => ITEM[q.t].kind === 'floor' && !ITEM[q.t].ground && q.x === p.x + dx && q.z === p.z + dz); k.box('wall_concrete', p.x, y - t, p.z, 2, t, 2, '#cfccc4', `t${has(0, 2) ? 's' : ''}${has(0, -2) ? 'n' : ''}${has(2, 0) ? 'e' : ''}${has(-2, 0) ? 'w' : ''}`); if (l) k.quad('wall_plaster_white', [p.x - 1, y - t - 0.002, p.z - 1], [p.x + 1, y - t - 0.002, p.z - 1], [p.x + 1, y - t - 0.002, p.z + 1], [p.x - 1, y - t - 0.002, p.z + 1], '#f6f4ef'); } } else if (i.kind === 'wall') {
           const d = [], next = (s) => list.some((q) => ITEM[q.t].kind === 'wall' && !['rail', 'glass', 'half'].includes(ITEM[q.t].open) && ITEM[q.t].door !== 'glass' && q.r % 2 === p.r % 2 && (p.r % 2 ? q.x === p.x && q.z === p.z - s * 2 : q.z === p.z && q.x === p.x + s * 2)); k.at(p.x, y, p.z, p.r % 2 ? Math.PI / 2 : 0); wallMesh(k, i, c, d, `${next(1) ? 'e' : ''}${next(-1) ? 'w' : ''}`); k.at(0, 0, 0);
-          if (d.length) { const m = DOOR(d[0]).build(this.mats), h = new THREE.Group(); h.position.set(p.x, y, p.z); h.rotation.y = p.r % 2 ? Math.PI / 2 : 0; m.position.x = -0.43; h.add(m); g.add(h); this.doors.push({ m, x: p.x, z: p.z, y, a: 0 }); }
+          if (d.length) { const m = DOOR(d[0]).build(this.mats), h = new THREE.Group(); h.position.set(p.x, y, p.z); h.rotation.y = p.r % 2 ? Math.PI / 2 : 0; m.position.x = -0.43; h.add(m); g.add(h); doors.push({ m, x: p.x, z: p.z, y, a: 0 }); }
           if (!['rail', 'glass', 'half'].includes(i.open) && i.door !== 'glass') for (const s of [-1, 1]) { const e = p.r % 2 ? [p.x, p.z + s] : [p.x + s, p.z], key = e.join(); const q = ends.get(key) || { e, mat: i.mat, c, y, r: new Set() }; q.r.add(p.r % 2); ends.set(key, q); }
         } else if (i.kind === 'roof') { kr.at(p.x, y, p.z); roofMesh(kr, p); } else if (i.kind === 'stairs') { k.at(p.x, y, p.z, ry); stairMesh(k, p); k.at(0, 0, 0); } else if (i.tree !== undefined) plants.push({ x: p.x, y, z: p.z, s: 0.95, k: i.tree }); else if (i.model) this.furn.get(p.t).then((s) => { if (this.v !== v) return; const m = s.clone(); m.position.set(p.x, y, p.z); m.rotation.y = ry; props.add(m); }).catch((e) => console.warn('furniture', p.t, e.message)); else { kp.at(p.x, y, p.z, ry); GEN[p.t](kp, c); }
-        if (i.light) this.lights.push({ x: p.x, y: y + (i.hang ? 0.15 : i.size[2] * 0.85), z: p.z, c: i.light, l });
+        if (i.light) lights.push({ x: p.x, y: y + (i.hang ? 0.15 : i.size[2] * 0.85), z: p.z, c: i.light, l });
       }
       for (const q of ends.values()) if (q.r.size > 1) k.at(0, 0, 0).box(q.mat, q.e[0], q.y, q.e[1], T, LH, T, q.c, 'b');
-      kp.at(0, 0, 0); kr.at(0, 0, 0); const nc = { noCast: ['pane', 'glow', 'water'] }; g.add(k.build(this.mats, nc)); props.add(kp.build(this.mats, nc)); roof.add(kr.build(this.mats)); if (plants.length) g.add(this.trees.plant(plants)); g.add(props); this.root.add(g, roof); this.levels.push({ l, g, props, roof });
+      kp.at(0, 0, 0); kr.at(0, 0, 0); const nc = { noCast: ['pane', 'glow', 'water'] }; yield; for (const [q, to, o] of [[k, g, nc], [kp, props, nc], [kr, roof, {}]]) for (const m of q.pieces(this.mats, o)) { to.add(m); yield; } if (plants.length) g.add(this.trees.plant(plants)); g.add(props); levels.push({ l, g, props, roof });
     }
+    if (this.v !== v) return; for (const o of levels) { this.root.add(o.g, o.roof); if (old.length === 0) yield bytesOf(o.g) + bytesOf(o.roof); } this.levels = levels; this.lights = lights; this.doors = doors;
     for (const o of old) for (const q of [o.g, o.roof]) { q.removeFromParent(); q.traverse((m) => { if (m.isInstancedMesh) m.dispose(); else if (m.isMesh && !m.userData.shared) m.geometry.dispose(); }); }
     this.show(this.cut, true);
   }
@@ -90,5 +94,5 @@ export class HomeView {
   board() { this.sign?.removeFromParent(); const t = this.meta?.owner ? `#${this.meta.owner}  ${this.meta.name || this.meta.ownerName}` : null; if (!t) return; const s = signTexture(t, { fg: '#2b2e33', bg: '#f4efe4' }); const h = 0.34, w = h * s.ratio, g = new THREE.Group(), k = new Kit(); k.box('wall_walnut', 0, 0.78, -0.03, w + 0.1, h + 0.1, 0.05, '#ffffff'); for (const x of [-w / 2 + 0.1, w / 2 - 0.1]) k.box('wall_walnut', x, 0, -0.03, 0.06, 0.8, 0.05, '#ffffff'); g.add(k.build(this.mats)); const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshStandardMaterial({ map: s.t, roughness: 0.7 })); m.position.set(0, 0.83 + h / 2, 0.002); g.add(m); g.position.set(2.2 + w / 2, 0, PLOT.d / 2 + 0.25); this.sign = g; this.root.add(g); }
   // doors swing open for anyone standing near, unless the home is locked; far homes drop their furniture
   update(dt, lx, ly, lz, near) { for (const o of this.levels) o.props.visible = near; if (!near) return; for (const d of this.doors) { const open = !this.meta?.locked && Math.hypot(lx - d.x, lz - d.z) < 1.9 && Math.abs(ly - d.y) < 1.5; d.a = THREE.MathUtils.damp(d.a, open ? 1.75 : 0, 7, dt); d.m.rotation.y = d.a; } }
-  dispose() { this.v++; this.root.removeFromParent(); this.root.traverse((m) => { if (m.isInstancedMesh) m.dispose(); else if (m.isMesh && !m.userData.shared) m.geometry.dispose(); }); }
+  dispose() { this.v = (this.v || 0) + 1; this.jobs?.stop(`home ${this.idx}`); this.root.removeFromParent(); this.root.traverse((m) => { if (m.isInstancedMesh) m.dispose(); else if (m.isMesh && !m.userData.shared) m.geometry.dispose(); }); }
 }

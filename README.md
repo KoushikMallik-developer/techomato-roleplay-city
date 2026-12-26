@@ -37,7 +37,7 @@ Open the same address on the phone. Left thumb walks or steers, right thumb look
 
 A controller works as soon as you press a button on it: left stick walks or steers, right stick looks, the triggers drive, and Help in the game shows the rest.
 
-If it does not run smoothly, choose a lower picture quality under **Settings** in the game.
+The game keeps itself smooth: when frames drop for three seconds, it makes the picture a little simpler, and tries the better one again later. You can switch that off, choose the picture quality yourself, or show the frame rate and the slowest frame on the screen, all under **Settings** in the game.
 
 ## You are the owner
 

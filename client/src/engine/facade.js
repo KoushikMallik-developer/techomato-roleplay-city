@@ -19,7 +19,7 @@ export function openings(b) { const R = b.inside; if (!R) return []; const Y = R
 // one pane with a room behind it. rooms: the room number at the left edge, width in rooms; floor likewise. mirror 1 = office glass, 0 = home with curtains
 export function pane(k, x0, x1, y0, y1, z, u0, u1, v0, v1, mirror = 0) {
   k.quad('win', [x0, y0, z], [x1, y0, z], [x1, y1, z], [x0, y1, z], '#ffffff', [[u0, v0], [u1, v0], [u1, v1], [u0, v1]]);
-  const c = k.part('win').col, n = c.length - 12; [[0, 0], [1, 0], [1, 1], [0, 1]].forEach(([u, v], i) => { c[n + i * 3] = u; c[n + i * 3 + 1] = v; c[n + i * 3 + 2] = mirror; });
+  const p = k.part('win'), c = p.col, n = p.nv * 3 - 12; [[0, 0], [1, 0], [1, 1], [0, 1]].forEach(([u, v], i) => { c[n + i * 3] = u; c[n + i * 3 + 1] = v; c[n + i * 3 + 2] = mirror; });
 }
 const strip = (k, mat, x0, x1, y0, y1, z, c) => k.quad(mat, [x0, y0, z], [x1, y0, z], [x1, y1, z], [x0, y1, z], c);
 // frame and bars of a window, front faces only

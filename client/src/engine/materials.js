@@ -1,6 +1,8 @@
 // All surfaces. Photo-based textures are CC0 (Poly Haven), the rest were made for this project: see ASSETS.md.
 import * as THREE from 'three';
 
+// A lamp that is out of reach or switched off is skipped, in every material: most of the picture is not lit by any of them
+THREE.ShaderChunk.lights_fragment_begin = THREE.ShaderChunk.lights_fragment_begin.replace(/(getPointLightInfo|getSpotLightInfo)\(([^;]*);([\s\S]*?)RE_Direct\(/g, '$1($2;$3if ( directLight.visible ) RE_Direct(');
 const T = '/assets/tex/';
 // name: [file, metres per repeat, options]
 const SURF = {
@@ -13,18 +15,21 @@ const SURF = {
   roof_clay: [2.4, { noRough: true, rough: 0.85, normal: 'roof_n' }], roof_slate: [2.4, { noRough: true, rough: 0.7, normal: 'roof_n' }], bark: [1, { noRough: true, rough: 1 }],
 };
 export class Materials {
-  constructor({ loader = new THREE.TextureLoader(), aniso = 8, base = '' } = {}) { this.loader = loader; this.aniso = aniso; this.base = base; this.m = new Map(); this.tex = new Map(); this.night = 0; this.pending = []; this.sky = { night: { value: 0 }, day: { value: 1 } }; }
+  constructor({ loader = new THREE.TextureLoader(), aniso = 8, base = '', plain = false } = {}) { this.plain = plain; // plain: without bumps and shine maps, for slow computers
+    this.left = 0; this.loader = loader; this.aniso = aniso; this.base = base; this.m = new Map(); this.tex = new Map(); this.night = 0; this.pending = []; this.sky = { night: { value: 0 }, day: { value: 1 } }; }
   texture(file, size, srgb) {
     const k = `${file}|${size}`; if (this.tex.has(k)) return this.tex.get(k);
-    let done; this.pending.push(new Promise((r) => { done = r; }));
+    let done; this.left++; this.pending.push(new Promise((r) => { done = () => { this.left--; r(); }; }));
     const t = this.loader.load(this.base + T + file, done, undefined, done); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(1 / size, 1 / size); t.anisotropy = this.aniso; if (srgb) t.colorSpace = THREE.SRGBColorSpace; this.tex.set(k, t); return t;
   }
   dead(name) { const k = `${name}_off`; if (!this.m.has(k)) { if (name === 'win') { this.m.set(k, windows({ night: { value: 0 }, day: this.sky.day })); return this.m.get(k); } const m = this.get(name).clone(); m.emissiveIntensity = 0; this.m.set(k, m); } return this.m.get(k); }
   ready() { return Promise.all(this.pending); }
+  waiting() { return this.left > 0; }
+  all() { return [...Object.keys(SURF), 'paint', 'gloss', 'glassy', 'line', 'metal', 'glass', 'glassLit', 'ceil', 'lining', 'daylight', 'shade', 'win', 'pane', 'glow', 'slab', 'lampOn', 'screen', 'water', 'ceramic']; }
   get(name) { if (!this.m.has(name)) this.m.set(name, this.make(name)); return this.m.get(name); }
   make(name) {
     const S = (o) => new THREE.MeshStandardMaterial({ vertexColors: true, ...o });
-    if (SURF[name]) { const [size, o = {}] = SURF[name]; const m = S({ map: this.texture(`${o.file || name}_c.webp`, size, true), normalMap: o.flat ? null : this.texture(`${o.normal || `${name}_n`}.webp`, size), roughness: o.rough ?? 1, metalness: 0 }); if (!o.noRough) m.roughnessMap = this.texture(`${name}_r.webp`, size); m.normalScale.setScalar(o.n ?? 1); return m; }
+    if (SURF[name]) { const [size, o = {}] = SURF[name]; const m = S({ map: this.texture(`${o.file || name}_c.webp`, size, true), normalMap: o.flat || this.plain ? null : this.texture(`${o.normal || `${name}_n`}.webp`, size), roughness: o.rough ?? 1, metalness: 0 }); if (!o.noRough && !this.plain) m.roughnessMap = this.texture(`${name}_r.webp`, size); m.normalScale.setScalar(o.n ?? 1); return m; }
     switch (name) {
       case 'paint': return S({ roughness: 0.55 });
       case 'gloss': return S({ roughness: 0.18, metalness: 0.05 });

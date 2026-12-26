@@ -9,6 +9,7 @@ import { FIT } from './fittings.js';
 import { GEN } from './furniture.js';
 import { signTexture } from './materials.js';
 import { holed } from './facade.js';
+import { Jobs, whole, bytesOf } from './jobs.js';
 
 // ceilings: tiles with light panels, coffers with a round lamp in each, timber beams, or the bare roof of a garage with ducts and tubes
 const clear = (R, x, z, m) => R.walls.every(([a, b, c, d]) => x < a - m || x > c + m || z < b - m || z > d + m);
@@ -29,41 +30,41 @@ function daylights(k, R, W, D, H) {
 }
 const board = (text, h, fg, bg) => { const { t, ratio } = signTexture(text, { fg, bg }); return new THREE.Mesh(new THREE.PlaneGeometry(h * ratio, h), new THREE.MeshStandardMaterial({ map: t, transparent: !bg, roughness: 0.7, emissive: 0xffffff, emissiveMap: t, emissiveIntensity: 0.25, polygonOffset: true, polygonOffsetFactor: -3 })); };
 export class Rooms {
-  constructor({ scene, mats, cars, furn }) { Object.assign(this, { scene, mats, cars, furn, on: new Map(), shops: {}, at: -9 }); }
+  constructor({ scene, mats, cars, furn, jobs = null }) { Object.assign(this, { scene, mats, cars, furn, jobs, on: new Map(), shops: {}, at: -9 }); }
   // blocks: the city blocks now drawn; who: everybody whose feet can open a door
   update(t, dt, blocks, x, z, who) {
     if (t - this.at > 0.4) {
       this.at = t; const want = new Set();
       for (const { plan } of blocks.values()) for (const b of plan.buildings) if (b.inside) { const d = Math.hypot(Math.max(0, Math.abs(x - b.x) - b.w / 2), Math.max(0, Math.abs(z - b.z) - b.d / 2)); if (d < (this.on.has(b) ? 62 : 48)) want.add(b); }
       for (const [b, r] of this.on) if (!want.has(b) || r.kind !== this.kindOf(b)) { this.drop(r); this.on.delete(b); }
-      for (const b of want) if (!this.on.has(b)) { this.on.set(b, this.build(b)); break; } // one at a time, so nothing stutters
+      for (const b of want) if (!this.on.has(b)) { if (this.jobs) { const key = `room ${b.x},${b.z}`; if (!this.jobs.has(key)) this.jobs.add(key, this.making(b), () => 40); } else { whole(this.making(b)); break; } }
     }
-    for (const { plan } of blocks.values()) for (const b of plan.buildings) if (b.fill) b.fill.visible = !this.on.has(b);
+    for (const { plan } of blocks.values()) for (const b of plan.buildings) if (b.fill) b.fill.visible = !this.on.get(b)?.ready;
     for (const r of this.on.values()) { const near = who.some((p) => Math.abs(p.x - r.dx) < 3.2 && Math.abs(p.z - r.dz) < 3.6); r.open = THREE.MathUtils.damp(r.open, near ? 1 : 0, 7, dt); for (const l of r.leaves) l.position.x = l.userData.x + l.userData.s * r.open * (r.b.inside.door.w / 2 - 0.12); }
   }
   kindOf(b) { return b.shop === undefined ? '' : this.shops[b.shop]?.kind || 'food'; }
-  build(b) {
-    const R = b.inside, nice = (m) => (m === 'wall_plaster_white' ? 'lining' : m), k = new Kit(), g = new THREE.Group(), Y = LAND + (R.base || 0), W = b.w / 2 - WALL, D = b.d / 2 - WALL, H = R.h, d = R.door, mat = nice(R.wall[0]), col = R.wall[1], kind = this.kindOf(b), r = { b, g, kind, leaves: [], open: 0, dx: b.x + d.x, dz: b.z + b.d / 2, lamps: [] };
+  *making(b) {
+    const R = b.inside, nice = (m) => (m === 'wall_plaster_white' ? 'lining' : m), k = new Kit(), g = new THREE.Group(), Y = LAND + (R.base || 0), W = b.w / 2 - WALL, D = b.d / 2 - WALL, H = R.h, d = R.door, mat = nice(R.wall[0]), col = R.wall[1], kind = this.kindOf(b), r = { b, g, kind, leaves: [], open: 0, dx: b.x + d.x, dz: b.z + b.d / 2, lamps: [] }; this.on.set(b, r); yield;
     k.at(b.x, Y, b.z); k.quad(R.floor, [-W, 0.02, D + WALL], [W, 0.02, D + WALL], [W, 0.02, -D], [-W, 0.02, -D], R.tone || '#ffffff'); { const c = new Kit().at(b.x, Y, b.z); c.quad('ceil', [-W, H, -D], [W, H, -D], [W, H, D], [-W, H, D], R.ceil === 'raw' ? '#a9adae' : R.ceil === 'beams' ? '#efe6d6' : '#ffffff'); g.add(c.build(this.mats)); } // the ceiling keeps the sun out
-    ceiling(k, R, W, D, H); for (const [m, tone, x, z, w, q] of R.zones || []) { k.quad(m, [x - w / 2, 0.021, z + q / 2], [x + w / 2, 0.021, z + q / 2], [x + w / 2, 0.021, z - q / 2], [x - w / 2, 0.021, z - q / 2], tone); }
+    yield; ceiling(k, R, W, D, H); yield; for (const [m, tone, x, z, w, q] of R.zones || []) { k.quad(m, [x - w / 2, 0.021, z + q / 2], [x + w / 2, 0.021, z + q / 2], [x + w / 2, 0.021, z - q / 2], [x - w / 2, 0.021, z - q / 2], tone); }
     const face = (a, c, y0, y1, m = mat, cc = col) => k.quad(m, [a[0], y0, a[1]], [c[0], y0, c[1]], [c[0], y1, c[1]], [a[0], y1, a[1]], cc);
     const gaps = [[d.x - d.w / 2, d.x + d.w / 2, 0, d.h], ...(R.front || [])];
     const lining = (y0, y1, m, cc, o = 0) => { const w = W - o, q = D - o; face([-w, -q], [w, -q], y0, y1, m, cc); face([-w, q], [-w, -q], y0, y1, m, cc); face([w, -q], [w, q], y0, y1, m, cc); if (!R.glassFront) holed(-w, w, y0, y1, gaps, (a, c2, p, u) => face([c2, q], [a, q], p, u, m, cc)); };
     const [wm, wc] = R.wains || [mat, col]; lining(0, H); lining(0, 1.06, wm, wc, 0.02); lining(0, 0.14, 'paint', '#3a3d41', 0.034); lining(1.06, 1.13, 'paint', R.trim, 0.03); lining(H - 0.1, H, 'paint', '#f4f2ec', 0.03);
     for (const [x0, z0, x1, z1] of R.walls) { const along = z0 === z1, w = along ? x1 - x0 : 0.16, q = along ? 0.16 : z1 - z0, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2; k.box(mat, cx, 0, cz, w, H, q, col, 'tb'); k.box(wm, cx, 0, cz, w + 0.04, 1.06, q + 0.04, wc, 'b'); k.box('paint', cx, 0, cz, w + 0.06, 0.14, q + 0.06, '#3a3d41', 'b'); k.box('paint', cx, 1.06, cz, w + 0.06, 0.07, q + 0.06, R.trim, 'b'); k.box('paint', cx, H - 0.1, cz, w + 0.05, 0.1, q + 0.05, '#f4f2ec', 't'); }
-    doorways(k, R, H, mat, col); daylights(k, R, W, D, H);
+    yield; doorways(k, R, H, mat, col); daylights(k, R, W, D, H); yield;
     for (const [x, z, w, r, m, c] of R.feature || []) { k.at(b.x + x, Y, b.z + z, (r * Math.PI) / 2); k.box(m, 0, 0.14, 0.03, w, H - 0.5, 0.06, c, 'nb'); k.box('glow', 0, H - 0.33, 0.06, w, 0.03, 0.08, '#fff0d2'); if (m !== 'paint') for (let i = 0; i <= Math.round(w / 0.9); i++) k.box('paint', -w / 2 + (w * i) / Math.round(w / 0.9), 0.14, 0.062, 0.03, H - 0.5, 0.012, '#2b2622', 'ntb'); k.at(b.x, Y, b.z); }
     for (const [x, z] of R.lamps) { r.lamps.push({ x: b.x + x, y: Y + H - 0.5, z: b.z + z, room: true }); }
     const props = [...R.items, ...(R.shop ? shopItems(kind) : [])]; g.position.set(0, 0, 0);
-    for (const q of props) {
-      const ry = (q.r * Math.PI) / 2, y = Y + (FITTINGS[q.t]?.wall ?? ITEM[q.t]?.wall ?? 0);
+    let n = 0; for (const q of props) {
+      if (n++ % 3 === 2) { yield; if (r.gone) return; } const ry = (q.r * Math.PI) / 2, y = Y + (FITTINGS[q.t]?.wall ?? ITEM[q.t]?.wall ?? 0);
       if (FIT[q.t]) { k.at(b.x + q.x, y, b.z + q.z, ry); FIT[q.t](k, '#ffffff', q.c || 0); } else if (ITEM[q.t].model) this.furn.get(q.t).then((s) => { if (r.gone) return; const m = s.clone(); m.position.set(b.x + q.x, y, b.z + q.z); m.rotation.y = ry; g.add(m); }).catch(() => {}); else { k.at(b.x + q.x, y + (q.t === 'computer' ? 0.76 : 0), b.z + q.z, ry); GEN[q.t](k, '#7f9bb0'); }
     }
-    k.at(0, 0, 0); g.add(k.build(this.mats, { cast: false }));
+    k.at(0, 0, 0); const parts = []; for (const m of k.pieces(this.mats, { cast: false })) { parts.push(m); yield; }
     for (const [text, x, y, z, turn, h] of R.signs) { const m = board(text, h, '#ffffff', R.trim); m.position.set(b.x + x, Y + y, b.z + z); m.rotation.y = (turn * Math.PI) / 2; g.add(m); }
     for (const [type, x, z, ry, c] of R.cars || []) { const m = this.cars.still(type, CAR_COLORS[c || 0]); m.position.set(b.x + x, Y + 0.02, b.z + z); m.rotation.y = ry || 0; g.add(m); }
     for (const s of [-1, 1]) { const q = new Kit(), w = d.w / 2; q.quad('pane', [-w / 2, 0.05, 0], [w / 2, 0.05, 0], [w / 2, d.h, 0], [-w / 2, d.h, 0]); for (const e of [-1, 1]) q.box('metal', e * (w / 2 - 0.04), 0.03, 0, 0.08, d.h - 0.04, 0.06, '#2b2e33'); for (const y of [0.03, d.h - 0.09]) q.box('metal', 0, y, 0, w, 0.08, 0.06, '#2b2e33'); q.box('metal', -s * (w / 2 - 0.14), 0.9, 0.05, 0.04, 0.5, 0.05, '#d5d8da'); const m = q.build(this.mats, { cast: false }); m.userData = { s, x: b.x + d.x + (s * w) / 2 }; m.position.set(m.userData.x, Y, b.z + b.d / 2 - 0.12 - (s > 0 ? 0.03 : 0)); g.add(m); r.leaves.push(m); }
-    this.scene.add(g); return r;
+    if (r.gone) return; this.scene.add(g); for (const m of parts) { g.add(m); yield bytesOf(m); if (r.gone) { this.drop(r); return; } } r.ready = true;
   }
   drop(r) { r.gone = true; r.g.removeFromParent(); r.g.traverse((m) => { if (m.isMesh && !m.userData.shared) m.geometry.dispose(); }); }
   lampsNear(x, z) { const out = []; for (const r of this.on.values()) if (Math.abs(x - r.b.x) < r.b.w / 2 && Math.abs(z - r.b.z) < r.b.d / 2) out.push(...r.lamps); return out; }
