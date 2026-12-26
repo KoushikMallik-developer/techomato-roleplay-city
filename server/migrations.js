@@ -117,4 +117,8 @@ CREATE INDEX teamreports_org ON teamreports (org, id DESC);
 CREATE TABLE jobsdone (id bigserial PRIMARY KEY, org text NOT NULL, citizen_id int NOT NULL REFERENCES citizens(id), kind text NOT NULL, place text NOT NULL, at timestamptz NOT NULL DEFAULT now());
 CREATE INDEX jobsdone_org ON jobsdone (org, id DESC);
 `,
+  // 10: knocked out. The seconds that are left are kept, so leaving the city does not end them.
+  `
+ALTER TABLE citizens ADD COLUMN down_left int, ADD COLUMN down_why text;
+`,
 ];

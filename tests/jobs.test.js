@@ -19,11 +19,11 @@ test('medical: refill a first-aid box, get paid; nothing works from far away or 
   put(c, a, box.x + 1, box.z); const paid = a.wait('paid', 9000); await holdDone(a); const w = await paid; assert.ok(w.net > 100 && w.tax > 0); assert.equal(await cash(a), 5000 + w.net); assert.ok(!c.game.calls.has(id)); assert.equal(a.me.done.medical, 1); assert.equal(c.game.medicine, stock - 1);
   await a.close(); await b.close();
 });
-test('a hurt player: a real medic revives them, or the driverless ambulance takes them for a fee', async () => {
+test('a hurt player: a real medic revives them, or they wake up in hospital for a fee', async () => {
   const a = await enter(c, 'medic2', 'Me Dictwo'), b = await enter(c, 'victim', 'Vic Tim'); await duty(a, 'medical'); const p = put(c, b, 40, 40);
-  const cl = a.wait((m) => m.t === 'call' && m.c.kind === 'downed'); c.game.hurt(p, 200); const id = (await cl).c.id; assert.ok(p.downed);
-  await b.ask({ t: 'taxi', to: 'home' }, bad); await b.ask({ t: 'taxiHospital' }, bad); await take(a, id); put(c, a, 41, 40); await holdDone(a); assert.equal(p.downed, 0); assert.equal(p.hp >= 60, true);
-  await a.close(); c.game.hurt(p, 200); p.downed = Date.now() - 11000; await b.ask({ t: 'taxiHospital' }, 'fix'); assert.equal(await cash(b), 4850); assert.equal(p.downed, 0); await b.close();
+  const cl = a.wait((m) => m.t === 'call' && m.c.kind === 'downed'); c.game.hurt(p, 200); b.send({ t: 'callMedic' }); const id = (await cl).c.id; assert.ok(p.downed);
+  await b.ask({ t: 'taxi', to: 'home' }, bad); await take(a, id); put(c, a, 41, 40); await holdDone(a); assert.equal(p.downed, 0); assert.equal(Math.round(p.hp), 30); assert.ok(p.weak > Date.now());
+  await a.close(); c.game.hurt(p, 200); const woke = b.wait('notice'); p.downLeft = 0.2; assert.match((await woke).title, /woke up/); assert.equal(await cash(b), 4850); assert.equal(p.downed, 0); assert.equal(p.hp, 100); await b.close();
 });
 test('police: a patrol round, and fines only for recorded offences', async () => {
   const a = await enter(c, 'cop', 'Co Pper'), b = await enter(c, 'speeder', 'Spee Der'); await duty(a, 'police'); const r = c.game.makeCall('police'); assert.equal(r.kind, 'patrol'); assert.ok(r.legs.length > 1); await take(a, r.id);

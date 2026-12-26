@@ -54,7 +54,7 @@ export class Game {
   }
   // a bonus event set by the staff
   bonus() { const b = this.conf.boost; return b && b.until > Date.now() ? b.pay : 1; }
-  cityInfo() { return { ...this.govInfo(), hour: this.conf.hour, boost: this.bonus() > 1 ? this.conf.boost : null, orgs: this.orgList(), rings: this.rings, pop: this.pop, treasury: this.treasury, plots: this.plotCount, duty: Object.fromEntries(Object.keys(DEPTS).map((d) => [d, this.onDuty(d).length])) }; }
+  cityInfo() { return { ...this.govInfo(), hour: this.conf.hour, boost: this.bonus() > 1 ? this.conf.boost : null, orgs: this.orgList(), medikit: this.conf.medikitPrice, rings: this.rings, pop: this.pop, treasury: this.treasury, plots: this.plotCount, duty: Object.fromEntries(Object.keys(DEPTS).map((d) => [d, this.onDuty(d).length])) }; }
   get now() { return Date.now() / 1000; }
 
   /* ---------- messages ---------- */
@@ -67,7 +67,7 @@ export class Game {
   // work for one citizen that must not overlap with their own messages
   later(p, fn, what = 'work') { p.queue = p.queue.then(fn).catch((e) => { if (e instanceof Refused) this.toast(p, e.message, 'bad'); else this.log(`${what} failed`, e); }); return p.queue; }
   card(p) { const c = { id: p.id, name: p.name, look: p.look, dept: p.dept, plot: p.plot, rank: p.dept ? rankOf(p.done[p.dept] || 0) : 0 }; this.hookNow('card', p, c); return c; }
-  me(p) { const m = { t: 'me', money: p.money, hp: Math.round(p.hp), dept: p.dept, post: p.post || null, done: p.done, wanted: p.wanted, task: p.task, downed: p.downed ? { since: p.downed, helper: this.onDuty('medical').length > 0 } : null, cars: p.garage }; this.hookNow('me', p, m); this.send(p, m); }
+  me(p) { const m = { t: 'me', money: p.money, hp: Math.round(p.hp), dept: p.dept, post: p.post || null, done: p.done, wanted: p.wanted, task: p.task, cars: p.garage }; this.hookNow('me', p, m); this.send(p, m); }
 
   /* ---------- arriving and leaving ---------- */
   async join(id, ws) {
@@ -100,7 +100,7 @@ export class Game {
     await this.save(p).catch((e) => this.log('save failed', e.message));
     if (quiet) p.ws?.close(4001, 'Signed in elsewhere');
   }
-  save(p) { return this.db.q('UPDATE citizens SET x = $2, z = $3, hp = $4, jail = $5, labour = $6, wanted = $7::jsonb, food = $8, drink = $9, seen = now() WHERE id = $1', [p.id, p.in ? p.in.back.x : p.x, p.in ? p.in.back.z : p.z, Math.round(Math.max(0, p.hp)), Math.round(p.jail || 0), p.labour || 0, JSON.stringify(p.wanted), p.food, p.drink]); }
+  save(p) { return this.db.q('UPDATE citizens SET x = $2, z = $3, hp = $4, jail = $5, labour = $6, wanted = $7::jsonb, food = $8, drink = $9, down_left = $10, down_why = $11, seen = now() WHERE id = $1', [p.id, p.in ? p.in.back.x : p.x, p.in ? p.in.back.z : p.z, Math.round(Math.max(0, p.hp)), Math.round(p.jail || 0), p.labour || 0, JSON.stringify(p.wanted), p.food, p.drink, p.downed ? Math.max(1, Math.ceil(p.downLeft)) : null, p.downed ? p.downWhy : null]); }
   async saveAll() { for (const p of [...this.players.values()]) await this.save(p); for (const v of [...this.cars.values()]) await this.saveCar(v); }
 
   // one message at a time per citizen, so two quick clicks cannot race each other
@@ -119,7 +119,7 @@ export class Game {
     const f = Object.hasOwn(ACTIONS, m?.t) && ACTIONS[m.t];
     if (!f || this.players.get(p.id) !== p) return;
     this.hookNow('before', p, m);
-    if (p.downed && !WHEN_DOWN.has(m.t)) throw new Refused('You are hurt: wait for a medic or call the ambulance');
+    if (p.downed && !WHEN_DOWN.has(m.t)) throw new Refused('You are knocked out');
     await f.call(this, p, m);
   }
 
@@ -254,7 +254,7 @@ export class Game {
   async stepDone(p, c) {
     if (p.task !== c.id) return;
     if (c.kind === 'parcel' && c.step === 0) this.toast(p, `Parcel loaded. Deliver to ${c.place}.`, 'good');
-    if (c.kind === 'downed') { const v = this.players.get(c.who); if (v?.downed) { v.downed = 0; v.hp = 60; this.toast(v, `${p.name} brought you back on your feet`, 'good'); this.me(v); } }
+    if (c.kind === 'downed') { const v = this.players.get(c.who); if (v?.downed) { this.standUp(v); this.toast(v, `${p.name} brought you back. Take it slowly for a moment.`, 'good'); } }
     if (c.kind === 'report') { const v = this.players.get(c.who); if (v) this.toast(v, `Officer ${p.name} took your statement`, 'good'); }
     if (c.legs && c.step === 0 && c.leg + 1 < c.legs.length && (await this.legDone(p, c)) !== false) { c.leg++; Object.assign(c, { x: c.legs[c.leg].x, z: c.legs[c.leg].z, place: c.legs[c.leg].name || c.place }); this.pushCall(c); this.me(p); return; }
     for (const s of SYSTEMS) if (s.stepDone && (await s.stepDone(this, p, c)) === false) return;
@@ -272,10 +272,10 @@ export class Game {
   }
 
   /* ---------- getting hurt, speeding ---------- */
-  hurt(v, amount, by) {
+  hurt(v, amount, by, why = by ? `Hit by the car of ${by.name}` : 'You are badly hurt') {
     if (v.downed || v.car) return;
     v.hp -= amount;
-    if (v.hp <= 0) { if (v.in) this.leaveRoom(v); v.hp = 0; v.downed = Date.now(); v.a = 'down'; v.hold = null; this.addCall('downed', { x: v.x, z: v.z, who: v.id, look: null, hidden: true, note: `${v.name} (#${v.id}) needs a medic` }); this.toast(v, this.onDuty('medical').length ? 'You are badly hurt. A medic has been called.' : 'You are badly hurt. No medic is on duty: call the driverless ambulance.', 'bad'); }
+    if (v.hp <= 0) this.knockOut(v, why);
     this.me(v); this.send(v, { t: 'hit' });
     if (by) this.offence(by, 'Hit a pedestrian', FEES.speeding);
   }
@@ -354,7 +354,7 @@ const ahead = (v, now) => { const s = v.seats[0] && v.at ? Math.max(0, Math.min(
 const moving = (c) => (c?.who && !c.step && ['downed', 'clinic', 'breakdown'].includes(c.kind) ? [r2(c.x), r2(c.z)] : undefined); // where the citizen who called is now
 const need = (ok, why) => { if (!ok) throw new Refused(why); };
 const HOLDS = {}; // what E can do besides a job: filled by the systems
-const WHEN_DOWN = new Set(['chat', 'taxiHospital', 'plots', 'duty']);
+const WHEN_DOWN = new Set(['chat', 'plots', 'duty']);
 const ACTIONS = {
   async plots(p, m) { if (!Array.isArray(m.ids)) return; for (const idx of m.ids.slice(0, 60)) { const d = await this.plotData(idx); if (d) this.send(p, { t: 'plot', d: this.plotFor(p, d) }); } },
   async place(p, m) {
@@ -435,10 +435,6 @@ const ACTIONS = {
     if (kind === 'breakdown') { const v = [...this.cars.values()].find((x) => x.owner === p.id && x.cond !== undefined && dist(p, x) < 8); need(v && v.cond < 40, 'Stand next to your broken car'); need(this.onDuty('roads').some((q) => q !== p), 'No road engineer is on duty. Market Row sells repair kits.'); need(![...this.calls.values()].some((c) => c.car === v.id), 'Help is on its way'); this.addCall('breakdown', { x: v.x, z: v.z, car: v.id, who: p.id, note: `${p.name} (#${p.id}) needs help with a car` }); this.toast(p, 'Roads & Traffic knows. Stay with your car.', 'good'); return; }
     need(Date.now() - (p.helpAt || 0) > 300000, 'You called a few minutes ago'); need(this.onDuty('police').some((q) => q !== p), 'No officer is on duty right now'); p.helpAt = Date.now();
     this.addCall('report', { x: p.x, z: p.z, who: p.id, hidden: true, note: `${p.name} (#${p.id}) asks for an officer` }); this.toast(p, 'Police are on their way. Stay close.', 'good');
-  },
-  async taxiHospital(p) {
-    need(p.downed, 'You are fine'); const wait = this.onDuty('medical').some((q) => q !== p) ? 60 : 10; need(Date.now() - p.downed > wait * 1000, `A medic may still reach you. You can leave in ${Math.ceil(wait - (Date.now() - p.downed) / 1000)} s.`);
-    const r = await bank.feeUpTo(this.db, p.id, FEES.hospital, 'Ambulance and treatment'); p.money = r.money; p.downed = 0; p.hp = 100; const b = PLACES.hospitalBed; this.place(p, b.x, b.z); this.me(p); this.toast(p, `Treated at City Hospital: ${r.paid}`);
   },
   async taxi(p, m) {
     need(!p.car, 'Leave the car first'); need(!p.task, 'Finish your task first'); const g = m.to === 'home' ? this.homeGate(p, m.plot) : m.to === 'hotel' ? HOTEL.door : Object.hasOwn(PLACES, m.to) && PLACES[m.to].door || null; need(g, 'The taxi does not go there'); const cost = (5 + Math.round(dist(p, g) * 0.03)) * (this.cabs(p) ? 2 : 1);
