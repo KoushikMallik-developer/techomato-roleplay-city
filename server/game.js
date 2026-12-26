@@ -48,7 +48,9 @@ export class Game {
     const rings = ringsFor(this.plotCount);
     if (rings !== this.rings) { this.rings = rings; this.busy = busyRings(this.plotCount); this.all({ t: 'city', ...this.cityInfo() }); for (const p of this.players.values()) this.unstick(p); }
   }
-  cityInfo() { return { ...this.govInfo(), orgs: this.orgList(), rings: this.rings, pop: this.pop, treasury: this.treasury, plots: this.plotCount, duty: Object.fromEntries(Object.keys(DEPTS).map((d) => [d, this.onDuty(d).length])) }; }
+  // a bonus event set by the staff
+  bonus() { const b = this.conf.boost; return b && b.until > Date.now() ? b.pay : 1; }
+  cityInfo() { return { ...this.govInfo(), hour: this.conf.hour, boost: this.bonus() > 1 ? this.conf.boost : null, orgs: this.orgList(), rings: this.rings, pop: this.pop, treasury: this.treasury, plots: this.plotCount, duty: Object.fromEntries(Object.keys(DEPTS).map((d) => [d, this.onDuty(d).length])) }; }
   get now() { return Date.now() / 1000; }
 
   /* ---------- messages ---------- */
@@ -229,7 +231,7 @@ export class Game {
   }
   // wages: the mayor's pay and tax, the rank, and what the treasury can afford
   async pay(p, dept, base, title) {
-    const before = rankOf(p.done[dept] || 0), w = await bank.wage(this.db, p.id, dept, Math.round(base * this.learned(p, dept)), `${title}, ${DEPTS[dept].name}`, this.policy, this.rankIn(p, dept)); p.money = w.money; p.done[dept] = w.done; this.treasury = w.treasury; this.me(p); this.send(p, { t: 'paid', net: w.net, tax: w.tax, title, cut: w.cut < 1 ? w.cut : undefined });
+    const before = rankOf(p.done[dept] || 0), w = await bank.wage(this.db, p.id, dept, Math.round(base * this.learned(p, dept) * this.bonus()), `${title}, ${DEPTS[dept].name}`, this.policy, this.rankIn(p, dept)); p.money = w.money; p.done[dept] = w.done; this.treasury = w.treasury; this.me(p); this.send(p, { t: 'paid', net: w.net, tax: w.tax, title, cut: w.cut < 1 ? w.cut : undefined });
     await this.rise(p, dept, before); if (p.loan > 0) await this.payBack(p, w.net); return w;
   }
   spot(c) { const s = TASKS[c.kind].steps[c.step]; if (!s?.to) return c.goal && c.step ? c.goal : c; return PLACES[c.dept][s.to]; }
@@ -292,6 +294,9 @@ export class Game {
 
   /* ---------- the clock ---------- */
   step(now = Date.now()) {
+    const began = performance.now(); try { this.work(now); } finally { this.stepMs = (this.stepMs || 0) * 0.98 + (performance.now() - began) * 0.02; }
+  }
+  work(now) {
     const dt = Math.min(0.5, (now - this.last) / 1000); this.last = now; this.tick++;
     this.runCalls(dt, now); this.checkRoads(dt, now);
     for (const p of this.players.values()) {

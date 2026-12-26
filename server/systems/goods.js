@@ -16,12 +16,13 @@ export const bagOf = async (db, id) => Object.fromEntries((await db.q('SELECT it
 const methods = {
   async reloadBag(p) { p.bag = await bagOf(this.db, p.id); this.send(p, { t: 'bag', bag: p.bag, wear: p.wear, room: carryOf(p.wear) }); },
   roomFor(p, n) { need(count(p.bag) + n <= carryOf(p.wear), p.wear.b ? 'You cannot carry more' : 'You cannot carry more. A backpack helps.'); },
+  cityPrice(k) { return Math.max(1, Math.round((GOODS[k].price * this.conf.prices) / 100)); }, // what the city's own shops ask
   async loadShops() { this.shops = (await this.db.q('SELECT s.id, s.owner, s.kind, s.name, s.until, c.name AS owner_name FROM shops s LEFT JOIN citizens c ON c.id = s.owner ORDER BY s.id')).map((r) => ({ id: r.id, owner: r.owner, ownerName: r.owner_name, kind: r.kind || COOP[r.id], name: r.name, until: r.until ? +new Date(r.until) : 0 })); },
   shopList() { return this.shops.map(({ id, owner, ownerName, kind, name }) => ({ id, owner, ownerName, kind, name })); },
   async shopsChanged() { await this.loadShops(); this.all({ t: 'shops', list: this.shopList() }); },
   async showShop(p, id) {
     const s = this.shops[id], mine = s.owner === p.id; let goods, extra = {};
-    if (!s.owner) goods = (COOP_LIST[id] || goodsOf(s.kind)).map((k) => ({ item: k, price: GOODS[k].price, qty: null }));
+    if (!s.owner) goods = (COOP_LIST[id] || goodsOf(s.kind)).map((k) => ({ item: k, price: this.cityPrice(k), qty: null }));
     else { goods = (await this.db.q('SELECT item, price, qty FROM shopstock WHERE shop = $1 ORDER BY item', [id])).filter((g) => isGood(g.item)); if (mine) { const [t] = await this.db.q('SELECT till FROM shops WHERE id = $1', [id]); extra = { mine: { till: t.till, until: s.until, coming: await this.db.q('SELECT item, sum(qty)::int AS qty FROM freight WHERE shop = $1 GROUP BY item', [id]) } }; } }
     this.send(p, { t: 'shop', id, kind: s.kind, name: s.name, owner: s.owner, ownerName: s.ownerName, goods, rent: this.rentOf(p), ...extra });
   },
@@ -77,7 +78,7 @@ export default {
     async shop(p, m) { atShop(p, m.id); await this.showShop(p, m.id); },
     async buy(p, m) {
       atShop(p, m.id); need(isGood(m.item) && whole(m.n, 1, 20), 'Choose what to buy'); const s = this.shops[m.id], G = GOODS[m.item]; this.roomFor(p, m.n); let r;
-      if (!s.owner) { need((COOP_LIST[s.id] || goodsOf(s.kind)).includes(m.item), 'This shop does not sell that'); r = await this.db.tx(async (t) => { const money = await bank.change(t, p.id, -G.price * m.n, `${G.name}${m.n > 1 ? ` x${m.n}` : ''}`); await bank.treasury(t, G.price * m.n, 'sales'); await give(t, p.id, m.item, m.n); return { money, cost: G.price * m.n }; }); }
+      if (!s.owner) { need((COOP_LIST[s.id] || goodsOf(s.kind)).includes(m.item), 'This shop does not sell that'); const each = this.cityPrice(m.item); r = await this.db.tx(async (t) => { const money = await bank.change(t, p.id, -each * m.n, `${G.name}${m.n > 1 ? ` x${m.n}` : ''}`); await bank.treasury(t, each * m.n, 'sales'); await give(t, p.id, m.item, m.n); return { money, cost: each * m.n }; }); }
       else r = await this.db.tx(async (t) => { const x = await this.sale(t, s.id, m.item, m.n, p.id); await give(t, p.id, m.item, m.n); return x; });
       p.money = r.money; this.me(p); await this.reloadBag(p); this.toast(p, `${G.name}${m.n > 1 ? ` x${m.n}` : ''} for ${r.cost}`, 'good'); await this.showShop(p, s.id);
     },

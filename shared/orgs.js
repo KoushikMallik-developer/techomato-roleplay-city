@@ -1,5 +1,5 @@
 // Organisations: the services citizens belong to, not only visit. Someone leads each one, members have a rank there, and new people apply.
-// Courier and transport stay open work: anyone can start there on their first day.
+// Courier and transport have a team and a leader too, but their work stays open: anyone can start there on their first day.
 import { DEPTS, RANKS, rankOf } from './jobs.js';
 export const ORGS = {
   medical: { head: 'Hospital director', motto: 'Nobody waits alone', needs: null },
@@ -9,8 +9,11 @@ export const ORGS = {
   roads: { head: 'Director of roads', motto: 'Every street, every day', needs: null },
   utility: { head: 'Director of works', motto: 'Lights on, water running', needs: null },
   school: { head: 'Principal', motto: 'Everyone can learn it', needs: null },
+  transport: { head: 'Head of transport', motto: 'Nobody walks home', needs: null, open: true },
+  courier: { head: 'Head of deliveries', motto: 'To the door, on time', needs: null, open: true },
 };
 export const isOrg = (d) => Object.hasOwn(ORGS, d);
+export const openWork = (d) => !!ORGS[d]?.open; // no membership needed to go on duty
 export const NEEDS = { clean: 'No entry in the police register for three days' };
 export const TOP = RANKS.length - 1;
 export const AUTO = 2; // up to this rank finished jobs are enough. Higher ranks are confirmed by the leader, when there is one

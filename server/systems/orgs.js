@@ -1,6 +1,6 @@
 // Organisations: who belongs to which service, who leads it, how new people come in, how ranks rise, and the salary for time on duty.
 import { DEPTS, RANKS, rankOf } from '../../shared/jobs.js';
-import { ORGS, isOrg, TOP, AUTO, SENIOR, LEAD_RANK, SHIFT, salaryOf, OPEN_SALARY, AWAY, GONE, ANSWER, BAR, PITCH, NOTICE, TEAM_MAX, MODES } from '../../shared/orgs.js';
+import { ORGS, isOrg, openWork, TOP, AUTO, SENIOR, LEAD_RANK, SHIFT, salaryOf, OPEN_SALARY, AWAY, GONE, ANSWER, BAR, PITCH, NOTICE, TEAM_MAX, MODES } from '../../shared/orgs.js';
 import * as bank from '../bank.js';
 import { need, line, whole } from './util.js';
 
@@ -10,7 +10,7 @@ const methods = {
   orgLog(org, id, body) { return this.db.q('INSERT INTO orglog (org, citizen_id, body) VALUES ($1, $2, $3)', [org, id, body]); },
   async loadOrgs() {
     const rows = await this.db.q('SELECT o.org, o.lead, o.mode, o.notice, c.name, c.seen FROM orgs o LEFT JOIN citizens c ON c.id = o.lead'), count = await this.db.q('SELECT org, count(*)::int AS n FROM members GROUP BY org'), apps = await this.db.q('SELECT org, count(*)::int AS n FROM applications GROUP BY org');
-    this.orgs = Object.fromEntries(Object.keys(ORGS).map((d) => { const r = rows.find((x) => x.org === d); return [d, { lead: r?.lead ? { id: r.lead, name: r.name, seen: +new Date(r.seen) } : null, mode: r?.mode || 'apply', notice: r?.notice || '', n: count.find((x) => x.org === d)?.n || 0, apps: apps.find((x) => x.org === d)?.n || 0 }]; }));
+    this.orgs = Object.fromEntries(Object.keys(ORGS).map((d) => { const r = rows.find((x) => x.org === d); return [d, { lead: r?.lead ? { id: r.lead, name: r.name, seen: +new Date(r.seen) } : null, mode: r?.mode || (openWork(d) ? 'open' : 'apply'), notice: r?.notice || '', n: count.find((x) => x.org === d)?.n || 0, apps: apps.find((x) => x.org === d)?.n || 0 }]; }));
   },
   async orgsChanged() { await this.loadOrgs(); this.dutyChanged(); },
   orgList() { return Object.fromEntries(Object.entries(this.orgs || {}).map(([d, o]) => [d, { n: o.n, mode: o.mode, lead: o.lead && { id: o.lead.id, name: o.lead.name } }])); },
@@ -18,7 +18,7 @@ const methods = {
   leaderOf(d) { const l = this.orgs[d]?.lead; return l && (this.players.has(l.id) || Date.now() - l.seen < AWAY * DAY) ? l : null; },
   isLead(p, d = p.org?.id) { return !!d && this.orgs[d]?.lead?.id === p.id; },
   // the rank someone works with: the one in their organisation, or for open work the one their jobs earned
-  rankIn(p, d) { return isOrg(d) ? (p.org?.id === d ? (this.isLead(p, d) ? TOP : p.org.rank) : 0) : rankOf(p.done[d] || 0); },
+  rankIn(p, d) { return p.org?.id === d ? (this.isLead(p, d) ? TOP : p.org.rank) : isOrg(d) && !openWork(d) ? 0 : rankOf(p.done[d] || 0); },
   async addMember(t, id, d, rank) { await t.q('INSERT INTO members (citizen_id, org, rank) VALUES ($1, $2, $3) ON CONFLICT (citizen_id) DO UPDATE SET org = $2, rank = $3, at = now()', [id, d, rank]); await t.q('DELETE FROM applications WHERE citizen_id = $1', [id]); },
   // comes in with the rank earned earlier. Works for people who are not in the city too
   async welcome(id, d, by = null) {
@@ -26,14 +26,17 @@ const methods = {
     if (p?.dept && p.dept !== d) this.goOff(p);
     await this.db.tx((t) => this.addMember(t, id, d, rank)); if (p) { p.org = { id: d, rank, at: Date.now() }; p.shift = 0; this.me(p); this.all({ t: 'who', who: this.card(p) }); }
     const [c] = await this.db.q('SELECT name FROM citizens WHERE id = $1', [id]); await this.orgLog(d, id, `${c.name} joined as ${DEPTS[d].ranks[rank]}`); if (was && was !== d) await this.orgLog(was, id, `${c.name} left for ${names(d)}`); await this.orgsChanged();
-    if (p && !by) this.toast(p, `Welcome to ${DEPTS[d].full}. You start as ${DEPTS[d].ranks[rank]}.`, 'good'); else await this.tell(id, `Welcome to ${DEPTS[d].full}`, `${by ? `${by.name} accepted your application. ` : 'Your application was accepted. '}You start as ${DEPTS[d].ranks[rank]}. Report at the desk to go on duty. You earn for every job, and a salary for your time.`);
+    if (p && !by) this.toast(p, `Welcome to ${DEPTS[d].full}. You start as ${DEPTS[d].ranks[rank]}.`, 'good'); else await this.tell(id, `Welcome to ${DEPTS[d].full}`, `${by ? `${by.name} let you in. ` : 'Your application was accepted. '}You start as ${DEPTS[d].ranks[rank]}. Report at the desk to go on duty. You earn for every job, and a salary for your time.`);
   },
   mayJoin(p, d) {
     need(isOrg(d), 'No such organisation'); need(p.org?.id !== d, `You work for ${names(d)} already`); need(!this.isLead(p), 'You lead an organisation. Hand it over first.');
     need(!(p.jail > 0) && !(p.labour > 0), 'Not while you are in custody');
   },
-  async mayJoinDb(p, d) {
+  async notBarred(p, d) {
     const [b] = await this.db.q('SELECT until FROM orgbars WHERE citizen_id = $1 AND org = $2 AND until > now()', [p.id, d]); need(!b, `${names(d)} let you go. You can come back in ${Math.ceil((+new Date(b?.until) - Date.now()) / DAY)} days.`);
+  },
+  async mayJoinDb(p, d) {
+    await this.notBarred(p, d);
     if (ORGS[d].needs === 'clean') { need(!p.wanted.length, 'Not while the police are looking for you'); const [o] = await this.db.q("SELECT count(*)::int AS n FROM offences WHERE citizen_id = $1 AND at > now() - interval '3 days'", [p.id]); need(!o.n, `${names(d)} needs three days without an entry in the police register`); }
     const [n] = await this.db.q('SELECT count(*)::int AS n FROM members WHERE org = $1', [d]); need(n.n < TEAM_MAX, 'The team is full');
   },
@@ -41,14 +44,19 @@ const methods = {
     const p = this.players.get(id); if (p?.dept === d) this.goOff(p); await this.db.q('DELETE FROM members WHERE citizen_id = $1 AND org = $2', [id, d]); if (p?.org?.id === d) { p.org = null; this.me(p); this.all({ t: 'who', who: this.card(p) }); }
     const [c] = await this.db.q('SELECT name FROM citizens WHERE id = $1', [id]); await this.orgLog(d, by, why === 'left' ? `${c.name} left the team` : `${c.name} was let go`); await this.orgsChanged();
   },
+  // the city owner names a leader, also someone who does not work there yet
+  async appoint(id, d, by) {
+    const [c] = await this.db.q('SELECT name FROM citizens WHERE id = $1 AND NOT closed', [id]); need(c, 'There is no citizen with that number'); const [l] = await this.db.q('SELECT org FROM orgs WHERE lead = $1', [id]); need(l?.org !== d, 'They lead it already'); need(!l, `${c.name} leads ${names(l?.org || d)}. End that first.`);
+    const [m] = await this.db.q('SELECT org FROM members WHERE citizen_id = $1', [id]); if (m?.org !== d) await this.welcome(id, d, by); await this.setLead(d, id, `${by.name} named ${c.name} as head`, by.id); await this.tell(id, `You lead ${DEPTS[d].full}`, `${by.name} named you. Applications, ranks and the team notice are yours now.`); return c.name;
+  },
   async setLead(d, id, why, by = null) {
-    await this.db.q('INSERT INTO orgs (org, lead, lead_at) VALUES ($1, $2, now()) ON CONFLICT (org) DO UPDATE SET lead = $2, lead_at = now()', [d, id]); const was = this.orgs[d]?.lead?.id; await this.orgLog(d, by ?? id, why); await this.orgsChanged();
+    await this.db.q('INSERT INTO orgs (org, lead, lead_at, mode) VALUES ($1, $2, now(), $3) ON CONFLICT (org) DO UPDATE SET lead = $2, lead_at = now()', [d, id, this.orgs[d]?.mode || 'apply']); const was = this.orgs[d]?.lead?.id; await this.orgLog(d, by ?? id, why); await this.orgsChanged();
     for (const k of new Set([was, id])) { const p = k && this.players.get(k); if (p) { this.me(p); this.all({ t: 'who', who: this.card(p) }); } }
   },
   // after a job: a rank that finished jobs have earned
   async rise(p, d, before) {
     const now = rankOf(p.done[d] || 0); if (now <= before) return;
-    if (!isOrg(d)) { this.toast(p, `Promoted to ${DEPTS[d].ranks[now]}. You now earn ${now * 10}% more.`, 'good'); this.all({ t: 'who', who: this.card(p) }); return; }
+    if (openWork(d) && p.org?.id !== d) { this.toast(p, `Promoted to ${DEPTS[d].ranks[now]}. You now earn ${now * 10}% more.`, 'good'); this.all({ t: 'who', who: this.card(p) }); return; }
     if (p.org?.id !== d || p.org.rank >= now) return; const l = this.leaderOf(d);
     if (now > AUTO && l && l.id !== p.id) { this.toast(p, `You have earned the rank of ${DEPTS[d].ranks[now]}. ${l.name} has to confirm it.`, 'good'); const q = this.players.get(l.id); if (q) this.toast(q, `${p.name} has earned the rank of ${DEPTS[d].ranks[now]}. Confirm it in your team list.`, 'call'); return; }
     await this.setRank(p.id, d, now); this.toast(p, `Promoted to ${DEPTS[d].ranks[now]}. You now earn ${now * 10}% more.`, 'good');
@@ -69,10 +77,10 @@ const methods = {
     }
   },
   // paid for time on duty, so an evening without calls is still worth it
-  async salary(p) { const d = p.dept; if (!d) return; const rank = this.rankIn(p, d), base = isOrg(d) ? salaryOf(rank, this.isLead(p, d)) : OPEN_SALARY; const w = await bank.salary(this.db, p.id, Math.round((base * (this.policy[`pay_${d}`] ?? 100)) / 100), `Salary, ${names(d)}`, this.policy); p.money = w.money; this.treasury = w.treasury; this.me(p); this.send(p, { t: 'paid', net: w.net, tax: w.tax, title: 'Salary', cut: w.cut < 1 ? w.cut : undefined }); if (p.loan > 0) await this.payBack(p, w.net); },
+  async salary(p) { const d = p.dept; if (!d) return; const rank = this.rankIn(p, d), base = p.org?.id === d ? salaryOf(rank, this.isLead(p, d)) : OPEN_SALARY; const w = await bank.salary(this.db, p.id, Math.round((base * (this.policy[`pay_${d}`] ?? 100)) / 100), `Salary, ${names(d)}`, this.policy); p.money = w.money; this.treasury = w.treasury; this.me(p); this.send(p, { t: 'paid', net: w.net, tax: w.tax, title: 'Salary', cut: w.cut < 1 ? w.cut : undefined }); if (p.loan > 0) await this.payBack(p, w.net); },
   // on duty at an organisation: only for members. With no leader to ask, reporting for duty is enough to join
   async mayWork(p, d) {
-    if (!isOrg(d) || p.org?.id === d) return; this.mayJoin(p, d); need(!p.org, `You work for ${names(p.org?.id || d)}. Leave there first.`); need(!this.leaderOf(d) || this.orgs[d].mode === 'open', `${DEPTS[d].full} takes new people by application`); await this.mayJoinDb(p, d); await this.welcome(p.id, d);
+    if (p.org?.id === d) return; if (openWork(d)) { await this.notBarred(p, d); return; } this.mayJoin(p, d); need(!p.org, `You work for ${names(p.org?.id || d)}. Leave there first.`); need(!this.leaderOf(d) || this.orgs[d].mode === 'open', `${DEPTS[d].full} takes new people by application`); await this.mayJoinDb(p, d); await this.welcome(p.id, d);
   },
 };
 const boss = (g, p) => { need(g.isLead(p), 'Only the leader can do that'); return p.org.id; };
@@ -121,7 +129,7 @@ export default {
     },
     async orgOut(p, m) { const d = boss(this, p); need(m.id !== p.id, 'Step down instead'); await member(this, d, m.id); await this.dismiss(m.id, d, 'out', p.id); await this.db.q("INSERT INTO orgbars (citizen_id, org, until) VALUES ($1, $2, now() + $3 * interval '1 day') ON CONFLICT (citizen_id, org) DO UPDATE SET until = now() + $3 * interval '1 day'", [m.id, d, BAR]); await this.tell(m.id, `${DEPTS[d].full} let you go`, `${p.name} ended your place in the team. You can come back in ${BAR} days, and your finished jobs still count.`); await this.showOrg(p, d); },
     async orgSet(p, m) {
-      const d = boss(this, p); if (m.mode !== undefined) { need(Object.hasOwn(MODES, m.mode), 'Choose how people join'); await this.db.q('UPDATE orgs SET mode = $2 WHERE org = $1', [d, m.mode]); await this.orgLog(d, p.id, m.mode === 'open' ? 'Anyone can join now' : 'New people apply now'); }
+      const d = boss(this, p); if (m.mode !== undefined) { need(Object.hasOwn(MODES, m.mode), 'Choose how people join'); await this.db.q('INSERT INTO orgs (org, mode) VALUES ($1, $2) ON CONFLICT (org) DO UPDATE SET mode = $2', [d, m.mode]); await this.orgLog(d, p.id, m.mode === 'open' ? 'Anyone can join now' : 'New people apply now'); }
       if (m.notice !== undefined) { this.speak(p); const text = this.mask(line(m.notice, NOTICE)); await this.db.q('UPDATE orgs SET notice = $2 WHERE org = $1', [d, text]); if (text) for (const q of this.players.values()) if (q.org?.id === d && q !== p) this.toast(q, `${names(d)}: ${text}`, 'call'); }
       await this.orgsChanged(); await this.showOrg(p, d);
     },

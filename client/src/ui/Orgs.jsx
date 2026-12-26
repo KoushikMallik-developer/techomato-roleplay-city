@@ -1,7 +1,7 @@
 // Work: the organisations citizens belong to, with their team, applications and leader, and the open work anyone can start.
 import React, { useEffect, useState } from 'react';
 import { DEPTS, TASKS, RANKS, carOf } from '../../../shared/jobs.js';
-import { ORGS, isOrg, NEEDS, TOP, AUTO, LEAD_RANK, SHIFT, salaryOf, OPEN_SALARY, ANSWER, PITCH, NOTICE, titleOf } from '../../../shared/orgs.js';
+import { ORGS, isOrg, openWork, NEEDS, TOP, AUTO, LEAD_RANK, SHIFT, salaryOf, OPEN_SALARY, ANSWER, PITCH, NOTICE, titleOf } from '../../../shared/orgs.js';
 import { wageFor } from '../../../shared/government.js';
 import { CAR_SPEC } from '../../../shared/catalog.js';
 import { PLACES } from '../../../shared/city.js';
@@ -10,7 +10,7 @@ import { Panel, Icon, Money, Tabs, thumb, scene } from './parts.jsx';
 
 const close = () => set({ panel: null, target: null });
 export const jobTitle = (q) => titleOf(q.dept, q.rank || 0, q.lead && q.org === q.dept);
-const rankOfMe = (me, d) => (isOrg(d) ? (me.org?.id === d ? me.org.rank : 0) : RANKS.filter((r) => (me.done[d] || 0) >= r).length - 1);
+const rankOfMe = (me, d) => (me.org?.id === d ? me.org.rank : isOrg(d) && !openWork(d) ? 0 : RANKS.filter((r) => (me.done[d] || 0) >= r).length - 1);
 export const payOf = (city, me, d, pay) => wageFor(pay, RANKS[rankOfMe(me, d)], d, city?.policy, city?.treasury).net;
 const ago = (t) => { const m = (Date.now() - t) / 60000; return m < 60 ? 'less than an hour ago' : m < 1440 ? `${Math.floor(m / 60)} h ago` : m < 2880 ? 'yesterday' : `${Math.floor(m / 1440)} days ago`; };
 const far = (g, q) => { const w = g.drive || g.walk; return Math.hypot(q.x - w.x, q.z - w.z); };
@@ -31,7 +31,7 @@ export function Work({ g }) {
 // at the desk of a service, before a shift
 export function Duty({ g }) {
   const d = useStore((s) => s.target), me = useStore((s) => s.me), city = useStore((s) => s.city), v = DEPTS[d], [post, setPost] = useState(Object.keys(v?.posts || {})[0]); if (!v) return null;
-  const o = city?.orgs?.[d], org = isOrg(d), member = me.org?.id === d, elsewhere = org && me.org && !member, ask = org && !member && o?.lead && o.mode !== 'open', rank = rankOfMe(me, d), T = Object.values(TASKS).filter((t) => t.dept === d && (!v.posts || (t.post || 'street') === post)), car = carOf(d, post);
+  const o = city?.orgs?.[d], member = me.org?.id === d, org = member || !openWork(d), elsewhere = org && me.org && !member, ask = org && !member && o?.lead && o.mode !== 'open', rank = rankOfMe(me, d), T = Object.values(TASKS).filter((t) => t.dept === d && (!v.posts || (t.post || 'street') === post)), car = carOf(d, post);
   const foot = elsewhere ? <button className="btn" onClick={() => set({ panel: 'org', target: d })}>Read about joining</button> : ask ? <button className="btn" onClick={() => set({ panel: 'org', target: d })}>Apply to join</button> : <button className="btn" onClick={() => g.net.send({ t: 'duty', dept: d, post })}><Icon name="shield" /> {org && !member ? 'Join and start your first shift' : `Report for duty as ${titleOf(d, rank, member && me.org.lead).toLowerCase()}`}</button>;
   return <Panel title={v.full} sub={v.blurb} onClose={close} foot={<>{member && <button className="btn ghost" onClick={() => set({ panel: 'org', target: d })}>Your team</button>}{foot}</>}>
     {elsewhere && <p className="ask2"><Icon name="alert" size={18} /> You work for {DEPTS[me.org.id].name}. You can belong to one organisation at a time.</p>}{ask && !elsewhere && <p className="ask2"><Icon name="users" size={18} /> {o.lead.name} leads this team and reads every application.</p>}

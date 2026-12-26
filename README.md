@@ -41,7 +41,7 @@ If it does not run smoothly, choose a lower picture quality under **Settings** i
 
 ## You are the owner
 
-Citizen number 1 runs the city, so sign up first yourself. To give that to another citizen, set `OWNER` to their username. The owner sees **Moderate** in the menu: reports, warnings, muting, removing, renaming, the city rules, words nobody may use, the lowest age (18 at first), and who else is a moderator.
+Citizen number 1 runs the city, so sign up first yourself. To give that to another citizen, set `OWNER` to their username. The owner sees **Admin** in the menu: the city at a glance, every citizen with tools for money, things, cars, jobs, licences, healing, moving and custody, the leaders of all services, shop prices, bonus time, the time of day, the treasury, reports, the city rules and words nobody may use. The owner can make others **moderator** (reports, warnings, muting, removing, help on the spot) or **administrator** (all of that, and money, things, cars, jobs and city events). Every use of a tool is written to the staff log, which nobody can change from the game.
 
 ## Settings you can add
 
@@ -63,7 +63,7 @@ The game runs without any of these. Set them as environment variables, for examp
 
 **Voice** works by itself between PCs on the same Wi-Fi when the page is on `localhost` or `https`. Browsers do not allow a microphone on a plain `http` address. For people in different homes you need at least a STUN server, and for some networks a TURN relay such as the free program coturn on a machine of yours. Without a relay, two people who talk can find out each other's network address, so set `VOICE_RELAY_ONLY=1` before you open the city to strangers.
 
-Password mails need all three of the mail settings. Without them, the owner can make a password link for a citizen under Moderate.
+Password mails need all three of the mail settings. Without them, the owner can make a password link for a citizen under Admin.
 
 ## When many people play
 

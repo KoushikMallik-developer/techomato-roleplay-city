@@ -2,6 +2,7 @@
 import React, { useEffect, useRef } from 'react';
 import { useStore } from '../store.js';
 const ICONS = {
+  gauge: 'M4 18a9 9 0 1 1 16 0M12 15l4-5M12 16.5a1.2 1.2 0 1 0 0-2.4 1.2 1.2 0 0 0 0 2.4z', list: 'M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01',
   menu: 'M4 7h16M4 12h16M4 17h16', up: 'M12 20V5M6 11l6-6 6 6',
   mute: 'M4 9v6h4l5 4V5L8 9zM16.5 9.5l5 5M21.5 9.5l-5 5', flag: 'M5 21V4M5 4h13l-2.5 4.5L18 13H5', horn: 'M4 10v4l12 5V5zM16 9a3 3 0 0 1 0 6M7 15v4h3v-3',
   bag: 'M5 8h14l1 12H4zM9 8V6a3 3 0 0 1 6 0v2', phone: 'M8 2.5h8a1.5 1.5 0 0 1 1.5 1.5v16a1.5 1.5 0 0 1-1.5 1.5H8A1.5 1.5 0 0 1 6.5 20V4A1.5 1.5 0 0 1 8 2.5zM11 18.5h2', mic: 'M12 15a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zM5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3', bolt: 'M13 2L5 13h6l-1 9 8-12h-6z', star: 'M12 3l2.7 5.8 6.3.8-4.6 4.3 1.2 6.2L12 17l-5.6 3.1 1.2-6.2L3 9.6l6.3-.8z',

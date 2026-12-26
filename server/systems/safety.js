@@ -1,13 +1,13 @@
 // Safe to open: roles, muting and removing, blocking, reports with the lines the reporter really saw, and city settings.
-import { ROLES, REPORTS, ROLE_NAMES, DEFAULTS } from '../../shared/safety.js';
+import { ROLES, REPORTS, ROLE_NAMES, ROLE_TEXT, DEFAULTS } from '../../shared/safety.js';
 import { NAME_RE, linkFor, roleOf } from '../auth.js';
 import { need, line, para, whole, Refused } from './util.js';
 
 const words = (g) => (Array.isArray(g.conf.words) ? g.conf.words : []).filter((w) => w.length > 1);
 const mins = (m) => (m < 60 ? `${m} minutes` : m < 1440 ? `${Math.round(m / 60)} hours` : `${Math.round(m / 1440)} days`);
-const staff = (p, min = 'mod') => need(ROLES[p.role] >= ROLES[min], 'Only moderators can do that');
-const log = (g, p, about, action, note = '') => g.db.q('INSERT INTO modlog (by_id, about, action, note) VALUES ($1, $2, $3, $4)', [p.id, about, action, note]);
-async function targetOf(g, p, id) {
+export const staff = (p, min = 'mod') => need(ROLES[p.role] >= ROLES[min], 'Only moderators can do that');
+export const log = (g, p, about, action, note = '') => g.db.q('INSERT INTO modlog (by_id, about, action, note) VALUES ($1, $2, $3, $4)', [p.id, about, action, note]);
+export async function targetOf(g, p, id) {
   need(Number.isInteger(id), 'Choose a citizen'); need(id !== p.id, 'That is you');
   const [c] = await g.db.q('SELECT id, name, username, username_key, role, closed FROM citizens WHERE id = $1', [id]); need(c && !c.closed, 'There is no citizen with that number');
   c.role = roleOf(c); need(ROLES[c.role] < ROLES[p.role], `${c.name} is a ${ROLE_NAMES[c.role].toLowerCase()}, so you cannot do that`); return c;
@@ -33,9 +33,8 @@ const POWERS = {
     const q = this.players.get(c.id); if (q) { q.name = name; this.all({ t: 'who', who: this.card(q) }); this.send(q, { t: 'renamed', name }); } for (const d of this.plots.values()) if (d.owner === c.id) d.ownerName = name; await this.tell(c.id, 'Your name was changed', `A moderator changed your name in the city to ${name}.`); return `${c.name} is now ${name}`;
   },
   async renameHome(p, c) { const [pl] = await this.db.q('UPDATE plots SET name = NULL WHERE citizen_id = $1 RETURNING idx, locked', [c.id]); const d = await this.plotData(pl.idx); d.name = null; this.tellPlot(d); await this.tell(c.id, 'Your home name was removed', 'A moderator took the name off your sign. You can ask City Hall for another one.'); return ''; },
-  async goto(p, c) { const q = this.players.get(c.id); need(q, `${c.name} is not in the city now`); this.place(p, q.x + 2, q.z + 1); return ''; },
   async link(p, c) { need(p.role === 'admin', 'Only the city owner can do that'); this.send(p, { t: 'link', name: c.name, path: await linkFor(this.db, c.id, 'reset', 24) }); return ''; },
-  async role(p, c, m) { need(p.role === 'admin', 'Only the city owner can do that'); need(['citizen', 'mod'].includes(m.role), 'Choose a role'); await this.db.q('UPDATE citizens SET role = $2 WHERE id = $1', [c.id, m.role]); const q = this.players.get(c.id); if (q) { q.role = m.role; this.all({ t: 'who', who: this.card(q) }); this.me(q); } await this.tell(c.id, m.role === 'mod' ? 'You are a moderator now' : 'You are no longer a moderator', m.role === 'mod' ? 'Open Moderate in the menu to see reports. Thank you for looking after the city.' : 'Thank you for your help.'); return m.role; },
+  async role(p, c, m) { need(p.role === 'admin', 'Only the city owner can do that'); need(['citizen', 'mod', 'senior'].includes(m.role), 'Choose a role'); await this.db.q('UPDATE citizens SET role = $2 WHERE id = $1', [c.id, m.role]); const q = this.players.get(c.id); if (q) { q.role = m.role; this.all({ t: 'who', who: this.card(q) }); this.me(q); } await this.tell(c.id, m.role === 'citizen' ? 'You are no longer on the city staff' : `You are ${m.role === 'mod' ? 'a moderator' : 'an administrator'} now`, m.role === 'citizen' ? 'Thank you for your help.' : `Open Admin in the menu. ${ROLE_TEXT[m.role]} Everything you do there is written down.`); return m.role; },
 };
 
 const methods = {
@@ -86,7 +85,7 @@ export default {
       const found = []; for (const c of rows) { const h = await this.db.q('SELECT action, note, at FROM modlog WHERE about = $1 ORDER BY id DESC LIMIT 8', [c.id]); found.push({ id: c.id, name: c.name, role: roleOf(c), online: this.players.has(c.id), created: +new Date(c.created), seen: +new Date(c.seen), muted: c.muted_until && new Date(c.muted_until) > new Date() ? +new Date(c.muted_until) : 0, banned: c.banned_until && new Date(c.banned_until) > new Date() ? { until: +new Date(c.banned_until), why: c.ban_reason } : null, history: h.map((x) => ({ ...x, at: +new Date(x.at) })) }); }
       this.send(p, { t: 'found', list: found });
     },
-    async modAct(p, m) { staff(p); need(Object.hasOwn(POWERS, m.what), 'No such tool'); const c = await targetOf(this, p, m.id); const note = await POWERS[m.what].call(this, p, c, m); if (m.what !== 'goto') await log(this, p, c.id, m.what, note); this.toast(p, 'Done', 'good'); },
+    async modAct(p, m) { staff(p); need(Object.hasOwn(POWERS, m.what), 'No such tool'); const c = await targetOf(this, p, m.id); const note = await POWERS[m.what].call(this, p, c, m); await log(this, p, c.id, m.what, note); this.toast(p, 'Done', 'good'); },
     async cityRules(p, m) {
       staff(p, 'admin'); const rules = (Array.isArray(m.rules) ? m.rules : []).map((r) => line(r, 200)).filter(Boolean).slice(0, 20), list = (Array.isArray(m.words) ? m.words : []).map((w) => line(w, 30).toLowerCase()).filter((w) => w.length > 1).slice(0, 500); need(rules.length, 'Write at least one rule'); need(whole(m.minAge, 13, 21), 'The lowest age can be 13 to 21');
       await this.setConf('rules', rules); await this.setConf('words', [...new Set(list)]); await this.setConf('minAge', m.minAge); await log(this, p, null, 'changed the city rules'); this.all({ t: 'rules', rules }); this.toast(p, 'The rules are saved', 'good');

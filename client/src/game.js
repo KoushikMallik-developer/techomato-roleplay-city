@@ -72,6 +72,10 @@ export class Game {
   on_account(m) { set({ account: m }); }
   on_renamed(m) { this.you.name = m.name; set({ you: { ...this.you } }); }
   on_mod(m) { set({ mod: m }); }
+  on_admHome(m) { set({ admHome: m }); }
+  on_admList(m) { set((s) => ({ admList: m.skip && s.admList ? { ...m, list: [...s.admList.list, ...m.list] } : m })); }
+  on_admSee(m) { set({ admSee: m.c }); }
+  on_admLog(m) { set((s) => ({ admLog: m.before && s.admLog ? { ...m, list: [...s.admLog.list, ...m.list] } : m })); }
   on_found(m) { set({ found: m.list }); }
   on_link(m) { set({ resetLink: m }); }
   on_toast(m) { toast(m.text, m.kind); if (m.kind === 'bad') this.sound.bad(); if (m.kind === 'call') this.sound.call(); }
@@ -174,7 +178,7 @@ export class Game {
     if (this.ride && !this.drive) { const c = this.cars.get(this.ride)?.k.at(at); if (c) Object.assign(this.walk, { x: c.x, z: c.z, h: c.h }); }
     if (!this.city.update(me.x, me.z, this.ready ? 1 : 4)) { if (!this.ready) set({ loading: Math.min(95, 100 * (this.city.blocks.size / (2 * Math.min(this.q.radius, this.city.rings) + 1) ** 2)) }); } else if (!this.ready) { this.ready = true; set({ loading: 100 }); }
     this.others(dt, at); this.city.animate(server); if (this.ready) this.rooms.update(this.t, dt, this.city.blocks, me.x, me.z, [...(this.ride ? [] : [this.walk]), ...[...this.people.values()].filter((p) => !p.car).map((p) => p.o.root.position)]); for (const f of this.callFx.values()) f.update?.(this.t);
-    const hour = this.build?.day ? 11 : this.hourFix ?? dayTime(server); if (this.build) this.build.camera(this.cam, dt, this.keys); else this.camera(dt); this.sky.update(hour, this.build ? { x: this.build.info.x, z: this.build.info.z } : me, this.t); if (Math.abs((this.wasNight ?? -1) - this.sky.night) > 0.01) { this.wasNight = this.sky.night; this.mats.setNight(this.sky.night); this.cars3.setNight(this.sky.night); this.trees.setNight(this.sky.night); }
+    const hour = this.build?.day ? 11 : this.hourFix ?? state.city?.hour ?? dayTime(server); if (this.build) this.build.camera(this.cam, dt, this.keys); else this.camera(dt); this.sky.update(hour, this.build ? { x: this.build.info.x, z: this.build.info.z } : me, this.t); if (Math.abs((this.wasNight ?? -1) - this.sky.night) > 0.01) { this.wasNight = this.sky.night; this.mats.setNight(this.sky.night); this.cars3.setNight(this.sky.night); this.trees.setNight(this.sky.night); }
     this.lights(me); this.ball.update(dt); for (const s of this.stages.values()) s.update(server, this.sky.night); this.sound.music(this.party || 0, server); this.voice.update(); this.build?.update(this.cam); this.homesNear(dt, me); this.markers(me);
     if (this.t - (this.slow || -1) > 0.15) { this.slow = this.t; this.look4(me, hour); this.stagesNear(me); }
     if (this.t - this.sent > 0.1) { this.sent = this.t; this.tellServer(); }

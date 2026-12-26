@@ -8,7 +8,8 @@ import { PLACES } from '../../../shared/city.js';
 import { state, set, useStore } from '../store.js';
 import { spotOf } from '../game.js';
 import { CityMap } from './Map.jsx';
-import { Report, Moderate, SafetyButtons, Account } from './Safety.jsx';
+import { Report, SafetyButtons, Account } from './Safety.jsx';
+import { Admin } from './Admin.jsx';
 import { Custody, Case, Clinic, Towed, Computer, wardLine } from './Services.jsx';
 import { City, Licences, DrivingSchool } from './Government.jsx';
 import { Bag, Shop, Bank, Bills } from './Business.jsx';
@@ -20,7 +21,7 @@ import { Panel, Icon, Money, Key, Tabs, money, thumb, scene } from './parts.jsx'
 const close = () => set({ panel: null, target: null });
 const send = (g, m, shut) => { g.net.send(m); if (shut) close(); };
 const far = (g, q) => { const w = g.drive || g.walk; return Math.round(Math.hypot(q.x - w.x, q.z - w.z)); };
-export default function Panels({ g }) { const p = useStore((s) => s.panel), down = useStore((s) => s.me?.downed); if (down) return <Down g={g} since={down.since} helper={down.helper} />; const C = { menu: Menu, jobs: Jobs, duty: Duty, org: Org, map: CityMap, wallet: Wallet, garage: Garage, dealer: Dealer, people: People, person: PersonCard, emotes: Emotes, help: Help, settings: Settings, desk: Desk, home: Home, report: Report, mod: Moderate, rules: CityRules, custody: Custody, case: Case, clinic: Clinic, towed: Towed, computer: Computer, city: City, licences: Licences, driving: DrivingSchool, bag: Bag, shop: Shop, bank: Bank, phone: Phone, school: School, lesson: Teach, marking: Marking, sports: Sports, bus: BusStop }[p]; return C ? <C g={g} onClose={close} /> : null; }
+export default function Panels({ g }) { const p = useStore((s) => s.panel), down = useStore((s) => s.me?.downed); if (down) return <Down g={g} since={down.since} helper={down.helper} />; const C = { menu: Menu, jobs: Jobs, duty: Duty, org: Org, map: CityMap, wallet: Wallet, garage: Garage, dealer: Dealer, people: People, person: PersonCard, emotes: Emotes, help: Help, settings: Settings, desk: Desk, home: Home, report: Report, mod: Admin, rules: CityRules, custody: Custody, case: Case, clinic: Clinic, towed: Towed, computer: Computer, city: City, licences: Licences, driving: DrivingSchool, bag: Bag, shop: Shop, bank: Bank, phone: Phone, school: School, lesson: Teach, marking: Marking, sports: Sports, bus: BusStop }[p]; return C ? <C g={g} onClose={close} /> : null; }
 
 function Jobs({ g }) { return useStore((s) => s.me.dept) ? <Calls g={g} /> : <Work g={g} />; }
 function Calls({ g }) {

@@ -36,7 +36,7 @@ export default {
   card(g, p, c) { if (p.labour > 0) c.vest = 1; if (jailTime(p)) c.wanted = 1; },
   before(g, p, m) {
     if (p.cuffed) need(['chat', 'plots', 'report', 'block', 'dm', 'dmOpen', 'phone', 'friend', 'dmFriends', 'voice', 'vsig', 'hold', 'ledger'].includes(m.t) && !(m.t === 'hold' && m.on), 'You are in handcuffs');
-    if (p.jail > 0) need(['chat', 'plots', 'report', 'block', 'ledger', 'bail', 'labour', 'emote'].includes(m.t) || m.t.startsWith('mod'), 'You are in custody');
+    if (p.jail > 0) need(['chat', 'plots', 'report', 'block', 'ledger', 'bail', 'labour', 'emote'].includes(m.t) || m.t.startsWith('mod') || m.t.startsWith('adm'), 'You are in custody');
     if (p.labour > 0) need(!['taxi', 'duty', 'enter', 'callCar', 'busTo', 'homeVisit', 'eventGo', 'joinMatch', 'lap', 'callTaxi'].includes(m.t), 'Finish your community work first');
   },
   tick(g, now, dt) {
