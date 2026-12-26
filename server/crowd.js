@@ -14,9 +14,9 @@ function lay(list, X, Z) { // everything by the square it stands in
   };
 }
 const words = (l) => { let s = '['; for (let i = 0; i < l.length; i++) s += i ? `,${l[i].s}` : l[i].s; return `${s}]`; };
-// frame: { now, p, v, n, m, g } with the rows the game sends. seers: things with an id (and see, seen). give(seer, text) sends it
+// frame: { now, p, v, g } with the rows the game sends. seers: things with an id (and see, seen). give(seer, text) sends it
 export function show(frame, seers, give) {
-  const at = new Map(frame.p.map((o) => [o[0], o])), P = lay(frame.p, 1, 3), V = lay(frame.v, 3, 4), N = lay(frame.n, 3, 4), M = lay(frame.m, 1, 2), same = new Map();
+  const at = new Map(frame.p.map((o) => [o[0], o])), P = lay(frame.p, 1, 3), V = lay(frame.v, 3, 4), same = new Map();
   for (const s of seers) {
     const me = at.get(s.id); if (!me) continue; const x = me[1], z = me[3];
     let near = P(x, z).filter((e) => e.id !== s.id); const most = s.see || CROWD.people;
@@ -25,8 +25,8 @@ export function show(frame, seers, give) {
       let edge = 0, sum = 0; while (sum + bins[edge] <= most) sum += bins[edge++]; // whole rings of five metres, then the closest of the next ring
       const last = near.filter((e) => Math.min(65, (e.d / 5) | 0) === edge).sort((a, b) => a.d - b.d).slice(0, most - sum); near = near.filter((e) => Math.min(65, (e.d / 5) | 0) < edge).concat(last); s.seen = new Set(near.map((e) => e.id));
     } else s.seen = null;
-    // cars and calls are the same for everyone standing in the same few metres
-    const k = `${Math.round(x / 8)},${Math.round(z / 8)}`; let rest = same.get(k); if (!rest) same.set(k, (rest = `"v":${words(V(x, z))},"n":${words(N(x, z))},"m":${words(M(x, z))}`));
+    // cars are the same for everyone standing in the same few metres
+    const k = `${Math.round(x / 8)},${Math.round(z / 8)}`; let rest = same.get(k); if (!rest) same.set(k, (rest = `"v":${words(V(x, z))}`));
     const g = frame.g[s.id]; give(s, `{"t":"s","now":${frame.now}${g ? `,"g":${JSON.stringify(g)}` : ''},"p":${words(near)},${rest}}`);
   }
 }

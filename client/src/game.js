@@ -1,7 +1,7 @@
 // The game in the browser: draws the city, moves you, and shows what the server says about everyone else.
 import * as THREE from 'three';
-import { P, PLACES, LAND, SPAWN, INNER, plotInfo, plotsOfBlock, plotAt, placeName, landY, hash2, toLocal, roomAt } from '../../shared/city.js';
-import { CAR_SPEC, CAR_SIZE, CAR_COLORS, LOOKS } from '../../shared/catalog.js';
+import { P, PLACES, LAND, SPAWN, INNER, plotInfo, plotsOfBlock, plotAt, placeName, landY, toLocal, roomAt } from '../../shared/city.js';
+import { CAR_SPEC, CAR_SIZE, CAR_COLORS } from '../../shared/catalog.js';
 import { DEPTS, TASKS, dayTime, carOf } from '../../shared/jobs.js';
 import { Materials } from './engine/materials.js';
 import { CityView } from './engine/cityview.js';
@@ -20,10 +20,11 @@ import { Voice } from './voice.js';
 import { Net } from './net.js';
 import { state, set, toast } from './store.js';
 import { pointNear } from './points.js';
+import { thingFor } from './play/things.js';
 
 export const KICK_OK = () => state.match?.state === 'play' && !!state.me?.team && !state.panel;
 const PHONE = globalThis.matchMedia?.('(pointer: coarse)').matches && !globalThis.matchMedia('(any-pointer: fine)').matches; // a small sharp screen, so it needs a finer picture to look the same
-export const QUALITY = { low: { shadow: 0, radius: 1, ratio: PHONE ? 1.25 : 0.8, walkers: 6, homes: 45, see: PHONE ? 20 : 35 }, medium: { shadow: 2048, radius: 2, ratio: PHONE ? 1.6 : 1, walkers: 12, homes: 70, see: PHONE ? 35 : 60 }, high: { shadow: 4096, radius: 3, ratio: 2, walkers: 20, homes: 110, see: 80 } };
+export const QUALITY = { low: { shadow: 0, radius: 1, ratio: PHONE ? 1.25 : 0.8, homes: 45, see: PHONE ? 20 : 35 }, medium: { shadow: 2048, radius: 2, ratio: PHONE ? 1.6 : 1, homes: 70, see: PHONE ? 35 : 60 }, high: { shadow: 4096, radius: 3, ratio: 2, homes: 110, see: 80 } };
 export const groundY = (q) => landY(q.x, q.z) + (q.y || 0);
 const lerp = (a, b, f) => a + (b - a) * f, lerpA = (a, b, f) => a + ((((b - a) % 6.28319) + 9.42478) % 6.28319 - 3.14159) * f;
 const DELAY = 170; // others are shown this many ms in the past, so there is always a next position to move towards
@@ -44,7 +45,7 @@ export class Game {
     const q = (this.q = QUALITY[quality]); this.canvas = canvas; this.renderer = renderer || new THREE.WebGLRenderer({ canvas, antialias: quality !== 'low', powerPreference: 'high-performance' });
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping; this.renderer.shadowMap.enabled = q.shadow > 0; this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.scene = new THREE.Scene(); this.cam = new THREE.PerspectiveCamera(58, 16 / 9, 0.12, 1800); this.mats = new Materials({ base, ...(loader && { loader }) }); this.sky = new Sky({ scene: this.scene, renderer: this.renderer, shadow: q.shadow, base, loadHdr }); this.cars3 = new Cars(); this.city = new CityView({ scene: this.scene, mats: this.mats, cars: this.cars3, radius: q.radius, lite: q.shadow === 0 }); this.trees = this.city.trees; this.furn = new Furniture({ base, load }); this.rooms = new Rooms({ scene: this.scene, mats: this.mats, cars: this.cars3, furn: this.furn }); this.people3 = new People({ base, ...(load && { load }) });
-    Object.assign(this, { homes: new Map(), people: new Map(), cars: new Map(), npc: new Map(), movers: new Map(), calls: new Map(), who: new Map(), callFx: new Map(), keys: {}, stick: { x: 0, y: 0, gas: null }, yaw: 0, pitch: 0.24, dist: 5.2, t: 0, sent: 0, looked: 0, walkers: [], money: 0, sound: new Sound(state.sound) });
+    Object.assign(this, { homes: new Map(), people: new Map(), cars: new Map(), calls: new Map(), who: new Map(), callFx: new Map(), keys: {}, stick: { x: 0, y: 0, gas: null }, yaw: 0, pitch: 0.24, dist: 5.2, t: 0, sent: 0, looked: 0, money: 0, sound: new Sound(state.sound) });
     this.marks = Object.entries(DEPTS).map(([d, v]) => ({ d, m: new Marker(v.color) })); this.marks.push({ d: 'dealer', m: new Marker('#c8381f') }); for (const k of this.marks) { const q2 = PLACES[k.d].duty; k.m.at(q2.x, groundY(q2), q2.z); this.scene.add(k.m.root); }
     this.goal = new Marker('#ffd35a', true); this.goal.root.visible = false; this.scene.add(this.goal.root); this.spray = new Spray(); this.scene.add(this.spray.root);
     this.lamps = Array.from({ length: 7 }, () => { const l = new THREE.PointLight(0xffd9a0, 0, 24, 1.6); this.scene.add(l); return l; }); this.beams = [-1, 1].map(() => { const l = new THREE.SpotLight(0xfff2dc, 0, 60, 0.5, 0.6, 1.3); this.scene.add(l, l.target); return l; });
@@ -82,7 +83,7 @@ export class Game {
   on_uncall(m) { this.calls.delete(m.id); this.callsChanged(); }
   // the thing to clean up during community work
   litter(at) { const k = at ? `${at.x},${at.z}` : ''; if (k === this.litterKey) return; this.litterKey = k; this.litterObj?.removeFromParent(); this.litterObj = null; if (!at) return; const o = callObject({ kind: 'litter', x: at.x, z: at.z, id: 1 }, this.mats); this.litterObj = o; this.scene.add(o); }
-  callsChanged() { set({ calls: Object.fromEntries(this.calls) }); for (const [id, f] of this.callFx) if (!this.calls.has(id)) { f.root.removeFromParent(); f.root.traverse?.((o) => o.geometry?.dispose()); this.callFx.delete(id); } for (const c of this.calls.values()) { const at = `${c.x},${c.z},${c.step}`, was = this.callFx.get(c.id); if (was && c.legs && was.leg !== at) { was.root.removeFromParent(); this.callFx.delete(c.id); } if (this.callFx.has(c.id) || (c.kind === 'bins' && c.step)) continue; if (c.kind === 'blaze' || c.kind === 'leak') { const b = c.kind === 'blaze' ? new Blaze() : new Leak(); b.root.position.set(c.x, LAND, c.z); if (c.kind === 'leak') b.root.add(callObject({ ...c, x: 0, z: 0 }, this.mats)); this.scene.add(b.root); this.callFx.set(c.id, b); } else { const o = callObject(c, this.mats); if (o) { this.scene.add(o); this.callFx.set(c.id, { root: o, leg: at }); } } } }
+  callsChanged() { set({ calls: Object.fromEntries(this.calls) }); for (const [id, f] of this.callFx) if (!this.calls.has(id)) { f.root.removeFromParent(); f.root.traverse?.((o) => o.geometry?.dispose()); this.callFx.delete(id); } for (const c of this.calls.values()) { const at = `${c.x},${c.z},${c.step}`, was = this.callFx.get(c.id); if (was && c.legs && was.leg !== at) { was.root.removeFromParent(); this.callFx.delete(c.id); } if (this.callFx.has(c.id) || (c.kind === 'bins' && c.step)) continue; if (c.kind === 'blaze' || c.kind === 'leak') { const b = c.kind === 'blaze' ? new Blaze() : new Leak(); b.root.position.set(c.x, LAND, c.z); if (c.kind === 'leak') b.root.add(callObject({ ...c, x: 0, z: 0 }, this.mats)); this.scene.add(b.root); this.callFx.set(c.id, b); } else { const o = thingFor(c, this.mats); if (o) { this.scene.add(o); this.callFx.set(c.id, { root: o, leg: at }); } } } }
   // life after work
   on_pose(m) { this.emote = m.a; }
   on_phone(m) { set({ phone: m }); }
@@ -123,6 +124,7 @@ export class Game {
   on_cured(m) { set({ cured: m, case: null }); }
   on_record(m) { set({ record: m }); }
   on_medicine(m) { set({ medicine: m.n }); }
+  on_org(m) { set({ org: m }); }
   on_gov(m) { set({ gov: m }); }
   on_theory(m) { set({ theory: m.list, theoryDone: null, panel: 'licences' }); }
   on_theoryDone(m) { set({ theory: null, theoryDone: m, panel: 'licences' }); }
@@ -141,10 +143,6 @@ export class Game {
     for (const [id, p] of this.people) if (!seen.has(id)) { p.o.dispose(); this.people.delete(id); }
     seen.clear(); for (const [id, type, color, x, z, h, v, st, siren, d, r, owner, cond] of m.v) { seen.add(id); let c = this.cars.get(id); if (!c) { c = { o: new Car(this.cars3, CAR_SPEC[type].style, LIVERY[type] || CAR_COLORS[color]), k: new Track(), type }; this.scene.add(c.o.root); this.cars.set(id, c); } c.k.add(m.now, x, 0, z, h, v, st); c.siren = !!siren; c.d = d; c.r = r; c.owner = owner; c.cond = cond; }
     for (const [id, c] of this.cars) if (!seen.has(id)) { c.o.dispose(); this.cars.delete(id); }
-    seen.clear(); for (const [id, style, color, x, z, h, v, flag] of m.n) { seen.add(id); let c = this.npc.get(id); if (!c) { c = { o: new Car(this.cars3, style, this.cars3.npcColor(color)), k: new Track() }; this.scene.add(c.o.root); this.npc.set(id, c); } c.k.add(m.now, x, 0, z, h, v); c.flag = flag; }
-    for (const [id, c] of this.npc) if (!seen.has(id)) { c.o.dispose(); this.npc.delete(id); }
-    seen.clear(); for (const [id, x, z, h, a, y] of m.m) { seen.add(id); let p = this.movers.get(id); if (!p) { const c = this.calls.get(id); if (!c) continue; p = { o: new Person(this.people3, c.look), k: new Track() }; this.scene.add(p.o.root); this.movers.set(id, p); } p.k.add(m.now, x, landY(x, z) + y, z, h); p.a = a; }
-    for (const [id, p] of this.movers) if (!seen.has(id)) { p.o.dispose(); this.movers.delete(id); }
   }
   tag(p, w) { p.tag?.removeFromParent(); p.tag = nameTag(`${w.mayor ? 'Mayor ' : ''}${w.name}${p.talking ? '  \u25CF' : ''}`, w.id, p.talking ? '#7fe0a0' : w.mayor ? '#ffd35a' : w.team ? { red: '#ff8d73', blue: '#8dbcff' }[w.team] : w.dept ? deptColor(w.dept) : '#ffffff'); p.o.root.add(p.tag); }
   bubble(o, text) { o.bub?.removeFromParent(); const s = nameTag(text.length > 42 ? `${text.slice(0, 41)}…` : text, '', '#ffffff'); s.position.y = 2.32; o.root.add(s); o.bub = s; clearTimeout(o.bt); o.bt = setTimeout(() => s.removeFromParent(), 6000); }
@@ -175,7 +173,7 @@ export class Game {
     this.t += dt; this.pad?.update(dt); if (!this.walk) return; const server = (this.net ? this.net.now() : Date.now()) / 1000, at = server * 1000 - DELAY; this.move(dt); const me = this.drive || this.walk;
     if (this.ride && !this.drive) { const c = this.cars.get(this.ride)?.k.at(at); if (c) Object.assign(this.walk, { x: c.x, z: c.z, h: c.h }); }
     if (!this.city.update(me.x, me.z, this.ready ? 1 : 4)) { if (!this.ready) set({ loading: Math.min(95, 100 * (this.city.blocks.size / (2 * Math.min(this.q.radius, this.city.rings) + 1) ** 2)) }); } else if (!this.ready) { this.ready = true; set({ loading: 100 }); }
-    this.others(dt, at); this.city.animate(server); if (this.ready) this.rooms.update(this.t, dt, this.city.blocks, me.x, me.z, [...(this.ride ? [] : [this.walk]), ...[...this.people.values()].filter((p) => !p.car).map((p) => p.o.root.position), ...[...this.movers.values()].map((p) => p.o.root.position)]); for (const f of this.callFx.values()) f.update?.(this.t); this.strollers(dt, server);
+    this.others(dt, at); this.city.animate(server); if (this.ready) this.rooms.update(this.t, dt, this.city.blocks, me.x, me.z, [...(this.ride ? [] : [this.walk]), ...[...this.people.values()].filter((p) => !p.car).map((p) => p.o.root.position)]); for (const f of this.callFx.values()) f.update?.(this.t);
     const hour = this.build?.day ? 11 : this.hourFix ?? dayTime(server); if (this.build) this.build.camera(this.cam, dt, this.keys); else this.camera(dt); this.sky.update(hour, this.build ? { x: this.build.info.x, z: this.build.info.z } : me, this.t); if (Math.abs((this.wasNight ?? -1) - this.sky.night) > 0.01) { this.wasNight = this.sky.night; this.mats.setNight(this.sky.night); this.cars3.setNight(this.sky.night); this.trees.setNight(this.sky.night); }
     this.lights(me); this.ball.update(dt); for (const s of this.stages.values()) s.update(server, this.sky.night); this.sound.music(this.party || 0, server); this.voice.update(); this.build?.update(this.cam); this.homesNear(dt, me); this.markers(me);
     if (this.t - (this.slow || -1) > 0.15) { this.slow = this.t; this.look4(me, hour); this.stagesNear(me); }
@@ -184,7 +182,7 @@ export class Game {
   }
   move(dt) {
     const k = this.keys, q = this.stick, lim = (v) => Math.max(-1, Math.min(1, v)), s = lim((k.KeyA || k.ArrowLeft ? 1 : 0) - (k.KeyD || k.ArrowRight ? 1 : 0) - q.x); let f = lim((k.KeyW || k.ArrowUp ? 1 : 0) - (k.KeyS || k.ArrowDown ? 1 : 0) + (this.drive ? 0 : q.y)); if (this.drive && q.gas !== null) f = lim(q.gas); if (q.x || q.y) this.emote = null;
-    if (this.drive) { const d = this.drive, others = []; for (const [id, c] of this.cars) if (id !== this.ride && !c.o.gone) { const p = c.o.root.position; if (Math.hypot(p.x - d.x, p.z - d.z) < 12) this.discs(others, p, c.o); } for (const c of this.npc.values()) { const p = c.o.root.position; if (Math.hypot(p.x - d.x, p.z - d.z) < 12) this.discs(others, p, c.o); } d.bump = 0; d.step(dt, this.build ? 0 : f, this.build ? 0 : s, !!k.Space, others, this.homes); if (d.bump > 2) { this.sound.bump(d.bump); if (d.bump > 3) this.net.send({ t: 'bump', f: +d.bump.toFixed(1) }); } this.sound.engine(d.v, f > 0); if (performance.now() - this.looked > 1400 && Math.abs(d.v) > 2) this.yaw = lerpA(this.yaw, d.v < -1 ? d.h : d.h, Math.min(1, 2.6 * dt)); const c = this.cars.get(this.ride); if (c) { c.o.root.position.set(d.x, landY(d.x, d.z), d.z); c.o.root.rotation.y = d.h; c.o.update(dt, d.v, d.st, c.siren, this.t); } return; }
+    if (this.drive) { const d = this.drive, others = []; for (const [id, c] of this.cars) if (id !== this.ride && !c.o.gone) { const p = c.o.root.position; if (Math.hypot(p.x - d.x, p.z - d.z) < 12) this.discs(others, p, c.o); } d.bump = 0; d.step(dt, this.build ? 0 : f, this.build ? 0 : s, !!k.Space, others, this.homes); if (d.bump > 2) { this.sound.bump(d.bump); if (d.bump > 3) this.net.send({ t: 'bump', f: +d.bump.toFixed(1) }); } this.sound.engine(d.v, f > 0); if (performance.now() - this.looked > 1400 && Math.abs(d.v) > 2) this.yaw = lerpA(this.yaw, d.v < -1 ? d.h : d.h, Math.min(1, 2.6 * dt)); const c = this.cars.get(this.ride); if (c) { c.o.root.position.set(d.x, landY(d.x, d.z), d.z); c.o.root.rotation.y = d.h; c.o.update(dt, d.v, d.st, c.siren, this.t); } return; }
     const lead = state.me?.cuffed && this.people.get(state.me.cuffed); if (lead && !this.ride) { const r = lead.o.root, w = this.walk, h = r.rotation.y, x = r.position.x - Math.sin(h) * 1.1 + Math.cos(h) * 0.4, z = r.position.z - Math.cos(h) * 1.1 - Math.sin(h) * 0.4, d = Math.hypot(x - w.x, z - w.z); w.sp = Math.min(6.4, d / Math.max(dt, 0.02)); const f = Math.min(1, 9 * dt); w.x += (x - w.x) * f; w.z += (z - w.z) * f; w.y = r.position.y; w.h = lerpA(w.h, h, f); w.sp = Math.min(6.4, (d * f) / Math.max(dt, 0.001)); return; }
     if (this.ride || this.build || this.down) { this.walk.step(dt, { x: 0, z: 0 }, false, false, this.homes); return; }
     const m = Math.hypot(f, s), l = Math.max(1, m), run = !!(k.ShiftLeft || k.ShiftRight) || Math.hypot(q.x, q.y) > 0.96, sin = Math.sin(this.yaw), cos = Math.cos(this.yaw); // the camera looks along (sin, cos)
@@ -193,20 +191,14 @@ export class Game {
   }
   disc1(p, o) { const out = []; this.discs(out, p, o); return out; }
   discs(out, p, o) { const L = o.T.L, r = o.T.W / 2; for (const q of [-(L / 2 - r), 0, L / 2 - r]) out.push({ x: p.x + Math.sin(o.root.rotation.y) * q, z: p.z + Math.cos(o.root.rotation.y) * q, r }); }
-  moveName() { if (this.down) return 'down'; if (this.holding) return { patient: 'crouch', downed: 'crouch', thief: 'talk', reckless: 'note', report: 'note', inspect: 'note', light: 'work', pothole: 'crouch', debris: 'work', blaze: 'work', parcel: 'work', leak: 'crouch', powercut: 'work', meter: 'note', bins: 'work' }[this.calls.get(state.me?.task)?.kind] || 'work'; const s = this.walk.sp; return s > 3.2 ? 'run' : s > 0.25 ? 'walk' : this.emote || 'idle'; }
+  moveName() { if (this.down) return 'down'; if (this.holding) return { aidbox: 'work', clinic: 'note', downed: 'crouch', patrol: 'note', report: 'note', inspect: 'note', light: 'work', pothole: 'crouch', debris: 'work', blaze: 'work', parcel: 'work', leak: 'crouch', powercut: 'work', meter: 'note', bins: 'work' }[this.calls.get(state.me?.task)?.kind] || 'work'; const s = this.walk.sp; return s > 3.2 ? 'run' : s > 0.25 ? 'walk' : this.emote || 'idle'; }
   others(dt, at) {
     if (this.self) { const w = this.walk; this.self.root.visible = !this.ride && !(this.build) && this.dist > 0.9; this.self.root.position.set(w.x, w.y, w.z); this.self.root.rotation.y = w.h; const a = this.moveName(); if (a !== this.self.a) this.self.play(a); this.self.update(dt, w.sp); }
     const crowd = (p, vis) => { const s = p.k.at(at); if (!s) return; const r = p.o.root, d = Math.hypot(r.position.x - s.x, r.position.z - s.z); p.sp = THREE.MathUtils.damp(p.sp || 0, dt > 0 ? Math.min(8, d / dt) : 0, 9, dt); r.position.set(s.x, Math.max(s.y, landY(s.x, s.z)), s.z); r.rotation.y = s.h; r.visible = vis; const a = (p.a === 'walk' || p.a === 'run') && p.sp < 0.15 ? 'idle' : p.a; if (a !== p.o.a) p.o.play(a); if (vis) p.o.watch(this.cam, dt, p.sp); };
-    for (const p of this.people.values()) crowd(p, !p.car); for (const p of this.movers.values()) crowd(p, true);
-    let siren = 0; const roll = (c, id) => { if (id === this.ride && this.drive) { if (c.siren) siren = 1; return; } const s = c.k.at(at); if (!s) return; c.o.root.position.set(s.x, landY(s.x, s.z), s.z); c.o.root.rotation.y = s.h; const d = Math.hypot(s.x - this.cam.position.x, s.z - this.cam.position.z); c.o.root.visible = d < 260; c.o.update(dt, s.v, s.st, c.siren || (c.flag === 1 && false), this.t); if (c.siren) siren = Math.max(siren, 1 - d / 160); };
-    for (const [id, c] of this.cars) roll(c, id); for (const c of this.npc.values()) roll(c); this.sound.siren(Math.max(0, siren));
+    for (const p of this.people.values()) crowd(p, !p.car);
+    let siren = 0; const roll = (c, id) => { if (id === this.ride && this.drive) { if (c.siren) siren = 1; return; } const s = c.k.at(at); if (!s) return; c.o.root.position.set(s.x, landY(s.x, s.z), s.z); c.o.root.rotation.y = s.h; const d = Math.hypot(s.x - this.cam.position.x, s.z - this.cam.position.z); c.o.root.visible = d < 260; c.o.update(dt, s.v, s.st, c.siren, this.t); if (c.siren) siren = Math.max(siren, 1 - d / 160); };
+    for (const [id, c] of this.cars) roll(c, id); this.sound.siren(Math.max(0, siren));
   }
-  // passers-by: the same for everyone, because they only depend on the shared clock
-  strollers(dt, t) {
-    const me = this.walk && (this.drive || this.walk), R = this.city.rings; if (this.t - (this.strollAt ?? -9) > 1.2) { this.strollAt = this.t; const l = []; const ci = Math.round(me.x / P), cj = Math.round(me.z / P); for (let i = ci - 1; i <= ci + 1; i++) for (let j = cj - 1; j <= cj + 1; j++) { if (Math.max(Math.abs(i), Math.abs(j)) > R) continue; for (let n = 0; n < (Math.max(Math.abs(i), Math.abs(j)) < 2 ? 5 : 2); n++) { const s = this.stroll(i, j, n, t); l.push({ i, j, n, d: Math.hypot(s.x - me.x, s.z - me.z) }); } } l.sort((a, b) => a.d - b.d); const keep = new Map(l.slice(0, this.q.walkers).map((s) => [`${s.i},${s.j},${s.n}`, s])); this.walkers = this.walkers.filter((w) => { if (keep.has(w.k)) { keep.delete(w.k); return true; } w.o.dispose(); return false; }); for (const [k, s] of keep) { const o = new Person(this.people3, LOOKS[Math.floor(hash2(s.i * 9 + s.n, s.j, 8) * LOOKS.length)]); o.a = 'walk'; this.scene.add(o.root); this.walkers.push({ ...s, k, o }); } }
-    for (const w of this.walkers) { const s = this.stroll(w.i, w.j, w.n, t); w.o.root.position.set(s.x, LAND, s.z); w.o.root.rotation.y = lerpA(w.o.root.rotation.y, s.h, Math.min(1, 6 * dt)); if (w.o.a !== 'walk') w.o.play('walk'); w.o.root.visible = true; w.o.watch(this.cam, dt, s.v); }
-  }
-  stroll(i, j, n, t) { const e = INNER + 1.1 + hash2(i + n, j, 11) * 0.7, side = 2 * e, v = 1.05 + hash2(i, j + n, 12) * 0.5, dir = n % 2 ? 1 : -1; let s = (((t * v * dir + hash2(i * 3 + n, j, 13) * side * 4) % (side * 4)) + side * 4) % (side * 4); const k = Math.floor(s / side), q = s - k * side - e; const [x, z, h] = [[q, e, Math.PI / 2], [e, -q, Math.PI], [-q, -e, -Math.PI / 2], [-e, q, 0]][k]; return { x: i * P + x, z: j * P + z, h: dir > 0 ? h : h + Math.PI, v }; }
   camera(dt) {
     const d = this.drive, r = !d && this.ride, me = d || this.walk, long = this.ride ? CAR_SIZE[state.car?.type]?.[1] || 5 : 0, want = this.ride ? long * 0.75 + this.dist * 0.75 : this.dist, up = this.ride ? 1.5 : 1.52, inside = !this.ride && (this.indoors(me) || roomAt(me.x, me.z)); const p = this.pitch + (inside ? 0.16 : 0) + (this.ride ? -0.02 : 0); if (r) this.yaw = lerpA(this.yaw, me.h, Math.min(1, 1.5 * dt));
     const a = { x: me.x, y: (this.walk && !d ? this.walk.y : landY(me.x, me.z)) + up, z: me.z }; const dir = { x: -Math.sin(this.yaw) * Math.cos(p), y: Math.sin(p), z: -Math.cos(this.yaw) * Math.cos(p) }, side = this.ride || inside ? 0 : 0.38; a.x -= Math.cos(this.yaw) * side; a.z += Math.sin(this.yaw) * side; const L = inside ? Math.min(want, 4.2) : want, b = { x: a.x + dir.x * L, y: Math.max(0.35, a.y + dir.y * L), z: a.z + dir.z * L }; const solids = around(me.x, me.z, this.homes, 16).filter((s) => !s.carOnly && s.y1 - s.y0 > 1.6 && s.x1 - s.x0 + s.z1 - s.z0 > 1.2); for (const [id, c] of this.cars) if (id !== this.ride) { const q = c.o.root.position; if (Math.hypot(q.x - me.x, q.z - me.z) < 14) { const h = c.o.T.H || 1.5; for (const e of this.disc1(q, c.o)) solids.push({ x0: e.x - e.r, x1: e.x + e.r, z0: e.z - e.r, z1: e.z + e.r, y0: 0, y1: h }); } } const f = Math.max(0.12, clearTo(a, b, solids) - 0.04); this.cf = f < (this.cf ?? 1) ? f : THREE.MathUtils.damp(this.cf ?? 1, f, 5, dt); const y = THREE.MathUtils.damp(this.cy ?? a.y, a.y, 14, dt); this.cy = y;
@@ -232,7 +224,7 @@ export class Game {
     if (!this.down && !this.build && s) {
       const st = c && TASKS[c.kind].steps[c.step]; const g = c && this.callSpot(c); if (st && !st.auto && near(g, st.r) && (!this.ride || st.car)) e = { label: st.act, hold: true };
       if (!e && !this.ride) {
-        if (s.dept === 'gov' && near(PLACES.gov.desk, 3.6)) e = { label: 'Take the next application', send: { t: 'deskNext' } };
+        if (s.dept === 'gov' && near(PLACES.gov.desk, 3.6)) e = { label: 'Take the next paper', send: { t: 'deskNext' } };
         if (!e && s.team && state.match?.state === 'play' && near(this.ball.to, 1.9)) e = { label: 'Kick the ball', kick: true };
         if (!e) e = pointNear(this, me, s, state);
         for (const d of Object.keys(DEPTS)) if (!e && near(PLACES[d].duty, d === 'courier' ? 4 : 2.6)) e = s.dept === d ? { label: `${DEPTS[d].name} desk`, panel: 'jobs' } : s.dept ? null : { label: `Work here: ${DEPTS[d].role}`, panel: 'duty', target: d };

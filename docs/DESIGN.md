@@ -2,13 +2,13 @@
 
 ## The idea
 
-A roleplay city where the players are the city. If you call the police, a person comes. When nobody is on duty, a simple city crew keeps things going, slower, so the city never stops.
+A roleplay city where the players are the city. There are no computer people: nobody walks, drives, calls or buys in this city unless a real citizen does it. If you call the police, a person comes. When nobody is on duty, machines and screens do the least that is needed, so one citizen alone can still earn, eat, heal, travel and take the driving test.
 
 ## Playable now
 
 **Citizens.** Sign up with a username and password. The number is given inside one database step, so two people who sign up at the same moment never get the same one and no number is skipped. Everyone starts with 5,000 and the next free plot.
 
-**The city.** 11 by 11 blocks around City Hall, with the services in the middle and homes around them. Citizens live and get their calls in the inner blocks; two rings of spare streets lie around them. When the plots run low, a new ring of blocks opens by itself. Past the last road there is a seafront with a pier and a lighthouse in the south, a beach in the east, and stone walls with forest hills in the north and west. They move outwards with the city, and no plot ever moves. One city day is 24 minutes: 17 of light and 7 of night. Everyone sees the same time, the same traffic lights and the same cars. Traffic keeps left.
+**The city.** 11 by 11 blocks around City Hall, with the services in the middle and homes around them. Citizens live and get their calls in the inner blocks; two rings of spare streets lie around them. When the plots run low, a new ring of blocks opens by itself. Past the last road there is a seafront with a pier and a lighthouse in the south, a beach in the east, and stone walls with forest hills in the north and west. They move outwards with the city, and no plot ever moves. One city day is 24 minutes: 17 of light and 7 of night. Everyone sees the same time, the same traffic lights and the same cars, and every moving car has a citizen at the wheel. The city drives on the left.
 
 **Homes.** A plot is 24 by 34 metres and up to three floors high. There are 155 pieces: floors, walls, windows, doors, stairs, roofs, furniture, kitchens, bathrooms, lights and garden things. Walls go on a 2 metre grid, furniture is placed freely. Selling gives back 70%. Eight ready homes cost from 3,112 for a cottage to 22,162 for a villa with a pool. Only the owner, and friends they give that right, can build on a plot. The owner can lock the doors.
 
@@ -16,24 +16,26 @@ A roleplay city where the players are the city. If you call the police, a person
 
 | Service | Work | Pay before tax |
 |---|---|---|
-| Medical, street | Treat the injured and drive them to hospital, revive citizens | 190 to 260 |
-| Medical, ward | Give medicine, examine patients and choose the treatment | 95 to 175 |
-| Police | Arrest thieves and wanted citizens, stop reckless drivers, take statements, fine, tow cars | 60 to 260 |
+| Medical, street | Revive and treat citizens, keep the first-aid boxes at the bus stops full | 125 to 260 |
+| Medical, ward | Examine citizens who ask for a doctor and choose the treatment, solve textbook cases | 60 to 220 |
+| Police | Patrol, arrest wanted citizens, take statements, fine, check papers, tow cars | 60 to 260 |
 | Fire | Put out fires, with the engine close by | 260 |
-| Government | Decide applications at the counter, inspect homes, approve home names | 45 to 150 |
+| Government | Decide what citizens apply for, check the bills of the city, inspect homes and public buildings | 45 to 150 |
 | Roads & Traffic | Repair traffic lights, fill potholes, clear the road, empty the rubbish bins, help broken-down cars | 130 to 170 |
 | Water & Power | Repair cable boxes, close burst pipes, read meters | 85 to 190 |
-| Transport | Drive a bus along one of two lines, or a taxi for citizens and visitors | By stop and distance, and the fares |
-| School | Teach a class of citizens, mark homework | By pupil and by paper |
-| Courier | Take parcels to homes, goods to shops and medicine to the hospital | 90 to 150, and distance |
+| Transport | Drive a bus along one of two lines, or a taxi for citizens who call one | 260 a round, 120 a ride, and the fares |
+| School | Teach a class of citizens, check the answer book | By pupil and by paper |
+| Courier | Take parcels to homes and public buildings, goods to shops and medicine to the hospital | 90 to 150, and distance |
 
-A quick answer pays up to 30% more. Every service has five ranks, reached after 5, 15, 35 and 70 jobs, and each rank adds 10%. The city keeps 10% of wages as tax, unless the mayor changes it.
+A quick answer pays up to 30% more. Every ten active minutes on duty also pay a salary, 40 to 130 by rank, so a quiet evening is still worth it. Every service has five ranks, reached after 5, 15, 35 and 70 jobs, and each rank adds 10%. The city keeps 10% of wages as tax, unless the mayor changes it.
+
+**Organisations.** Medical, police, fire, City Hall, roads, water and power, and the school are organisations that citizens belong to, one at a time. Courier and transport stay open work for everyone. Each organisation has a leader, a team list, a notice and a log. While someone leads it, new people write an application, and the leader or a senior member answers; after 24 hours without an answer they are in. While nobody leads it, reporting for the first shift is enough to join. Jobs decide on the first three ranks; the two highest are confirmed by the leader, who can also promote early by one rank, move people down or let them go. The third rank can take a free lead, a leader can hand it over, and the mayor can name another head. A leader who stays away for 7 days no longer holds things up, and after 14 the lead is free. Police and City Hall want three days without a police entry. Ranks earned before stay with a citizen and come back when they return. Everyone who worked before this existed became a member of the service they did most for.
 
 **Buildings.** Every public building can be walked into: hospital, police, City Hall, fire station, roads depot, Motor House, the six shops, the bank, the school, the waterworks and the sports club. The rooms come from one plan in `shared/rooms.js`, so the server and the browser agree on every wall, desk and bed.
 
 **Justice.** A citizen can rob a shop till while police are on duty. That makes them wanted. An officer who catches them puts them in handcuffs, takes them to Police Headquarters on foot or in the car, and books them in. The stolen money goes back. In the cell you can wait, pay bail, or leave at once for community work: clean spots around City Hall and the park. Leaving the game does not end the time. Cars left on the road can be towed, and the owner pays 200 to get one back. Officers can read a citizen's record on the police computer, inside headquarters only.
 
-**Hospital.** Doctors and nurses have their own calls. In the treatment room they read the patient's signs and choose what helps; a wrong choice is not paid. Medicine is used up, and a courier has to bring more. Staff treat players for free, and reception does it for 60.
+**Hospital.** A citizen who feels ill can ask for a doctor at reception. The doctor examines them, reads the signs and chooses what helps; after a wrong choice they look again. With nobody waiting, doctors solve cases from the textbook in the treatment room. Medicine is used up, and a courier has to bring more. Staff treat citizens for free, and the treatment machine at reception does it for 60.
 
 **Government.** Until citizens elect someone, a city council's standard values apply. The first election starts once three citizens have done three jobs each. Standing takes 12 hours, voting 12, a term is 7 days; the owner can change these. To stand you need 10 jobs and 200, to vote 3 jobs. The ballot is secret: who voted and how many votes someone got are stored apart. A tie goes to the candidate who did more jobs. The mayor sets income tax (0 to 30%), sales tax, shop rent, the speed limit, fines, citizen support and the pay of each service (60 to 150%), writes the laws, and can give public grants of 5,000 a term. Everyone is told at once, and every decision and the city's books are open under **City**. Half the voters of the last election can force a new one.
 
@@ -43,17 +45,17 @@ A quick answer pays up to 30% more. Every service has five ranks, reached after 
 
 **Hunger and things.** A full citizen gets hungry after about an hour and thirsty after 45 minutes. Being hungry makes you weak: wounds stop healing. It never knocks anyone down. Everyone carries 24 things, or 40 with a bag. Clothes are colours for tops and trousers, hats, glasses and bags, and everyone sees them.
 
-**Shops.** The six shops on Market Row sell food, clothes, furniture and car parts for the city. With a trade licence a citizen can rent one for 240 a day, choose what to sell, order at wholesale prices and set their own prices. A courier brings the orders; with no courier it takes a few minutes. The shop's name goes on the front. The mayor sets the rent and the sales tax. Passers-by buy a little too, so a stocked shop is never dead. When the rent runs out, the till and half the value of the stock go back to the owner.
+**Shops.** The six shops on Market Row sell food, clothes, furniture and car parts for the city. With a trade licence a citizen can rent one for 240 a day, choose what to sell, order at wholesale prices and set their own prices. A courier brings the orders; with no courier it takes a few minutes. The shop's name goes on the front. The mayor sets the rent and the sales tax. Only citizens buy, so what sells depends on who lives here. When the rent runs out, the till and half the value of the stock go back to the owner.
 
 **Trading.** Two citizens next to each other can swap money, things and cars. Nothing moves until both agree to the same offer.
 
-**Cars** wear out with distance and with bumps. Below 30% they get slow, close to zero they crawl. A repair kit, tyres and oil, or the road crew get them going again. Car paint gives a new colour.
+**Cars** wear out with distance and with bumps. Below 30% they get slow, close to zero they crawl. A repair kit, tyres and oil, or a road engineer get them going again. Car paint gives a new colour.
 
 **City Bank.** Savings grow by 1% a real day up to 50,000. Loans depend on how much you have worked, cost 5% once, and a fifth of every wage pays them back.
 
-**Water & Power.** Its crews repair cable boxes, close burst pipes and read meters. While a cable box is broken, the lamps, windows and homes of that block are dark. A home costs a small bill each city day while its owner is in the city, paid by itself. An unpaid bill of 300 turns off the lights at home.
+**Water & Power.** Its people repair cable boxes, close burst pipes and read meters. While a cable box is broken, the lamps, windows and homes of that block are dark. A home costs a small bill each city day while its owner is in the city, paid by itself. An unpaid bill of 300 turns off the lights at home.
 
-**Buses and taxis.** The Bus & Taxi Station has a bus and a taxi for everyone on duty in Transport. There are 16 stops on two lines, each with a shelter and a sign. A driver stops at each one, and players can get in and ride. A ticket costs 4, or 8 across both lines. Taxis are called on the phone: the driver on duty gets the call, and the fare is by distance and paid on arrival. With no driver, the bus and the taxi on the map take you at once.
+**Buses and taxis.** The Bus & Taxi Station has a bus and a taxi for everyone on duty in Transport. There are 16 stops on two lines, each with a shelter and a sign. A driver stops at each one, and citizens can get in and ride; each one who does adds to the driver's pay. A ticket costs 4, or 8 across both lines. Taxis are called on the phone: the driver on duty gets the call, and the fare is by distance and paid on arrival. With no driver, the driverless shuttle and the driverless taxi on the map take you at once.
 
 **School.** Six courses, each with an exam: four right answers out of five earn a diploma. A diploma adds 5% to the pay in its service, and the business diploma makes shop rent 10% cheaper. Pupils can learn alone, or in a class with a teacher who asks questions live.
 
@@ -79,12 +81,12 @@ A quick answer pays up to 30% more. Every service has five ranks, reached after 
 
 | Service | What happens |
 |---|---|
-| Medical | A hurt player can call the city ambulance for 150 |
+| Medical | A hurt citizen can call the driverless ambulance for 150, and the machine at reception treats for 60 |
 | Police | Speed cameras fine you 60, less than an officer would |
-| Fire, roads, water and power | The city crew closes a call after 4 minutes. Until then a broken light stays broken |
-| Transport | The city bus and taxi take you at once for the same fare |
+| Fire, roads, water and power | A call is closed from the control room after 4 minutes. Until then a broken light stays broken |
+| Transport | The driverless shuttle and taxi take you at once for the same fare |
 | School | You can learn and take exams alone |
-| Government | Applications wait for the next clerk |
+| Government | The office decides on trade licences and home names after ten minutes |
 
 **Money.** Every change is one line in a ledger with the reason and the new balance. The browser can only ask; the server looks up the price and does the sum. A balance can never go below zero.
 

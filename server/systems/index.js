@@ -2,6 +2,7 @@
 import safety from './safety.js';
 import justice from './justice.js';
 import health from './health.js';
+import orgs from './orgs.js';
 import government from './government.js';
 import licences from './licences.js';
 import goods from './goods.js';
@@ -15,4 +16,4 @@ import sport from './sport.js';
 import events from './events.js';
 import voice from './voice.js';
 
-export const SYSTEMS = [safety, justice, health, government, licences, goods, money, utility, trade, transport, school, social, sport, events, voice];
+export const SYSTEMS = [safety, justice, health, orgs, government, licences, goods, money, utility, trade, transport, school, social, sport, events, voice];

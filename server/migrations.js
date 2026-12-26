@@ -77,4 +77,15 @@ CREATE TABLE sport (citizen_id int PRIMARY KEY REFERENCES citizens(id), goals in
 CREATE TABLE events (id bigserial PRIMARY KEY, by_id int REFERENCES citizens(id), kind text NOT NULL, name text NOT NULL, place text NOT NULL, at timestamptz NOT NULL, state text NOT NULL DEFAULT 'planned');
 CREATE INDEX events_open ON events (at) WHERE state = 'planned';
 `,
+  // 7: organisations. Members with a rank, a leader, applications. Everyone who worked for a service already belongs to the one they did most for, with the rank they earned.
+  `
+CREATE TABLE members (citizen_id int PRIMARY KEY REFERENCES citizens(id), org text NOT NULL, rank int NOT NULL DEFAULT 0, at timestamptz NOT NULL DEFAULT now());
+CREATE INDEX members_org ON members (org);
+INSERT INTO members (citizen_id, org, rank) SELECT DISTINCT ON (s.citizen_id) s.citizen_id, s.dept, CASE WHEN s.done >= 70 THEN 4 WHEN s.done >= 35 THEN 3 WHEN s.done >= 15 THEN 2 WHEN s.done >= 5 THEN 1 ELSE 0 END FROM service s JOIN citizens c ON c.id = s.citizen_id WHERE s.done > 0 AND NOT c.closed AND s.dept IN ('medical', 'police', 'fire', 'gov', 'roads', 'utility', 'school') ORDER BY s.citizen_id, s.done DESC, s.dept;
+CREATE TABLE orgs (org text PRIMARY KEY, lead int UNIQUE REFERENCES citizens(id), lead_at timestamptz, mode text NOT NULL DEFAULT 'apply', notice text NOT NULL DEFAULT '');
+CREATE TABLE applications (citizen_id int NOT NULL REFERENCES citizens(id), org text NOT NULL, body text NOT NULL, at timestamptz NOT NULL DEFAULT now(), PRIMARY KEY (citizen_id, org));
+CREATE TABLE orgbars (citizen_id int NOT NULL REFERENCES citizens(id), org text NOT NULL, until timestamptz NOT NULL, PRIMARY KEY (citizen_id, org));
+CREATE TABLE orglog (id bigserial PRIMARY KEY, org text NOT NULL, citizen_id int REFERENCES citizens(id), body text NOT NULL, at timestamptz NOT NULL DEFAULT now());
+CREATE INDEX orglog_org ON orglog (org, id DESC);
+`,
 ];

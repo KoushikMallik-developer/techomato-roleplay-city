@@ -49,7 +49,7 @@ const own = (g, p, id) => { atShop(p, id); need(g.shops[id].owner === p.id, 'Tha
 export { SHOPS };
 export default {
   methods,
-  async start(g) { await g.loadShops(); g.passer = [0, 0, 0, 0, 0, 0].map((_, i) => Date.now() + i * 40000); },
+  async start(g) { await g.loadShops(); },
   hello(g, p, o) { o.shops = g.shopList(); o.bag = p.bag; },
   async join(g, p, c) { p.food = c.food; p.drink = c.drink; p.wear = Object.fromEntries(Object.entries(c.wear || {}).filter(([k, v]) => WEAR[k] && isGood(v))); p.bag = await bagOf(g.db, p.id); for (const x of await g.db.q('SELECT id, cond FROM cars WHERE citizen_id = $1', [p.id])) { const v = p.garage.find((q) => q.id === x.id); if (v) v.cond = x.cond; } },
   me(g, p, m) { m.food = Math.round(p.food); m.drink = Math.round(p.drink); m.shop = g.shops.find((s) => s.owner === p.id)?.id ?? null; m.cars = p.garage.map((c) => ({ ...c, cond: Math.round(c.cond ?? 100) })); },
@@ -64,8 +64,6 @@ export default {
     if (g.tick % 100 === 0 && !g.shopBusy) g.shopBusy = (async () => {
       for (const s of g.shops) {
         if (!s.owner) continue; if (s.until < now) { await g.endRent(s.id, 'The rent ran out.'); continue; }
-        // passers-by buy a little too, while the city is awake
-        if (now > g.passer[s.id] && g.players.size) { g.passer[s.id] = now + 200000 + Math.random() * 80000; const l = (await g.db.q('SELECT item, price FROM shopstock WHERE shop = $1 AND qty > 0', [s.id])).filter((x) => isGood(x.item) && x.price <= GOODS[x.item].price * (0.8 + Math.random() * 0.5) && x.price < 200); if (l.length) await g.db.tx((t) => g.sale(t, s.id, pickOf(l).item, 1, null)).catch((e) => { if (!(e instanceof Refused)) throw e; }); }
         const [f] = await g.db.q('SELECT min(at) AS at FROM freight WHERE shop = $1', [s.id]); if (f.at) { const age = now - +new Date(f.at), c = [...g.calls.values()].find((x) => x.kind === 'freight' && x.shop === s.id); if (!c && age < 540000) { const y = PLACES.courier.yard; g.addCall('freight', { x: y.x, z: y.z, shop: s.id, goal: { x: SHOPS[s.id].front.x, z: SHOPS[s.id].front.z }, place: s.name, note: 'Load at the Roads & Traffic Depot yard' }); } if ((!c || !c.taken) && age > (g.onDuty('courier').length ? 600000 : 150000)) { if (c) g.endCall(c, 'The wholesaler brought it'); await g.stockUp(s.id); } }
       }
     })().catch((e) => g.log('shops failed', e)).finally(() => { g.shopBusy = null; });

@@ -21,7 +21,7 @@ test('a citizen calls a taxi, is driven there, pays, and the driver earns', asyn
   const cab = c.game.addCar({ type: 'taxi', x: 42, z: 30, h: 0, work: a.id, dept: 'transport' }); const pa = sit(c, a, cab, 0); Object.assign(pa, { x: 42, z: 30 }); b.send({ t: 'enter', v: cab.id }); await b.wait('in'); await run(c, 600); assert.equal(call.step, 1);
   const cash = pb.money, mine = pa.money; Object.assign(cab, { x: call.goal.x, z: call.goal.z, v: 0 }); Object.assign(pa, { x: cab.x, z: cab.z }); const out = b.wait('out'), paid = a.wait('paid'); await run(c, 600); await out; await paid; assert.equal(pb.money, cash - call.fare); assert.ok(pa.money > mine); assert.equal(pb.car, null); assert.equal(pa.task, null); await c.app.close();
 });
-test('with nobody driving, the city bus still takes you from stop to stop', async () => {
+test('with nobody driving, the driverless shuttle still takes you from stop to stop', async () => {
   const c = await city(), a = await enter(c, 'walker', 'Wanda Walk'), p = put(c, a, 0, 0); assert.match((await a.ask({ t: 'busTo', to: 3 }, bad)).text, /bus stop/); const s = STOPS[0]; put(c, a, s.wait.x, s.wait.z); const cash = p.money; await a.ask({ t: 'busTo', to: 9 }, 'fix'); assert.ok(Math.hypot(p.x - STOPS[9].wait.x, p.z - STOPS[9].wait.z) < 1); assert.equal(p.money, cash - 8, 'two lines, two tickets'); await c.app.close();
 });
 test('a rubbish round goes from bin to bin and ends at the depot', async () => {

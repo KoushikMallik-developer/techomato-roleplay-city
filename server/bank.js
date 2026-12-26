@@ -1,5 +1,5 @@
 // Money only ever changes here, inside a database transaction, with a line in the ledger.
-import { START_MONEY } from '../shared/jobs.js';
+import { START_MONEY, RANKS } from '../shared/jobs.js';
 import { wageFor, cutOf } from '../shared/government.js';
 import { REFUND, priceOf, CARS, CAR_COLORS } from '../shared/catalog.js';
 
@@ -35,13 +35,18 @@ export async function enrol(db, { username, pass, name, look, email = null }) {
     return { id, plot };
   });
 }
-export const wage = (db, id, dept, base, reason, policy) => db.tx(async (t) => {
+// rank: the one someone holds in an organisation. Without it finished jobs decide
+export const wage = (db, id, dept, base, reason, policy, rank = null) => db.tx(async (t) => {
   const [s] = await t.q('INSERT INTO service (citizen_id, dept) VALUES ($1, $2) ON CONFLICT (citizen_id, dept) DO UPDATE SET done = service.done RETURNING done', [id, dept]);
-  const [c] = await t.q('SELECT treasury FROM city WHERE id = 1'), { gross, tax, net } = wageFor(base, s.done, dept, policy, c.treasury);
+  const [c] = await t.q('SELECT treasury FROM city WHERE id = 1'), { gross, tax, net } = wageFor(base, rank === null ? s.done : RANKS[rank], dept, policy, c.treasury);
   const money = await change(t, id, net, reason);
   await treasury(t, -gross, 'wages'); const left = await treasury(t, tax, 'tax');
   const [n] = await t.q('UPDATE service SET done = done + 1, earned = earned + $3 WHERE citizen_id = $1 AND dept = $2 RETURNING done', [id, dept, net]);
   return { money, net, tax, done: n.done, treasury: left, cut: cutOf(c.treasury) };
+});
+// for time on duty: taxed like a wage, but no job is counted
+export const salary = (db, id, base, reason, policy) => db.tx(async (t) => {
+  const [c] = await t.q('SELECT treasury FROM city WHERE id = 1'), k = cutOf(c.treasury), gross = Math.round(base * k), tax = Math.round((gross * policy.tax) / 100), net = gross - tax, money = await change(t, id, net, reason); await treasury(t, -gross, 'wages'); const left = await treasury(t, tax, 'tax'); return { money, net, tax, treasury: left, cut: k };
 });
 export const fee = (db, id, amount, reason, kind = 'fees') => db.tx(async (t) => { const money = await change(t, id, -amount, reason); await treasury(t, amount, kind); return money; });
 // money from the city, for a race won

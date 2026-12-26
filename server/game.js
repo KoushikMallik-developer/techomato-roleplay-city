@@ -3,13 +3,13 @@ import { P, INNER, LANE, ROAD_HALF, PLACES, SPAWN, nodePos, nearNode, plotInfo, 
 import { hold } from '../shared/edge.js';
 import { DEPTS, TASKS, carOf, DESK_PAY, FEES, EMOTES, RULES, rankOf } from '../shared/jobs.js';
 import { COUNCIL, fineFor } from '../shared/government.js';
+import { titleOf } from '../shared/orgs.js';
 import { WEARS, slowOf } from '../shared/goods.js';
-import { ITEM, CAR_SPEC, CARS, LOOKS, CAR_SIZE, SEATS } from '../shared/catalog.js';
+import { ITEM, CAR_SPEC, CARS, CAR_SIZE, SEATS } from '../shared/catalog.js';
 import { cleanPiece, problem, replaces } from '../shared/build.js';
 import { BLUEPRINTS } from '../shared/blueprints.js';
 import { show } from './crowd.js';
 import * as bank from './bank.js';
-import { Traffic } from './traffic.js';
 import { SYSTEMS } from './systems/index.js';
 import { Mailer } from './mail.js';
 import { DEFAULTS } from '../shared/safety.js';
@@ -20,14 +20,15 @@ const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const r2 = (v) => Math.round(v * 100) / 100;
 const pickOf = (a) => a[Math.floor(Math.random() * a.length)];
 const num = (v) => typeof v === 'number' && Number.isFinite(v);
-const CASE_NAMES = ['Arjun Sen', 'Meera Das', 'Rahul Nair', 'Anita Roy', 'Kabir Shah', 'Leela Bose', 'Tara Pillai', 'Dev Malik', 'Nisha Rao', 'Omar Khan', 'Priya Iyer', 'Rohan Gupta'];
-const CASE_KINDS = ['Building permit', 'Trading licence', 'Residence card', 'Parking permit'];
+// bills the city has to check: what was ordered, and for which service
+const BILLS = [['Street lamps', 'Roads & Traffic', 180], ['Road signs', 'Roads & Traffic', 45], ['Fire hoses', 'Fire Station', 95], ['Bandages, one case', 'City Hospital', 38], ['Library books', 'City School', 12], ['Water pipes', 'Water & Power', 64], ['Park benches', 'City Hall', 120], ['Uniform jackets', 'Police Headquarters', 55], ['Paving stones, one pallet', 'Roads & Traffic', 140], ['Office chairs', 'City Hall', 70]];
+// buildings a parcel can go to, besides the homes of citizens
+const DOORS = ['gov', 'medical', 'police', 'fire', 'bank', 'school', 'sports', 'dealer', 'roads', 'utility', 'transport'].filter((k) => PLACES[k]?.door);
 
 export class Game {
-  constructor(db, { log = console.log, traffic = 1, mail } = {}) {
+  constructor(db, { log = console.log, mail } = {}) {
     this.mail = mail instanceof Mailer ? mail : new Mailer(mail); this.conf = { ...DEFAULTS }; this.policy = { ...COUNCIL };
-    Object.assign(this, { db, log, trafficScale: traffic, players: new Map(), cars: new Map(), calls: new Map(), plots: new Map(), broken: new Set(), nextId: 1, tick: 0, spawnAt: {}, pop: 0, rings: 0, busy: 3 });
-    this.traffic = new Traffic(this.broken);
+    Object.assign(this, { db, log, players: new Map(), cars: new Map(), calls: new Map(), plots: new Map(), broken: new Set(), nextId: 1, tick: 0, spawnAt: {}, pop: 0, rings: 0, busy: 3 });
   }
   // every part of the city beyond the basics lives in server/systems and joins in through these hooks
   async hook(name, ...a) { for (const s of SYSTEMS) if (s[name]) await s[name](this, ...a); }
@@ -46,9 +47,8 @@ export class Game {
     this.pop = c.next_citizen - 1; this.plotCount = c.next_plot; this.treasury = c.treasury;
     const rings = ringsFor(this.plotCount);
     if (rings !== this.rings) { this.rings = rings; this.busy = busyRings(this.plotCount); this.all({ t: 'city', ...this.cityInfo() }); for (const p of this.players.values()) this.unstick(p); }
-    this.traffic.resize(Math.round(0.8 * (2 * this.rings + 1) ** 2 * this.trafficScale), this.rings);
   }
-  cityInfo() { return { ...this.govInfo(), rings: this.rings, pop: this.pop, treasury: this.treasury, plots: this.plotCount, duty: Object.fromEntries(Object.keys(DEPTS).map((d) => [d, this.onDuty(d).length])) }; }
+  cityInfo() { return { ...this.govInfo(), orgs: this.orgList(), rings: this.rings, pop: this.pop, treasury: this.treasury, plots: this.plotCount, duty: Object.fromEntries(Object.keys(DEPTS).map((d) => [d, this.onDuty(d).length])) }; }
   get now() { return Date.now() / 1000; }
 
   /* ---------- messages ---------- */
@@ -113,7 +113,7 @@ export class Game {
     const f = Object.hasOwn(ACTIONS, m?.t) && ACTIONS[m.t];
     if (!f || this.players.get(p.id) !== p) return;
     this.hookNow('before', p, m);
-    if (p.downed && !WHEN_DOWN.has(m.t)) throw new Refused('You are hurt: wait for a medic or call the city ambulance');
+    if (p.downed && !WHEN_DOWN.has(m.t)) throw new Refused('You are hurt: wait for a medic or call the ambulance');
     await f.call(this, p, m);
   }
 
@@ -165,7 +165,7 @@ export class Game {
       const o = (k % 2 ? -1 : 1) * Math.ceil(k / 2) * 7;
       const g = byX ? { x: nx + Math.sign(p.x - nx || 1) * (ROAD_HALF - 1.2), z: p.z + o, h: p.x > nx ? 0 : Math.PI } : { x: p.x + o, z: nz + Math.sign(p.z - nz || 1) * (ROAD_HALF - 1.2), h: p.z > nz ? -Math.PI / 2 : Math.PI / 2 };
       const cross = byX ? Math.abs(g.z - nodePos(nearNode(g.z))) : Math.abs(g.x - nodePos(nearNode(g.x)));
-      if (cross > ROAD_HALF + 5 && ![...this.cars.values(), ...this.traffic.cars].some((v) => dist(v, g) < 5.5)) return g;
+      if (cross > ROAD_HALF + 5 && ![...this.cars.values()].some((v) => dist(v, g) < 5.5)) return g;
     }
     return null;
   }
@@ -186,7 +186,6 @@ export class Game {
   endCall(c, why) {
     this.calls.delete(c.id);
     if (c.kind === 'light') { this.broken.delete(c.node); this.all({ t: 'broken', list: [...this.broken] }); }
-    if (c.kind === 'reckless') { const t = this.traffic.cars.find((q) => q.id === c.target); if (t) t.flag = 0; }
     const p = c.taken && this.players.get(c.taken);
     if (p && p.task === c.id) { p.task = null; p.hold = null; this.me(p); }
     this.all({ t: 'uncall', id: c.id, why });
@@ -197,10 +196,9 @@ export class Game {
   lanePoint() { for (;;) { const R = this.busy, n = Math.floor(Math.random() * (2 * R)) - R, i = Math.floor(Math.random() * (2 * R + 1)) - R, k = i * P + (Math.random() - 0.5) * 56, o = (Math.random() < 0.5 ? -1 : 1) * LANE, q = Math.random() < 0.5 ? { x: nodePos(n) + o, z: k } : { x: k, z: nodePos(n) + o }; if (![...this.calls.values()].some((c) => dist(c, q) < 25)) return q; } }
   makeCall(dept, post = null) {
     for (const s of SYSTEMS) { const c = s.makeCall?.(this, dept, post); if (c) return c; }
-    if (dept === 'medical') { const q = this.pavement(); return this.addCall('patient', { ...q, home: q, look: pickOf(LOOKS), a: 'hurt', note: pickOf(['Slipped on the pavement', 'Feeling faint', 'Twisted ankle', 'Hit by a cyclist', 'Chest pain']) }); }
     if (dept === 'police') {
-      if (Math.random() < 0.5) { const q = this.pavement(); return this.addCall('thief', { ...q, home: q, look: pickOf(LOOKS), note: pickOf(['Snatched a handbag', 'Shoplifting at the market', 'Stole a bicycle', 'Pickpocket']) }); }
-      const t = pickOf(this.traffic.cars.filter((c) => !c.flag && Math.max(Math.abs(c.x), Math.abs(c.z)) < (this.busy + 0.5) * P)); if (!t) return null; t.flag = 1; return this.addCall('reckless', { x: t.x, z: t.z, target: t.id, progress: 0, note: 'Speeding and running red lights' });
+      if ([...this.calls.values()].filter((c) => c.kind === 'patrol' && !c.taken).length > 1) return null;
+      const legs = [this.pavement()]; for (let n = 0; n < 40 && legs.length < 4; n++) { const q = this.pavement(); if (legs.every((l) => dist(l, q) > 110) && dist(legs.at(-1), q) < 420) legs.push(q); } return this.addCall('patrol', { ...legs[0], legs: legs.map((l) => ({ ...l, name: placeName(l.x, l.z) })), leg: 0, note: `${legs.length} places to check` });
     }
     if (dept === 'fire') { const spots = []; for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) if (['market', 'offices', 'dealer'].includes(blockType(i, j))) for (const b of blockPlan(i, j).buildings) spots.push({ x: b.x + (Math.random() - 0.5) * b.w * 0.6, z: b.z + b.d / 2 + 0.4 }); const q = pickOf(spots.filter((s) => ![...this.calls.values()].some((c) => dist(c, s) < 20))); return q && this.addCall('blaze', { ...q, note: 'Smoke reported at the front' }); }
     if (dept === 'roads') {
@@ -209,18 +207,18 @@ export class Game {
       if (k < 0.4) { const R = this.busy, a = Math.floor(Math.random() * 2 * R) - R, b = Math.floor(Math.random() * 2 * R) - R, node = `${a},${b}`; if (this.broken.has(node)) return null; this.broken.add(node); this.all({ t: 'broken', list: [...this.broken] }); return this.addCall('light', { x: nodePos(a) + ROAD_HALF + 1.2, z: nodePos(b) + ROAD_HALF + 1.2, node, note: 'Signal is flashing amber' }); }
       return this.addCall(k < 0.75 ? 'pothole' : 'debris', { ...this.lanePoint(), note: k < 0.75 ? 'Deep hole in the lane' : 'Boxes fell off a truck' });
     }
-    if (dept === 'gov') { const own = [...this.plots.values()].filter((q) => q.pieces?.length > 5), idx = own.length && Math.random() < 0.7 ? pickOf(own).idx : Math.floor(Math.random() * Math.max(this.plotCount, 24)), g = plotGate(idx); return this.addCall('inspect', { ...g, plot: idx, place: plotInfo(idx).address, note: 'Routine safety inspection' }); }
-    if (dept === 'courier') { const idx = Math.floor(Math.random() * Math.max(this.plotCount, 60)), g = plotGate(idx), d = PLACES.courier.duty; return this.addCall('parcel', { x: d.x, z: d.z, goal: g, plot: idx, place: plotInfo(idx).address, bonus: Math.round(Math.hypot(g.x - d.x, g.z - d.z) * 0.22), note: `Parcel for ${plotInfo(idx).address}` }); }
+    if (dept === 'gov') { const own = [...this.plots.values()].filter((q) => q.pieces?.length > 5); if (own.length && Math.random() < 0.6) { const idx = pickOf(own).idx; return this.addCall('inspect', { ...plotGate(idx), plot: idx, place: plotInfo(idx).address, note: 'Routine safety inspection of a home' }); } const d = PLACES[pickOf(DOORS)].door; if ([...this.calls.values()].some((c) => c.kind === 'inspect' && dist(c, d) < 5)) return null; return this.addCall('inspect', { x: d.x, z: d.z, note: 'Fire exits, steps and lights at the entrance' }); }
+    if (dept === 'courier') { const idx = Math.random() < Math.min(0.75, this.plotCount / 30) ? Math.floor(Math.random() * this.plotCount) : -1, to = idx < 0 ? PLACES[pickOf(DOORS)].door : plotGate(idx), g = { x: to.x, z: to.z }, d = PLACES.courier.duty, place = idx < 0 ? placeName(g.x, g.z) : plotInfo(idx).address; return this.addCall('parcel', { x: d.x, z: d.z, goal: g, place, bonus: Math.round(Math.hypot(g.x - d.x, g.z - d.z) * 0.22), note: `Parcel for ${place}` }); }
     return null;
   }
   // services with more than one kind of post, like ambulance crews and the ward, each get their own calls
   feedCalls(now) {
     for (const [dept, post] of Object.entries(DEPTS).flatMap(([d, v]) => (v.posts ? Object.keys(v.posts).map((k) => [d, k]) : [[d, null]]))) {
       const key = post ? `${dept}:${post}` : dept, n = this.onDuty(dept).filter((p) => !post || p.post === post).length, open = [...this.calls.values()].filter((c) => c.dept === dept && (!post || (TASKS[c.kind].post || 'street') === post));
-      const want = n ? Math.min(6, 2 + n) : ['medical:street', 'roads', 'fire', 'utility'].includes(key) && this.players.size ? 1 : 0;
+      const want = n ? Math.min(6, 2 + n) : ['roads', 'fire', 'utility'].includes(key) && this.players.size ? 1 : 0;
       if (open.filter((c) => !c.taken).length < want && now > (this.spawnAt[key] || 0)) { this.makeCall(dept, post); this.spawnAt[key] = now + (n ? 5 : 45) * 1000; }
-      // nobody on duty: the city's own crew gets there in the end, so the city never stops working
-      for (const c of open) if (!c.taken && !c.who && c.shop === undefined && now - c.at > (n ? 600 : 240) * 1000) this.endCall(c, 'City crew dealt with it');
+      // nobody took it: it is closed from the control room in the end, so the city never stops working
+      for (const c of open) if (!c.taken && !c.who && c.shop === undefined && now - c.at > (n ? 600 : 240) * 1000) this.endCall(c, 'Closed from the control room');
     }
   }
   async finish(p, c, extra = 0) {
@@ -231,8 +229,8 @@ export class Game {
   }
   // wages: the mayor's pay and tax, the rank, and what the treasury can afford
   async pay(p, dept, base, title) {
-    const before = rankOf(p.done[dept] || 0), w = await bank.wage(this.db, p.id, dept, Math.round(base * this.learned(p, dept)), `${title}, ${DEPTS[dept].name}`, this.policy); p.money = w.money; p.done[dept] = w.done; this.treasury = w.treasury; this.me(p); this.send(p, { t: 'paid', net: w.net, tax: w.tax, title, cut: w.cut < 1 ? w.cut : undefined });
-    if (rankOf(w.done) > before) { this.toast(p, `Promoted to ${DEPTS[dept].ranks[rankOf(w.done)]}. You now earn ${rankOf(w.done) * 10}% more.`, 'good'); this.all({ t: 'who', who: this.card(p) }); } if (p.loan > 0) await this.payBack(p, w.net); return w;
+    const before = rankOf(p.done[dept] || 0), w = await bank.wage(this.db, p.id, dept, Math.round(base * this.learned(p, dept)), `${title}, ${DEPTS[dept].name}`, this.policy, this.rankIn(p, dept)); p.money = w.money; p.done[dept] = w.done; this.treasury = w.treasury; this.me(p); this.send(p, { t: 'paid', net: w.net, tax: w.tax, title, cut: w.cut < 1 ? w.cut : undefined });
+    await this.rise(p, dept, before); if (p.loan > 0) await this.payBack(p, w.net); return w;
   }
   spot(c) { const s = TASKS[c.kind].steps[c.step]; if (!s?.to) return c.goal && c.step ? c.goal : c; return PLACES[c.dept][s.to]; }
   // hold E: the server times it, checks the distance the whole way, then does what the hold was for
@@ -246,8 +244,6 @@ export class Game {
   // one step of a call is finished
   async stepDone(p, c) {
     if (p.task !== c.id) return;
-    if (c.kind === 'patient' && c.step === 0) { c.hidden = true; this.toast(p, 'The patient is in your ambulance. Drive to the hospital bay.', 'good'); }
-    if (c.kind === 'thief' && c.step === 0) { c.hidden = true; this.toast(p, 'Arrested. Bring the thief to Police Headquarters.', 'good'); }
     if (c.kind === 'parcel' && c.step === 0) this.toast(p, `Parcel loaded. Deliver to ${c.place}.`, 'good');
     if (c.kind === 'downed') { const v = this.players.get(c.who); if (v?.downed) { v.downed = 0; v.hp = 60; this.toast(v, `${p.name} brought you back on your feet`, 'good'); this.me(v); } }
     if (c.kind === 'report') { const v = this.players.get(c.who); if (v) this.toast(v, `Officer ${p.name} took your statement`, 'good'); }
@@ -259,30 +255,8 @@ export class Game {
   async legDone(p, c) { for (const s of SYSTEMS) if (s.legDone && (await s.legDone(this, p, c)) === false) return false; return true; }
   runCalls(dt, now) {
     for (const c of this.calls.values()) {
-      const p = c.taken && this.players.get(c.taken);
-      if (c.kind === 'reckless') {
-        const t = this.traffic.cars.find((q) => q.id === c.target);
-        if (!t || !t.flag) { this.endCall(c, 'The car is gone'); continue; }
-        c.x = t.x; c.z = t.z;
-        if (p && c.step === 0) {
-          const v = this.cars.get(p.car);
-          if (v?.siren && v.type === 'police' && dist(p, t) < 17) c.progress += dt; else c.progress = Math.max(0, c.progress - dt * 0.5);
-          if (c.progress > 3) { c.step = 1; t.flag = 2; this.pushCall(c); this.me(p); this.toast(p, 'The car is pulling over. Walk up and write the ticket.', 'good'); }
-        } else if (!p) { t.flag = 1; c.progress = 0; }
-      }
-      if (c.kind === 'thief' && !c.hidden) {
-        const cop = p && dist(p, c) < 40 ? p : null, v = p?.hold && dist(p, c) < 3.6 ? 0 : cop ? 5.4 : 1.4; // caught: stands still while being arrested
-        if (!c.to || Math.hypot(c.to.x - c.x, c.to.z - c.z) < 1) {
-          const i = Math.round(c.x / P), j = Math.round(c.z / P), e = INNER + 1.5, R = this.rings, cx = [i * P - e, i * P + e, (i + 1) * P - e, (i - 1) * P + e], cz = [j * P - e, j * P + e, (j + 1) * P - e, (j - 1) * P + e];
-          const near = []; for (const x of cx) if (Math.abs(x - c.x) > 2) near.push({ x, z: cz.reduce((a, b) => (Math.abs(b - c.z) < Math.abs(a - c.z) ? b : a)) }); for (const z of cz) if (Math.abs(z - c.z) > 2) near.push({ z, x: cx.reduce((a, b) => (Math.abs(b - c.x) < Math.abs(a - c.x) ? b : a)) });
-          const ok = near.filter((q) => (Math.abs(q.x - c.x) < 3 || Math.abs(q.z - c.z) < 3) && Math.max(Math.abs(q.x), Math.abs(q.z)) < (R + 0.4) * P);
-          c.to = cop ? ok.sort((a, b) => score(b) - score(a))[0] : pickOf(ok);
-          function score(q) { const l = Math.hypot(q.x - c.x, q.z - c.z) || 1, ux = (q.x - c.x) / l, uz = (q.z - c.z) / l; return dist(q, cop) - 1.2 * Math.max(0, ux * (cop.x - c.x) + uz * (cop.z - c.z)) + Math.random() * 6; }
-          c.to ||= { ...c.home };
-        }
-        const l = Math.hypot(c.to.x - c.x, c.to.z - c.z) || 1; c.x += ((c.to.x - c.x) / l) * Math.min(l, v * dt); c.z += ((c.to.z - c.z) / l) * Math.min(l, v * dt); c.h = Math.atan2(c.to.x - c.x, c.to.z - c.z); c.a = !v ? 'idle' : cop ? 'run' : 'walk';
-      }
       if (c.kind === 'downed') { const v = this.players.get(c.who); if (!v?.downed) { this.endCall(c, 'They are fine now'); continue; } c.x = v.x; c.z = v.z; }
+      if (c.kind === 'clinic') { const v = this.players.get(c.who); if (!v || v.downed || v.hp >= 95 || dist(v, PLACES.medical.counter) > 34) this.endCall(c, 'The patient left'); else { c.x = v.x; c.z = v.z; } }
       if (c.kind === 'report' && !this.players.has(c.who)) this.endCall(c, 'The caller left');
       if (c.kind === 'breakdown') { const v = this.cars.get(c.car); if (!v || v.cond >= 60) this.endCall(c, 'It runs again'); else { c.x = v.x; c.z = v.z; } }
     }
@@ -292,7 +266,7 @@ export class Game {
   hurt(v, amount, by) {
     if (v.downed || v.car) return;
     v.hp -= amount;
-    if (v.hp <= 0) { v.hp = 0; v.downed = Date.now(); v.a = 'down'; v.hold = null; this.addCall('downed', { x: v.x, z: v.z, who: v.id, look: null, hidden: true, note: `${v.name} (#${v.id}) needs a medic` }); this.toast(v, this.onDuty('medical').length ? 'You are badly hurt. A medic has been called.' : 'You are badly hurt. No medic is on duty: call the city ambulance.', 'bad'); }
+    if (v.hp <= 0) { v.hp = 0; v.downed = Date.now(); v.a = 'down'; v.hold = null; this.addCall('downed', { x: v.x, z: v.z, who: v.id, look: null, hidden: true, note: `${v.name} (#${v.id}) needs a medic` }); this.toast(v, this.onDuty('medical').length ? 'You are badly hurt. A medic has been called.' : 'You are badly hurt. No medic is on duty: call the driverless ambulance.', 'bad'); }
     this.me(v); this.send(v, { t: 'hit' });
     if (by) this.offence(by, 'Hit a pedestrian', FEES.speeding);
   }
@@ -319,11 +293,6 @@ export class Game {
   /* ---------- the clock ---------- */
   step(now = Date.now()) {
     const dt = Math.min(0.5, (now - this.last) / 1000); this.last = now; this.tick++;
-    const obst = [];
-    for (const p of this.players.values()) if (!p.car) obst.push({ x: p.x, z: p.z, r: 0.5 });
-    for (const v of this.cars.values()) obst.push({ x: v.x, z: v.z, r: 1.2 });
-    for (const c of this.calls.values()) if (c.kind === 'pothole' || c.kind === 'debris') obst.push({ x: c.x, z: c.z, r: 0.3, call: true });
-    this.traffic.step(dt, now / 1000, obst.filter((o) => !o.call));
     this.runCalls(dt, now); this.checkRoads(dt, now);
     for (const p of this.players.values()) {
       if (p.hold) this.runHold(p, now);
@@ -337,13 +306,10 @@ export class Game {
     this.snapshot(now);
   }
   snapshot(now) {
-    const movers = [...this.calls.values()].filter((c) => ['thief', 'patient', 'ward', 'clinic', 'ride'].includes(c.kind) && !c.hidden);
     const g = {}; for (const p of this.players.values()) { const c = p.task && moving(this.calls.get(p.task)); if (c) g[p.id] = c; }
     const frame = { now, g,
       p: [...this.players.values()].map((q) => [q.id, r2(q.x), r2(q.y), r2(q.z), r2(q.h), q.downed ? 'down' : q.a, q.car || 0, q.seat]),
       v: [...this.cars.values()].map((v) => [v.id, v.type, v.color, r2(v.x), r2(v.z), r2(v.h), r2(v.v), r2(v.st), v.siren ? 1 : 0, v.seats[0] || 0, v.seats.every((s, i) => !i || s) ? 1 : 0, v.owner || 0, r2((v.cond ?? 100) / 10)]),
-      n: this.traffic.cars.map((c) => [c.id, c.style, c.color, r2(c.x), r2(c.z), r2(c.h), r2(c.v), c.flag || 0]),
-      m: movers.map((c) => [c.id, r2(c.x), r2(c.z), r2(c.h || 0), c.a, c.y || 0]),
     };
     this.links?.frame(frame); // the doors work out what their own players see
     const here = []; for (const p of this.players.values()) if (p.ws?.readyState === 1 && !p.ws.door && p.ws.bufferedAmount < 400000) { p.ws.id = p.id; here.push(p.ws); }
@@ -370,7 +336,7 @@ export class Game {
   plotChange(d, gone, added, by, n) { d.pieces = d.pieces.filter((q) => !gone.includes(q.id)).concat(added); this.all({ t: 'pieces', plot: d.idx, gone, added, by: by.id, n }); }
 }
 
-const moving = (c) => (c && ['thief', 'reckless'].includes(c.kind) && !c.hidden ? [r2(c.x), r2(c.z)] : undefined); // where a call that moves about is now
+const moving = (c) => (c?.who && !c.step && ['downed', 'clinic', 'breakdown'].includes(c.kind) ? [r2(c.x), r2(c.z)] : undefined); // where the citizen who called is now
 const need = (ok, why) => { if (!ok) throw new Refused(why); };
 const HOLDS = {}; // what E can do besides a job: filled by the systems
 const WHEN_DOWN = new Set(['chat', 'taxiHospital', 'plots', 'duty']);
@@ -406,10 +372,10 @@ const ACTIONS = {
   },
   async lock(p, m) { const d = await this.plotData(p.plot); await this.db.q('UPDATE plots SET locked = $2 WHERE idx = $1', [p.plot, !!m.on]); d.locked = !!m.on; this.tellPlot(d); this.toast(p, d.locked ? 'Your doors are locked' : 'Your doors are open to visitors'); },
   async nameHome(p, m) {
-    const s = String(m.text ?? '').trim().replace(/\s+/g, ' ').normalize('NFC'); need(/^[\p{L}\p{M}\p{N}' .,&-]{3,24}$/u.test(s), 'Home names are 3 to 24 letters or numbers');
+    const s = String(m.text ?? '').trim().replace(/\s+/g, ' ').normalize('NFC'); need(/^[\p{L}\p{M}\p{N}' .,&-]{3,24}$/u.test(s), 'Home names are 3 to 24 letters or numbers'); need(this.mask(s) === s, 'City Hall does not allow that name');
     const [o] = await this.db.q("SELECT id FROM requests WHERE citizen_id = $1 AND status = 'open' AND kind = 'homename'", [p.id]); need(!o, 'City Hall is still looking at your last request');
     p.money = await bank.fee(this.db, p.id, FEES.homeName, 'Home name application'); await this.db.q("INSERT INTO requests (citizen_id, kind, body) VALUES ($1, 'homename', $2)", [p.id, s]);
-    this.me(p); this.toast(p, this.onDuty('gov').length ? 'A clerk at City Hall will look at it' : 'No clerk is on duty. The next one will look at it.');
+    this.me(p); this.toast(p, this.onDuty('gov').length ? 'A clerk at City Hall will look at it' : 'No clerk is on duty. The office decides in about ten minutes.');
   },
 
   enter(p, m) {
@@ -427,10 +393,10 @@ const ACTIONS = {
   },
   async buyCar(p, m) { need(dist(p, PLACES.dealer.duty) < 14, 'Visit Motor House to buy a car'); const r = await bank.buyCar(this.db, p.id, m.type, m.color); p.money = r.money; p.garage.push({ ...r.car, cond: 100 }); const s = this.freeSpot(PLACES.dealer.garage) || this.kerb(p); if (s) this.addCar({ type: r.car.type, color: r.car.color, ...s, owner: p.id, garage: r.car.id, cond: 100 }); this.me(p); this.toast(p, `The ${CARS[m.type].name} is yours. It is waiting outside.`, 'good'); },
 
-  duty(p, m) {
+  async duty(p, m) {
     if (!m.dept) { need(p.dept, 'You are not on duty'); this.goOff(p); this.toast(p, 'You are off duty'); return; }
     need(Object.hasOwn(DEPTS, m.dept), 'No such service'); need(!p.downed, 'You are hurt'); need(!p.dept, 'Go off duty first'); need(dist(p, PLACES[m.dept].duty) < 8, `Report at ${DEPTS[m.dept].full}`);
-    this.hookNow('beforeDuty', p, m.dept); const posts = DEPTS[m.dept].posts; p.dept = m.dept; p.post = posts ? (Object.hasOwn(posts, m.post) ? m.post : Object.keys(posts)[0]) : null; this.spawnAt[p.post ? `${m.dept}:${p.post}` : m.dept] = 0; this.me(p); this.all({ t: 'who', who: this.card(p) }); this.dutyChanged(); this.toast(p, `You are on duty: ${DEPTS[m.dept].ranks[rankOf(p.done[m.dept] || 0)]}`, 'good');
+    this.hookNow('beforeDuty', p, m.dept); await this.mayWork(p, m.dept); const posts = DEPTS[m.dept].posts; p.dept = m.dept; p.post = posts ? (Object.hasOwn(posts, m.post) ? m.post : Object.keys(posts)[0]) : null; this.spawnAt[p.post ? `${m.dept}:${p.post}` : m.dept] = 0; this.me(p); this.all({ t: 'who', who: this.card(p) }); this.dutyChanged(); this.toast(p, `You are on duty: ${titleOf(m.dept, this.rankIn(p, m.dept), this.isLead(p, m.dept))}`, 'good');
   },
   workCar(p) {
     need(p.dept, 'Go on duty first'); const type = carOf(p.dept, p.post); need(type, 'This service has no car'); need(!p.car, 'You are already in a car'); need(dist(p, PLACES[p.dept].duty) < 75, `Work cars are kept at ${DEPTS[p.dept].full}`);
@@ -445,7 +411,6 @@ const ACTIONS = {
     const c = this.calls.get(p.task), s = c && TASKS[c.kind].steps[c.step]; need(s && !s.auto, 'There is nothing to do here'); need(dist(p, this.spot(c)) <= s.r, 'Get closer');
     if (p.car) need(s.car, 'Get out of the car first');
     if (s.near) need([...this.cars.values()].some((v) => v.dept === p.dept && dist(v, p) < s.near), `Bring your ${CAR_SPEC[carOf(p.dept, p.post)].name.toLowerCase()} closer`);
-    if (c.kind === 'patient' && c.step === 0) need([...this.cars.values()].some((v) => v.dept === 'medical' && dist(v, p) < 40), 'Bring your ambulance closer');
     this.hookNow('holdCheck', p, c);
     this.startHold(p, { act: s.act, s: s.hold, r: s.r, task: c.id, spot: () => (this.calls.has(c.id) ? this.spot(c) : null), done: () => this.stepDone(p, c) });
   },
@@ -457,7 +422,7 @@ const ACTIONS = {
   },
   async taxiHospital(p) {
     need(p.downed, 'You are fine'); const wait = this.onDuty('medical').some((q) => q !== p) ? 60 : 10; need(Date.now() - p.downed > wait * 1000, `A medic may still reach you. You can leave in ${Math.ceil(wait - (Date.now() - p.downed) / 1000)} s.`);
-    const r = await bank.feeUpTo(this.db, p.id, FEES.hospital, 'City ambulance and treatment'); p.money = r.money; p.downed = 0; p.hp = 100; const b = PLACES.hospitalBed; this.place(p, b.x, b.z); this.me(p); this.toast(p, `Treated at City Hospital: ${r.paid}`);
+    const r = await bank.feeUpTo(this.db, p.id, FEES.hospital, 'Ambulance and treatment'); p.money = r.money; p.downed = 0; p.hp = 100; const b = PLACES.hospitalBed; this.place(p, b.x, b.z); this.me(p); this.toast(p, `Treated at City Hospital: ${r.paid}`);
   },
   async taxi(p, m) {
     need(!p.car, 'Leave the car first'); need(!p.task, 'Finish your task first'); const g = m.to === 'home' ? plotGate(p.plot) : Object.hasOwn(PLACES, m.to) && PLACES[m.to].door || null; need(g, 'The taxi does not go there'); const cost = (5 + Math.round(dist(p, g) * 0.03)) * (this.cabs(p) ? 2 : 1);
@@ -475,20 +440,20 @@ const ACTIONS = {
     need(p.dept === 'gov', 'Go on duty at City Hall first'); need(dist(p, PLACES.gov.desk) < 6, 'Go to the counter at City Hall');
     const [r] = await this.db.q("SELECT r.id, r.kind, r.body, r.citizen_id, c.name, (SELECT count(*)::int FROM offences o WHERE o.citizen_id = r.citizen_id AND o.at > now() - interval '3 days') AS record FROM requests r JOIN citizens c ON c.id = r.citizen_id WHERE r.status = 'open' AND r.citizen_id <> $1 ORDER BY r.id LIMIT 1", [p.id]);
     if (r) { p.desk = { real: r.id, at: Date.now() }; this.send(p, { t: 'desk', real: r.kind, kind: r.kind === 'trade' ? 'Trade licence' : 'Home name', name: r.name, citizen: r.citizen_id, body: r.body, record: r.record }); return; }
-    const id = 100000 + Math.floor(Math.random() * 900000), feeDue = pickOf([80, 120, 150, 200]);
-    const f = { name: pickOf(CASE_NAMES), age: 18 + Math.floor(Math.random() * 60), idNo: id, register: id, feeDue, feePaid: feeDue, cover: 15 + Math.floor(Math.random() * 45) };
+    const id = 100000 + Math.floor(Math.random() * 900000);
+    const [item, service, price] = pickOf(BILLS), n = 2 + Math.floor(Math.random() * 9), f = { item, service, price, billNo: id, orderNo: id, billed: n, came: n, total: n * price, budget: n * price + 50 * (1 + Math.floor(Math.random() * 20)) };
     const bad = Math.random() < 0.5 ? Math.floor(Math.random() * 4) : -1;
-    if (bad === 0) f.age = 15 + Math.floor(Math.random() * 3); if (bad === 1) { const s = String(id).split(''); const k = Math.floor(Math.random() * 5); [s[k], s[k + 1]] = [s[k + 1], s[k]]; f.idNo = +s.join(''); if (f.idNo === id) f.idNo = id + 9; } if (bad === 2) f.feePaid = feeDue - pickOf([10, 20, 40]); if (bad === 3) f.cover = 61 + Math.floor(Math.random() * 20);
-    p.desk = { good: bad < 0, why: bad < 0 ? 'Everything was in order.' : RULES[bad], at: Date.now() }; this.send(p, { t: 'desk', kind: pickOf(CASE_KINDS), ...f });
+    if (bad === 0) { const s = String(id).split(''), k = Math.floor(Math.random() * 5); [s[k], s[k + 1]] = [s[k + 1], s[k]]; f.billNo = +s.join(''); if (f.billNo === id) f.billNo = id + 9; } if (bad === 1) f.came = n - 1 - Math.floor(Math.random() * Math.min(3, n - 1)); if (bad === 2) f.total += pickOf([10, 20, price]); if (bad === 3) f.budget = f.total - pickOf([5, 10, 40]);
+    p.desk = { good: bad < 0, why: bad < 0 ? 'Everything was in order.' : RULES[bad], at: Date.now() }; this.send(p, { t: 'desk', kind: 'Bill to the city', ...f });
   },
   async deskDecide(p, m) {
-    const d = p.desk; need(d && p.dept === 'gov', 'Take an application first'); need(Date.now() - d.at > 2500, 'Read it first'); need(dist(p, PLACES.gov.desk) < 8, 'Go back to the counter'); p.desk = null;
+    const d = p.desk; need(d && p.dept === 'gov', 'Take a paper first'); need(Date.now() - d.at > 2500, 'Read it first'); need(dist(p, PLACES.gov.desk) < 8, 'Go back to the counter'); p.desk = null;
     if (d.real) {
       const [r] = await this.db.q("UPDATE requests SET status = $2, decided_by = $3 WHERE id = $1 AND status = 'open' RETURNING citizen_id, body, kind", [d.real, m.ok ? 'approved' : 'rejected', p.id]); need(r, 'A colleague has just decided this one'); await this.decided(r, !!m.ok);
     }
     const right = d.real || !!m.ok === d.good;
     this.send(p, { t: 'deskDone', right, why: d.real ? 'Recorded in the city register.' : d.why });
-    if (right) await this.pay(p, 'gov', DESK_PAY, 'Application decided');
+    if (right) await this.pay(p, 'gov', DESK_PAY, 'Paper decided');
   },
 
   chat(p, m) {
