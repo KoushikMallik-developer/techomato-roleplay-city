@@ -83,16 +83,31 @@ export class Car {
   constructor(cars, type, color = '#888888') {
     this.cars = cars; this.type = type; const T = (this.T = cars.template(type)); this.root = new THREE.Group(); this.root.rotation.order = 'YXZ'; this.tails = [];
     for (const p of T.parts) { const m = new THREE.Mesh(p.g, p.paint ? cars.paint(type, color) : p.m); if (p.at) m.position.copy(p.at); if (p.ry) m.rotation.y = p.ry; m.castShadow = !!p.cast; m.receiveShadow = !!p.cast; m.userData.shared = true; if (p.tail) this.tails.push(m); this.root.add(m); }
-    this.wheels = T.wheels.map((w, i) => { const o = new THREE.Mesh(T.wheel.g, cars.mat.wheel); o.position.set(...w); o.rotation.order = 'YXZ'; o.userData.shared = true; o.castShadow = true; if (w[0] < 0) o.userData.flip = Math.PI; o.userData.front = i < 2; this.root.add(o); return o; });
+    this.wheels = T.wheels.map((w, i) => { const o = new THREE.Mesh(T.wheel.g, cars.mat.wheel); o.position.set(...w); o.rotation.order = 'YXZ'; o.userData.shared = true; o.castShadow = true; if (w[0] < 0) o.userData.flip = Math.PI; o.userData.front = w[2] > 0; this.root.add(o); return o; });
     this.bar = (T.bars || []).map(([x, y, z, w]) => [-1, 1].map((s) => { const [c, e] = cars.barMats[T.amber ? 'amber' : s < 0 ? 'red' : 'blue'], m = new THREE.Mesh(BAR, new THREE.MeshStandardMaterial({ color: c, emissive: e, emissiveIntensity: 0.25, roughness: 0.25 })); m.scale.x = w / 2 - 0.04; m.position.set(x + (s * w) / 4, y + 0.07, z); m.userData.shared = true; m.userData.s = s; this.root.add(m); return m; })).flat();
-    this.spin = 0; this.roll = 0; this.pitch = 0; this.v = 0;
+    this.map = T.wheels.length === 4 ? [1, 0, 3, 2] : null; this.spin = 0; this.roll4 = [0, 0, 0, 0]; this.dents = 0; this.roll = 0; this.pitch = 0; this.v = 0;
   }
-  // v: speed m/s, st: steering -1..1
-  update(dt, v = 0, st = 0, siren = false, t = 0) {
-    const acc = dt > 0 ? (v - this.v) / dt : 0; this.v = v; this.spin += (v * dt) / this.T.R; for (const w of this.wheels) { const f = w.userData.flip; w.rotation.y = (w.userData.front ? st * 0.45 : 0) + (f || 0); w.rotation.x = f ? -this.spin : this.spin; }
-    const d = THREE.MathUtils; this.pitch = d.damp(this.pitch, d.clamp(-acc * 0.0045, -0.035, 0.045), 6, dt); this.roll = d.damp(this.roll, d.clamp(st * v * 0.0028, -0.06, 0.06), 6, dt); this.root.rotation.x = this.pitch; this.root.rotation.z = this.roll;
-    const brk = acc < -1.5 && v > 0.3; if (brk !== this.brk) { this.brk = brk; for (const m of this.tails) m.material = brk ? this.cars.mat.brake : this.cars.mat.tail; }
+  // v: speed m/s, st: steering -1..1. own: the physics of the car you drive, with every wheel and spring. turn, tip: how fast somebody else's car turns, and the slope it stands on
+  update(dt, v = 0, st = 0, siren = false, t = 0, own = null, turn = 0, tip = 0) {
+    const acc = dt > 0 ? (v - this.v) / dt : 0, two = this.wheels.length === 2; this.v = v; this.spin = (this.spin + (v * dt) / this.T.R) % 6.283185; this.wheels.forEach((w, i) => { const f = w.userData.flip, front = w.userData.front, o = own?.wheels[this.map?.[i] ?? i]; w.rotation.y = (front ? st * 0.45 : 0) + (f || 0); if (!(own?.hand && !front && Math.abs(v) > 1)) this.roll4[i] = this.spin; w.rotation.x = f ? -this.roll4[i] : this.roll4[i]; if (o && !two) w.position.y = this.T.R + o.up; });
+    const d = THREE.MathUtils; if (own) { this.pitch = -Math.atan(own.pitch); this.roll = own.wheels.length === 2 ? own.roll : Math.atan(own.roll); } else { this.pitch = d.damp(this.pitch, d.clamp(-acc * 0.0045, -0.035, 0.045) - tip, 7, dt); this.roll = d.damp(this.roll, two ? d.clamp(-Math.atan((v * turn) / 9.81), -0.85, 0.85) : d.clamp(v * turn * 0.0052, -0.075, 0.075), 7, dt); } this.root.rotation.x = this.pitch; this.root.rotation.z = this.roll;
+    const brk = own ? own.braking : acc < -1.5 && v > 0.3; if (brk !== this.brk) { this.brk = brk; for (const m of this.tails) m.material = brk ? this.cars.mat.brake : this.cars.mat.tail; }
     for (const b of this.bar) b.material.emissiveIntensity = siren ? (Math.sin(t * 14 + (b.userData.s > 0 ? Math.PI : 0)) > 0 ? 7 : 0.2) : 0.25;
   }
-  dispose() { this.root.removeFromParent(); for (const b of this.bar) b.material.dispose(); }
+  // dents: two bits for each of the eight parts of the body, 0 = whole .. 3 = crumpled. The number comes from the server, so everyone sees the same car
+  dent(n) {
+    if (n === this.dents) return; this.dents = n; for (const m of this.root.children) { const u = m.userData; if (!m.isMesh || !u.shared || this.wheels.includes(m) || u.s !== undefined) continue; const whole = (u.whole ||= m.geometry); if (m.geometry !== whole) m.geometry.dispose(); m.geometry = n ? crumple(whole, n, this.T, m.position) : whole; }
+  }
+  dispose() { this.dent(0); this.root.removeFromParent(); for (const b of this.bar) b.material.dispose(); }
+}
+// pushes the body in around the parts that were hit. A copy is made only for a car that has been in a crash
+const rough = (x, y, z) => { const n = Math.sin(x * 12.99 + y * 78.23 + z * 37.72) * 43758.55; return n - Math.floor(n); };
+function crumple(g, n, T, at) {
+  const o = g.clone(), P = o.attributes.position, N = o.attributes.normal, hits = []; for (let i = 0; i < 8; i++) { const k = (n >> (i * 2)) & 3; if (k) { const a = i * 0.7854, s = Math.sin(a), c = Math.cos(a), m = Math.max(Math.abs(s), Math.abs(c)); hits.push([(s / m) * T.W * 0.5, (c / m) * T.L * 0.5, s, c, [0, 0.07, 0.17, 0.3][k], k]); } }
+  for (let i = 0; i < P.count; i++) {
+    let x = P.getX(i) + at.x, y = P.getY(i) + at.y, z = P.getZ(i) + at.z, bent = 0; const r = rough(Math.round(x * 5), Math.round(y * 5), Math.round(z * 5));
+    for (const [hx, hz, nx, nz, deep, k] of hits) { const d = Math.hypot((x - hx) / 0.95, (z - hz) / 0.95, (y - 0.62) / 0.75), f = Math.max(0, 1 - d / (0.9 + k * 0.12)); if (!f) continue; const w = f * f * (3 - 2 * f) * deep * (0.55 + r * 0.9); x -= nx * w; z -= nz * w; y += (r - 0.42) * w * 0.6; bent = Math.max(bent, w / 0.3); }
+    if (!bent) continue; P.setXYZ(i, x - at.x, y - at.y, z - at.z); const b = bent * 0.9, q = rough(z * 3, x * 3, y * 3); let u = N.getX(i) + (r - 0.5) * b, v = N.getY(i) + (q - 0.5) * b, w = N.getZ(i) + (rough(y, z, x) - 0.5) * b; const l = Math.hypot(u, v, w) || 1; N.setXYZ(i, u / l, v / l, w / l);
+  }
+  o.boundingSphere = g.boundingSphere; return o;
 }

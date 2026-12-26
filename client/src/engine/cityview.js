@@ -1,6 +1,6 @@
 // The ground, roads, buildings, trees, lamps and traffic lights, one block at a time around the player.
 import * as THREE from 'three';
-import { P, ROAD_HALF, WALK, INNER, LAND, LANE, SIDE, PLOT, blockPlan, plotsOfBlock, plotInfo, nodePos, signal, hash2, CELLS } from '../../../shared/city.js';
+import { P, ROAD_HALF, WALK, INNER, LAND, LANE, SIDE, PLOT, blockPlan, plotsOfBlock, plotInfo, nodePos, signal, hash2, CELLS, LOOSE } from '../../../shared/city.js';
 import { CAR_COLORS } from '../../../shared/catalog.js';
 import { Kit } from './kit.js';
 import { drawBuilding } from './buildings.js';
@@ -50,7 +50,7 @@ const FLAT = { bays: 0.09, arrow: 0.09, hatch: 0.092, courtlines: 0.09, grate: 0
 export function bench(k, x, y, z, r) { k.at(x, y, z, (r * Math.PI) / 2); for (const s of [-0.75, 0.75]) { k.box('metal', s, 0, 0, 0.06, 0.45, 0.45, '#2d3238', 'b'); k.box('metal', s, 0.45, -0.22, 0.06, 0.45, 0.05, '#2d3238'); } for (let i = 0; i < 4; i++) k.box('timber_grey_oak', 0, 0.45, -0.17 + i * 0.12, 1.9, 0.04, 0.1, '#e0b98c'); for (let i = 0; i < 3; i++) k.box('timber_grey_oak', 0, 0.56 + i * 0.13, -0.25, 1.9, 0.1, 0.035, '#e0b98c'); k.at(0, 0, 0); }
 function* props(k, plan, view, g) {
   let n = 0; for (const p of plan.props) {
-    if (n++ % 6 === 5) yield; 
+    if (LOOSE.has(p.t)) continue; if (n++ % 6 === 5) yield;
     const y = LAND; k.at(p.x, y, p.z, (p.r * Math.PI) / 2);
     if (STREET[p.t]) { k.at(p.x, y + FLAT[p.t] || y + 0.05, p.z, (p.r * Math.PI) / 2); STREET[p.t](k, p, view, g); } else if (p.t === 'parked') { if (view.cars) { const c = view.cars.still(p.v, CAR_COLORS[p.c]); c.position.set(p.x, y + 0.05, p.z); c.rotation.y = (p.r * Math.PI) / 2; g.add(c); } } else if (p.t === 'bench') bench(k, p.x, y, p.z, p.r); else if (PROPS[p.t]) { k.at(p.x, y + 0.03, p.z, (p.r * Math.PI) / 2); PROPS[p.t](k); if (p.sign) stopSign(g, p, y); }
     else if (p.t === 'planter') { k.soft('wall_stone', 0, 0, 0, 1.7, 0.6, 1.7, 0.06, '#e8e2d4'); k.box('grass', 0, 0.55, 0, 1.5, 0.06, 1.5, '#ffffff', 'b'); view.extraTrees.push({ x: p.x, y: y + 0.4, z: p.z, s: 0.42, k: 1 }); } else if (p.t === 'flag') { k.cyl('metal', 0, 0, 0, 0.09, 0.05, 9, '#d5d8da', 10); k.geo('metal', new THREE.SphereGeometry(0.12, 10, 8), '#d9b45a', new THREE.Matrix4().makeTranslation(0, 9.05, 0)); view.flags.push({ x: p.x, y: y + 7.9, z: p.z }); } else if (p.t === 'cone') { k.box('paint', 0, 0, 0, 0.36, 0.04, 0.36, '#c2510f'); k.cyl('paint', 0, 0.04, 0, 0.13, 0.03, 0.6, '#e0661a', 12); k.cyl('paint', 0, 0.26, 0, 0.1, 0.075, 0.14, '#f3f1ec', 12); } else if (p.t === 'barrier') { for (const s of [-0.9, 0.9]) k.box('metal', s, 0, 0, 0.06, 1, 0.4, '#8f959a'); for (let i = 0; i < 6; i++) k.box('paint', -0.85 + i * 0.34, 0.62, 0, 0.34, 0.28, 0.05, i % 2 ? '#f3f1ec' : '#c2301b'); } else if (p.t === 'pipes') { for (let r = 0; r < 3; r++) for (let i = 0; i < 4 - r; i++) k.geo('wall_concrete', new THREE.CylinderGeometry(0.55, 0.55, 5, 16, 1, true).rotateX(Math.PI / 2), '#c9c5bc', new THREE.Matrix4().makeTranslation(i * 1.12 + r * 0.56 - 1.7, 0.55 + r * 0.97, 0)); } else if (p.t === 'fountain') {

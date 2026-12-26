@@ -59,6 +59,8 @@ A quick answer pays up to 30% more. Every ten active minutes on duty also pay a 
 
 **Cars** wear out with distance and with bumps. Below 30% they get slow, close to zero they crawl. A repair kit, tyres and oil, or a road engineer get them going again. Car paint gives a new colour.
 
+**Driving.** Every type has its own weight, engine, gears, grip, brakes and springs (`shared/vehicles.js`), and one piece of physics moves them all, on every device in steps of 1/120 of a second (`shared/physics.js`). The browser drives your own car with it, so the wheel answers at once. The server uses the same shapes and weights, limits how fast a car can gain speed, keeps it out of buildings, and works out every crash itself (`server/systems/roads.js`): how hard it can have been, how far the other car is pushed, dents in eight places, wear. Repairing a car takes the dents out. A car left while it moves rolls on. Cones, bins, crates and café chairs fly when they are hit, and stand again later. What is under a wheel comes from `shared/ground.js`: height, slope, grip and water. In deep water a crane puts the car back on the nearest road, in need of repair. `node tests/visual/drive.js` and `node tests/visual/crash.js` drive in the running game.
+
 **City Bank.** Savings grow by 1% a real day up to 50,000. Loans depend on how much you have worked, cost 5% once, and a fifth of every wage pays them back.
 
 **Water & Power.** Its people repair cable boxes, close burst pipes and read meters. While a cable box is broken, the lamps, windows and homes of that block are dark. A home costs a small bill each city day while its owner is in the city, paid by itself. An unpaid bill of 300 turns off the lights at home.
@@ -79,7 +81,7 @@ A quick answer pays up to 30% more. Every ten active minutes on duty also pay a 
 
 **Looks.** 20 citizens to choose from when you join. Later, City Hall or a clothes shop changes how you look for 250.
 
-**Phones and controllers.** The game notices what you use and changes its buttons and hints. On a phone the left thumb walks or steers, the right thumb looks around, two fingers zoom, and the round button does whatever is possible here. In a car there are pedals. Building works by dragging and tapping. A controller drives everything, menus included. On a phone the game picks lighter pictures by itself, and it can be added to the home screen.
+**Phones and controllers.** The game notices what you use and changes its buttons and hints. On a phone the left thumb walks or steers, the right thumb looks around, two fingers zoom, and the round button does whatever is possible here. In a car there are pedals and a handbrake, and the stick steers finely near its middle. A controller steers with the left stick and drives with the triggers. Building works by dragging and tapping. A controller drives everything, menus included. On a phone the game picks lighter pictures by itself, and it can be added to the home screen.
 
 **Doors.** A city can have several doors: helper programs that keep the players' connections open and work out what each of them sees. The city sends each door one picture of the world ten times a second and stays free for the rules. A door only passes messages on; it decides nothing. It proves itself with a secret word. When a door stops, its players come back in through another one.
 

@@ -1,0 +1,88 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { Vehicle, touch, slide, strike, partOf } from '../shared/physics.js';
+import { handling } from '../shared/vehicles.js';
+import { CAR_SPEC, CAR_SIZE } from '../shared/catalog.js';
+import { P, LAND, landY, nodePos, blockPlan, PLACES } from '../shared/city.js';
+import { setSurface } from '../shared/ground.js';
+import { Driver } from '../client/src/drive/driver.js';
+import { Walker } from '../client/src/drive/walker.js';
+import { Motion } from '../client/src/drive/motion.js';
+import { around } from '../client/src/engine/body.js';
+import { city, enter, put, until, bad } from './helpers.js';
+
+const flat = (x, z, y, o) => Object.assign(o, { y: 0, nx: 0, ny: 1, nz: 0, kind: 'road', water: null });
+const TYPES = Object.keys(CAR_SPEC), FLAT = () => ({ surface: flat, solids: [], others: [] }), car = (type, at = {}) => { const d = new Vehicle(type, { x: 0, z: 0, h: 0, ...at }, CAR_SPEC[type]); if (at.v) { d.vx = Math.sin(d.h) * at.v; d.vz = Math.cos(d.h) * at.v; } return d; };
+const go = (d, s, gas, turn = 0, hand = false, w = FLAT(), fps = 60, hit) => { for (let i = 0; i < s * fps; i++) d.step(1 / fps, gas, turn, hand, w, hit); return d; };
+
+test('every vehicle reaches its top speed, stops, and holds a straight line and a bend', () => {
+  for (const t of TYPES) { const s = CAR_SPEC[t], a = go(car(t), 70, 1); assert.ok(a.v > s.vmax * 0.94 && a.v < s.vmax * 1.03, `${t} top ${a.v}`); assert.ok(Math.abs(a.x) < 0.5, `${t} drifts`); const b = car(t, { v: 16 }); go(b, 2, -1); assert.ok(b.v < 5, `${t} stops from 58 km/h, ${b.v}`); assert.ok(b.z < 24, `${t} within ${b.z} m`); const c = go(car(t, { v: 9 }), 3, 0.2, 1); assert.ok(c.h > 0.9 && Math.abs(c.roll) < 0.9 && Number.isFinite(c.y), `${t} turns`); go(c, 4, 0, 0); assert.ok(Math.abs(c.w) < 0.05, `${t} straightens`); }
+  assert.ok(handling('firetruck').m > 5 * handling('hatch').m);
+});
+test('a car drives the same at 30, 60 and 144 pictures a second', () => {
+  const end = [30, 60, 144].map((fps) => { const d = car('sedan'); go(d, 4, 1, 0, false, FLAT(), fps); go(d, 1.5, 0.3, 0.7, false, FLAT(), fps); go(d, 2, -1, 0, false, FLAT(), fps); return d; }); for (const e of end) assert.ok(Math.hypot(e.x - end[1].x, e.z - end[1].z) < 0.8 && Math.abs(e.h - end[1].h) < 0.04, `${e.x} ${e.z} ${e.h}`);
+});
+test('the handbrake swings the back round, and nothing spins for ever', () => { const d = go(car('sedan', { v: 15 }), 1.3, 0, 1, true); assert.ok(d.h > 1.1, `${d.h}`); assert.ok(d.skid >= 0); go(d, 5, 0); assert.equal(d.speed, 0); });
+test('crashes: a wall stops a car, a glancing blow does not, and heavy cars push light ones', () => {
+  const wall = { x0: -20, x1: 20, z0: 30, z1: 34, y0: 0, y1: 3 }, hits = [], a = car('sedan', { v: 20 }); go(a, 3, 1, 0, false, { ...FLAT(), solids: [wall] }, 60, (k, dv) => hits.push(dv)); assert.ok(a.z + a.L / 2 < 30.05, `${a.z}`); assert.ok(Math.max(...hits) > 15);
+  const side = { x0: 2, x1: 4, z0: -10, z1: 300, y0: 0, y1: 3 }, b = go(car('sedan', { v: 20, h: 0.12 }), 3, 0.6, 0, false, { ...FLAT(), solids: [side] }); assert.ok(b.v > 14, `slides along, ${b.v}`); assert.ok(b.x + b.W / 2 < 2.3);
+  const crash = (one, two) => { const u = handling(two), o = { x: 0, z: 9, h: 0, vx: 0, vz: 0, w: 0, m: u.m, I: u.I, W: u.W, L: u.L, free: true }, d = car(one, { v: 15, z: -6 }); go(d, 1.4, 0, 0, false, { ...FLAT(), others: [o] }); return [d.v, o.vz, touch(d, o)]; }; const [v1, u1, t1] = crash('firetruck', 'hatch'), [v2, u2] = crash('hatch', 'firetruck'); assert.ok(u1 > 12 && v1 > 8, `${v1} ${u1}`); assert.ok(u2 < 4 && v2 < 3, `${v2} ${u2}`); assert.ok(!t1 || t1.depth < 0.1);
+  assert.deepEqual([partOf({ x: 0, z: 0, h: 0, W: 2, L: 4 }, 0, 2), partOf({ x: 0, z: 0, h: 0, W: 2, L: 4 }, 1, 0), partOf({ x: 0, z: 0, h: 0, W: 2, L: 4 }, 0, -2)], [0, 2, 4]);
+});
+test('a push gives no more than it takes: weight times speed stays the same', () => { const A = { x: 0, z: 0, h: 0, vx: 0, vz: 12, w: 0, m: 1200, I: 2500, W: 1.9, L: 4.6 }, B = { x: 0.6, z: 4.5, h: 0.3, vx: 1, vz: -3, w: 0, m: 2000, I: 4000, W: 2, L: 5 }, was = A.m * A.vz + B.m * B.vz, wx = B.m * B.vx; const k = touch(A, B); assert.ok(k); strike(A, B, k); assert.ok(Math.abs(A.m * A.vz + B.m * B.vz - was) < 1 && Math.abs(A.m * A.vx + B.m * B.vx - wx) < 1); const o = { ...B, vx: 5, vz: 0 }; let n = 0; while (slide(o, 0.1, [])) n++; assert.ok(n < 20 && o.x > B.x + 1); });
+test('wild driving through the whole city: never inside a building, never stuck for good, never lost', () => {
+  let seed = 7; const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+  for (let r = 0; r < 24; r++) {
+    const t = TYPES[r % TYPES.length], d = new Driver({ type: t, x: nodePos(Math.floor(rnd() * 6) - 3) + 2.5, z: (Math.floor(rnd() * 7) - 3) * P, h: rnd() * 6 }, CAR_SPEC[t], CAR_SIZE[t]); let gas = 1, turn = 0, hand = false, stay = 0, way = 0;
+    for (let i = 0; i < 2400; i++) { if (i % 45 === 0) { gas = stay > 1 ? -Math.sign(gas) : rnd() < 0.75 ? 1 : -1; turn = rnd() * 2 - 1; hand = rnd() < 0.1; } d.step(1 / 60, gas, turn, hand, [], null); way += d.speed / 60; if (i % 120 === 119) { stay = way < 0.5 ? stay + 1 : 0; way = 0; assert.ok(stay < 6, `${t} is stuck at ${d.x.toFixed(1)}, ${d.z.toFixed(1)}`); } }
+    assert.ok([d.x, d.z, d.h, d.y, d.pitch, d.roll].every(Number.isFinite)); assert.ok(Math.abs(d.y - landY(d.x, d.z)) < 0.4); for (const s of around(d.x, d.z, null, 6)) if (!s.loose && s.y1 > 0.6 && s.y0 < 1.6) { const k = touch(d, { x: (s.x0 + s.x1) / 2, z: (s.z0 + s.z1) / 2, h: 0, W: s.x1 - s.x0, L: s.z1 - s.z0 }); assert.ok(!k || k.depth < 0.35, `${t} is ${k?.depth} m inside something`); }
+  }
+});
+// a made-up landscape: a hill along z, and a bridge at 6 m over a river
+const hills = (rise) => (x, z, y, o = {}) => { const k = z < 40 ? 0 : z < 140 ? 1 : 0; o.y = z < 40 ? 0 : z < 140 ? (z - 40) * rise : 100 * rise; const n = Math.hypot(1, k * rise); o.nx = 0; o.ny = 1 / n; o.nz = (-k * rise) / n; o.kind = 'road'; o.water = null; return o; };
+const bridge = (x, z, y, o = {}) => { const up = Math.abs(x) < 4 && y + 0.6 >= 6; Object.assign(o, { y: up ? 6 : -3, nx: 0, ny: 1, nz: 0, kind: up ? 'deck' : 'sand', water: up ? null : -1 }); return o; };
+test('hills: slower up, faster down, the nose follows the slope, the brake holds and without it the car rolls back', () => {
+  const w = (rise) => ({ ...FLAT(), surface: hills(rise) }); for (const [t, rise] of [['hatch', 0.3], ['suv', 0.3], ['taxi', 0.3], ['bus', 0.18], ['firetruck', 0.18], ['ambulance', 0.25]]) { const d = go(car(t), 45, 1, 0, false, w(rise)); assert.ok(d.z > 145, `${t} climbs ${rise * 100}%, at ${d.z.toFixed(0)}`); assert.ok(Math.abs(d.y - 100 * rise) < 0.3); }
+  const time = (surface) => { const d = car('hatch', { z: 45 }); d.y = 0.75; let s = 0; while (d.z < 130 && s < 60) { d.step(1 / 60, 1, 0, false, { ...FLAT(), surface }); s += 1 / 60; } return s; }; assert.ok(time(hills(0.15)) > time(hills(0)) * 1.1);
+  const d = car('sedan', { z: 90 }); d.y = 50 * 0.15; go(d, 1, 0, 0, true, w(0.15)); assert.ok(Math.abs(d.z - 90) < 0.15, `held, ${d.z}`); assert.ok(Math.abs(d.pitch - 0.15) < 0.03, `${d.pitch}`); go(d, 3, 0, 0, false, w(0.15)); assert.ok(d.z < 87.5 && d.v < -1, `rolls back, ${d.z} ${d.v}`); const down = car('hatch', { z: 120, h: Math.PI }); down.y = 12; go(down, 5, 0, 0, false, w(0.15)); assert.ok(down.v > 3, `${down.v}`);
+});
+test('over a crest at speed the wheels leave the ground, and the car lands on them', () => { const crest = (x, z, y, o) => { const s = z < 0 ? 0.25 : -0.25; Object.assign(o, { y: z < 0 ? z * 0.25 : -z * 0.25, nx: 0, ny: 0.97, nz: -s * 0.97, kind: 'road', water: null }); return o; }, d = car('hatch', { z: -40, v: 26 }); d.y = -10; d.pitch = 0.25; let air = 0; for (let i = 0; i < 240; i++) { d.step(1 / 60, 0.5, 0, false, { ...FLAT(), surface: crest }); if (d.air) air++; } assert.ok(air > 15, `${air} frames`); assert.ok(!d.air && Math.abs(d.y + d.z * 0.25) < 0.4 && Math.abs(d.pitch + 0.25) < 0.1, `${d.y} ${d.z} ${d.pitch}`); });
+test('a bridge has an above and a below, and a car that goes over the side ends up in the water', () => {
+  const w = { ...FLAT(), surface: bridge }, a = car('sedan', { v: 10 }); a.y = 6; go(a, 3, 0.3, 0, false, w); assert.ok(Math.abs(a.y - 6) < 0.1); const u = car('sedan', { v: 10 }); u.y = -3; const dry = { ...FLAT(), surface: (x, z, y, o) => { bridge(x, z, y, o); o.water = null; return o; } }; go(u, 3, 0.3, 0, false, dry); assert.ok(Math.abs(u.y + 3) < 0.1, `below, ${u.y}`);
+  const f = car('sedan', { v: 14, h: Math.PI / 2 }); f.y = 6; let blow = 0; go(f, 5, 1, 0, false, w, 60, (k, dv) => { blow = Math.max(blow, dv); }); assert.ok(f.x > 4 && f.wet > 1.5 && f.speed < 6, `${f.x} ${f.wet} ${f.speed}`); assert.ok(f.y < -1.2 && f.y > -3.4, `${f.y}`);
+  const o = { x: 0, z: 0, h: 0, vx: 8, vz: 0, w: 0, m: 1200, I: 2500, W: 1.9, L: 4.6, y: 6 }; for (let i = 0; i < 60; i++) slide(o, 0.1, [], false, bridge); assert.ok(o.x > 4 && Math.abs(o.y + 3) < 0.05, `${o.x} ${o.y}`);
+});
+test('on foot: the same at any frame rate, no walking through cars, jumps that land', () => {
+  const ends = [30, 60, 144].map((fps) => { const w = new Walker(48, 20); for (let i = 0; i < 3 * fps; i++) w.step(1 / fps, { x: 0, z: 1 }, true, i === fps, null); return w; }); for (const w of ends) assert.ok(Math.abs(w.z - ends[1].z) < 0.25 && w.y === ends[1].y, `${w.z}`);
+  const w = new Walker(48, 20), cars = [{ x: 48.2, z: 26, h: 0.4, W: 1.9, L: 4.6, H: 1.5 }]; for (let i = 0; i < 240; i++) { w.step(1 / 60, { x: 0, z: 1 }, true, false, null, cars); const s = Math.sin(0.4), c = Math.cos(0.4), dx = w.x - 48.2, dz = w.z - 26; assert.ok(!(Math.abs(dx * s + dz * c) < 2.3 && Math.abs(dx * c - dz * s) < 0.95), 'inside the car'); } assert.ok(w.z > 29, `goes round it, ${w.z}`);
+  const j = new Walker(48, 20); let top = 0; for (let i = 0; i < 90; i++) { j.step(1 / 60, { x: 0, z: 0 }, false, i === 5, null); top = Math.max(top, j.y); } assert.ok(top > 0.85 && top < 1.05, `${top}`); assert.equal(j.air, false); const b = PLACES.gov.door, q = new Walker(b.x, b.z); for (let i = 0; i < 200; i++) q.step(1 / 60, { x: 1, z: 0 }, true, false, null, [{ x: q.x, z: q.z, h: 0, W: 2, L: 5, H: 2 }]); assert.ok(Number.isFinite(q.x) && q.y >= 0);
+});
+test('another car is shown where it is now, without jumps', () => {
+  const m = new Motion('sedan', CAR_SIZE.sedan); let worst = 0, off = 0, last = null; const pos = (t) => ({ x: 40 * Math.sin(t * 0.5), z: 40 * Math.cos(t * 0.5), h: t * 0.5 + Math.PI / 2 }); let next = 0;
+  for (let f = 0; f < 600; f++) { const t = f / 60; if (t >= next) { const p = pos(t); m.add(t * 1000, p.x, p.z, p.h, 20, 0.2, true); next += 0.1 + (f % 7 === 0 ? 0.05 : 0); } m.step(t * 1000, 1 / 60); if (f > 60) { const p = pos(t); off = Math.max(off, Math.hypot(m.x - p.x, m.z - p.z)); worst = Math.max(worst, Math.hypot(m.x - last.x, m.z - last.z)); } last = { x: m.x, z: m.z }; } assert.ok(off < 0.6, `${off}`); assert.ok(worst < 20 / 60 * 1.6, `${worst}`);
+});
+test('light things are marked in the plan, and are not walls for a car', () => { const l = blockPlan(-1, 0).solid.filter((s) => s.loose); assert.ok(l.length >= 3); assert.ok(blockPlan(0, 0).solid.filter((s) => s.loose).every((s) => ['bin', 'cafe', 'crates', 'barrel', 'barrier'].includes(s.loose.t))); });
+
+/* ---------- the server ---------- */
+const drive = async (c, k, type, x, z, h) => { put(c, k, x, z); const v = c.game.addCar({ type, x, z, h, owner: k.id, cond: 100 }); await k.ask({ t: 'enter', v: v.id }, 'in'); return v; };
+test('the server: crashes are checked against real speed, parked cars get pushed and roll out, dents go away with a repair', { timeout: 30000 }, async (t) => {
+  const c = await city(); t.after(() => c.app.close()); const g = c.game, a = await enter(c, 'ann', 'Ann Axle'), b = await enter(c, 'ben', 'Ben Brake'); const road = nodePos(0) - 2.5, v = await drive(c, a, 'sedan', road, 10, 0), u = g.addCar({ type: 'hatch', x: road, z: 17, h: 0, owner: 99, cond: 100 });
+  // a made-up crash while standing still does nothing
+  a.send({ t: 'ram', v: u.id, jx: 0, jz: 90000, x: road, z: 14.9 }); a.send({ t: 'bump', f: 40, p: 0 }); await a.ask({ t: 'ledger' }, 'ledger'); assert.ok(u.z < 18.5 && !(u.free && Math.abs(u.free.vz) > 3), 'hardly moves'); assert.ok(v.cond > 98, `${v.cond}`); await until(() => !u.free); u.z = 17; u.cond = 100; u.dents = 0;
+  v.top = { v: 14, at: Date.now() }; v.bumpAt = 0; g.pairs.clear(); a.send({ t: 'ram', v: u.id, jx: 0, jz: 8000, x: road, z: 14.9 }); a.send({ t: 'bump', f: 7, p: 0 }); await until(() => u.z > 20 && !u.free, 'the parked car to roll out'); assert.ok(u.cond < 96 && u.dents > 0 && v.dents > 0, `${u.cond} ${u.dents} ${v.dents}`); assert.ok(u.z < 40);
+  v.cond = 40; await until(() => v.wore === 40); v.cond = 100; await until(() => v.dents === 0, 'a repair to take the dents out');
+  // another driver feels the push once, although both report the crash
+  const w = await drive(c, b, 'hatch', road, 60, 0); w.top = v.top = { v: 12, at: Date.now() }; v.x = road; v.z = 55.6; g.pairs.clear(); const felt = b.wait('push'); a.send({ t: 'ram', v: w.id, jx: 0, jz: 7000, x: road, z: 57.9 }); const m = await felt; assert.equal(m.by, v.id); assert.ok(m.jz > 5000 && m.jz <= 7000); const n = a.log.length; b.send({ t: 'ram', v: v.id, jx: 0, jz: -7000, x: road, z: 57.9 }); await b.ask({ t: 'ledger' }, 'ledger'); assert.ok(!a.log.slice(n).some((q) => q.t === 'push'));
+});
+test('the server: no driving into buildings or away faster than the car can, and a car left at speed rolls on', { timeout: 30000 }, async (t) => {
+  const c = await city(); t.after(() => c.app.close()); const g = c.game, a = await enter(c, 'cat', 'Cat Clutch'), p = g.players.get(a.id), road = nodePos(0) - 2.5, v = await drive(c, a, 'sedan', road, 0, 0); let z = 0, sp = 0; const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  for (let i = 0; i < 25; i++) { sp = Math.min(12, sp + 0.5); z += sp * 0.1; a.send({ t: 'mv', v: 1, x: road, z: +z.toFixed(2), h: 0, sp, st: 0 }); await wait(100); } assert.equal(p.fixes || 0, 0, 'honest driving is never pulled back'); assert.ok(Math.abs(v.z - z) < 0.1); assert.ok(v.real > 7);
+  const got = a.wait('out'); a.send({ t: 'exit' }); await got; const at = v.z; await until(() => v.z > at + 4, 'it to roll on'); await until(() => !v.free && v.v === 0); assert.ok(v.z < at + 45);
+  // a car in the river: back on the road, and it has suffered. Dry, the same message does nothing
+  setSurface((x, z, y, o) => Object.assign(o, { y: x > 60 ? -4 : 0, nx: 0, ny: 1, nz: 0, kind: 'road', water: x > 60 ? -1 : null })); t.after(() => setSurface(null)); put(c, a, v.x, v.z); await a.ask({ t: 'enter', v: v.id }, 'in'); a.send({ t: 'wet' }); await a.ask({ t: 'ledger' }, 'ledger'); assert.ok(v.cond > 90); p.x = v.x = 70; p.z = v.z = 0; p.y = v.y = -3; const back = a.wait('fix'); a.send({ t: 'wet' }); await back; assert.ok(v.x < 60 && v.y === 0 && v.cond < 75, `${v.x} ${v.y} ${v.cond}`); const off = a.wait('out'); a.send({ t: 'exit' }); await off; setSurface(null);
+  put(c, a, v.x, v.z); await a.ask({ t: 'enter', v: v.id }, 'in'); v.real = 0; v.lim = undefined; for (let i = 1; i < 9; i++) { a.send({ t: 'mv', v: 1, x: road, z: v.z + 4.2 * i, h: 0, sp: 38, st: 0 }); await wait(100); } assert.ok((p.fixes || 0) > 0, 'from nothing to 150 km/h at once'); const o = blockPlan(0, 0).buildings[0]; p.x = v.x = o.x - o.w / 2 - 1; p.z = v.z = o.z + 9; const no = a.wait('fix'); a.send({ t: 'mv', v: 1, x: o.x - o.w / 2 + 1, z: o.z + 9, h: 0, sp: 1, st: 0 }); await no; assert.ok(v.x < o.x - o.w / 2);
+});
+test('getting in: the car stands still, whatever its number, and a rolling car rolls on', () => {
+  const at = { v: 240, type: 'sedan', x: 45.5, z: 40, h: Math.PI }, d = new Driver(at, CAR_SPEC.sedan, CAR_SIZE.sedan); for (let i = 0; i < 60; i++) d.step(1 / 60, 0, 0, false); assert.ok(d.speed < 0.05 && Math.abs(d.z - 40) < 0.05, `${d.speed} ${d.z}`);
+  assert.ok(Math.abs(new Driver({ ...at, go: 5 }, CAR_SPEC.sedan, CAR_SIZE.sedan).speed - 5) < 0.1 || new Driver({ ...at, go: 5 }, CAR_SPEC.sedan, CAR_SIZE.sedan).vz < -4.9);
+});
