@@ -2,14 +2,14 @@
 // diners, motels, petrol stations, strip malls, warehouses, beach hotels and wooden suburban houses. No building copies a real one.
 // Every function draws one lot of p.w x p.d metres: x across, z towards the street, y = 0 on the lot. v(n) is a fixed random number of this lot.
 import * as THREE from 'three';
-import { LAND, hash2 } from '../../../shared/world.js';
+import { LAND } from '../../../shared/world.js';
+import { pick, lotV } from '../../../shared/lots.js';
 import { DARK, CREAM, STONE, M4, strip, pane, frame, doors, cornice, parapet, awning, shopfront, roof, mast, wallLamp, downpipe, bush, balcony, roundLow } from './facade.js';
 import { FACADES, letters } from './materials.js';
 
 export const LAWN = '#c3c9ab';
 const low = roundLow(), R = () => new THREE.Matrix4(), X = 1.5708;
 const flat = (k, m, x0, z0, x1, z1, y, c) => k.quad(m, [x0, y, z1], [x1, y, z1], [x1, y, z0], [x0, y, z0], c);
-const pick = (l, f) => l[Math.min(l.length - 1, Math.floor(f * l.length))];
 // a block of walls with windows: w x d around (x, z), from y, so many floors high. sides: which walls have windows, the others are plain
 export function walls(k, mat, x, z, w, d, y, floors, color, seed, { sides = 'senw', plain = null, fh = FACADES[mat].floor, back = null, open = '' } = {}) {
   const F = FACADES[mat], h = floors * fh, s0 = (seed % 90) * 7, q = (side, len, a, b, c, e) => { if (open.includes(side)) return; const n = Math.max(1, Math.round(len / F.bay)); if (sides.includes(side)) k.quad(mat, a, b, c, e, side === 'n' && back ? back : color, [[s0, s0 % 31], [s0 + n, s0 % 31], [s0 + n, (s0 % 31) + floors], [s0, (s0 % 31) + floors]]); else k.quad(plain || F.map || 'wall_concrete', a, b, c, e, color); };
@@ -188,9 +188,6 @@ Object.assign(USA, {
   // a beach house on posts with a deck
   beach(k, p, v) { const c = pick(['#f7f4ea', '#cfe3e6', '#f4dfc9', '#dcebd6', '#f3e6a9'], v(1)), rc = pick(['#8fa3a8', '#b9b2a4', '#6f7f86'], v(2)), dc = pick(['#2f7f8a', '#d9694a', '#e0a83a'], v(3)), s = v(6) < 0.5 ? 1 : -1, z1 = 2.5, z0 = -6.5, f = 2.6, h = 3, x0 = -5.6, x1 = 5.6, seed = Math.floor(v(9) * 700), pz = z1 + 3; garden(k, p, v, { drive: [s > 0 ? 0.6 : -5, z0 + 1, s > 0 ? 5 : -0.6], doorX: -s * 3.4, front: pz + 3.4, back: z0 }); for (const x of [x0 + 0.3, -0.2, x1 - 0.3]) for (const z of [z0 + 0.3, -2, z1 - 0.3, pz - 0.2]) k.box('timber_planks', x, 0, z, 0.32, f, 0.32, '#c9b79c', 'tb'); k.box('timber_planks', 0, f, (z0 + pz) / 2, x1 - x0, 0.3, pz - z0, '#d3c3a8'); box(k, x0, x1, z0, z1, h, c, 'siding', f + 0.3); const y = f + 0.3; gable(k, x0, x1, z0, z1, y + h, 2.5, 'z', rc, 'siding', c, 0.7); door(k, -s * 3.4, y, z1, dc, false); pane(k, s > 0 ? -1.6 : -4.6, s > 0 ? 4.6 : 1.6, y + 0.1, y + 2.35, z1 + 0.02, seed, seed + 2, 0.05, 0.9); frame(k, s > 0 ? -1.6 : -4.6, s > 0 ? 4.6 : 1.6, y + 0.02, y + 2.35, z1 + 0.06, TRIM, { bars: 3 }); win(k, 0, y + h + 0.3, z1, 1.3, 1.1, { seed: seed + 4 }); railing(k, x0 + 0.1, x1 - 0.1, pz - 0.08, y); for (const x of [x0 + 0.06, x1 - 0.06]) face(k, p, x, (z1 + pz) / 2, X, () => railing(k, -1.45, 1.45, 0, y)); for (let i = 0; i < 12; i++) k.box('timber_planks', -s * 4.7, 0, pz + 0.15 + (11 - i) * 0.27, 1.3, (y * (i + 1)) / 12, 0.27, '#c9b79c', 'b'); for (const q of [-0.6, 0.6]) { const L = 3.3; k.geo('paint', new THREE.BoxGeometry(0.06, 0.08, Math.hypot(L, y)), TRIM, R().makeRotationX(Math.atan2(y, L)).setPosition(-s * 4.7 + q, y / 2 + 0.95, pz + 0.1 + L / 2)); } face(k, p, s > 0 ? x0 : x1, -2, s > 0 ? -X : X, () => { for (const x of [-2.6, 2.6]) win(k, x, y + 0.7, 0, 1.2, 1.4, { seed: seed + x }); }); return 9; },
 });
-const ROWS = new Set(['Ashoka Park', 'Kamal Nagar', 'Chandni Garden', 'Lakeside', 'Rajpath', 'Lotus Bank']);
-export function houseOf(p, district) { const r = hash2(Math.round(p.x * 3), Math.round(p.z * 3), 303); if (ROWS.has(district) && hash2(p.road, 9, 304) < 0.5) return 'brownstone'; if (COAST.has(district)) return pick(['beach', 'cape', 'beach', 'ranch', 'colonial'], r); if (OLD.has(district)) return pick(['craftsman', 'victorian', 'colonial', 'craftsman', 'cape'], r); return pick(['ranch', 'colonial', 'craftsman', 'cape', 'ranch', 'colonial', 'victorian'], r); }
-
 /* ---------- parts ---------- */
 const lot = (k, p, c = '#d8d6d2') => { flat(k, 'asphalt', -p.w / 2, -p.d / 2, p.w / 2, p.d / 2, 0, c); };
 function bays(k, p, x, z, n) { const W = '#e9e8e2', w = 2.7; for (let i = 0; i <= n; i++) flat(k, 'line', x - (n * w) / 2 + i * w - 0.05, z - 2.6, x - (n * w) / 2 + i * w + 0.05, z + 2.6, 0.006, W); for (let i = 0; i < n; i++) k.soft('wall_concrete', x - (n * w) / 2 + (i + 0.5) * w, 0, z + (z > 0 ? -2.3 : -2.3), 1.7, 0.13, 0.16, 0.04, '#cfcbc0'); }
@@ -219,14 +216,4 @@ function front(k, p, x, z, w, h, T, seed, name, r) {
 }
 function row(k, p, W, z, h, v, seed, T, wall, c) { const n = Math.max(1, Math.round(W / 9)), w = W / n; for (let i = 0; i < n; i++) front(k, p, -W / 2 + w * (i + 0.5), z - 0.02, w - 0.5, h, i % 2 && v(70) < 0.5 ? '#3a4046' : T, seed + i * 3, nameOf(v, i), v(71 + i)); for (let i = 0; i <= n; i++) k.box(wall, -W / 2 + w * i + (i === 0 ? 0.13 : i === n ? -0.13 : 0), 0, z - 0.1, i === 0 || i === n ? 0.26 : 0.5, h, 0.34, c, 'tb'); }
 
-/* ---------- which building stands where ---------- */
-const COAST = new Set(['Marina', 'Palm Beach', 'Silver Bay', 'Sunrise Point']), OLD = new Set(['Ashoka Park', 'Kamal Nagar', 'Chandni Garden', 'Lakeside', 'Riverside', 'Green Park', 'Mango Grove']), WORK = new Set(['Old Harbour', 'Banyan Fields', 'Airport City', 'Westgate']);
-export function kindOf(p, district, avenue) {
-  const r = hash2(p.id, 5, 301), big = p.w >= 28; if (hash2(p.id, 3, 302) < 0.045) return 'parking';
-  if (district === 'Rajpath' || district === 'Lotus Bank') { const m = Math.hypot(p.x + 170, p.z - 620) / 520; if (big && r > 0.93) return 'garage'; if (m < 0.75) return big ? pick(['setback', 'glass', 'glass', 'office', 'setback'], r / 0.93) : pick(['loft', 'setback', 'office', 'loft'], r); return big ? pick(['loft', 'office', 'loft', 'setback'], r / 0.93) : pick(['loft', 'main'], r); }
-  if (OLD.has(district)) return avenue ? pick(big ? ['apartments', 'main', 'brownstone', 'main', 'strip', 'petrol'] : ['main', 'brownstone', 'main'], r) : pick(['brownstone', 'apartments', 'brownstone'], r);
-  if (COAST.has(district)) return pick(big ? ['deco', 'deco', 'motel', 'strip', 'diner', 'main'] : ['deco', 'main'], r);
-  if (WORK.has(district)) return pick(big ? ['warehouse', 'warehouse', 'strip', 'petrol', 'diner', 'motel'] : ['main', 'loft'], r);
-  return pick(big ? ['strip', 'main', 'diner', 'petrol', 'motel', 'apartments', 'strip'] : ['main', 'main', 'apartments'], r);
-}
-export function draw(k, p, kind) { const v = (n) => hash2(p.t === 'house' || p.t === 'plot' ? Math.round(p.x * 5 + p.z * 11) : p.id, n, 311); k.turn(p); k.at(p.x, LAND, p.z); const h = USA[kind](k, p, v); k.turn(null); return h; }
+export function draw(k, p, kind) { const v = lotV(p); k.turn(p); k.at(p.x, LAND, p.z); const h = USA[kind](k, p, v); k.turn(null); return h; }

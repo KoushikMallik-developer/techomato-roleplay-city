@@ -146,3 +146,18 @@ const ZONES = DISTRICT_NAMES.map((_, i) => { let x = 0, z = 0, n = 0; for (const
 const squares = new Map(); for (const [t, l] of [['plots', PLOTS], ['houses', HOUSES], ['shops', SHOPS], ['sites', Object.values(SITES)], ['junctions', JUNCTIONS], ['parks', PARKS]]) for (const p of l) near(Math.round(p.x / AREA), Math.round(p.z / AREA))[t].push(p); for (const r of ROADS) { const m = along(r, r.len / 2); near(Math.round(m.x / AREA), Math.round(m.z / AREA)).roads.push(r); r.mid = [m.x, m.z]; }
 for (const r of ROADS) for (let i = 0; i + 1 < r.p.length; i++) near(Math.round((r.p[i][0] + r.p[i + 1][0]) / 2 / AREA), Math.round((r.p[i][1] + r.p[i + 1][1]) / 2 / AREA)).segs.push({ r, i });
 export function near(i, j) { const k = key(i, j); let q = squares.get(k); if (!q) squares.set(k, (q = { i, j, plots: [], houses: [], shops: [], sites: [], junctions: [], parks: [], roads: [], segs: [] })); return q; }
+
+/* ---------- bridges: what is solid about them ---------- */
+const isDeckAt = (r, s) => r.decks.some((d) => s >= d[0] - 0.01 && s <= d[1] + 0.01);
+// where a pillar of a bridge stands: not on a road below it
+export const PILLAR = { r: 0.95 }, pillarGap = (r) => (r.air ? 30 : 24);
+export function pillarsOf(r, s) { const o = along(r, s, {}), w = r.half + r.walk, list = r.half > 6 ? [-0.55, 0.55] : [0]; return list.map((f) => { const x = o.x + o.dz * w * f, z = o.z - o.dx * w * f; return { x, z, y: o.y }; }).filter((p) => { const q = roadNear(p.x, p.z, 30, (e) => e !== r && !e.air); return !q || q.d > q.r.half + 1.4 || isDeckAt(q.r, q.s); }); }
+// parapets and pillars whose middle lies in square (i, j), as turned boxes
+export function bridgeWalls(i, j) {
+  const out = []; for (const { r, i: v } of near(i, j).segs) {
+    const s0 = Math.max(r.L[v], r.t0 || 0), s1 = Math.min(r.L[v + 1], r.len - (r.t1 || 0)), m = (s0 + s1) / 2; if (s1 - s0 < 0.05 || !(r.air || isDeckAt(r, m))) continue; const o = along(r, m, {}), w = r.half + r.walk + 0.2, top = r.walk ? LAND : 0, h = Math.atan2(o.dx, o.dz), ya = along(r, s0, {}).y, yb = along(r, s1, {}).y;
+    for (const q of [w, -w]) out.push({ x: o.x + o.dz * q, z: o.z - o.dx * q, h, W: 0.4, L: s1 - s0 + 0.3, y0: Math.min(ya, yb) - 1, y1: Math.max(ya, yb) + top + 0.95, low: true });
+    const D = r.air ? 1.5 : 1.1, thick = { x: o.x, z: o.z, h, W: w * 2, L: s1 - s0, y0: Math.min(ya, yb) - D, y1: Math.min(ya, yb) - 0.12, roof: true }; const g = groundAt(o.x, o.z); if (o.y - g > 2.6) out.push(thick); if (o.y - g < 4 && waterLevel(o.x, o.z) === null) continue; const gap = pillarGap(r); for (let s = (Math.floor(s0 / gap) + 1) * gap; s < s1 + 0.01; s += gap) for (const p of pillarsOf(r, s)) out.push({ x: p.x, z: p.z, h, W: 1.8, L: 1.8, y0: groundAt(p.x, p.z) - 3, y1: p.y - D });
+  }
+  return out;
+}

@@ -1,7 +1,7 @@
 // The ground itself: fields, hills and mountains, streets with their kerbs and corners, bridges, flyovers and water.
 // All of it is worked out from shared/world.js, one square of 96 metres at a time.
 import * as THREE from 'three';
-import { AREA, LAND, STEP, N, BULB, KINDS, netSlowly, near, along, groundAt, waterAt, waterLevel, riverAt, lakeAt, toSea, landUse, padAt, hash2, roadNear } from '../../../shared/world.js';
+import { AREA, LAND, STEP, N, BULB, KINDS, netSlowly, near, along, groundAt, waterAt, waterLevel, riverAt, lakeAt, toSea, landUse, padAt, hash2, roadNear, PILLAR, pillarsOf, pillarGap } from '../../../shared/world.js';
 import { noise } from '../../../shared/terrain.js';
 
 const KERB = '#c9c5bb', WALK = '#ffffff', YELLOW = '#e3b23a', WHITE = '#eceae2', CONC = '#c3bfb5', HWAY = '#dcd8ce';
@@ -82,11 +82,7 @@ function bridge(k, r, a, b, fa, fb, lite) {
   const q = (o1, y1, o2, y2, col = c, mat = 'wall_concrete') => k.quad(mat, up(fa(o1), y1), up(fb(o1), y1), up(fb(o2), y2), up(fa(o2), y2), col);
   for (const s of [1, -1]) { const f = (o1, y1, o2, y2, col, mat) => (s > 0 ? q(o1, y1, o2, y2, col, mat) : q(-o2, y2, -o1, y1, col, mat)); f(w, top + 0.95, w, top, c); f(W, top + 0.95, w, top + 0.95, '#d6d2c8'); f(W, -D, W, top + 0.95, c); if (!lite) f(W + 0.03, -0.35, W + 0.03, -0.12, r.air ? '#c8381f' : '#8f8a80'); }
   if (!wall) q(W - 0.6, -D, -W + 0.6, -D, '#a7a399'), q(W, -D * 0.45, W - 0.6, -D, '#b3afa5'), q(-W + 0.6, -D, -W, -D * 0.45, '#b3afa5');
-  const gap = r.air ? 30 : 24, n = Math.floor(a / gap) + 1; if (!wall) for (let s = n * gap; s < b + 0.01; s += gap) pillar(k, r, s, D, W, c, lite);
-}
-export const PILLAR = { r: 0.95 };
-export function pillarsOf(r, s) { // where a bridge may stand: not on a road below it
-  const o = along(r, s, {}), w = r.half + r.walk, list = r.half > 6 ? [-0.55, 0.55] : [0]; return list.map((f) => { const x = o.x + o.dz * w * f, z = o.z - o.dx * w * f; return { x, z, y: o.y }; }).filter((p) => { const q = roadNear(p.x, p.z, 30, (e) => e !== r && !e.air); return !q || q.d > q.r.half + 1.4 || isDeck(q.r, q.s); });
+  const gap = pillarGap(r), n = Math.floor(a / gap) + 1; if (!wall) for (let s = n * gap; s < b + 0.01; s += gap) pillar(k, r, s, D, W, c, lite);
 }
 function pillar(k, r, s, D, W, c, lite) {
   const l = pillarsOf(r, s); if (!l.length) return; const o = along(r, s, {}), ry = Math.atan2(o.dx, o.dz); k.at(o.x, o.y - D, o.z, ry); k.box('wall_concrete', 0, -1.1, 0, W * 1.7, 1.1, 1.7, c, 't');
