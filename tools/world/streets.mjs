@@ -1,0 +1,40 @@
+// Lays the small streets between the big ones: lines that follow a grain, like the streets of a real town follow a river, a hill or an old road.
+import { toSea, riverAt, lakeAt, toHills, terrain, smooth, noise, hash2, BOUNDS, clamp, ease } from '../../shared/terrain.js';
+import { GRAIN, KINDS } from './roads.mjs';
+export class Bins { constructor(c) { this.c = c; this.m = new Map(); } key(x, z) { return Math.floor(x / this.c) * 8192 + Math.floor(z / this.c); } add(x, z, v) { const k = this.key(x, z), l = this.m.get(k); if (l) l.push(v); else this.m.set(k, [v]); } *near(x, z, r) { const a = Math.floor((x - r) / this.c), b = Math.floor((x + r) / this.c), c = Math.floor((z - r) / this.c), d = Math.floor((z + r) / this.c); for (let i = a; i <= b; i++) for (let j = c; j <= d; j++) { const l = this.m.get(i * 8192 + j); if (l) yield* l; } } }
+export const segDist = (px, pz, a, b) => { const dx = b[0] - a[0], dz = b[1] - a[1], q = dx * dx + dz * dz || 1, t = clamp(((px - a[0]) * dx + (pz - a[1]) * dz) / q, 0, 1); return Math.hypot(px - a[0] - dx * t, pz - a[1] - dz * t); };
+export const inRect = (r, x, z, m = 0) => { const c = Math.cos(r.h), s = Math.sin(r.h), dx = x - r.x, dz = z - r.z, u = dx * c - dz * s, v = dx * s + dz * c; if (r.park) { const a = u / (r.w / 2 + m), b = v / (r.d / 2 + m); return a * a * a * a + b * b * b * b < 1; } return Math.abs(u) < r.w / 2 + m && Math.abs(v) < r.d / 2 + m; };
+
+export function streets({ main, keep, rules }) {
+  // main: [{ pts, half }], keep: rectangles no street may enter, rules(x, z) -> { a, b } wanted distances, or null where nothing is built
+  const mains = new Bins(60); for (const r of main) for (let i = 0; i + 1 < r.pts.length; i++) { const a = r.pts[i], b = r.pts[i + 1], l = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.max(1, Math.ceil(l / 20)); for (let k = 0; k < n; k++) mains.add(a[0] + ((b[0] - a[0]) * k) / n, a[1] + ((b[1] - a[1]) * k) / n, { x: a[0] + ((b[0] - a[0]) * k) / n, z: a[1] + ((b[1] - a[1]) * k) / n, dx: (b[0] - a[0]) / l, dz: (b[1] - a[1]) / l, a, b, half: r.half }); }
+  const slope = (x, z) => { const e = 14, gx = (terrain(x + e, z) - terrain(x - e, z)) / (2 * e), gz = (terrain(x, z + e) - terrain(x, z - e)) / (2 * e); return [gx, gz]; };
+  const grain = new Map();
+  const core = (x, z) => 1 - clamp((Math.hypot((x + 250) / 560, (z - 500) / 500) - 0.8) / 0.3, 0, 1); const field = (x, z) => { // direction of the long streets, as an angle with period 180 degrees
+    let c = 1e-6, s = 0; const add = (dx, dz, w) => { const l = dx * dx + dz * dz || 1; c += ((dx * dx - dz * dz) / l) * w; s += ((2 * dx * dz) / l) * w; };
+    for (const [gx, gz, deg, r] of GRAIN) { const d = Math.hypot(x - gx, z - gz) / r, w = Math.exp(-d * d * 1.6), a = (deg * Math.PI) / 180 + noise(x / 700, z / 700, 77) * 0.55; add(Math.cos(a), Math.sin(a), w); }
+    const mid = core(x, z); if (mid > 0) { const a = (98 * Math.PI) / 180; add(Math.cos(a), Math.sin(a), 9 * mid); }
+    let bd = 230, bm = null; for (const m of mains.near(x, z, 230)) { const d = Math.hypot(m.x - x, m.z - z); if (d < bd) { bd = d; bm = m; } } if (bm) add(bm.dx, bm.dz, (3.4 - 2.6 * mid) * (1 - bd / 230) ** 1.5);
+    const e = 12, around = (f, reach, w) => { const v = f(x, z); if (v === null || v > reach) return; const gx = (f(x + e, z) ?? v) - (f(x - e, z) ?? v), gz = (f(x, z + e) ?? v) - (f(x, z - e) ?? v); add(-gz, gx, w * (1 - clamp(v, 0, reach) / reach)); }; around(toSea, 260, 2.4); around(lakeAt, 240, 2.4); around((a, b) => riverAt(a, b)?.d ?? null, 210, 2.4);
+    const [gx, gz] = slope(x, z), g = Math.hypot(gx, gz); if (g > 0.035) add(-gz, gx, Math.min(4, (g - 0.035) * 60)); return Math.atan2(s, c) / 2;
+  };
+  const F = (x, z) => { const i = Math.round(x / 12), j = Math.round(z / 12), k = i * 8192 + j; let v = grain.get(k); if (v === undefined) grain.set(k, (v = field(i * 12, j * 12))); return v; };
+  const okCache = new Map(), free = (x, z) => { const i = Math.round(x / 6), j = Math.round(z / 6), k = i * 8192 + j; let v = okCache.get(k); if (v !== undefined) return v; const X = i * 6, Z = j * 6; v = toSea(X, Z) > 62 && lakeAt(X, Z) > 26 && (riverAt(X, Z)?.d ?? 99) > 17 && !!rules(X, Z) && !keep.some((r) => inRect(r, X, Z, r.gap ?? 9)); if (v) { const [a, b] = slope(X, Z); v = Math.hypot(a, b) < 0.2; } okCache.set(k, v); return v; };
+  const fam = [new Bins(30), new Bins(30)], lines = [];
+  // the big roads count as streets of the family they run along
+  for (const l of mains.m.values()) for (const m of l) { const a = F(m.x, m.z), al = Math.abs(m.dx * Math.cos(a) + m.dz * Math.sin(a)); if (al > 0.6) fam[0].add(m.x, m.z, m); if (al < 0.8) fam[1].add(m.x, m.z, m); }
+  const clear = (f, x, z, r, own) => { for (const q of fam[f].near(x, z, r)) if ((!own || q.own !== own) && Math.hypot(q.x - x, q.z - z) < r) return false; return true; };
+  const STEP = 8;
+  const crossMain = (x0, z0, x1, z1) => { let best = null; for (const m of mains.near(x1, z1, 44)) { const [a, b] = [m.a, m.b], d = (x1 - x0) * (b[1] - a[1]) - (z1 - z0) * (b[0] - a[0]); if (Math.abs(d) < 1e-9) continue; const t = ((a[0] - x0) * (b[1] - a[1]) - (a[1] - z0) * (b[0] - a[0])) / d, u = ((a[0] - x0) * (z1 - z0) - (a[1] - z0) * (x1 - x0)) / d; if (t >= 0 && t <= 1 && u >= 0 && u <= 1 && (!best || t < best.t)) best = { t, m }; } return best; };
+  function trace(f, x, z, sgn, own) {
+    const out = []; let px = 0, pz = 0; const dir = (a, b) => { const t = F(a, b) + (f ? Math.PI / 2 : 0); let u = Math.cos(t), v = Math.sin(t); if (px * u + pz * v < 0) { u = -u; v = -v; } return [u, v]; };
+    { const t = F(x, z) + (f ? Math.PI / 2 : 0); px = Math.cos(t) * sgn; pz = Math.sin(t) * sgn; }
+    for (let n = 0; n < 170; n++) { const [a, b] = dir(x, z), [u, v] = dir(x + (a * STEP) / 2, z + (b * STEP) / 2), nx = x + u * STEP, nz = z + v * STEP; const hit = crossMain(x, z, nx + u * 6, nz + v * 6); if (hit) { const w = Math.abs(u * hit.m.dx + v * hit.m.dz); if (w > 0.72) return { out, end: 'graze' }; out.push([x + (nx + u * 6 - x) * hit.t, z + (nz + v * 6 - z) * hit.t]); return { out, end: 'main' }; } if (!free(nx, nz)) return { out, end: 'wall' }; const r = rules(nx, nz); if (!r) return { out, end: 'wall' }; const want = f ? r.b : r.a; if (!clear(f, nx, nz, want * 0.6, own)) return { out, end: 'near' }; out.push([nx, nz]); px = u; pz = v; x = nx; z = nz; } return { out, end: 'long' };
+  }
+  const seeds = []; for (let x = BOUNDS.x0; x < BOUNDS.x1; x += 42) for (let z = BOUNDS.z0; z < BOUNDS.z1; z += 42) seeds.push([x + hash2(x, z, 1) * 30, z + hash2(x, z, 2) * 30]); seeds.sort((a, b) => Math.hypot(a[0] + 200, a[1] - 500) - Math.hypot(b[0] + 200, b[1] - 500));
+  const run = (f) => { let q = []; const tryAt = (x, z) => { if (!free(x, z)) return; const r = rules(x, z); if (!r) return; const want = f ? r.b : r.a; if (!clear(f, x, z, want * 0.97)) return; const own = {}, A = trace(f, x, z, 1, own), B = trace(f, x, z, -1, own), pts = [...B.out.reverse(), [x, z], ...A.out]; if (pts.length < 9) return; const L = { f, pts, ends: [B.end, A.end] }; lines.push(L); for (const p of pts) fam[f].add(p[0], p[1], { x: p[0], z: p[1], own: L }); for (let i = 0; i < pts.length; i += 5) { const a = F(...pts[i]) + (f ? 0 : Math.PI / 2), w = rules(...pts[i]); if (!w) continue; const D = (f ? w.b : w.a) * 1.005; for (const s of [-1, 1]) q.push([pts[i][0] + Math.cos(a) * D * s, pts[i][1] + Math.sin(a) * D * s]); } };
+    // first beside the big roads, one plot-depth pair away, then from street to street
+    for (const l of mains.m.values()) for (const m of l) { if (hash2(Math.round(m.x), Math.round(m.z), 3) > 0.25) continue; const r = rules(m.x, m.z) || { a: 86, b: 200 }, D = f ? r.b * 0.5 : r.a + m.half - 3; if (!f) for (const s of [-1, 1]) q.push([m.x - m.dz * D * s, m.z + m.dx * D * s]); }
+    while (true) { let i = 0; while (i < q.length) tryAt(...q[i++]); q = []; let n = lines.length; for (const p of seeds) { tryAt(...p); if (lines.length > n) break; } if (lines.length === n) break; } };
+  run(0); run(1); return { lines, F, free };
+}

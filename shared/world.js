@@ -1,0 +1,115 @@
+// The city as it stands: roads, bridges, plots and the shape of the ground, read from world.data.js.
+// The server and the browser use the same numbers, so a kerb, a bridge or a garden wall is in the same place for everyone.
+import data from './world.data.js';
+import { terrain, waterAt, toSea, toHills, riverAt, lakeAt, hash2, clamp, ease, noise, BOUNDS } from './terrain.js';
+export { terrain, waterAt, hash2, BOUNDS };
+export const AREA = 96; // things are handed out in squares of this size
+export const LAND = 0.12; // pavements and plots lie one kerb above the road
+export const PLOT = { w: 24, d: 34, cell: 2, levels: 3, levelH: 3, base: 0.15 };
+const raw = typeof atob === 'function' ? atob : (s) => Buffer.from(s, 'base64').toString('binary');
+const nums = (s) => { const b = raw(s), o = new Uint16Array(b.length / 2); for (let i = 0; i < o.length; i++) o[i] = b.charCodeAt(i * 2) | (b.charCodeAt(i * 2 + 1) << 8); return o; };
+const X = (v) => v / 7.4 - 4400, Y = (v) => v / 100 - 20, H = (v) => (v / 65535) * Math.PI * 2;
+export const KINDS = data.kinds, SITES = Object.fromEntries(data.sites.map(([id, x, z, y, h, w, d]) => [id, { id, x, z, y, h, w, d }]));
+export const PARKS = data.parks.map(([name, x, z, w, d, h]) => ({ name, x, z, w, d, h })), DISTRICT_NAMES = data.districts;
+
+/* ---------- junctions and roads ---------- */
+export const JUNCTIONS = [], ROADS = [];
+{
+  const n = nums(data.nodes); for (let i = 0; i < n.length; i += 3) JUNCTIONS.push({ id: i / 3, x: X(n[i]), z: X(n[i + 1]), y: Y(n[i + 2]), e: [] });
+  const e = nums(data.edges), l = nums(data.line), names = Object.keys(KINDS); let k = 0;
+  const make = (id, a, b, kind, name, half, walk, pts) => { // near a junction the road lies flat, so that streets meet without a step
+    const L = [0], P = []; let len = 0; for (let i = 0; i + 1 < pts.length; i++) len += Math.hypot(pts[i + 1][0] - pts[i][0], pts[i + 1][1] - pts[i][1]);
+    const flat = Math.min(half + 5, len * 0.3); let s = 0; P.push(pts[0]); for (let i = 0; i + 1 < pts.length; i++) { const p = pts[i], q = pts[i + 1], d = Math.hypot(q[0] - p[0], q[1] - p[1]); for (const f of [flat, len - flat]) if (a && f > s + 0.5 && f < s + d - 0.5) { const t = (f - s) / d; P.push([p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t, f === flat ? pts[0][2] : pts[pts.length - 1][2]]); } s += d; P.push(q); }
+    for (let i = 0; i + 1 < P.length; i++) L.push(L[i] + Math.hypot(P[i + 1][0] - P[i][0], P[i + 1][1] - P[i][1])); if (a) for (let i = 1; i + 1 < P.length; i++) { if (L[i] < flat - 0.2) P[i][2] = P[0][2]; if (L[i] > len - flat + 0.2) P[i][2] = P[P.length - 1][2]; }
+    const o = { id, a, b, kind, name, half, walk, p: P, L, len, decks: [], lanes: KINDS[kind]?.lanes || 1 }; ROADS.push(o); return o; };
+  for (let i = 0; i < e.length; i += 5) { const kind = names[e[i + 2]], pts = []; for (let q = 0; q < e[i + 4]; q++, k += 3) pts.push([X(l[k]), X(l[k + 1]), Y(l[k + 2])]); const a = JUNCTIONS[e[i]], b = JUNCTIONS[e[i + 1]], r = make(ROADS.length, a, b, kind, data.names[e[i + 3]], KINDS[kind].half, KINDS[kind].walk, pts); a.e.push(r); b.e.push(r); }
+  for (const [i, a, b] of data.decks) ROADS[i].decks.push([a, b]);
+  for (const [name, kind, half, s] of data.air) { const v = nums(s), pts = []; for (let q = 0; q < v.length; q += 3) pts.push([X(v[q]), X(v[q + 1]), Y(v[q + 2])]); const r = make(ROADS.length, null, null, kind, name, half, 0, pts); r.air = true; r.decks = [[0, r.len]]; }
+}
+export const AIR = ROADS.filter((r) => r.air);
+// a place on a road, s metres from its start: { x, z, y, dx, dz } with the direction it runs in
+export function along(r, s, o = {}) { const L = r.L, P = r.p; let a = 0, b = L.length - 2; s = clamp(s, 0, r.len); while (a < b) { const m = (a + b + 1) >> 1; if (L[m] <= s) a = m; else b = m - 1; } const p = P[a], q = P[a + 1], l = L[a + 1] - L[a] || 1, t = (s - L[a]) / l; o.x = p[0] + (q[0] - p[0]) * t; o.z = p[1] + (q[1] - p[1]) * t; o.y = p[2] + (q[2] - p[2]) * t; o.dx = (q[0] - p[0]) / l; o.dz = (q[1] - p[1]) / l; o.up = (q[2] - p[2]) / l; return o; }
+const onDeck = (r, s) => { for (const d of r.decks) if (s >= d[0] && s <= d[1]) return true; return false; };
+
+/* ---------- plots, houses, shops ---------- */
+// every rectangle is { x, z, y, h, w, d }: its front looks along h, which is (sin h, cos h)
+export const PLOTS = [], HOUSES = [], SHOPS = [];
+{ const p = nums(data.plots); for (let i = 0; i < p.length; i += 7) PLOTS.push({ idx: i / 7, x: X(p[i]), z: X(p[i + 1]), y: Y(p[i + 2]), h: H(p[i + 3]), w: PLOT.w, d: PLOT.d, road: p[i + 4], no: p[i + 5], zone: p[i + 6] });
+  const q = nums(data.houses); for (let i = 0; i < q.length; i += 6) HOUSES.push({ x: X(q[i]), z: X(q[i + 1]), y: Y(q[i + 2]), h: H(q[i + 3]), w: PLOT.w, d: PLOT.d, road: q[i + 4], no: q[i + 5] });
+  const s = nums(data.shops); for (let i = 0; i < s.length; i += 6) SHOPS.push({ id: i / 6, x: X(s[i]), z: X(s[i + 1]), y: Y(s[i + 2]), h: H(s[i + 3]), w: Math.floor(s[i + 4] / 100), d: s[i + 4] % 100, road: s[i + 5] }); }
+export const PLOTS_MAX = PLOTS.length;
+export const DISTRICTS = DISTRICT_NAMES.map((name, id) => ({ id, name, first: PLOTS.findIndex((p) => p.zone === id), count: PLOTS.filter((p) => p.zone === id).length })).filter((d) => d.count);
+export const toWorld = (p, x, z) => { const c = Math.cos(p.h), s = Math.sin(p.h); return [p.x + x * c + z * s, p.z - x * s + z * c]; };
+export const toLocal = (p, x, z) => { const c = Math.cos(p.h), s = Math.sin(p.h), a = x - p.x, b = z - p.z; return [a * c - b * s, a * s + b * c]; };
+const within = (r, x, z, m = 0) => { const c = Math.cos(r.h), s = Math.sin(r.h), a = x - r.x, b = z - r.z; return Math.abs(a * c - b * s) <= r.w / 2 + m && Math.abs(a * s + b * c) <= r.d / 2 + m; };
+export function plotInfo(idx) { const p = PLOTS[idx]; if (p && !p.address) { p.address = `${p.no} ${ROADS[p.road].name}`; p.district = DISTRICT_NAMES[p.zone]; p.i = Math.round(p.x / AREA); p.j = Math.round(p.z / AREA); } return p; }
+export function plotGate(idx) { const p = plotInfo(idx), [x, z] = toWorld(p, 0, p.d / 2 + 1); return { x, z, y: p.y + LAND, h: p.h }; }
+export const plotsOfBlock = (i, j) => near(i, j).plots.map((p) => p.idx);
+
+/* ---------- finding things by place ---------- */
+const C = 24, cells = new Map(), key = (i, j) => (i + 400) * 1024 + (j + 400); // small squares: which roads and rectangles touch them
+const cellOf = (x, z) => cells.get(key(Math.floor(x / C), Math.floor(z / C)));
+const into = (i, j) => { const k = key(i, j); let c = cells.get(k); if (!c) cells.set(k, (c = { seg: [], far: [], pads: [], padsFar: [] })); return c; };
+const REACH = 26, PADREACH = 15;
+for (const r of ROADS) for (let i = 0; i + 1 < r.p.length; i++) { const a = r.p[i], b = r.p[i + 1], s = { r, i, x: a[0], z: a[1], y: a[2], dx: b[0] - a[0], dz: b[1] - a[1], dy: b[2] - a[2], s0: r.L[i], l: r.L[i + 1] - r.L[i] || 1e-6 }; s.q = 1 / (s.dx * s.dx + s.dz * s.dz || 1); const w = r.half + r.walk + 0.3, F = w + (r.kind === 'dirt' || r.kind === 'road' ? REACH * 1.5 : REACH), x0 = Math.min(a[0], b[0]), x1 = Math.max(a[0], b[0]), z0 = Math.min(a[1], b[1]), z1 = Math.max(a[1], b[1]); for (let u = Math.floor((x0 - F) / C); u <= Math.floor((x1 + F) / C); u++) for (let v = Math.floor((z0 - F) / C); v <= Math.floor((z1 + F) / C); v++) { const mx = (u + 0.5) * C, mz = (v + 0.5) * C, t = clamp(((mx - s.x) * s.dx + (mz - s.z) * s.dz) * s.q, 0, 1), d = Math.hypot(mx - s.x - s.dx * t, mz - s.z - s.dz * t) - C * 0.7072; if (d > F) continue; const c = into(u, v); c.far.push(s); if (d <= w) c.seg.push(s); } }
+const PADS = []; for (const [t, l] of [['plot', PLOTS], ['house', HOUSES], ['shop', SHOPS], ['site', Object.values(SITES)]]) for (const p of l) { p.t = t; p.c = Math.cos(p.h); p.s = Math.sin(p.h); PADS.push(p); const R = Math.hypot(p.w, p.d) / 2 + PADREACH; for (let u = Math.floor((p.x - R) / C); u <= Math.floor((p.x + R) / C); u++) for (let v = Math.floor((p.z - R) / C); v <= Math.floor((p.z + R) / C); v++) { const mx = (u + 0.5) * C - p.x, mz = (v + 0.5) * C - p.z, a = Math.max(0, Math.abs(mx * p.c - mz * p.s) - p.w / 2 - C * 0.7072), b = Math.max(0, Math.abs(mx * p.s + mz * p.c) - p.d / 2 - C * 0.7072); if (a > PADREACH || b > PADREACH) continue; const c = into(u, v); c.padsFar.push(p); if (!a && !b) c.pads.push(p); } }
+export function padAt(x, z) { const c = cellOf(x, z); if (c) for (const p of c.pads) { const a = x - p.x, b = z - p.z; if (Math.abs(a * p.c - b * p.s) <= p.w / 2 && Math.abs(a * p.s + b * p.c) <= p.d / 2) return p; } return null; }
+export function plotAt(x, z) { const p = padAt(x, z); return p && p.t === 'plot' ? p.idx : -1; }
+
+/* ---------- the ground ---------- */
+export const STEP = 4, N = AREA / STEP; // the land between the roads is a net with a knot every 4 metres
+// how the builders shaped the land: level under roads and plots, and back to nature within a few steps
+export function knot(x, z) {
+  const c = cellOf(x, z); if (!c) return terrain(x, z); let W = 0, S = 0, sunk = 0, deep = 0;
+  let seen = null; // for each road only its nearest piece counts
+  for (const s of c.far) { const r = s.r; if (r.air) continue; const t = clamp(((x - s.x) * s.dx + (z - s.z) * s.dz) * s.q, 0, 1), d = Math.hypot(x - s.x - s.dx * t, z - s.z - s.dz * t); if (seen) { const o = seen.get(r); if (o && o.d <= d) continue; } else seen = new Map(); seen.set(r, { d, y: s.y + s.dy * t, on: s.s0 + s.l * t }); }
+  if (seen) for (const [r, o] of seen) { if (onDeck(r, o.on)) continue; const w = r.half + r.walk, wild = r.kind === 'dirt' || r.kind === 'road', F = wild ? REACH * 1.5 : REACH, y = o.y + (r.kind === 'dirt' ? 0 : LAND) - 0.03, e = Math.max(0.02, o.d - w) / F; if (e >= 1) continue; const g = ((1 - e) * (1 - e)) / (e * e); W += g; S += g * y; const inn = r.half + 0.9 - o.d; if (inn > 0) { const k = Math.min(0.62, 0.16 + inn * 0.12); if (k > sunk) { sunk = k; deep = y - k; } } }
+  for (const p of c.padsFar) { const a = x - p.x, b = z - p.z, u = Math.abs(a * p.c - b * p.s) - p.w / 2, v = Math.abs(a * p.s + b * p.c) - p.d / 2, d = Math.hypot(Math.max(0, u), Math.max(0, v)), y = p.y + LAND - 0.03; if (d >= PADREACH) continue; if (d === 0 && !sunk) { const k = Math.min(0.5, 0.05 - Math.max(u, v) * 0.12); return y - k; } const e = Math.max(0.02, d) / PADREACH, g = ((1 - e) * (1 - e)) / (e * e); W += g; S += g * y; }
+  if (sunk) return deep; const t = terrain(x, z); return W ? (S + t) / (W + 1) : t;
+}
+const nets = new Map(); // heights of one square, (N + 1) x (N + 1), worked out when somebody comes near
+export function net(i, j) { const k = key(i, j); let n = nets.get(k); if (n) return n; n = new Float32Array((N + 1) * (N + 1)); for (let b = 0; b <= N; b++) for (let a = 0; a <= N; a++) n[b * (N + 1) + a] = knot((i - 0.5) * AREA + a * STEP, (j - 0.5) * AREA + b * STEP); nets.set(k, n); return n; }
+export function* netSlowly(i, j) { const k = key(i, j); if (nets.has(k)) return nets.get(k); const n = new Float32Array((N + 1) * (N + 1)); for (let b = 0; b <= N; b++) { for (let a = 0; a <= N; a++) n[b * (N + 1) + a] = knot((i - 0.5) * AREA + a * STEP, (j - 0.5) * AREA + b * STEP); if (b % 5 === 4) yield; } nets.set(k, n); return n; }
+const spare = { y: 0, nx: 0, ny: 1, nz: 0 };
+function netAt(x, z, o) { const i = Math.round(x / AREA), j = Math.round(z / AREA), n = net(i, j), u = (x - (i - 0.5) * AREA) / STEP, v = (z - (j - 0.5) * AREA) / STEP, a = Math.min(N - 1, Math.max(0, Math.floor(u))), b = Math.min(N - 1, Math.max(0, Math.floor(v))), p = u - a, q = v - b, k = b * (N + 1) + a, y00 = n[k], y10 = n[k + 1], y01 = n[k + N + 1], y11 = n[k + N + 2]; let gx, gz; if (p + q <= 1) { gx = y10 - y00; gz = y01 - y00; o.y = y00 + gx * p + gz * q; } else { gx = y11 - y01; gz = y11 - y10; o.y = y11 - gx * (1 - p) - gz * (1 - q); } gx /= STEP; gz /= STEP; const l = 1 / Math.sqrt(gx * gx + gz * gz + 1); o.nx = -gx * l; o.ny = l; o.nz = -gz * l; return o; }
+const wet = new Map(); // water level by 8 metre squares, only where there is water
+export function waterLevel(x, z) { const k = key(Math.floor(x / 8) * 1, 0) * 4096 + Math.floor(z / 8) + 2048; let w = wet.get(k); if (w === undefined) { if (wet.size > 60000) wet.clear(); w = waterAt((Math.floor(x / 8) + 0.5) * 8, (Math.floor(z / 8) + 0.5) * 8) ?? (riverAt(x, z)?.d < 12 || toSea(x, z) < 12 || lakeAt(x, z) < 12 ? waterAt(x, z) ?? NaN : NaN); wet.set(k, w); } return w === w ? w : null; }
+/* What is under a place. y: how high you are, so that somebody under a bridge gets the road below and somebody on it the bridge.
+   Fills and returns out: { y, nx, ny, nz, kind: road pave grass dirt sand gravel deck, water: its level or null, deck, road: the road's number or -1 } */
+export function surface(x, z, y = Infinity, out = {}) {
+  const c = cellOf(x, z), top = y + 0.6; out.deck = false; out.road = -1; out.water = null; let best = null, bd = 9, bt = 0, up = null, uy = -Infinity, ut = 0;
+  if (c) for (const s of c.seg) { const r = s.r, t = clamp(((x - s.x) * s.dx + (z - s.z) * s.dz) * s.q, 0, 1), ex = x - s.x - s.dx * t, ez = z - s.z - s.dz * t, w = r.half + r.walk, d2 = ex * ex + ez * ez; if (d2 > w * w) continue; const d = Math.sqrt(d2); if (r.decks.length && onDeck(r, s.s0 + s.l * t)) { const h = s.y + s.dy * t + (d > r.half ? LAND : 0); if (h <= top && h > uy) { up = s; uy = h; ut = t; } continue; } const k = d - r.half; if (k < bd) { bd = k; best = s; bt = t; } }
+  if (up && !(best && best.y + best.dy * bt > uy)) { const l = 1 / Math.sqrt((up.dy / up.l) ** 2 + 1), g = up.dy / up.l; out.y = uy; out.nx = (-g * up.dx * l) / up.l; out.ny = l; out.nz = (-g * up.dz * l) / up.l; out.kind = 'deck'; out.deck = true; out.road = up.r.id; return out; }
+  if (best) { const r = best.r, g = best.dy / best.l, l = 1 / Math.sqrt(g * g + 1), walk = bd > 0; out.y = best.y + best.dy * bt + (walk && r.kind !== 'dirt' ? LAND : 0); out.nx = (-g * best.dx * l) / best.l; out.ny = l; out.nz = (-g * best.dz * l) / best.l; out.kind = r.kind === 'dirt' ? 'dirt' : walk ? (r.kind === 'road' ? 'gravel' : 'pave') : 'road'; out.road = r.id; return out; }
+  const p = c && padAt(x, z); if (p) { out.y = p.y + LAND; out.nx = 0; out.ny = 1; out.nz = 0; out.kind = p.t === 'plot' || p.t === 'house' ? 'grass' : 'pave'; return out; }
+  netAt(x, z, out); out.water = waterLevel(x, z); out.kind = out.y < 2.6 && toSea(x, z) < 70 ? 'sand' : landUse(x, z) === 'field' ? 'dirt' : 'grass'; return out;
+}
+export const groundAt = (x, z) => surface(x, z, -Infinity, spare).y; // the ground itself, below any bridge
+export const landY = (x, z, y = Infinity) => surface(x, z, y, spare).y;
+// what grows where nobody has built
+export function landUse(x, z) { const m = toHills(x, z); if (m > 30) return 'forest'; if (m > -330) return noise(x / 260, z / 260, 51) > -0.05 ? 'field' : noise(x / 90, z / 90, 52) > 0.1 ? 'forest' : 'meadow'; return 'meadow'; }
+
+/* ---------- roads for driving ---------- */
+// the road nearest to a place: { r, s: metres along it, d: metres from its middle, side: +1 on the left of its direction }
+export function roadNear(x, z, reach = 400, fits = (r) => !r.air) { let best = null; for (let R = 1; R * C < reach + C; R *= 2) { const i0 = Math.floor((x - R * C) / C), i1 = Math.floor((x + R * C) / C), j0 = Math.floor((z - R * C) / C), j1 = Math.floor((z + R * C) / C); for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) { const c = cells.get(key(i, j)); if (c) for (const s of c.far) { if (!fits(s.r)) continue; const t = clamp(((x - s.x) * s.dx + (z - s.z) * s.dz) * s.q, 0, 1), ex = x - s.x - s.dx * t, ez = z - s.z - s.dz * t, d = Math.hypot(ex, ez); if (!best || d < best.d) best = { r: s.r, s: s.s0 + s.l * t, d, side: s.dx * ez - s.dz * ex < 0 ? 1 : -1 }; } } if (best && best.d < R * C) return best; } return best && best.d <= reach ? best : null; }
+export const laneOf = (r) => (r.lanes > 1 ? r.half * 0.7 : r.half * 0.52); // from the middle of the road to the middle of the outer lane
+// a place in the left lane, driving along the road (way 1) or back (way -1)
+export function lane(r, s, way = 1, off = laneOf(r)) { const p = along(r, s), x = p.x + p.dz * off * way, z = p.z - p.dx * off * way; return { x, z, y: p.y, h: Math.atan2(p.dx * way, p.dz * way), road: r.id }; }
+export function nearestRoad(x, z) { const o = roadNear(x, z, 9000, (r) => !r.air && r.kind !== 'dirt') || { r: ROADS[0], s: 20, side: 1 }, e = Math.min(16, o.r.len / 2); let s = clamp(o.s, e, o.r.len - e); if (onDeck(o.r, s)) s = s < o.r.len / 2 ? e : o.r.len - e; return lane(o.r, s, o.side); }
+export function roadAt(x, z, y = Infinity) { const o = surface(x, z, y, {}); if (o.road < 0 || o.kind === 'pave') return null; const r = ROADS[o.road]; return { id: r.id, name: r.name, kind: r.kind, half: r.half }; }
+export const onRoad = (x, z) => { const k = surface(x, z, Infinity, spare).kind; return k === 'road' || k === 'deck'; };
+export function nearJunction(x, z, least = 3) { let b = null, bd = Infinity; const o = roadNear(x, z, 1500); if (o && o.r.a) for (const n of [o.r.a, o.r.b, ...o.r.a.e.flatMap((e) => [e.a, e.b]), ...o.r.b.e.flatMap((e) => [e.a, e.b])]) if (n.e.length >= least) { const d = Math.hypot(n.x - x, n.z - z); if (d < bd) { bd = d; b = n; } } if (!b) for (const n of JUNCTIONS) if (n.e.length >= least) { const d = Math.hypot(n.x - x, n.z - z); if (d < bd) { bd = d; b = n; } } return b; }
+// the way from one place to another along the streets: a list of { x, z, y }
+export function routeTo(from, to) {
+  const A = roadNear(from.x, from.z, 9000), B = roadNear(to.x, to.z, 9000); if (!A || !B) return []; const part = (r, s0, s1) => { const o = [], n = Math.max(1, Math.ceil(Math.abs(s1 - s0) / 20)); for (let i = 0; i <= n; i++) { const p = along(r, s0 + ((s1 - s0) * i) / n); o.push({ x: p.x, z: p.z, y: p.y }); } return o; };
+  if (A.r === B.r) return part(A.r, A.s, B.s); const cost = (r) => (r.len / KINDS[r.kind].speed) * (r.kind === 'dirt' ? 3 : 1), g = new Map(), from2 = new Map(), done = new Set(), heap = [], push = (n, c, via) => { if (c < (g.get(n) ?? Infinity)) { g.set(n, c); from2.set(n, via); const f = c + Math.hypot(n.x - to.x, n.z - to.z) / 100; let i = heap.push({ n, f }) - 1; while (i > 0) { const p = (i - 1) >> 1; if (heap[p].f <= heap[i].f) break; [heap[p], heap[i]] = [heap[i], heap[p]]; i = p; } } }, pop = () => { const t = heap[0], l = heap.pop(); if (heap.length) { heap[0] = l; let i = 0; for (;;) { const a = 2 * i + 1, b = a + 1; let m = i; if (a < heap.length && heap[a].f < heap[m].f) m = a; if (b < heap.length && heap[b].f < heap[m].f) m = b; if (m === i) break; [heap[m], heap[i]] = [heap[i], heap[m]]; i = m; } } return t.n; };
+  const v = (r) => cost(r) / r.len; push(A.r.a, A.s * v(A.r), null); push(A.r.b, (A.r.len - A.s) * v(A.r), null); const end = new Map([[B.r.a, B.s * v(B.r)], [B.r.b, (B.r.len - B.s) * v(B.r)]]); let best = Infinity, last = null;
+  while (heap.length) { const n = pop(); if (done.has(n)) continue; done.add(n); const c = g.get(n); if (c >= best) break; if (end.has(n) && c + end.get(n) < best) { best = c + end.get(n); last = n; } for (const e of n.e) { const o = e.a === n ? e.b : e.a; if (!done.has(o)) push(o, c + cost(e), { e, n }); } }
+  if (!last) return []; const legs = []; for (let n = last; from2.get(n); n = from2.get(n).n) legs.push({ e: from2.get(n).e, to: n }); legs.reverse(); const first = legs.length ? (legs[0].e.a === legs[0].to ? legs[0].e.b : legs[0].e.a) : last, out = part(A.r, A.s, first === A.r.a ? 0 : A.r.len); for (const { e, to: t } of legs) out.push(...part(e, e.a === t ? e.len : 0, e.a === t ? 0 : e.len).slice(1)); out.push(...part(B.r, last === B.r.a ? 0 : B.r.len, B.s).slice(1)); return out;
+}
+/* ---------- names ---------- */
+export function districtAt(x, z) { let b = null, bd = Infinity; for (let i = 0; i < ZONES.length; i++) { const d = Math.hypot(ZONES[i][0] - x, ZONES[i][1] - z); if (d < bd) { bd = d; b = DISTRICT_NAMES[i]; } } return b; }
+const ZONES = DISTRICT_NAMES.map((_, i) => { let x = 0, z = 0, n = 0; for (const p of PLOTS) if (p.zone === i) { x += p.x; z += p.z; n++; } return n ? [x / n, z / n] : [-250, 480]; });
+/* ---------- everything in one square ---------- */
+const squares = new Map(); for (const [t, l] of [['plots', PLOTS], ['houses', HOUSES], ['shops', SHOPS], ['sites', Object.values(SITES)], ['junctions', JUNCTIONS], ['parks', PARKS]]) for (const p of l) near(Math.round(p.x / AREA), Math.round(p.z / AREA))[t].push(p); for (const r of ROADS) { const m = along(r, r.len / 2); near(Math.round(m.x / AREA), Math.round(m.z / AREA)).roads.push(r); r.mid = [m.x, m.z]; }
+export function near(i, j) { const k = key(i, j); let q = squares.get(k); if (!q) squares.set(k, (q = { i, j, plots: [], houses: [], shops: [], sites: [], junctions: [], parks: [], roads: [] })); return q; }
