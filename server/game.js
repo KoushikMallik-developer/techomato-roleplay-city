@@ -449,7 +449,7 @@ const ACTIONS = {
   drop(p) { need(p.task, 'You have no task'); this.dropTask(p, 'dropped'); this.me(p); },
   async hold(p, m) {
     if (!m.on) { p.hold = null; return; }
-    if (m.k) { need(Object.hasOwn(HOLDS, m.k), 'There is nothing to do here'); need(!p.car, 'Get out of the car first'); const h = await HOLDS[m.k].call(this, p, m); need(dist(p, h.spot()) <= (h.r || 3), 'Get closer'); this.startHold(p, h); return; }
+    if (m.k) { need(Object.hasOwn(HOLDS, m.k), 'There is nothing to do here'); need(!p.car, 'Get out of the car first'); const h = await HOLDS[m.k].call(this, p, m); const at = h.spot(); need(at, 'There is nothing to do here any more'); need(dist(p, at) <= (h.r || 3), 'Get closer'); need(!p.car && !p.downed && !p.cuffed, 'Not right now'); this.startHold(p, h); return; }
     const c = this.calls.get(p.task), s = c && TASKS[c.kind].steps[c.step]; need(s && !s.auto, 'There is nothing to do here'); need(dist(p, this.spot(c)) <= s.r, 'Get closer');
     if (p.car) need(s.car, 'Get out of the car first');
     if (s.near) need([...this.cars.values()].some((v) => v.dept === p.dept && dist(v, p) < s.near), `Bring your ${CAR_SPEC[carOf(p.dept, p.post)].name.toLowerCase()} closer`);
@@ -470,7 +470,7 @@ const ACTIONS = {
     need(p.dept === 'police', 'Only police can fine'); const q = this.players.get(m.id); need(q && q !== p && dist(p, q) < 8, 'Get closer'); need(q.wanted.length, `${q.name} has done nothing wrong`); need(q.wanted.some((w) => w.fine), 'That needs an arrest, not a fine'); need(Math.abs(q.sp) < 4, 'They have to stop first');
     const due = q.wanted.filter((w) => w.fine), total = due.reduce((s, w) => s + w.fine, 0), what = due.map((w) => w.what).join(', '); q.wanted = q.wanted.filter((w) => !w.fine); await this.record(q.id, what, 'fined', p.id);
     const r = await bank.feeUpTo(this.db, q.id, total, `Fine: ${what}`); q.money = r.money; this.me(q); this.toast(q, `Officer ${p.name} fined you ${r.paid}: ${what}`, 'bad'); await this.hook('fined', q, due);
-    await this.pay(p, 'police', 60, 'Fine issued');
+    if (r.paid > 0) await this.pay(p, 'police', Math.min(60, r.paid), 'Fine issued');
   },
 
   // City Hall desk: read an application, check it against the rules, decide. The server keeps the answer to itself.
