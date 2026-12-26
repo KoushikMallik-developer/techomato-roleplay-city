@@ -4,6 +4,7 @@ import { DAY } from '../../shared/jobs.js';
 import { POLICY, COUNCIL, LAWS, MAX_LAWS, TIMES, VOTE_JOBS, STAND_JOBS, STAND_FEE, FIRST_VOTERS, GRANT_MAX, GRANT_TERM, GRANT_ONE, LOW, cutOf, CUTS } from '../../shared/government.js';
 import * as bank from '../bank.js';
 import { need, dist, line, whole } from './util.js';
+import { staff, log } from './staff.js';
 
 const HOUR = 3600e3, C = PLACES.gov;
 const jobs = async (db, id) => (await db.q('SELECT coalesce(sum(done), 0)::int AS n FROM service WHERE citizen_id = $1', [id]))[0].n;
@@ -55,7 +56,7 @@ const methods = {
   },
 };
 const mayor = (g, p) => need(g.mayor?.id === p.id, 'Only the mayor can do that');
-const admin = (p) => need(p.role === 'admin', 'Only the city owner can do that');
+const admin = async (g, p, what) => { await staff(g, p, 'gov'); await log(g, p, null, what); };
 
 export default {
   methods,
@@ -101,9 +102,9 @@ export default {
       const [n] = await this.db.q('SELECT count(*)::int AS n FROM petition'); if (n.n >= (await this.petitionNeed())) { await this.cityLog('Enough citizens asked for a new election'); await this.startElection(); } await this.act(p, { t: 'cityhall' });
     },
     // the owner's side: only to repair a government that does not work
-    async electionNow(p) { admin(p); need(!this.election, 'An election is running'); await this.startElection(); },
-    async electionTimes(p, m) { admin(p); need(whole(m.stand, 1, 168) && whole(m.vote, 1, 168) && whole(m.term, 24, 2160), 'Standing and voting take 1 to 168 hours, a term 24 to 2160'); await this.setConf('election', { stand: m.stand, vote: m.vote, term: m.term }); this.toast(p, 'Saved. It counts from the next election.', 'good'); },
-    async mayorOut(p) { admin(p); need(this.mayor, 'There is no mayor'); await this.setMayor(null, null, `The city owner ended the term of ${this.mayor.name}`); },
+    async electionNow(p) { need(!this.election, 'An election is running'); await admin(this, p, 'started an election'); await this.startElection(); },
+    async electionTimes(p, m) { need(whole(m.stand, 1, 168) && whole(m.vote, 1, 168) && whole(m.term, 24, 2160), 'Standing and voting take 1 to 168 hours, a term 24 to 2160'); await admin(this, p, 'changed the times of elections'); await this.setConf('election', { stand: m.stand, vote: m.vote, term: m.term }); this.toast(p, 'Saved. It counts from the next election.', 'good'); },
+    async mayorOut(p) { need(this.mayor, 'There is no mayor'); await admin(this, p, 'ended the term of the mayor'); await this.setMayor(null, null, `The city staff ended the term of ${this.mayor.name}`); },
   },
 };
 methods.petitionNeed = async function petitionNeed() { const [v] = await this.db.q("SELECT count(*)::int AS n FROM voted WHERE election = (SELECT max(id) FROM elections WHERE state = 'done')"); return Math.max(FIRST_VOTERS, Math.floor(v.n / 2) + 1); };

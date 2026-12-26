@@ -5,6 +5,7 @@ import { enrol, Refused } from './bank.js';
 import { LOOKS } from '../shared/catalog.js';
 import { EMAIL_RE } from './mail.js';
 import { DEFAULTS } from '../shared/safety.js';
+import { ROLES } from '../shared/ranks.js';
 
 const scrypt = promisify(crypto.scrypt);
 const sha = (s) => crypto.createHash('sha256').update(s).digest('hex');
@@ -17,7 +18,7 @@ const DUMMY = await hashPass(crypto.randomBytes(9).toString('hex'));
 
 export const NAME_RE = /^[\p{L}\p{M}][\p{L}\p{M}' .-]{1,22}[\p{L}\p{M}.]$/u;
 // Who runs the city: the username in OWNER when it is set, otherwise citizen number 1.
-export const roleOf = (c) => { const o = String(process.env.OWNER || '').trim().toLowerCase(); return (o ? c.username_key === o : c.id === 1) ? 'admin' : c.role; };
+export const roleOf = (c) => { const o = String(process.env.OWNER || '').trim().toLowerCase(); return (o ? c.username_key === o : c.id === 1) ? 'owner' : Object.hasOwn(ROLES, c.role) && c.role !== 'owner' ? c.role : 'citizen'; };
 const emailOf = (v) => { const e = String(v ?? '').trim(); if (!e) return null; if (e.length > 200 || !EMAIL_RE.test(e)) throw new Refused('That email address does not look right'); return e; };
 const strong = (p) => { if (p.length < 8 || p.length > 200) throw new Refused('Passwords need at least 8 characters'); return p; };
 const banText = (c) => `You were removed from the city${new Date(c.banned_until).getFullYear() > 9000 ? '' : ` until ${new Date(c.banned_until).toUTCString().slice(5, 22)} UTC`}: ${c.ban_reason}`;

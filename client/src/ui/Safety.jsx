@@ -1,6 +1,7 @@
 // Reporting, blocking, the moderators' window, and the account settings.
 import React, { useEffect, useState } from 'react';
-import { REPORTS, ROLES, ROLE_NAMES, ROLE_TEXT, MUTES, BANS } from '../../../shared/safety.js';
+import { REPORTS, MUTES, BANS } from '../../../shared/safety.js';
+import { ROLE_NAMES, ROLE_TEXT, above, can, level, mayGive } from '../../../shared/ranks.js';
 import { state, set, toast, useStore } from '../store.js';
 import { Panel, Icon, Tabs } from './parts.jsx';
 
@@ -18,17 +19,18 @@ export function Report({ g }) {
 }
 export function SafetyButtons({ g, id, name }) {
   const on = useStore((s) => s.me.blocks?.includes(id)), role = useStore((s) => s.me.role);
-  return <div className="rowbtns"><button className="btn small ghost" onClick={() => g.net.send({ t: 'block', id, on: !on })}><Icon name="mute" /> {on ? 'Unblock' : 'Block'}</button><button className="btn small ghost" onClick={() => set({ panel: 'report', target: id })}><Icon name="flag" /> Report</button>{ROLES[role] > 0 && <button className="btn small ghost" onClick={() => set({ panel: 'mod', target: { see: id } })}><Icon name="shield" /> Admin</button>}</div>;
+  return <div className="rowbtns"><button className="btn small ghost" onClick={() => g.net.send({ t: 'block', id, on: !on })}><Icon name="mute" /> {on ? 'Unblock' : 'Block'}</button><button className="btn small ghost" onClick={() => set({ panel: 'report', target: id })}><Icon name="flag" /> Report</button>{level(role) > 0 && <button className="btn small ghost" onClick={() => set({ panel: 'mod', target: { see: id } })}><Icon name="shield" /> Admin</button>}</div>;
 }
 export function Tools({ g, c }) {
-  const role = useStore((s) => s.me.role), link = useStore((s) => s.resetLink), [note, setNote] = useState(''), [mute, setMute] = useState(60), [ban, setBan] = useState(1440), [name, setName] = useState(''), act = (what, o) => g.net.send({ t: 'modAct', what, id: c.id, note, ...o });
-  if (ROLES[c.role] >= ROLES[role]) return <p className="note">You cannot moderate a {ROLE_NAMES[c.role].toLowerCase()}.</p>;
-  return <div className="tools"><label className="field">Reason, which they will see<input value={note} maxLength={300} onChange={(e) => setNote(e.target.value)} /></label>
+  const role = useStore((s) => s.me.role), link = useStore((s) => s.resetLink), [note, setNote] = useState(''), [mute, setMute] = useState(60), [ban, setBan] = useState(1440), [name, setName] = useState(''), [rank, setRank] = useState(c.role), [sure, setSure] = useState(false), act = (what, o) => { setSure(false); g.net.send({ t: 'modAct', what, id: c.id, note, see: 'one', ...o }); }, said = note.trim().length > 2;
+  if (!above(role, c.role)) return <p className="note">You cannot act on someone with the rank {ROLE_NAMES[c.role].toLowerCase()}.</p>;
+  return <div className="tools"><label className="field">Reason. They see it when you warn, mute or remove them.<input value={note} maxLength={300} onChange={(e) => setNote(e.target.value)} /></label>
     <div className="line"><button className="btn small ghost" disabled={note.trim().length < 3} onClick={() => act('warn')}>Warn</button><button className="btn small ghost" onClick={() => act('renameHome')}>Remove home name</button></div>
     <div className="line"><select aria-label="Mute for" value={mute} onChange={(e) => setMute(+e.target.value)}>{MUTES.map(([m, t]) => <option key={m} value={m}>{t}</option>)}</select><button className="btn small ghost" onClick={() => act('mute', { mins: mute })}>Mute</button>{c.muted > 0 && <button className="btn small ghost" onClick={() => act('unmute')}>Unmute</button>}</div>
-    <div className="line"><select aria-label="Remove for" value={ban} onChange={(e) => setBan(+e.target.value)}>{BANS.filter(([m]) => m || role === 'admin').map(([m, t]) => <option key={m} value={m}>{t}</option>)}</select><button className="btn small" disabled={note.trim().length < 3} onClick={() => act('ban', { mins: ban })}>Remove from the city</button>{c.banned && <button className="btn small ghost" onClick={() => act('unban')}>Let back in</button>}</div>
+    <div className="line"><select aria-label="Remove for" value={ban} onChange={(e) => setBan(+e.target.value)}>{BANS.filter(([m]) => m || can(role, 'banForever')).map(([m, t]) => <option key={m} value={m}>{t}</option>)}</select><button className="btn small" disabled={note.trim().length < 3} onClick={() => act('ban', { mins: ban })}>Remove from the city</button>{c.banned && <button className="btn small ghost" onClick={() => act('unban')}>Let back in</button>}</div>
     <div className="line"><input aria-label="New name" placeholder="New name" maxLength={24} value={name} onChange={(e) => setName(e.target.value)} /><button className="btn small ghost" disabled={name.trim().length < 3} onClick={() => act('rename', { name })}>Rename</button></div>
-    {role === 'admin' && <div className="line"><button className="btn small ghost" onClick={() => act('link')}>Make a password link</button>{['citizen', 'mod', 'senior'].filter((r) => r !== c.role).map((r) => <button key={r} className="btn small ghost" title={ROLE_TEXT[r]} onClick={() => act('role', { role: r })}>{r === 'citizen' ? 'Take off the staff' : `Make ${r === 'mod' ? 'moderator' : 'administrator'}`}</button>)}</div>}
+    {can(role, 'role') && <><h4>Rank on the city staff</h4><div className="line"><select aria-label="Rank" value={rank} onChange={(e) => { setRank(e.target.value); setSure(false); }}>{mayGive(role).reverse().map((r) => <option key={r} value={r}>{r === 'citizen' ? 'Not on the staff' : ROLE_NAMES[r]}</option>)}</select>{sure ? <span className="sure">Sure?<button className="btn small" onClick={() => act('role', { role: rank })}>Yes</button><button className="btn small ghost" onClick={() => setSure(false)}>No</button></span> : <button className="btn small" disabled={rank === c.role || !said} onClick={() => setSure(true)}>Give this rank</button>}</div><p className="note">{rank === 'citizen' ? 'They lose every tool at once.' : ROLE_TEXT[rank]}{!said && ' Write a reason above first.'}</p></>}
+    {can(role, 'link') && <div className="line"><button className="btn small ghost" disabled={!said} onClick={() => act('link')}>Make a password link</button></div>}
     {link && <p className="note">Send this to {link.name} yourself. It works once, for one day, and lets whoever opens it choose the password.<code className="copy">{location.origin}{link.path}</code></p>}
   </div>;
 }

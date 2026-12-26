@@ -1,0 +1,67 @@
+// Ranks of the city staff: every rank against every tool, nobody reaches up, and nothing slips through between two moments.
+import { test, after } from 'node:test'; import assert from 'node:assert';
+import { city, enter, bad, until } from './helpers.js';
+import { RIGHTS, ROLES, WHY, can, level, mayGive } from '../shared/ranks.js'; import { TOOLKIT } from '../server/systems/admin.js'; import { POWERS } from '../server/systems/safety.js'; import { roleOf } from '../server/auth.js'; import { CARS } from '../shared/catalog.js'; import { GOODS } from '../shared/goods.js';
+const c = await city(); after(() => c.app.close()); const G = (k) => c.game.players.get(k.id), NAMES = ['owner', 'chief', 'senior', 'smod', 'mod', 'citizen'], P = {};
+P.owner = await enter(c, 'olive', 'Olive Owner'); for (const [r, n] of [['chief', 'Chad Chief'], ['senior', 'Ada Admin'], ['smod', 'Sia Senior'], ['mod', 'Mo Mod'], ['citizen', 'Cy Citizen']]) P[r] = await enter(c, `u_${r}`, n);
+const t1 = await enter(c, 'target', 'Tar Get'), setRole = (id, r) => c.db.q('UPDATE citizens SET role = $2 WHERE id = $1', [id, r]), inDb = async (id) => (await c.db.q('SELECT role FROM citizens WHERE id = $1', [id]))[0].role;
+const did = async (k, m) => { try { await c.game.act(G(k), m); return null; } catch (e) { return e.message; } }, give = async (k, id, role, note = 'A good reason') => { const no = await did(k, { t: 'modAct', what: 'role', id, role, note }); return { kind: no ? 'bad' : 'good', text: no }; };
+// what is still on the way from earlier orders arrives first, then the answer to this one
+const read = async (k, m, t) => { await new Promise((r) => setTimeout(r, 120)); return k.ask(m, t); };
+
+test('the owner makes a chief admin, a chief admin makes everyone below, and nobody goes further', async () => {
+  assert.equal((await give(P.owner, P.chief.id, 'chief')).kind, 'good'); await until(() => G(P.chief).role === 'chief'); for (const r of ['senior', 'smod', 'mod']) assert.equal((await give(P.chief, P[r].id, r)).kind, 'good');
+  assert.match((await give(P.chief, t1.id, 'chief')).text, /Only the city owner makes/); for (const r of ['owner', 'admin', 'toString', '__proto__', '', null, 5, ['mod']]) for (const k of [P.owner, P.chief]) assert.equal((await give(k, t1.id, r)).kind, 'bad', String(r));
+  for (const k of [P.senior, P.smod, P.mod, P.citizen]) for (const r of Object.keys(ROLES)) assert.equal((await give(k, t1.id, r)).kind, 'bad'); assert.equal(await inDb(t1.id), 'citizen');
+  // never on oneself, on one's own rank, or above
+  for (const k of [P.owner, P.chief]) assert.match((await give(k, k.id, 'mod')).text, /That is you/); assert.equal((await give(P.chief, P.owner.id, 'citizen')).kind, 'bad'); assert.match((await give(P.chief, t1.id, 'mod', '')).text, /Say why/);
+  const two = await enter(c, 'chief2', 'Chi Two'); await give(P.owner, two.id, 'chief'); for (const what of ['role', 'link', 'ban', 'mute', 'rename']) assert.equal((await P.chief.ask({ t: 'modAct', what, id: two.id, role: 'citizen', mins: 10, note: 'Out with you', name: 'Some Body' }, bad)).kind, 'bad'); assert.equal((await give(P.owner, two.id, 'citizen')).kind, 'good'); await two.close();
+  assert.deepEqual(mayGive('chief'), ['citizen', 'mod', 'smod', 'senior']); assert.ok(mayGive('owner').includes('chief') && !mayGive('owner').includes('owner')); assert.deepEqual(mayGive('senior'), []);
+});
+test('every rank against every tool: the server allows exactly what the table says', async () => {
+  const tools = [...Object.keys(TOOLKIT.DO).map((k) => [k, { t: 'admDo', what: k }]), ...Object.keys(POWERS).map((k) => [k, { t: 'modAct', what: k }]), ...Object.keys(TOOLKIT.CITY).map((k) => [`city:${k}`, { t: 'admCity', what: k }]), ['cityRules', { t: 'cityRules' }], ['announce', { t: 'announce', text: 'Hello all' }], ['reports', { t: 'modOpen' }], ['reports', { t: 'modClose', id: 999 }], ['see', { t: 'modFind', q: 'zz' }], ['see', { t: 'admHome' }], ['see', { t: 'admList' }], ['see', { t: 'admSee', id: t1.id }], ['log', { t: 'admLog' }], ['staff', { t: 'admStaff' }], ['gov', { t: 'electionTimes', stand: 24, vote: 24, term: 168 }]];
+  for (const [right] of tools) assert.ok(Object.hasOwn(RIGHTS, right), `${right} has a rank`); for (const right of Object.keys(RIGHTS)) assert.ok(right === 'banForever' || tools.some(([k]) => k === right), `${right} is used`);
+  let n = 0; for (const role of NAMES) for (const [right, m] of tools) { // no valid details, so an allowed tool stops at the details and changes nothing
+    const said = await did(P[role], { id: -1, ...m }), refused = /rank of|Only the city staff/.test(said || ''); assert.equal(refused, !can(role, right), `${role} and ${right}: ${said}`); n++; }
+  assert.ok(n > 200); for (const k of Object.keys(ROLES)) assert.ok(level(k) === 0 || can(k, 'see')); for (const x of ['constructor', '__proto__', 'toString', undefined, {}]) { assert.equal(can(x, 'see'), false); assert.equal(can('owner', x), false); }
+});
+test('nobody acts on their own rank or above, whatever the tool', async () => {
+  const all = [...Object.keys(TOOLKIT.DO).map((what) => ({ t: 'admDo', what })), ...Object.keys(POWERS).map((what) => ({ t: 'modAct', what }))]; const before = JSON.stringify(await c.db.q('SELECT id, name, role, money, muted_until, banned_until, jail FROM citizens ORDER BY id'));
+  for (const role of NAMES.slice(1, 5)) for (const other of NAMES.slice(0, NAMES.indexOf(role) + 1)) for (const m of all) { const said = await did(P[role], { ...m, id: P[other].id, n: 5, mins: 10, item: 'bread', type: 'hatch', color: 0, org: 'fire', rank: 1, to: 'bank', note: 'No good reason', why: 'No good reason', name: 'New Name', role: 'citizen', on: true, car: 1 }); assert.match(said || '', /you cannot do that|That is you|rank of/, `${role} on ${other}: ${m.what}`); }
+  assert.equal(JSON.stringify(await c.db.q('SELECT id, name, role, money, muted_until, banned_until, jail FROM citizens ORDER BY id')), before);
+  // and they see no more of them than anyone does
+  const s = await read(P.mod, { t: 'admSee', id: P.owner.id }, 'admSee'); assert.equal(s.c.money, null); assert.ok(s.c.shut && !s.c.ledger.length && !('savings' in s.c)); const l = await read(P.mod, { t: 'admList', by: 'all' }, 'admList'); assert.ok(l.list.every((x) => (x.money === null) === (level(x.role) >= 1 && x.id !== P.mod.id)));
+});
+test('a rank that is taken away stops working at once, also with the panel open and with orders under way', async () => {
+  await setRole(P.senior.id, 'citizen'); assert.equal(G(P.senior).role, 'senior', 'the game still remembers the old rank'); const cash = G(t1).money; assert.match(await did(P.senior, { t: 'admDo', what: 'money', id: t1.id, n: 100, why: 'Quick one' }), /Only the city staff/); assert.equal(G(P.senior).role, 'citizen'); assert.equal(G(t1).money, cash); await setRole(P.senior.id, 'senior'); await did(P.senior, { t: 'admHome' }); assert.equal(G(P.senior).role, 'senior');
+  // the chief is dismissed and gives out ranks in the same instant: the orders run one by one, so the later ones fail
+  const [a, b, d] = await Promise.all([did(P.owner, { t: 'modAct', what: 'role', id: P.chief.id, role: 'citizen', note: 'It is over' }), did(P.chief, { t: 'modAct', what: 'role', id: t1.id, role: 'senior', note: 'Quick now' }), did(P.chief, { t: 'modAct', what: 'ban', id: P.mod.id, mins: 0, note: 'Quick now' })]);
+  assert.equal(a, null); assert.match(b, /Only the city staff/); assert.match(d, /Only the city staff/); assert.equal(await inDb(t1.id), 'citizen'); await give(P.owner, P.chief.id, 'chief');
+  // two chiefs cannot raise each other past the owner, and a person who was just made chief is out of reach
+  const [x, y] = await Promise.all([did(P.owner, { t: 'modAct', what: 'role', id: t1.id, role: 'chief', note: 'Well earned' }), did(P.chief, { t: 'modAct', what: 'role', id: t1.id, role: 'mod', note: 'At the same time' })]); assert.equal(x, null); assert.match(y, /you cannot/); assert.equal(await inDb(t1.id), 'chief'); await give(P.owner, t1.id, 'citizen');
+});
+test('a password link made before a new rank does not open the new rank, and none can be made for the top', async () => {
+  const l = await read(P.chief, { t: 'modAct', what: 'link', id: t1.id, note: 'Forgot it' }, 'link'); await give(P.owner, t1.id, 'chief'); assert.equal((await c.post('/api/reset', { token: l.path.split('=')[1], password: 'stolen password' })).status, 400); for (const id of [t1.id, P.owner.id]) assert.match(await did(P.chief, { t: 'modAct', what: 'link', id, note: 'Let me in' }), /you cannot/); await give(P.owner, t1.id, 'citizen');
+});
+test('the daily limit of an admin holds, for money, things and cars together, also when pressed many times at once', async () => {
+  await read(P.chief, { t: 'admCity', what: 'staffDay', n: 5000 }, 'admStaff'); const start = G(t1).money, r = await Promise.all(Array.from({ length: 8 }, () => did(P.senior, { t: 'admDo', what: 'money', id: t1.id, n: 1000, why: 'A prize' }))); assert.equal(r.filter((x) => x === null).length, 5); assert.equal(G(t1).money, start + 5000); assert.equal((await c.db.q('SELECT money FROM citizens WHERE id = $1', [t1.id]))[0].money, start + 5000);
+  for (const m of [{ what: 'money', n: -1 }, { what: 'item', item: 'bread', n: 1 }, { what: 'car', type: 'hatch', color: 0 }]) assert.match(await did(P.senior, { t: 'admDo', id: t1.id, why: 'One more', ...m }), /0 more today/); assert.ok(GOODS.bread.price > 0 && CARS.hatch.price > 0);
+  assert.equal(await did(P.chief, { t: 'admDo', what: 'money', id: t1.id, n: 9000, why: 'Chiefs have no limit' }), null); assert.match(await did(P.chief, { t: 'admCity', what: 'tellOwner', n: 9000000 }), /city owner/); assert.match(await did(P.senior, { t: 'admCity', what: 'staffDay', n: 9000000 }), /chief admin/); for (const n of [-1, 1.5, '9', 1e9]) assert.notEqual(await did(P.chief, { t: 'admCity', what: 'staffDay', n }), null);
+  for (const k of WHY) if (k in TOOLKIT.DO) assert.match(await did(P.owner, { t: 'admDo', what: k, id: t1.id, n: 1, item: 'bread', type: 'hatch', color: 0, car: 1 }), /Say why/);
+});
+test('the owner hears of ranks, large amounts and bans for good', async () => {
+  const hear = (re) => P.owner.wait((m) => m.t === 'notice' && re.test(m.title)); let w = hear(/rank was changed/); await give(P.chief, t1.id, 'mod'); assert.match((await w).text, /Chad Chief.*Tar Get/); await give(P.owner, t1.id, 'citizen');
+  await read(P.owner, { t: 'admCity', what: 'tellOwner', n: 10000 }, 'admStaff'); w = hear(/moved a lot/); for (let i = 0; i < 4; i++) await did(P.chief, { t: 'admDo', what: 'money', id: t1.id, n: 4000, why: 'In small steps' }); await w;
+  const z = await enter(c, 'zed', 'Zed Gone'); assert.match(await did(P.senior, { t: 'modAct', what: 'ban', id: z.id, mins: 0, note: 'For ever' }), /chief admin/); w = hear(/for good/); assert.equal(await did(P.chief, { t: 'modAct', what: 'ban', id: z.id, mins: 0, note: 'Cheated again' }), null); assert.match((await w).text, /Cheated again/);
+});
+test('the log: who, whom, what and why, and each rank reads its own and below', async () => {
+  await did(P.mod, { t: 'admDo', what: 'heal', id: t1.id }); await did(P.smod, { t: 'admDo', what: 'licence', id: t1.id, on: true }); const all = await read(P.owner, { t: 'admLog' }, 'admLog'), own = (r, l) => l.list.every((x) => level(x.rank) <= level(r) || x.by_id === P[r].id); assert.ok(all.list.some((x) => x.rank === 'chief') && all.list.some((x) => x.rank === 'owner')); assert.ok(all.list.some((x) => x.action === 'money' && /Reason: In small steps/.test(x.note)));
+  for (const r of ['mod', 'smod', 'senior']) { const l = await read(P[r], { t: 'admLog' }, 'admLog'); assert.ok(l.list.length && own(r, l), r); const h = await read(P[r], { t: 'admSee', id: t1.id }, 'admSee'); assert.ok(!JSON.stringify(h.c.history).includes('In small steps'), r); } assert.ok((await read(P.chief, { t: 'admLog' }, 'admLog')).list.some((x) => x.rank === 'owner'));
+});
+test('a report about a staff member goes only to those above them', async () => {
+  const n = (k) => k.me.reports; t1.send({ t: 'report', id: P.mod.id, kind: 'bother', text: 'The moderator follows me around' }); await until(() => n(P.smod) === 1 && n(P.owner) === 1); assert.equal(n(P.mod), 0); assert.equal((await read(P.mod, { t: 'modOpen' }, 'mod')).reports.length, 0); const [r] = (await read(P.smod, { t: 'modOpen' }, 'mod')).reports; assert.equal(r.about, P.mod.id);
+  assert.match(await did(P.mod, { t: 'modClose', id: r.id }), /not yours/); assert.equal(await did(P.smod, { t: 'modClose', id: r.id, answer: 'We talked to them' }), null); t1.send({ t: 'report', id: P.owner.id, kind: 'other', text: 'The owner never sleeps' }); const [o] = (await read(P.owner, { t: 'modOpen' }, 'mod')).reports; assert.equal(o.about, P.owner.id); await until(() => n(P.owner) === 1 && n(P.chief) === 0 && n(P.smod) === 0); assert.equal((await read(P.chief, { t: 'modOpen' }, 'mod')).reports.length, 0);
+});
+test('who the owner is never comes from the game', async () => {
+  assert.equal(roleOf({ id: 7, role: 'owner', username_key: 'x' }), 'citizen'); assert.equal(roleOf({ id: 7, role: 'admin', username_key: 'x' }), 'citizen'); assert.equal(roleOf({ id: 7, role: 'constructor', username_key: 'x' }), 'citizen'); process.env.OWNER = 'Target'; try { assert.equal(roleOf({ id: 1, role: 'citizen', username_key: 'olive' }), 'citizen'); assert.equal(roleOf({ id: 7, role: 'citizen', username_key: 'target' }), 'owner'); } finally { delete process.env.OWNER; }
+});

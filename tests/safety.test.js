@@ -55,7 +55,7 @@ test('reports reach the moderators with the lines the reporter saw, and the repo
 });
 test('moderators: warn, mute, rename, remove; never each other, and only the owner appoints them', async () => {
   const m = await enter(c, 'helper', 'Hel Per'), m2 = await enter(c, 'helper2', 'Hel Pertwo'), b = await enter(c, 'trouble', 'Trou Ble'); assert.equal((await act(m, { what: 'warn', id: b.id, note: 'stop that' })).kind, 'bad');
-  for (const k of [m, m2]) { const up = k.wait((q) => q.t === 'me' && q.role === 'mod'); await act(owner, { what: 'role', id: k.id, role: 'mod' }); await up; }
+  for (const k of [m, m2]) { const up = k.wait((q) => q.t === 'me' && q.role === 'mod'); await act(owner, { what: 'role', id: k.id, role: 'mod', note: 'Helps a lot' }); await up; }
   assert.equal((await act(m, { what: 'role', id: b.id, role: 'mod' })).kind, 'bad'); assert.equal((await act(m, { what: 'mute', id: m2.id, mins: 10 })).kind, 'bad'); assert.equal((await act(m, { what: 'ban', id: owner.id, mins: 10, note: 'coup' })).kind, 'bad'); assert.equal((await act(m, { what: 'link', id: b.id })).kind, 'bad'); assert.equal((await act(m, { what: 'constructor', id: b.id })).kind, 'bad');
   const w = b.wait(notice); await act(m, { what: 'warn', id: b.id, note: 'Please stop shouting' }); assert.equal((await w).text, 'Please stop shouting');
   await act(m, { what: 'mute', id: b.id, mins: 10 }); assert.match((await b.ask({ t: 'chat', text: 'hey' }, bad)).text, /muted/); await act(m, { what: 'unmute', id: b.id }); await b.ask({ t: 'chat', text: 'hey' }, 'chat');
@@ -63,7 +63,7 @@ test('moderators: warn, mute, rename, remove; never each other, and only the own
   const gone = b.closed; await act(m, { what: 'ban', id: b.id, mins: 60, note: 'Kept shouting' }); assert.equal(await gone, 4001); const l = await c.post('/api/login', { username: 'trouble', password: 'correct horse' }); assert.equal(l.status, 400); assert.match(l.body.error, /Kept shouting/); await assert.rejects(new Client(c.base, b.cookie).open, /401/);
   await act(m, { what: 'unban', id: b.id }); assert.equal((await c.post('/api/login', { username: 'trouble', password: 'correct horse' })).status, 200);
   const f = await m.ask({ t: 'modFind', q: 'Calm' }, 'found'); assert.equal(f.list[0].id, b.id); assert.ok(f.list[0].history.length >= 5); assert.ok(!('pass' in f.list[0]) && !('email' in f.list[0])); assert.equal((await m.ask({ t: 'modFind', q: '%' }, 'found')).list.length, 0);
-  const link = await owner.ask({ t: 'modAct', what: 'link', id: b.id }, 'link'); assert.equal((await c.post('/api/reset', { token: link.path.split('=')[1], password: 'fresh password' })).status, 200); await m.close(); await m2.close();
+  const link = await owner.ask({ t: 'modAct', what: 'link', id: b.id, note: 'Forgot it' }, 'link'); assert.equal((await c.post('/api/reset', { token: link.path.split('=')[1], password: 'fresh password' })).status, 200); await m.close(); await m2.close();
 });
 test('word list: hidden in chat, refused in names; the owner writes the rules', async () => {
   const a = await enter(c, 'talker', 'Tal Ker'); await a.ask({ t: 'cityRules', rules: ['x'], words: [], minAge: 18 }, bad); const r = a.wait('rules'); owner.send({ t: 'cityRules', rules: ['Be nice', ''], words: ['Turnip', '('], minAge: 16 }); assert.deepEqual((await r).rules, ['Be nice']);
