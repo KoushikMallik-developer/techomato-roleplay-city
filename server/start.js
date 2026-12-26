@@ -29,4 +29,6 @@ function openDoors() {
 }
 const lan = Object.values(os.networkInterfaces()).flat().find((n) => n && n.family === 'IPv4' && !n.internal);
 console.log(`\n  Techomato Citizens is open\n\n  On this computer:   http://localhost:${port}${lan ? `\n  On your network:    http://${lan.address}:${port}` : ''}\n  City records:       ${app.db.kind === 'postgres' ? 'PostgreSQL' : 'the data folder'}${doors ? `\n  Doors:              ${doors}` : ''}\n\n  Press Ctrl+C to close the city.\n`);
+// a fault nobody caught: what the players did is saved before the program ends, so it can start again
+process.on('uncaughtException', (e) => { console.error('The city stopped because of a fault:', e); if (closing) process.exit(1); closing = true; setTimeout(() => process.exit(1), 8000).unref(); for (const w of Object.values(cluster.workers || {})) w.process.kill(); Promise.resolve(app?.close()).catch(() => {}).finally(() => process.exit(1)); });
 for (const s of ['SIGINT', 'SIGTERM']) process.on(s, async () => { if (closing) return; closing = true; console.log('Saving the city...'); for (const w of Object.values(cluster.workers || {})) w.process.kill(); await app.close().catch((e) => console.error(e)); process.exit(0); });
