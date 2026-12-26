@@ -1,6 +1,6 @@
 // Where the city ends: hills behind a wall in the north and west, a seafront with a pier in the south, a beach in the east.
 // The last road, its pavement and everything beyond it move outwards when the city grows by a ring.
-import { P, INNER, WALK, ROAD_HALF, LAND, blockPlan, solidOf, setBeyond, hash2 } from './city.js';
+import { inCell, CELLS, P, INNER, WALK, ROAD_HALF, LAND, blockPlan, solidOf, setBeyond, hash2 } from './city.js';
 
 export const edgeOf = (R) => (R + 0.5) * P; // the centre line of the last road
 export const SHORE = {
@@ -18,6 +18,7 @@ export const spotAt = (side, R, a, d) => { const o = edgeOf(R) + d; return side 
 
 // the closest place to (x, z) that a player may be in a city of R rings
 export function hold(x, z, R, drive = false) {
+  if (inCell(x, z)) { const i = Math.round(x / P) * P, j = CELLS.j * P; return [Math.max(i - 40, Math.min(i + 40, x)), Math.max(j - 40, Math.min(j + 40, z))]; }
   const e = edgeOf(R); if (drive) { const m = e + S.drive; return [Math.max(-m, Math.min(m, x)), Math.max(-m, Math.min(m, z))]; }
   const lo = -e - S.wall + 0.45, hi = e + S.quay - 0.45, X = Math.max(lo, Math.min(hi, x)), Z = Math.max(lo, Math.min(hi, z));
   if (z > hi && Math.abs(x) < S.pier.head + 2) { const half = z > e + S.pier.neck - 0.4 ? S.pier.head : S.pier.half; return [Math.max(-half + 0.4, Math.min(half - 0.4, x)), Math.min(e + S.pier.to - 0.4, z)]; }
@@ -26,12 +27,13 @@ export function hold(x, z, R, drive = false) {
 }
 // how high the ground is outside the last road; null inside the city
 export function groundAt(x, z, R) {
+  if (inCell(x, z)) return LAND;
   const e = edgeOf(R), dx = Math.abs(x) - e, dz = Math.abs(z) - e, d = Math.max(dx, dz); if (d < -ROAD_HALF) return null; if (d < ROAD_HALF) return d < 0 ? null : 0;
   if (x - e > S.quay && dz < S.quay) return sandY(x - e);
   return LAND;
 }
 export const sandY = (d) => LAND - 0.5 - (Math.max(0, d - S.quay) * 0.95) / (S.sand - S.quay);
-export function nameAt(x, z, R) { const e = edgeOf(R) + ROAD_HALF; if (Math.abs(x) <= e && Math.abs(z) <= e) return null; if (x > e && x - e > z - e && Math.abs(z) <= e) return x > e + 15 ? 'City Beach' : 'Beach Promenade'; if (z > e) return Math.abs(x) < S.pier.head && z > e + 15 ? 'City Pier' : 'Seafront'; return z < -e ? 'Hill Road, north' : 'Hill Road, west'; }
+export function nameAt(x, z, R) { if (inCell(x, z)) return null; const e = edgeOf(R) + ROAD_HALF; if (Math.abs(x) <= e && Math.abs(z) <= e) return null; if (x > e && x - e > z - e && Math.abs(z) <= e) return x > e + 15 ? 'City Beach' : 'Beach Promenade'; if (z > e) return Math.abs(x) < S.pier.head && z > e + 15 ? 'City Pier' : 'Seafront'; return z < -e ? 'Hill Road, north' : 'Hill Road, west'; }
 
 // one stretch of the edge, as long as a block. It looks like a block plan, so the same code draws and bumps into it
 const cache = new Map();
@@ -61,8 +63,8 @@ export function edgePlan(i, j, R) {
   cache.set(key, plan); return plan;
 }
 // what stands in square (i, j) of a city with R rings: a block, or a stretch of the edge
-export const planAt = (i, j, R) => (R && Math.max(Math.abs(i), Math.abs(j)) > R ? edgePlan(i, j, R) : blockPlan(i, j));
+export const planAt = (i, j, R) => (R && j !== CELLS.j && Math.max(Math.abs(i), Math.abs(j)) > R ? edgePlan(i, j, R) : blockPlan(i, j));
 // tells the ground and the street names where the city ends. Only the browser does this: it shows one city, the server may run several
 let rings = 0;
 export const here = () => rings;
-export function setEdge(R) { rings = R; setBeyond(R ? { land: (x, z) => groundAt(x, z, R), name: (x, z) => nameAt(x, z, R), out: (x, z) => Math.max(Math.abs(x), Math.abs(z)) > edgeOf(R) } : null); }
+export function setEdge(R) { rings = R; setBeyond(R ? { land: (x, z) => groundAt(x, z, R), name: (x, z) => nameAt(x, z, R), out: (x, z) => !inCell(x, z) && Math.max(Math.abs(x), Math.abs(z)) > edgeOf(R) } : null); }

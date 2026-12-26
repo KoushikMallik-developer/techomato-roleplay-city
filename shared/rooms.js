@@ -1,16 +1,9 @@
 // The insides of the public buildings: rooms, furniture and the spots where something happens. All in metres from the middle of the building, the street door on +z.
 import { sizeOf, isFree } from './fittings.js';
 
-const OAK = 'floor_oak';
-export const WALL = 0.3; // thickness of an outside wall
-// a wall line with openings: gaps are [from, to] along it
-const wallX = (z, x0, x1, ...gaps) => split(x0, x1, gaps).map(([a, b]) => [a, z, b, z]);
-const wallZ = (x, z0, z1, ...gaps) => split(z0, z1, gaps).map(([a, b]) => [x, a, x, b]);
-function split(a, b, gaps) { const out = []; let k = a; for (const [g0, g1] of gaps.sort((p, q) => p[0] - q[0])) { if (g0 > k) out.push([k, g0]); k = g1; } if (k < b) out.push([k, b]); return out; }
-const row = (t, n, x, z, dx, dz, r = 0, o) => Array.from({ length: n }, (_, k) => ({ t, x: x + dx * k, z: z + dz * k, r, ...o }));
-const one = (t, x, z, r = 0, o) => ({ t, x, z, r, ...o });
-const palms = (...q) => q.map(([x, z]) => one('palm', x, z)), posters = (x, r, ...q) => q.map(([z, c]) => (r % 2 ? one('poster', x, z, r, { c }) : one('poster', z, x, r, { c })));
-const lamps = (xs, zs) => xs.flatMap((x) => zs.map((z) => [x, z]));
+import { OAK, WALL, wallX, wallZ, row, one, palms, posters, lamps } from './roomkit.js';
+import { LOBBIES } from './lobbies.js';
+export { WALL };
 
 const hospital = () => ({
   h: 3.2, front: [[-28.5, -22.6, 0.8, 2.8], [-16.4, -13, 0.8, 2.8], [-10.6, -3.6, 0.25, 2.9], [3.6, 10.6, 0.25, 2.9], [13, 28.5, 0.8, 2.8]], door: { x: 0, w: 6, h: 2.9 }, floor: 'floor_slab', tone: '#dfe8e8', wall: ['wall_plaster_white', '#f4f8f7'], trim: '#c8381f', wains: ['paint', '#8fb9ba'], ceil: 'tile', zones: [['slab', '#8fb3b8', -20.9, 0, 17.4, 27.2], ['slab', '#a9c4bb', 20.9, 6.3, 17.4, 14.5]], feature: [[0, 0.08, 8.4, 0, OAK, '#ffffff']],
@@ -98,13 +91,14 @@ const station = () => ({
 const club = () => ({
   h: 3.2, front: [[-18.6, -2.6, 0.8, 2.7], [2.6, 18.6, 0.8, 2.7]], door: { x: 0, w: 3, h: 2.6 }, floor: 'floor_oak', wall: ['wall_plaster_white', '#f7f8ee'], trim: '#3a7a3f', wains: ['timber_planks', '#c9a27c'], ceil: 'beams', feature: [[0, -4.62, 5.4, 0, 'paint', '#2f5a34']], zones: [['slab', '#4a5a50', -15.6, 1.6, 7.6, 5.4], ['slab', '#4a5a50', 15.6, 1.6, 7.6, 5.4]], walls: [], items: [one('counter_long', 0, -2.6), one('trophies', -4, -4.4), one('trophies', 4, -4.4), ...row('locker', 5, -17, -4.3, 1.6, 0), ...row('locker', 5, 10, -4.3, 1.6, 0), one('benchgym', -13.6, -1), one('benchgym', 13.6, -1), one('lounge', 7.4, 2, 0, { c: 3 }), one('pool_table', -7.4, 1.8), one('treadmill', -17.6, 2.4), one('treadmill', -16, 2.4), one('weights', 16.6, 2.2), one('watercooler', -9, -4.2), one('vending', 8.6, -4.1, 0, { c: 2 }), one('doormat', 0, 3.8), ...palms([-3.2, 4], [3.2, 4], [19, 4], [-19, 4]), one('wallbanner', -6.6, -4.6, 0, { c: 2 }), one('wallbanner', 6.6, -4.6, 0, { c: 3 }), ...posters(-19.6, 1, [-2, 1], [0.4, 3]), ...posters(19.6, 3, [-2, 2], [0.4, 0]), one('pendants', 0, -2.2, 0, { c: 3.2 })], lamps: lamps([-12, 0, 12], [0]), signs: [['CITY SPORTS CLUB', 0, 2.6, -4.6, 0, 0.36]], spots: { duty: [0, -1.2] },
 });
-export const ROOMS = { hospital, police, cityhall, fire, roads, dealer, shop, bank, school, works, club, station };
+export const ROOMS = { hospital, police, cityhall, fire, roads, dealer, shop, bank, school, works, club, station, ...LOBBIES };
 
 // everything solid and everything to stand on in a building with an inside, in world coordinates
 export function roomShape(b, r, LAND) {
   const X = b.x, Z = b.z, W = b.w / 2, D = b.d / 2, Y = r.base || 0, top = LAND + Y + r.h, out = [], box = (x0, z0, x1, z1, y0, y1, o) => out.push({ x0: X + Math.min(x0, x1), x1: X + Math.max(x0, x1), z0: Z + Math.min(z0, z1), z1: Z + Math.max(z0, z1), y0, y1, ...o }), t = WALL, d = r.door;
   box(-W, -D, W, -D + t, 0, b.h); box(-W, -D, -W + t, D, 0, b.h); box(W - t, -D, W, D, 0, b.h); box(-W, D - t, d.x - d.w / 2, D, 0, b.h); box(d.x + d.w / 2, D - t, W, D, 0, b.h); box(-W, -D, W, D, top, b.h);
   box(d.x - d.w / 2, D - t, d.x + d.w / 2, D, LAND + Y + d.h, b.h); box(d.x - d.w / 2, D - 1.2, d.x + d.w / 2, D + 0.3, LAND + Y, LAND + Y + 1.6, { low: true, carOnly: true }); // cars stay outside
+  if (r.shut) box(d.x - d.w / 2, D - t, d.x + d.w / 2, D, 0, b.h);
   for (const [x0, z0, x1, z1] of r.walls) box(x0 - (x0 === x1 ? 0.08 : 0), z0 - (z0 === z1 ? 0.08 : 0), x1 + (x0 === x1 ? 0.08 : 0), z1 + (z0 === z1 ? 0.08 : 0), LAND + Y, top);
   const thing = (q, [w, dd, h]) => { const [a, c] = q.r % 2 ? [dd, w] : [w, dd]; box(q.x - a / 2, q.z - c / 2, q.x + a / 2, q.z + c / 2, LAND + Y, LAND + Y + h, { low: h < 1.7 }); };
   for (const q of r.items) if (!isFree(q.t)) thing(q, sizeOf(q.t)); for (const q of r.block || []) thing(q, q.size);

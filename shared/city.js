@@ -21,6 +21,9 @@ export const hash2 = (a, b, s = 0) => {
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 };
 
+// rooms that exist once and are used by many, each in their own dimension: they stand far outside the city, one per block along x
+export const CELLS = { j: 64, 2: { room: 'hallway', w: 12, d: 4.6 } };
+export const inCell = (x, z) => Math.abs(z - CELLS.j * P) < P / 2;
 const CORE = {
   '0,0': 'cityhall', '0,-1': 'hospital', '1,0': 'police', '-1,0': 'roads', '1,-1': 'fire',
   '-1,-1': 'market', '0,1': 'park', '-1,1': 'dealer', '1,1': 'bank', '-2,-2': 'school', '2,2': 'sports', '-2,2': 'works', '2,-2': 'station',
@@ -30,6 +33,7 @@ export const BLOCK_NAMES = {
   market: 'Market Row', park: 'Central Park', dealer: 'Motor House', offices: 'Business District', bank: 'City Bank', school: 'City School', sports: 'Sports Ground', works: 'Water & Power Works', station: 'Bus & Taxi Station', garden: 'Neighbourhood Garden', homes: 'Homes',
 };
 export function blockType(i, j) {
+  if (j === CELLS.j) return 'cell';
   const c = CORE[`${i},${j}`];
   if (c) return c;
   const r = Math.max(Math.abs(i), Math.abs(j));
@@ -107,7 +111,7 @@ export const avenueName = (n) => `${AVENUES[wrap(n + 5, AVENUES.length)]} Avenue
 export const nodePos = (n) => (n + 0.5) * P; // junction n on either axis
 export const nearNode = (v) => Math.round(v / P - 0.5);
 export function placeName(x, z) {
-  const b = beyond?.name(x, z); if (b) return b;
+  if (inCell(x, z)) return ''; const b = beyond?.name(x, z); if (b) return b;
   const i = Math.round(x / P), j = Math.round(z / P);
   const dx = Math.abs(x - i * P), dz = Math.abs(z - j * P);
   if (dx <= INNER && dz <= INNER) {
@@ -141,6 +145,7 @@ export function blockPlan(i, j) {
   const key = `${i},${j}`;
   if (cache.has(key)) return cache.get(key);
   const type = blockType(i, j), cx = i * P, cz = j * P;
+  if (type === 'cell') { const c = CELLS[i], q = c && { style: 'cell', x: cx, z: cz, floors: 1, fh: 3.6, h: 3.6, ...c, inside: ROOMS[c.room]() }, plan = { i, j, type, x: cx, z: cz, name: '', buildings: q ? [q] : [], trees: [], pave: [], props: [], lamps: [], solid: q ? roomShape(q, q.inside, LAND) : [], decks: [] }; cache.set(key, plan); return plan; }
   const b = [], trees = [], pave = [], props = [], decks = [], posts = [];
   const B = (style, x, z, w, d, floors, o = {}) => b.push({ style, x: cx + x, z: cz + z, w, d, floors, fh: o.fh || 3.6, h: floors * (o.fh || 3.6) + (o.parapet ?? 0.8), ...o });
   const T = (x, z, s = 1, k = 0) => trees.push({ x: cx + x, z: cz + z, s, k });
@@ -175,14 +180,17 @@ export function blockPlan(i, j) {
     for (const [x, z, r, c] of [[-12.5, -6.4, 0, '#2f7a43'], [-12.5, -1.4, 2, '#c8381f'], [12.5, -6.4, 0, '#b8730a'], [12.5, -1.4, 2, '#1f6fa8'], [37, -7, 3, '#7a2a5a'], [-37.4, -2, 1, '#2f7a43']]) Pr('stall', x, z, r, { c }); for (const x of [-25, 0, 25]) Pr('garland', x, -4, 0, { w: 24, d: 14 }); for (const x of [-37.6, 37.6]) { T(x, 12, 0.8, 1); T(x, -20, 0.8, 1); Pr('globe', x, 4); } for (const x of [-12.5, 12.5]) { Pr('bed', x, -14, 0, { w: 1.6, d: 5 }); Pr('bin', x, -10.4); Pr('crates', x, 6.4); Pr('bikes', x, 13, 1); } Pr('kiosk', -35, 26.5, 0); Pr('board', 36, 38, 0); Many('bollard', 7, -9, 39, 3, 0); Lawn(0, -35.5, 76, 6, 'n'); for (let k = 0; k < 6; k++) T(-33 + k * 13, -35.5, 0.85, k % 2); Pr('postbox', 14.6, 21.4);
   } else if (type === 'dealer') {
     Pv(0, 0, 80, 80, 'pave_slab'); Pv(29, 22, 16, 36, 'road'); B('showroom', 0, -18, 58, 24, 1, { room: 'dealer', sign: 'MOTOR HOUSE', mat: 'wall_concrete', fh: 6.5, accent: '#c8381f' });
-    ['sedan', 'suv', 'coupe', 'hatch'].forEach((v, k) => Pr('showcar', -24 + k * 16, 12, 0, { v, c: k })); for (let k = 0; k < 4; k++) { T(-32 + k * 12, 34, 0.85, k % 2); } Lawn(-10, 34, 56, 9, 's'); Bed(-10, 25, 30, 2.4); for (const x of [-32, -16, 0, 16]) Pr('globe', x, 4.4); Pr('bays', 29, 25, 0, { n: 2, w: 6 }); for (let k = 0; k < 3; k++) Pr('banner', -28 + k * 18, 28.6, 0, { c: ['#c8381f', '#23272c', '#c8381f'][k] }); Lawn(0, -35, 70, 8, 'n'); for (let k = 0; k < 6; k++) T(-30 + k * 12, -35, 0.9, k % 2); Pr('bench', -34, 8, 1); Pr('bin', -34, 10); for (const [x, z, c] of [[35, 8, 2], [35, 12, 3]]) Pr('parked', x, z, 1, { v: c === 2 ? 'hatch' : 'sedan', c });
+    ['sedan', 'suv', 'coupe', 'hatch'].forEach((v, k) => Pr('showcar', -24 + k * 16, 12, 0, { v, c: k })); B('store', -30, 31, 16, 14, 1, { room: 'gunshop', sign: 'SHERGARH ARMS', mat: 'wall_brick_dark', accent: '#2f3b2a', fh: 4.6, seed: 0 }); B('store', -11, 31, 18, 14, 1, { room: 'store', sign: 'CHANDNI GENERAL STORE', mat: 'wall_plaster_clay', accent: '#c0392b', fh: 4.8, seed: 1 }); B('store', 13, 31, 16, 13, 1, { room: 'agency', sign: 'NAYA GHAR ESTATES', mat: 'wall_plaster_white', accent: '#1f6f6a', fh: 4.6, seed: 2 }); for (const [x, w] of [[-21, 1.2], [1.5, 4]]) { Bed(x, 29, w, 8); T(x, 31, 0.6, 1); } for (const x of [-32, -16, 0, 16]) Pr('globe', x, 4.4); Pr('bays', 29, 25, 0, { n: 2, w: 6 }); for (let k = 0; k < 3; k++) Pr('banner', -28 + k * 18, 19.4, 0, { c: ['#c8381f', '#23272c', '#c8381f'][k] }); Lawn(0, -35, 70, 8, 'n'); for (let k = 0; k < 6; k++) T(-30 + k * 12, -35, 0.9, k % 2); Pr('bench', -34, 8, 1); Pr('bin', -34, 10); for (const [x, z, c] of [[35, 8, 2], [35, 12, 3]]) Pr('parked', x, z, 1, { v: c === 2 ? 'hatch' : 'sedan', c });
+  } else if (i === 3 && j === -4) { // the federal office, with its own car park, and two office towers behind it
+    Pv(0, 0, 80, 80, 'pave_slab'); Pv(-20, 36, 6, 8, 'pave_bond'); Pv(21, 20, 34, 40, 'road'); Pv(0, -5, 80, 7, 'pave_bond'); B('bureau', -20, 17, 32, 28, 6, { room: 'fbi', sign: 'FBI', mat: 'wall_concrete', accent: '#141f36', fh: 3.8 }); B('glass', -20, -23, 32, 28, 15, { seed: 0 }); B('flats', 20, -23, 30, 28, 11, { mat: 'wall_brick_white', seed: 1 });
+    Pr('bays', 13, 13, 0, { n: 3, w: 6 }); Pr('bays', 27, 13, 0, { n: 3, w: 6 }); Pr('arrow', 21, 34); for (const x of [-33, -27, -13, -7]) Pr('globe', x, 35.6); Pr('flag', -30, 34.4); Pr('flag', -10, 34.4); Many('bollard', 6, -25, 39, 2, 0); Bed(-34, 37.5, 10, 2); Bed(-6, 37.5, 8, 2); for (const [x, z, q] of [[-37.6, 30, 1], [-37.6, 16, 0], [-37.6, 4, 1], [1.4, 30, 1], [1.4, 16, 0]]) T(x, z, 0.9, q); Pr('bench', -4, -5, 0); Pr('bench', 6, -5, 0); Pr('bin', 1, -5); Lawn(0, -38, 76, 3, '');
   } else if (type === 'offices') {
     Pv(0, 0, 80, 80, 'pave_slab'); Pv(0, 0, 8, 80, 'pave_bond'); Pv(0, -1, 80, 7, 'pave_bond'); const far = Math.abs(i) > 1; const r = (n) => hash2(i, j, n);
     const mats = ['wall_concrete', 'wall_brick_red', 'wall_stone', 'wall_plaster_clay', 'wall_brick_white'];
     [[-20, -20], [20, -20], [-20, 18], [20, 18]].forEach(([x, z], k) => B(r(k + 40) < 0.5 ? 'glass' : 'flats', x, z, 26 + Math.floor(r(k) * 4) * 2, 24 + Math.floor(r(k + 9) * 3) * 2, (far ? 9 : 6) + Math.floor(r(k + 20) * (far ? 9 : 6)), { mat: mats[Math.floor(r(k + 30) * mats.length)], seed: k }));
     for (const z of [-30, -15, 15, 30]) { T(0, z, 0.9, 1); Bed(0, z, 2.6, 5); Pr('bench', 0, z + (z > 0 ? 3.6 : -3.6), z > 0 ? 0 : 2); } Pr('statue', 0, -1, 0, { v: 4 }); for (const x of [-30, -12, 12, 30]) Pr('globe', x, 1.6); for (const s of [-1, 1]) { Bed(s * 26, 0.4, 5, 1.8); Pr('bikes', s * 38, 2, 1); Pr('bin', s * 9, 37); T(s * 38, -8, 0.8, 0); Pr('cafe', s * 9.5, 36.2, 0, { c: '#2f5d3a' }); } Pr('kiosk', 36.5, 37.4, 0); Pr('postbox', -36, 38); Pr('board', 3.2, 38, 0);
   } else if (type === 'bank') {
-    Pv(0, 0, 80, 80, 'pave_slab'); Pv(0, 18, 15, 44, 'pave_sett'); Pv(0, 18, 11, 44, 'pave_bond'); B('office', 0, -20, 46, 26, 3, { room: 'bank', sign: 'CITY BANK', mat: 'wall_stone', accent: '#1b5a4b' }); B('glass', -22, 20, 28, 26, 9, { seed: 1 }); B('flats', 22, 20, 28, 26, 7, { mat: 'wall_brick_red', seed: 2 });
+    Pv(0, 0, 80, 80, 'pave_slab'); Pv(0, 18, 15, 44, 'pave_sett'); Pv(0, 18, 11, 44, 'pave_bond'); B('office', 0, -20, 46, 26, 3, { room: 'bank', sign: 'CITY BANK', mat: 'wall_stone', accent: '#1b5a4b' }); B('hotel', -22, 20, 28, 26, 9, { room: 'hotel', sign: 'NEELKAMAL HOTEL', mat: 'wall_brick_white', accent: '#8c3b2e', fh: 3.7 }); B('heights', 22, 20, 28, 26, 13, { room: 'flats', sign: 'SURYA HEIGHTS', mat: 'wall_plaster_white', accent: '#2f5d6a', fh: 3.4 });
     for (const s of [-1, 1]) { T(s * 30, 1.5, 0.9, 1); Bed(s * 21, 1.6, 12, 2.4); Pr('globe', s * 6.6, 1); Pr('globe', s * 6.6, 30); Pr('bench', s * 10, 3.4, 0); Pr('bench', s * 6.4, 18, s > 0 ? 3 : 1); T(s * 31, -20, 0.95, 0); Lawn(s * 32, -20, 13, 28, s > 0 ? 'e' : 'w'); Pr('bikes', s * 14, 36.5, 0); Pr('bin', s * 9.4, 35.6); } Pr('fountain', 0, 18); Many('bollard', 5, -4, 39, 2, 0); Lawn(0, -36.6, 76, 5, 'n');
   } else if (type === 'school') {
     Pv(0, 0, 80, 80, 'pave_bond'); Pv(27, -1, 26, 14, 'road'); B('office', 0, -20, 56, 24, 2, { room: 'school', sign: 'CITY SCHOOL', mat: 'wall_brick_red', accent: '#b8730a' }); Pv(-20, 18, 30, 26, 'court'); Pr('hoop', -20, 6, 0); Pr('hoop', -20, 30, 2); Pr('flag', 9, -2);
@@ -237,6 +245,9 @@ export const PLACES = {
   dealer: { ...spots(-1, 1, 'dealer'), garage: [at(-1, 1, 26, 25), at(-1, 1, 32, 25)] },
   bank: spots(1, 1, 'bank'), school: { ...spots(-2, -2, 'school'), garage: [at(-2, -2, 24, 4), at(-2, -2, 30, 4)] }, sports: { ...spots(2, 2, 'club') }, utility: { ...spots(-2, 2, 'works'), garage: [0, 1, 2].map((k) => at(-2, 2, 2 + k * 5, -8)) },
   transport: { ...spots(2, -2, 'station'), garage: [-26, -19, -12, -5].map((k) => at(2, -2, k, 16)), rank: [6, 12, 18, 24, 30].map((k) => at(2, -2, k, 12)) },
+  hotel: spots(1, 1, 'hotel'), agency: spots(-1, 1, 'agency'), store: spots(-1, 1, 'store'), gunshop: spots(-1, 1, 'gunshop'),
+  fbi: { ...spots(3, -4, 'fbi'), garage: [at(3, -4, 9, 13), at(3, -4, 15, 13), at(3, -4, 23, 13), at(3, -4, 29, 13)] },
+  flats: { ...spots(1, 1, 'flats'), floors: 12, hall: (() => { const b = blockPlan(2, CELLS.j).buildings[0], to = ([x, z]) => ({ x: b.x + x, z: b.z + z, h: 0 }); return { lift: { ...to(b.inside.spots.lift), h: Math.PI / 2 }, doors: b.inside.spots.doors.map(to) }; })() },
   hospitalBed: at(0, -1, -12, 4),
 };
 export function landY(x, z) { const b = beyond?.land(x, z); if (b !== undefined && b !== null) return b; const dx = Math.abs(x - Math.round(x / P) * P), dz = Math.abs(z - Math.round(z / P) * P), e = INNER + WALK; return dx < e && dz < e ? LAND : 0; }

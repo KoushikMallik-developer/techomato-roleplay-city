@@ -1,6 +1,6 @@
 // The ground, roads, buildings, trees, lamps and traffic lights, one block at a time around the player.
 import * as THREE from 'three';
-import { P, ROAD_HALF, WALK, INNER, LAND, LANE, SIDE, PLOT, blockPlan, plotsOfBlock, plotInfo, nodePos, signal, hash2 } from '../../../shared/city.js';
+import { P, ROAD_HALF, WALK, INNER, LAND, LANE, SIDE, PLOT, blockPlan, plotsOfBlock, plotInfo, nodePos, signal, hash2, CELLS } from '../../../shared/city.js';
 import { CAR_COLORS } from '../../../shared/catalog.js';
 import { Kit } from './kit.js';
 import { drawBuilding } from './buildings.js';
@@ -104,7 +104,7 @@ export class CityView {
   // max: build up to this many blocks at once, right now (while loading)
   update(x, z, max = 0, go = null) {
     this.at.x = x; this.at.z = z; const R = this.radius, want = new Map();
-    for (const [px, pz] of go ? [[x, z], go] : [[x, z]]) { const ci = Math.round(px / P), cj = Math.round(pz / P); for (let i = ci - R; i <= ci + R; i++) for (let j = cj - R; j <= cj + R; j++) if (Math.max(Math.abs(i), Math.abs(j)) <= this.rings + 1) want.set(`${i},${j}`, [i, j]); }
+    for (const [px, pz] of go ? [[x, z], go] : [[x, z]]) { const ci = Math.round(px / P), cj = Math.round(pz / P); for (let i = ci - R; i <= ci + R; i++) for (let j = cj - R; j <= cj + R; j++) if (Math.max(Math.abs(i), Math.abs(j)) <= this.rings + 1 || (j === CELLS.j && i === ci)) want.set(`${i},${j}`, [i, j]); }
     for (const [k, [i, j]] of want) if (!this.blocks.has(k) && !this.jobs.has(k)) this.jobs.add(k, this.making(i, j), () => Math.hypot(i * P - this.at.x, j * P - this.at.z));
     const far = (i, j) => [[x, z], ...(go ? [go] : [])].every(([a, b]) => Math.max(Math.abs(i - Math.round(a / P)), Math.abs(j - Math.round(b / P))) > R + 1);
     for (const [k, b] of this.blocks) if (far(b.i, b.j)) { this.remove(k); break; } // one a frame
@@ -115,9 +115,9 @@ export class CityView {
   }
   // one block, in small steps: shapes first, then mesh by mesh into the scene
   *making(i, j) {
-    const edge = Math.max(Math.abs(i), Math.abs(j)) > this.rings, plan = edge ? edgePlan(i, j, this.rings) : blockPlan(i, j), g = new THREE.Group(), k = Object.assign(new Kit(), { lite: this.lite }), keep = { mats: this.mats, cars: this.cars, flags: [], fountains: [], extraTrees: [] }, inner = new THREE.Group(); let done = false; yield;
+    const cell = j === CELLS.j, edge = !cell && Math.max(Math.abs(i), Math.abs(j)) > this.rings, plan = edge ? edgePlan(i, j, this.rings) : blockPlan(i, j), g = new THREE.Group(), k = Object.assign(new Kit(), { lite: this.lite }), keep = { mats: this.mats, cars: this.cars, flags: [], fountains: [], extraTrees: [] }, inner = new THREE.Group(); let done = false; yield;
     try {
-      if (edge) drawEdge(k, plan, this.rings, bench); else ground(k, plan); yield; lamps(k, plan); yield* props(k, plan, keep, inner); yield; yield* fences(k, plan); for (const b of plan.buildings) { yield; k.at(b.x, 0, b.z); footShade(k, b, LAND + 0.075); drawBuilding(k, b, inner, this.mats); }
+      if (edge) drawEdge(k, plan, this.rings, bench); else if (!cell) ground(k, plan); yield; lamps(k, plan); yield* props(k, plan, keep, inner); yield; yield* fences(k, plan); for (const b of plan.buildings) { yield; if (cell) continue; k.at(b.x, 0, b.z); footShade(k, b, LAND + 0.075); drawBuilding(k, b, inner, this.mats); }
       yield; const parts = []; for (const m of k.pieces(this.mats, { noCast: ['asphalt', 'road', 'paving', 'pave_bond', 'pave_slab', 'pave_sett', 'line', 'glow', 'glass', 'glassLit', 'win', 'pane', 'shade', 'water'] })) { parts.push(m); yield; }
       const wood = this.trees.plant([...plan.trees.map((t) => ({ ...t, y: LAND })), ...keep.extraTrees], true); yield;
       let wild = null; if (plan.type === 'homes') { wild = wildPlots(this.mats, plotsOfBlock(i, j).map((n) => plotInfo(n)), PLOT.w, PLOT.d, LAND + 0.01, this.lite); for (const n of plotsOfBlock(i, j)) if (this.built?.has(n)) wild.userData.show(n, false); yield; }
