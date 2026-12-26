@@ -1,5 +1,6 @@
 // The live city. The server owns everything that matters: who is where, what they own, which jobs are open and what they pay.
-import { P, INNER, LANE, ROAD_HALF, PLACES, SPAWN, nodePos, nearNode, plotInfo, plotGate, plotAt, blockPlan, blockType, ringsFor, placeName } from '../shared/city.js';
+import { P, INNER, LANE, ROAD_HALF, PLACES, SPAWN, nodePos, nearNode, plotInfo, plotGate, plotAt, blockPlan, blockType, ringsFor, busyRings, placeName } from '../shared/city.js';
+import { hold } from '../shared/edge.js';
 import { DEPTS, TASKS, carOf, DESK_PAY, FEES, EMOTES, RULES, rankOf } from '../shared/jobs.js';
 import { COUNCIL, fineFor } from '../shared/government.js';
 import { WEARS, slowOf } from '../shared/goods.js';
@@ -25,7 +26,7 @@ const CASE_KINDS = ['Building permit', 'Trading licence', 'Residence card', 'Par
 export class Game {
   constructor(db, { log = console.log, traffic = 1, mail } = {}) {
     this.mail = mail instanceof Mailer ? mail : new Mailer(mail); this.conf = { ...DEFAULTS }; this.policy = { ...COUNCIL };
-    Object.assign(this, { db, log, trafficScale: traffic, players: new Map(), cars: new Map(), calls: new Map(), plots: new Map(), broken: new Set(), nextId: 1, tick: 0, spawnAt: {}, pop: 0, rings: 3 });
+    Object.assign(this, { db, log, trafficScale: traffic, players: new Map(), cars: new Map(), calls: new Map(), plots: new Map(), broken: new Set(), nextId: 1, tick: 0, spawnAt: {}, pop: 0, rings: 0, busy: 3 });
     this.traffic = new Traffic(this.broken);
   }
   // every part of the city beyond the basics lives in server/systems and joins in through these hooks
@@ -44,8 +45,8 @@ export class Game {
     const [c] = await this.db.q('SELECT next_citizen, next_plot, treasury FROM city WHERE id = 1');
     this.pop = c.next_citizen - 1; this.plotCount = c.next_plot; this.treasury = c.treasury;
     const rings = ringsFor(this.plotCount);
-    if (rings !== this.rings) { this.rings = rings; this.all({ t: 'city', ...this.cityInfo() }); }
-    this.traffic.resize(Math.round((26 + this.rings * 6) * this.trafficScale), this.rings);
+    if (rings !== this.rings) { this.rings = rings; this.busy = busyRings(this.plotCount); this.all({ t: 'city', ...this.cityInfo() }); for (const p of this.players.values()) this.unstick(p); }
+    this.traffic.resize(Math.round(0.8 * (2 * this.rings + 1) ** 2 * this.trafficScale), this.rings);
   }
   cityInfo() { return { ...this.govInfo(), rings: this.rings, pop: this.pop, treasury: this.treasury, plots: this.plotCount, duty: Object.fromEntries(Object.keys(DEPTS).map((d) => [d, this.onDuty(d).length])) }; }
   get now() { return Date.now() / 1000; }
@@ -72,7 +73,7 @@ export class Game {
     const garage = await this.db.q('SELECT id, type, color, impounded FROM cars WHERE citizen_id = $1 ORDER BY id', [id]);
     const first = c.x === null;
     const p = { id, ws, name: c.name, look: c.look, money: c.money, hp: Math.max(20, c.hp), plot: c.plot, x: first ? SPAWN.x + (Math.random() - 0.5) * 10 : c.x, z: first ? SPAWN.z + Math.random() * 4 : c.z, y: 0, h: 0, a: 'idle', sp: 0, budget: 10, moved: Date.now(), dept: null, done, garage, wanted: Array.isArray(c.wanted) ? c.wanted : [], car: null, seat: 0, task: null, downed: 0, chat: [], queue: Promise.resolve(), fast: 0, seen: Date.now() };
-    await this.hook('join', p, c);
+    this.unstick(p); await this.hook('join', p, c);
     if (this.players.has(id)) await this.leave(this.players.get(id), true); // the same citizen came in twice at once
     this.players.set(id, p); ws.enter?.(id);
     if (id > this.pop) await this.countCity();
@@ -130,13 +131,19 @@ export class Game {
     const vmax = driving ? CAR_SPEC[v.type].vmax * 1.12 * slowOf(v.cond ?? 100) + (v.cond < 30 ? 4 : 0) : FOOT * 1.1;
     // a travel allowance that fills with time: lag is forgiven, teleporting is not
     p.budget = Math.min(p.budget + vmax * dt, vmax * 1.6 + 3);
-    const d = Math.hypot(m.x - p.x, m.z - p.z), edge = (this.rings + 0.5) * P + 40;
-    if (d > p.budget + 0.5 || Math.abs(m.x) > edge || Math.abs(m.z) > edge) { this.send(p, { t: 'fix', x: p.x, y: p.y, z: p.z, h: p.h }); p.fixes = (p.fixes || 0) + 1; return; }
+    const d = Math.hypot(m.x - p.x, m.z - p.z), [ex, ez] = hold(m.x, m.z, this.rings, driving);
+    if (d > p.budget + 0.5 || Math.hypot(m.x - ex, m.z - ez) > 0.6) { this.send(p, { t: 'fix', x: p.x, y: p.y, z: p.z, h: p.h }); p.fixes = (p.fixes || 0) + 1; return; }
     p.budget -= d; if (driving) this.wearDown(v, d * WEARS); p.x = m.x; p.z = m.z; p.h = m.h; p.y = num(m.y) ? Math.max(-1, Math.min(14, m.y)) : 0;
     p.sp = num(m.sp) ? Math.max(-15, Math.min(60, m.sp)) : 0;
     p.a = typeof m.a === 'string' && m.a.length < 10 ? m.a : 'idle';
     if (d > 0.05) p.seen = now;
     if (driving) { v.x = p.x; v.z = p.z; v.h = p.h; v.v = p.sp; v.st = num(m.st) ? Math.max(-1, Math.min(1, m.st)) : 0; v.used = now; v.real = (v.real ?? 0) * 0.7 + (dt > 0.02 ? Math.min(70, d / dt) : 0) * 0.3; }
+  }
+  // someone who left the game where a new street or building stands now is put on the pavement in front of it
+  unstick(p) {
+    if (p.car) return; let [x, z] = hold(p.x, p.z, this.rings); const i = Math.round(x / P), j = Math.round(z / P);
+    if (Math.max(Math.abs(i), Math.abs(j)) <= this.rings && blockPlan(i, j).solid.some((s) => !s.low && !s.carOnly && s.y1 > 1 && x > s.x0 - 0.2 && x < s.x1 + 0.2 && z > s.z0 - 0.2 && z < s.z1 + 0.2)) { const u = x - i * P, v = z - j * P, e = INNER + 1.4; if (Math.abs(u) > Math.abs(v)) x = i * P + Math.sign(u) * e; else z = j * P + (Math.sign(v) || 1) * e; }
+    if (x === p.x && z === p.z) return; if (this.players.get(p.id) === p) this.place(p, x, z, p.h); else { p.x = x; p.z = z; }
   }
   place(p, x, z, h = 0) { if (p.car) this.getOut(p); p.x = x; p.z = z; p.y = 0; p.hold = null; p.h = h; p.budget = 5; this.send(p, { t: 'fix', x, y: 0, z, h, hard: true }); }
 
@@ -186,20 +193,20 @@ export class Game {
   }
   dropTask(p, why) { const c = p.task && this.calls.get(p.task); p.task = null; p.hold = null; if (c) { c.taken = null; c.step = 0; c.hidden = false; c.a = 'idle'; if (c.home) { c.x = c.home.x; c.z = c.home.z; } if (c.legs) { c.leg = 0; c.x = c.legs[0].x; c.z = c.legs[0].z; } if (c.kind === 'parcel') this.endCall(c, why); else this.pushCall(c); } }
   // a random point on the pavement, away from the city centre square
-  pavement() { for (;;) { const R = this.rings, i = Math.floor(Math.random() * (2 * R + 1)) - R, j = Math.floor(Math.random() * (2 * R + 1)) - R, s = Math.random() < 0.5 ? -1 : 1, k = (Math.random() - 0.5) * 2 * (INNER - 6), e = INNER + 1.4; const q = Math.random() < 0.5 ? { x: i * P + k, z: j * P + s * e } : { x: i * P + s * e, z: j * P + k }; if (Math.hypot(q.x, q.z) > 60) return q; } }
-  lanePoint() { for (;;) { const R = this.rings, n = Math.floor(Math.random() * (2 * R)) - R, i = Math.floor(Math.random() * (2 * R + 1)) - R, k = i * P + (Math.random() - 0.5) * 56, o = (Math.random() < 0.5 ? -1 : 1) * LANE, q = Math.random() < 0.5 ? { x: nodePos(n) + o, z: k } : { x: k, z: nodePos(n) + o }; if (![...this.calls.values()].some((c) => dist(c, q) < 25)) return q; } }
+  pavement() { for (;;) { const R = this.busy, i = Math.floor(Math.random() * (2 * R + 1)) - R, j = Math.floor(Math.random() * (2 * R + 1)) - R, s = Math.random() < 0.5 ? -1 : 1, k = (Math.random() - 0.5) * 2 * (INNER - 6), e = INNER + 1.4; const q = Math.random() < 0.5 ? { x: i * P + k, z: j * P + s * e } : { x: i * P + s * e, z: j * P + k }; if (Math.hypot(q.x, q.z) > 60) return q; } }
+  lanePoint() { for (;;) { const R = this.busy, n = Math.floor(Math.random() * (2 * R)) - R, i = Math.floor(Math.random() * (2 * R + 1)) - R, k = i * P + (Math.random() - 0.5) * 56, o = (Math.random() < 0.5 ? -1 : 1) * LANE, q = Math.random() < 0.5 ? { x: nodePos(n) + o, z: k } : { x: k, z: nodePos(n) + o }; if (![...this.calls.values()].some((c) => dist(c, q) < 25)) return q; } }
   makeCall(dept, post = null) {
     for (const s of SYSTEMS) { const c = s.makeCall?.(this, dept, post); if (c) return c; }
     if (dept === 'medical') { const q = this.pavement(); return this.addCall('patient', { ...q, home: q, look: pickOf(LOOKS), a: 'hurt', note: pickOf(['Slipped on the pavement', 'Feeling faint', 'Twisted ankle', 'Hit by a cyclist', 'Chest pain']) }); }
     if (dept === 'police') {
       if (Math.random() < 0.5) { const q = this.pavement(); return this.addCall('thief', { ...q, home: q, look: pickOf(LOOKS), note: pickOf(['Snatched a handbag', 'Shoplifting at the market', 'Stole a bicycle', 'Pickpocket']) }); }
-      const t = pickOf(this.traffic.cars.filter((c) => !c.flag)); if (!t) return null; t.flag = 1; return this.addCall('reckless', { x: t.x, z: t.z, target: t.id, progress: 0, note: 'Speeding and running red lights' });
+      const t = pickOf(this.traffic.cars.filter((c) => !c.flag && Math.max(Math.abs(c.x), Math.abs(c.z)) < (this.busy + 0.5) * P)); if (!t) return null; t.flag = 1; return this.addCall('reckless', { x: t.x, z: t.z, target: t.id, progress: 0, note: 'Speeding and running red lights' });
     }
     if (dept === 'fire') { const spots = []; for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) if (['market', 'offices', 'dealer'].includes(blockType(i, j))) for (const b of blockPlan(i, j).buildings) spots.push({ x: b.x + (Math.random() - 0.5) * b.w * 0.6, z: b.z + b.d / 2 + 0.4 }); const q = pickOf(spots.filter((s) => ![...this.calls.values()].some((c) => dist(c, s) < 20))); return q && this.addCall('blaze', { ...q, note: 'Smoke reported at the front' }); }
     if (dept === 'roads') {
       if (Math.random() < 0.22 && ![...this.calls.values()].some((c) => c.kind === 'bins' && !c.taken)) { const a = this.pavement(), i = Math.round(a.x / P) * P, j = Math.round(a.z / P) * P, e = INNER + 1.3, legs = [[-e, 10], [6, e], [e, -12], [-14, -e]].map(([x, z]) => ({ x: i + x, z: j + z })); return this.addCall('bins', { ...legs[0], legs, leg: 0, note: `${legs.length} bins to empty` }); }
       const k = Math.random();
-      if (k < 0.4) { const R = this.rings, a = Math.floor(Math.random() * 2 * R) - R, b = Math.floor(Math.random() * 2 * R) - R, node = `${a},${b}`; if (this.broken.has(node)) return null; this.broken.add(node); this.all({ t: 'broken', list: [...this.broken] }); return this.addCall('light', { x: nodePos(a) + ROAD_HALF + 1.2, z: nodePos(b) + ROAD_HALF + 1.2, node, note: 'Signal is flashing amber' }); }
+      if (k < 0.4) { const R = this.busy, a = Math.floor(Math.random() * 2 * R) - R, b = Math.floor(Math.random() * 2 * R) - R, node = `${a},${b}`; if (this.broken.has(node)) return null; this.broken.add(node); this.all({ t: 'broken', list: [...this.broken] }); return this.addCall('light', { x: nodePos(a) + ROAD_HALF + 1.2, z: nodePos(b) + ROAD_HALF + 1.2, node, note: 'Signal is flashing amber' }); }
       return this.addCall(k < 0.75 ? 'pothole' : 'debris', { ...this.lanePoint(), note: k < 0.75 ? 'Deep hole in the lane' : 'Boxes fell off a truck' });
     }
     if (dept === 'gov') { const own = [...this.plots.values()].filter((q) => q.pieces?.length > 5), idx = own.length && Math.random() < 0.7 ? pickOf(own).idx : Math.floor(Math.random() * Math.max(this.plotCount, 24)), g = plotGate(idx); return this.addCall('inspect', { ...g, plot: idx, place: plotInfo(idx).address, note: 'Routine safety inspection' }); }

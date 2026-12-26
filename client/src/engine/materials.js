@@ -8,7 +8,7 @@ const SURF = {
   wall_brick_red: [1.5], wall_brick_white: [1.6], wall_concrete: [4], wall_plaster_white: [3, { flat: true }], wall_plaster_clay: [3], wall_stone: [3], wall_oak: [1.6], wall_walnut: [1.6], timber_grey_oak: [1.6],
   fabric_linen: [0.6], fabric_cloth: [0.6, { noRough: true, rough: 0.95, normal: 'fabric_linen_n' }], wall_clay: [3, { noRough: true, rough: 0.95, normal: 'wall_plaster_clay_n' }], timber_planks: [1.6, { noRough: true, rough: 0.85 }], fabric_velvet: [0.6], fabric_leather: [0.8], fabric_boucle: [0.5],
   asphalt: [5, { noRough: true, rough: 0.95, n: 0.7 }], road: [6, { noRough: true, rough: 0.96, normal: 'asphalt_n', n: 0.35 }],
-  pave_bond: [3.2, { noRough: true, rough: 0.9, n: 0.8 }], pave_slab: [3.6, { noRough: true, rough: 0.82, n: 0.7 }], pave_sett: [2.4, { noRough: true, rough: 0.88 }], wall_brick_dark: [1.5, { noRough: true, rough: 0.92 }], paving: [2.4, { noRough: true, rough: 0.88 }], grass: [5, { noRough: true, rough: 1, n: 0.7 }],
+  pave_bond: [3.2, { noRough: true, rough: 0.9, n: 0.8 }], pave_slab: [3.6, { noRough: true, rough: 0.82, n: 0.7 }], pave_sett: [2.4, { noRough: true, rough: 0.88 }], wall_brick_dark: [1.5, { noRough: true, rough: 0.92 }], paving: [2.4, { noRough: true, rough: 0.88 }], sand: [4, { file: 'wall_plaster_white', noRough: true, rough: 1, normal: 'wall_plaster_clay_n', n: 1 }], grass: [5, { noRough: true, rough: 1, n: 0.7 }],
   floor_slab: [2, { file: 'pave_slab', flat: true, noRough: true, rough: 0.32 }],
   roof_clay: [2.4, { noRough: true, rough: 0.85, normal: 'roof_n' }], roof_slate: [2.4, { noRough: true, rough: 0.7, normal: 'roof_n' }], bark: [1, { noRough: true, rough: 1 }],
 };

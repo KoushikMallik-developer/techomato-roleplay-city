@@ -4,10 +4,19 @@ import '@fontsource/bricolage-grotesque/700.css'; import '@fontsource/bricolage-
 import './styles.css';
 import { Game } from './game.js';
 import { state, set, useStore } from './store.js';
+import { opening, askSite } from './opening.js';
 import { Pad, touch, how, coarse } from './input.js';
 import Gate from './ui/Gate.jsx'; import Hud from './ui/Hud.jsx'; import Panels from './ui/Panels.jsx'; import Build from './ui/Build.jsx'; import { Logo } from './ui/parts.jsx'; import { Notices, Announce } from './ui/Safety.jsx';
 
 const MENU = { KeyJ: 'jobs', KeyM: 'map', KeyK: 'wallet', KeyV: 'garage', KeyC: 'city', KeyI: 'bag', KeyP: 'people', KeyX: 'emotes', KeyH: 'help', KeyL: 'phone' };
+// the opening screen: the picture, how far it is, and in plain words why it does not go on
+function Opening({ g, fail, load, link }) {
+  const [t, tick] = useState(0), [fails, setFails] = useState(0), [site, setSite] = useState(null), began = useRef(performance.now()), stuck = link === 'lost' && fails > 1;
+  useEffect(() => { const i = setInterval(() => { tick((n) => n + 1); setFails(g?.net?.tries || 0); }, 500); return () => clearInterval(i); }, [g]);
+  useEffect(() => { if (!stuck) { setSite(null); return; } let on = true; const ask = () => askSite().then((v) => on && setSite(v)); ask(); const i = setInterval(ask, 8000); return () => { on = false; clearInterval(i); }; }, [stuck]);
+  const o = fail ? { bad: true, text: fail } : opening({ link, load, fails, site, secs: (performance.now() - began.current) / 1000 });
+  return <div className="loading" role="status"><Logo size={44} />{!o.bad && <div className="meter"><b style={{ width: `${Math.max(6, load)}%` }} /></div>}<p className={o.bad ? 'why' : ''}>{o.text}</p>{o.more && <p>{o.more}</p>}{o.act && <button className="btn" onClick={() => (o.act === 'door' ? location.reload() : (setSite(null), g?.net?.again()))}>{o.act === 'door' ? 'Go to sign in' : 'Try now'}</button>}</div>;
+}
 function City() {
   const cv = useRef(null), [g, setG] = useState(null), [fail, setFail] = useState(''), load = useStore((s) => s.loading), link = useStore((s) => s.link), build = useStore((s) => s.build), ready = load >= 100;
   useEffect(() => {
@@ -23,7 +32,7 @@ function City() {
   }, []);
   useEffect(() => { if (ready && state.help) set({ panel: 'help', help: false }); }, [ready]);
   return <><canvas ref={cv} className="world" />{g && ready && <><Hud g={g} />{build ? <Build g={g} /> : <Panels g={g} />}<Notices /><Announce /></>}
-    {!ready && <div className="loading"><Logo size={44} />{fail ? <p>{fail}</p> : <><i><b style={{ width: `${Math.max(6, load)}%` }} /></i><p>Opening the city</p></>}</div>}
+    {!ready && link !== 'moved' && <Opening g={g} fail={fail} load={load} link={link} />}
     {ready && link === 'lost' && <div className="lost">Connection lost. Trying again.</div>}{link === 'moved' && <div className="loading"><Logo size={44} /><p>{state.bye}</p><button className="btn" onClick={() => location.reload()}>{/else/.test(state.bye) ? 'Play here instead' : 'Back to the door'}</button></div>}</>;
 }
 const linked = (() => { const m = /^#(reset|verify)=([\w-]{20,100})$/.exec(location.hash); if (m) history.replaceState(null, '', '/'); return m && { kind: m[1], token: m[2] }; })();

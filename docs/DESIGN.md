@@ -8,7 +8,7 @@ A roleplay city where the players are the city. If you call the police, a person
 
 **Citizens.** Sign up with a username and password. The number is given inside one database step, so two people who sign up at the same moment never get the same one and no number is skipped. Everyone starts with 5,000 and the next free plot.
 
-**The city.** 7 by 7 blocks around City Hall, with the services in the middle and homes around them. When the plots run low, a new ring of blocks opens by itself. One city day is 24 minutes: 17 of light and 7 of night. Everyone sees the same time, the same traffic lights and the same cars. Traffic keeps left.
+**The city.** 11 by 11 blocks around City Hall, with the services in the middle and homes around them. Citizens live and get their calls in the inner blocks; two rings of spare streets lie around them. When the plots run low, a new ring of blocks opens by itself. Past the last road there is a seafront with a pier and a lighthouse in the south, a beach in the east, and stone walls with forest hills in the north and west. They move outwards with the city, and no plot ever moves. One city day is 24 minutes: 17 of light and 7 of night. Everyone sees the same time, the same traffic lights and the same cars. Traffic keeps left.
 
 **Homes.** A plot is 24 by 34 metres and up to three floors high. There are 155 pieces: floors, walls, windows, doors, stairs, roofs, furniture, kitchens, bathrooms, lights and garden things. Walls go on a 2 metre grid, furniture is placed freely. Selling gives back 70%. Eight ready homes cost from 3,112 for a cottage to 22,162 for a villa with a pool. Only the owner, and friends they give that right, can build on a plot. The owner can lock the doors.
 

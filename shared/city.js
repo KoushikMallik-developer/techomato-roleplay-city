@@ -9,7 +9,8 @@ export const INNER = P / 2 - ROAD_HALF - WALK; // 40: half of the land inside a 
 export const LAND = 0.12; // blocks stand one kerb above the road
 export const LANE = 2.5; // lane centre from the road centre line
 export const SIDE = 1; // 1 = drive on the left, -1 = drive on the right
-export const MIN_RINGS = 3; // the city starts 7 x 7 blocks and grows with its citizens
+export const MIN_RINGS = 3; // homes and work start in the inner 7 x 7 blocks and move outwards with the number of citizens
+export const SPARE_RINGS = 2; // two more rings of streets around them, so the city's edge is never next to your job: 11 x 11 blocks on the first day
 export const PLOTS_PER_BLOCK = 6;
 export const PLOT = { w: 24, d: 34, cell: 2, levels: 3, levelH: 3, base: 0.15 };
 export const SPAWN = { x: 0, z: 27, h: 0 };
@@ -36,6 +37,9 @@ export function blockType(i, j) {
   if (r > 2 && hash2(i, j, 5) < 0.1) return hash2(i, j, 5) < 0.05 ? 'offices' : 'garden'; // neither holds plots, so plot numbers never move
   return 'homes';
 }
+
+let beyond = null; // what lies outside the last road, set by edge.js
+export const setBeyond = (f) => { beyond = f; };
 
 /* ---------- plots: number 0, 1, 2 ... going outward from the centre, without end ---------- */
 /* ---------- bus lines: two loops that keep their stops on the left. out = the side of the block the stop is on ---------- */
@@ -66,7 +70,9 @@ export function plotInfo(idx) {
 }
 const houseNo = (n) => (n >= 0 ? n + 1 : `W${-n}`);
 export const ringOfPlot = (idx) => { const p = plotInfo(idx); return Math.max(Math.abs(p.i), Math.abs(p.j)); };
-export const ringsFor = (plots) => Math.max(MIN_RINGS, plots > 0 ? ringOfPlot(plots - 1) + 1 : 0);
+// the rings where people live and work, and the size of the whole city. Neither moves a plot: plot numbers count outwards from the centre
+export const busyRings = (plots) => Math.max(MIN_RINGS, plots > 0 ? ringOfPlot(plots - 1) + 1 : 0);
+export const ringsFor = (plots) => busyRings(plots) + SPARE_RINGS;
 const plotsByBlock = new Map();
 export function plotsOfBlock(i, j) {
   const key = `${i},${j}`;
@@ -81,6 +87,7 @@ export function plotsOfBlock(i, j) {
 export const toWorld = (p, x, z) => (p.rot === 2 ? [p.x - x, p.z - z] : [p.x + x, p.z + z]);
 export const toLocal = (p, x, z) => (p.rot === 2 ? [p.x - x, p.z - z] : [x - p.x, z - p.z]);
 export function plotAt(x, z) {
+  if (beyond?.out(x, z)) return -1;
   const i = Math.round(x / P), j = Math.round(z / P);
   if (blockType(i, j) !== 'homes') return -1;
   for (const idx of plotsOfBlock(i, j)) {
@@ -100,6 +107,7 @@ export const avenueName = (n) => `${AVENUES[wrap(n + 5, AVENUES.length)]} Avenue
 export const nodePos = (n) => (n + 0.5) * P; // junction n on either axis
 export const nearNode = (v) => Math.round(v / P - 0.5);
 export function placeName(x, z) {
+  const b = beyond?.name(x, z); if (b) return b;
   const i = Math.round(x / P), j = Math.round(z / P);
   const dx = Math.abs(x - i * P), dz = Math.abs(z - j * P);
   if (dx <= INNER && dz <= INNER) {
@@ -125,8 +133,10 @@ export function signal(a, b, axis, t) {
 const cache = new Map();
 // how big the street furniture is, for bumping into it: [width, depth, height, can be stepped over by the camera]
 const SOLID = {
+  telescope: () => [0.5, 0.5, 1.4, 1], sunbed: () => [1.9, 1.9, 0.3, 1], lifeguard: () => [1.6, 1.8, 2.6],
   hedge: (p) => [p.w, 0.7, 0.95, 1], bed: (p) => [p.w, p.d, 0.5, 1], statue: () => [1.7, 1.7, 3.6], globe: () => [0.22, 0.22, 3.4], bin: () => [0.5, 0.5, 1, 1], bikes: () => [2.6, 1.7, 1, 1], board: () => [1.1, 0.16, 2.1], bollard: () => [0.2, 0.2, 0.95, 1], hydrant: () => [0.36, 0.36, 0.8, 1], container: () => [2.5, 6, 2.6], heap: () => [5, 4.6, 1.6], skip: () => [1.9, 3.6, 1.3, 1], cafe: () => [0.8, 0.8, 0.8, 1], stall: () => [2.6, 1.3, 1, 1], kiosk: () => [3, 2, 2.7], postbox: () => [0.5, 0.45, 1.5, 1], crates: () => [1.6, 0.9, 1, 1], banner: () => [0.16, 0.16, 6], parked: () => [1.9, 4.4, 1.5], slide: () => [1.1, 3.6, 2], swing: () => [0.2, 0.2, 2.4], spring: () => [0.4, 0.8, 0.9, 1], floodlight: () => [0.6, 0.6, 12], mesh: (p) => [p.w, 0.08, 2], barrel: () => [0.6, 0.6, 0.9, 1], pond: () => [8.4, 8.4, 0.35, 1],
 };
+export function solidOf(p) { const o = SOLID[p.t]; if (!o) return null; const [w, d, h, low] = o(p), [a, c] = p.r % 2 ? [d, w] : [w, d]; return { x0: p.x - a / 2, x1: p.x + a / 2, z0: p.z - c / 2, z1: p.z + c / 2, y0: 0, y1: LAND + h, low: !!low }; }
 export function blockPlan(i, j) {
   const key = `${i},${j}`;
   if (cache.has(key)) return cache.get(key);
@@ -204,7 +214,7 @@ export function blockPlan(i, j) {
   const dot = (x, z, r, y1) => solid.push({ x0: x - r, x1: x + r, z0: z - r, z1: z + r, y0: 0, y1 });
   posts.forEach(([x, z]) => dot(x, z, 0.55, 9)); trees.forEach((t) => dot(t.x, t.z, 0.28 * t.s, 4)); lamps.forEach((l) => dot(l.x, l.z, 0.12, 6));
   props.forEach((p) => { if (p.t === 'fountain') dot(p.x, p.z, 4.6, 0.7); if (p.t === 'planter') dot(p.x, p.z, 0.8, 0.6); if (p.t === 'flag') dot(p.x, p.z, 0.15, 8); if (p.t === 'showcar') solid.push({ x0: p.x - 1, x1: p.x + 1, z0: p.z - 2.2, z1: p.z + 2.2, y0: 0, y1: 1.5 }); if (p.t === 'hoop') dot(p.x, p.z - (p.r ? -1.2 : 1.2), 0.15, 4); if (p.t === 'goal') solid.push({ x0: p.x - (p.r === 1 ? 1.6 : 0), x1: p.x + (p.r === 1 ? 0 : 1.6), z0: p.z - 3.2, z1: p.z - 3, y0: 0, y1: 2.2 }, { x0: p.x - (p.r === 1 ? 1.6 : 0), x1: p.x + (p.r === 1 ? 0 : 1.6), z0: p.z + 3, z1: p.z + 3.2, y0: 0, y1: 2.2 }); if (p.t === 'watertower') for (const s of [-1, 1]) for (const q of [-1, 1]) dot(p.x + s * 3, p.z + q * 3, 0.35, 18); if (p.t === 'tank') dot(p.x, p.z, 5, 5); if (p.t === 'transformer') dot(p.x, p.z, 1.5, 3); if (p.t === 'pylon') dot(p.x, p.z, 1.4, 20); if (p.t === 'stoppole') dot(p.x, p.z, 0.08, 3); if (p.t === 'shelter') { const o = p.r === 0 ? [0, -0.5] : p.r === 2 ? [0, 0.5] : p.r === 1 ? [-0.5, 0] : [0.5, 0], l = p.r % 2 ? [0.06, 1.7] : [1.7, 0.06]; solid.push({ x0: p.x + o[0] - l[0], x1: p.x + o[0] + l[0], z0: p.z + o[1] - l[1], z1: p.z + o[1] + l[1], y0: 0, y1: 2.4 }); } if (p.t === 'stand') solid.push({ x0: p.x - 7, x1: p.x + 7, z0: p.z - 3, z1: p.z + 3, y0: 0, y1: 2 }); if (p.t === 'barrier') solid.push({ x0: p.x - 1, x1: p.x + 1, z0: p.z - 0.2, z1: p.z + 0.2, y0: 0, y1: 1 }); });
-  props.forEach((p) => { const o = SOLID[p.t]; if (!o) return; const [w, d, h, low] = o(p), [a, c] = p.r % 2 ? [d, w] : [w, d]; solid.push({ x0: p.x - a / 2, x1: p.x + a / 2, z0: p.z - c / 2, z1: p.z + c / 2, y0: 0, y1: LAND + h, low: !!low }); });
+  props.forEach((p) => { const q = solidOf(p); if (q) solid.push(q); });
   if (decks.length) solid.push({ x0: cx - 12.2, x1: cx + 12.2, z0: cz - 1, z1: cz + 5.6, y0: 0, y1: 1, low: true, carOnly: true }); // cars stay off the City Hall steps
   // low walls around every plot, with a three-metre gate on the street side
   if (type === 'homes') for (const s of [-1, 1]) for (const c of [-1, 0, 1]) { const x = cx + c * 26.5, z = cz + s * (INNER - PLOT.d / 2), w = PLOT.w / 2 + 0.12, d = PLOT.d / 2, A = (x0, z0, x1, z1) => solid.push({ x0, x1, z0, z1, y0: 0, y1: LAND + 0.48, low: true }); A(x - w - 0.09, z - d, x - w + 0.09, z + d); A(x + w - 0.09, z - d, x + w + 0.09, z + d); const f = z + s * d; A(x - w, f - 0.1, x - 1.4, f + 0.1); A(x + 1.4, f - 0.1, x + w, f + 0.1); }
@@ -229,6 +239,6 @@ export const PLACES = {
   transport: { ...spots(2, -2, 'station'), garage: [-26, -19, -12, -5].map((k) => at(2, -2, k, 16)), rank: [6, 12, 18, 24, 30].map((k) => at(2, -2, k, 12)) },
   hospitalBed: at(0, -1, -12, 4),
 };
-export function landY(x, z) { const dx = Math.abs(x - Math.round(x / P) * P), dz = Math.abs(z - Math.round(z / P) * P), e = INNER + WALK; return dx < e && dz < e ? LAND : 0; }
+export function landY(x, z) { const b = beyond?.land(x, z); if (b !== undefined && b !== null) return b; const dx = Math.abs(x - Math.round(x / P) * P), dz = Math.abs(z - Math.round(z / P) * P), e = INNER + WALK; return dx < e && dz < e ? LAND : 0; }
 // the room a point is in, if it is inside a public building
 export function roomAt(x, z) { for (const b of blockPlan(Math.round(x / P), Math.round(z / P)).buildings) if (b.inside && Math.abs(x - b.x) < b.w / 2 && Math.abs(z - b.z) < b.d / 2) return b; return null; }
