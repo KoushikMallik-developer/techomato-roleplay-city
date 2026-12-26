@@ -132,6 +132,8 @@ export class Game {
   on_record(m) { set({ record: m }); }
   on_medicine(m) { set({ medicine: m.n }); }
   on_org(m) { set({ org: m }); }
+  on_tab(m) { set((s) => ({ tab: { ...s.tab, [m.app]: m.data } })); }
+  on_held(m) { const w = this.who.get(m.id); if (w) { w.h = m.h || undefined; this.people.get(m.id)?.o.hold?.(m.h); if (m.id === this.you?.id) this.self?.hold?.(m.h); } }
   on_gov(m) { set({ gov: m }); }
   on_theory(m) { set({ theory: m.list, theoryDone: null, panel: 'licences' }); }
   on_theoryDone(m) { set({ theory: null, theoryDone: m, panel: 'licences' }); }

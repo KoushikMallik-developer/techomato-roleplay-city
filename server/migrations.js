@@ -100,4 +100,21 @@ CREATE UNIQUE INDEX auctions_open ON auctions (plot) WHERE state = 'open';
 CREATE INDEX auctions_bidder ON auctions (bidder) WHERE state = 'open';
 CREATE TABLE bids (id bigserial PRIMARY KEY, auction bigint NOT NULL REFERENCES auctions(id), citizen_id int NOT NULL REFERENCES citizens(id), amount bigint NOT NULL, at timestamptz NOT NULL DEFAULT now());
 `,
+  // 9: the tablet of the services. Every look into a citizen's file is written down, cases have notes, and teams write reports.
+  `
+CREATE TABLE lookups (id bigserial PRIMARY KEY, org text NOT NULL, citizen_id int NOT NULL REFERENCES citizens(id), about int NOT NULL REFERENCES citizens(id), what text NOT NULL, at timestamptz NOT NULL DEFAULT now());
+CREATE INDEX lookups_org ON lookups (org, id DESC);
+CREATE TABLE cases (id bigserial PRIMARY KEY, org text NOT NULL, title text NOT NULL, state text NOT NULL DEFAULT 'open', result text, by_id int NOT NULL REFERENCES citizens(id), at timestamptz NOT NULL DEFAULT now(), moved timestamptz NOT NULL DEFAULT now());
+CREATE INDEX cases_org ON cases (org, state, moved DESC);
+CREATE TABLE casenotes (id bigserial PRIMARY KEY, case_id bigint NOT NULL REFERENCES cases(id), by_id int NOT NULL REFERENCES citizens(id), body text NOT NULL, at timestamptz NOT NULL DEFAULT now());
+CREATE INDEX casenotes_case ON casenotes (case_id, id);
+CREATE TABLE casepeople (case_id bigint NOT NULL REFERENCES cases(id), citizen_id int NOT NULL REFERENCES citizens(id), PRIMARY KEY (case_id, citizen_id));
+CREATE INDEX casepeople_citizen ON casepeople (citizen_id);
+CREATE TABLE treatments (id bigserial PRIMARY KEY, citizen_id int NOT NULL REFERENCES citizens(id), by_id int REFERENCES citizens(id), what text NOT NULL, at timestamptz NOT NULL DEFAULT now());
+CREATE INDEX treatments_citizen ON treatments (citizen_id, id DESC);
+CREATE TABLE teamreports (id bigserial PRIMARY KEY, org text NOT NULL, by_id int NOT NULL REFERENCES citizens(id), body text NOT NULL, at timestamptz NOT NULL DEFAULT now());
+CREATE INDEX teamreports_org ON teamreports (org, id DESC);
+CREATE TABLE jobsdone (id bigserial PRIMARY KEY, org text NOT NULL, citizen_id int NOT NULL REFERENCES citizens(id), kind text NOT NULL, place text NOT NULL, at timestamptz NOT NULL DEFAULT now());
+CREATE INDEX jobsdone_org ON jobsdone (org, id DESC);
+`,
 ];

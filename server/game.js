@@ -231,7 +231,7 @@ export class Game {
     const T = TASKS[c.kind], d = c.dept;
     const quick = Math.max(0, 1 - (Date.now() - c.takenAt) / 240000); // up to 30% more for a fast answer
     const base = Math.round((T.pay + (c.bonus || 0) + extra) * (1 + 0.3 * quick));
-    this.endCall(c, 'done'); await this.pay(p, d, base, T.title);
+    this.endCall(c, 'done'); await this.pay(p, d, base, T.title); await this.hook('finished', p, c);
   }
   // wages: the mayor's pay and tax, the rank, and what the treasury can afford
   async pay(p, dept, base, title) {

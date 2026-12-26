@@ -32,7 +32,7 @@ export default {
   holds: {
     heal(p, m) {
       need(p.dept === 'medical', 'Only medical staff can do that'); const q = this.players.get(m.id); need(q && q !== p && !q.downed, 'Nobody to treat'); need(q.hp < 90, `${q.name} is fine`); need(Date.now() - (q.healedAt || 0) > 180000, `${q.name} was treated a moment ago`);
-      return { act: `Treating ${q.name}`, s: 3, r: 3, spot: () => (this.players.has(q.id) ? q : null), done: async () => { need(q.hp < 90, 'They are fine'); await use(this, 1); q.hp = 100; q.healedAt = Date.now(); this.me(q); this.toast(q, `${p.name} treated you`, 'good'); await this.pay(p, 'medical', 70, `Treated ${q.name}`); } };
+      return { act: `Treating ${q.name}`, s: 3, r: 3, spot: () => (this.players.has(q.id) ? q : null), done: async () => { need(q.hp < 90, 'They are fine'); await use(this, 1); q.hp = 100; q.healedAt = Date.now(); await this.treated(q.id, p.id, 'Treated on the street'); this.me(q); this.toast(q, `${p.name} treated you`, 'good'); await this.pay(p, 'medical', 70, `Treated ${q.name}`); } };
     },
   },
   actions: {
@@ -41,7 +41,7 @@ export default {
       if (!k.id) { need(dist(p, H.exam) < 9, 'Go back to the treatment room'); need(Date.now() - k.at > 2500, 'Read the notes first'); p.case = null; this.send(p, { t: 'cured', right, name: k.name, cure: k.cure, book: true }); if (right) await this.pay(p, 'medical', CASE_PAY, 'Textbook case solved'); return; }
       need(c && p.task === c.id, 'Your patient has left'); need(dist(p, c) < 6, 'Go back to your patient'); const q = this.players.get(c.who); p.case = null; this.send(p, { t: 'cured', right, name: k.name, cure: k.cure });
       if (!right) { this.toast(q, `${p.name} is not sure yet and looks again`); c.step = 0; this.pushCall(c); this.me(p); return; }
-      await use(this, 1); q.hp = 100; q.healedAt = Date.now(); await this.finish(p, c); this.me(q); this.toast(q, `${p.name} treated you: ${k.name.toLowerCase()}. You feel much better.`, 'good');
+      await use(this, 1); q.hp = 100; q.healedAt = Date.now(); await this.treated(q.id, p.id, `${k.name}: ${k.cure.toLowerCase()}`); await this.finish(p, c); this.me(q); this.toast(q, `${p.name} treated you: ${k.name.toLowerCase()}. You feel much better.`, 'good');
     },
     // a doctor with nobody waiting studies cases, and is paid for it
     textbook(p) { need(p.dept === 'medical', 'Only medical staff can do that'); need(!p.task, 'Finish your task first'); need(dist(p, H.exam) < 8, 'Go to the treatment room'); need(Date.now() - (p.bookAt || 0) > 8000, 'Take a breath first'); p.bookAt = Date.now(); this.openCase(p, null); },
@@ -50,6 +50,6 @@ export default {
       need(dist(p, H.counter) < 6, 'Go to the hospital reception'); need(p.hp < 95, 'You are in good health'); need(this.onDuty('medical').some((q) => q !== p && q.post === 'ward'), 'No doctor is on duty. The treatment machine helps you at once.'); need(![...this.calls.values()].some((c) => c.kind === 'clinic' && c.who === p.id), 'A doctor knows about you already');
       this.addCall('clinic', { x: p.x, z: p.z, who: p.id, hidden: true, place: 'City Hospital', note: `${p.name} (#${p.id}) feels ill` }); this.toast(p, 'A doctor is coming to you. Wait near the reception.', 'good');
     },
-    async clinicVisit(p) { need(dist(p, H.counter) < 6, 'Go to the hospital reception'); need(p.hp < 95, 'You are in good health'); p.money = await bank.fee(this.db, p.id, FEES.clinic, 'Treatment machine at City Hospital'); p.hp = 100; this.me(p); this.toast(p, 'The machine has patched you up. Take care of yourself.', 'good'); },
+    async clinicVisit(p) { need(dist(p, H.counter) < 6, 'Go to the hospital reception'); need(p.hp < 95, 'You are in good health'); p.money = await bank.fee(this.db, p.id, FEES.clinic, 'Treatment machine at City Hospital'); p.hp = 100; await this.treated(p.id, null, 'Treatment machine'); this.me(p); this.toast(p, 'The machine has patched you up. Take care of yourself.', 'good'); },
   },
 };

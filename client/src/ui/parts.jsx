@@ -1,7 +1,8 @@
 // Techomato brand pieces and small shared parts.
-import React, { useEffect, useRef } from 'react';
+import React, { createContext, useContext, useEffect, useRef } from 'react';
 import { useStore } from '../store.js';
 const ICONS = {
+  clock: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l3.5 2', search: 'M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM16 16l5 5', back: 'M15 5l-7 7 7 7',
   gauge: 'M4 18a9 9 0 1 1 16 0M12 15l4-5M12 16.5a1.2 1.2 0 1 0 0-2.4 1.2 1.2 0 0 0 0 2.4z', list: 'M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01',
   menu: 'M4 7h16M4 12h16M4 17h16', up: 'M12 20V5M6 11l6-6 6 6',
   mute: 'M4 9v6h4l5 4V5L8 9zM16.5 9.5l5 5M21.5 9.5l-5 5', flag: 'M5 21V4M5 4h13l-2.5 4.5L18 13H5', horn: 'M4 10v4l12 5V5zM16 9a3 3 0 0 1 0 6M7 15v4h3v-3',
@@ -21,7 +22,10 @@ export const Key = ({ k }) => { const how = useStore((s) => s.how); return how =
 const FACE = { map: ['map', '#2f6f8f'], wallet: ['coin', '#8a6a1f'], garage: ['car', '#7a2430'], people: ['users', '#1b6a7a'], person: ['users', '#1b6a7a'], emotes: ['smile', '#8a5608'], help: ['help', '#c8381f'], settings: ['gear', '#4a4f5c'], home: ['home', '#2f5d3a'], homes: ['home', '#2f5d3a'], hotel: ['home', '#7a4a9c'], room: ['home', '#7a4a9c'], report: ['flag', '#a3271f'], mod: ['shield', '#1f4fa8'], rules: ['shield', '#4a4f5c'], bag: ['bag', '#6b2d4e'], phone: ['phone', '#1f4fa8'], menu: ['menu', '#4a4f5c'], jobs: ['briefcase', '#c8381f'] };
 const SCENE = { dealer: ['dealer', 'car'], desk: ['gov', 'flag'], city: ['gov', 'flag'], licences: ['gov', 'flag'], clinic: ['medical', 'heart'], case: ['medical', 'heart'], custody: ['police', 'shield'], towed: ['police', 'car'], computer: ['police', 'shield'], shop: ['courier', 'bag'], bank: ['bank', 'coin'], school: ['school', 'star'], lesson: ['school', 'star'], marking: ['school', 'star'], driving: ['school', 'car'], sports: ['sports', 'flag'], bus: ['transport', 'car'] };
 export const scene = (d) => `/assets/ui/place/${d}.webp`;
-export function Panel({ title, sub, onClose, wide, children, foot }) {
+// inside the tablet a window is a page of it, without a frame of its own
+export const InTablet = createContext(false);
+export function Panel(q) { return useContext(InTablet) ? <div className="tpage"><header><h2>{q.title}</h2>{q.sub && <p>{q.sub}</p>}</header>{q.children}{q.foot && <footer>{q.foot}</footer>}</div> : <Framed {...q} />; }
+function Framed({ title, sub, onClose, wide, children, foot }) {
   const open = useStore((s) => s.panel), aim = useStore((s) => s.target), dept = useStore((s) => s.me?.dept), at = open === 'duty' || open === 'org' ? aim : open === 'jobs' ? dept : SCENE[open]?.[0], icon = open === 'duty' || open === 'jobs' || open === 'org' ? 'briefcase' : SCENE[open]?.[1] || FACE[open]?.[0] || 'help', tone = FACE[open]?.[1] || '#17181c';
   const ref = useRef(null); useEffect(() => { ref.current?.focus(); }, []);
   return <div className="veil" onMouseDown={(e) => e.target === e.currentTarget && onClose?.()}><section ref={ref} tabIndex={-1} className={`panel ${wide ? 'wide' : ''} ${at ? 'pic' : ''}`} style={{ '--tone': tone, ...(at && { '--pic': `url(${scene(at)})` }) }} role="dialog" aria-label={title}><header><i className="badge"><Icon name={icon} size={24} /></i><div><h2>{title}</h2>{sub && <p>{sub}</p>}</div>{onClose && <button className="x" onClick={onClose} aria-label="Close"><Icon name="close" /></button>}</header><div className="body">{children}</div>{foot && <footer>{foot}</footer>}</section></div>;
