@@ -1,12 +1,12 @@
 // The admin panel: help and correct people, move money, things and cars, name leaders, and run the city. Every tool needs a rank, and every use is written down.
 import { ROLES, ROLE_NAMES, TOOLS, SEND_TO, GIVE_MAX, ITEM_MAX, CARS_MAX } from '../../shared/safety.js';
-import { PLACES, plotGate, plotInfo } from '../../shared/city.js';
+import { PLACES } from '../../shared/city.js';
 import { DEPTS } from '../../shared/jobs.js';
 import { isOrg, TOP, titleOf } from '../../shared/orgs.js';
 import { GOODS } from '../../shared/goods.js';
 import { CARS, CAR_COLORS } from '../../shared/catalog.js';
 import * as bank from '../bank.js';
-import { HOME_CONF } from '../../shared/homes.js';
+import { HOME_CONF, homeInfo, homeGate } from '../../shared/homes.js';
 import { CARE_CONF } from '../../shared/care.js';
 import { roleOf } from '../auth.js';
 import { give } from './goods.js';
@@ -16,7 +16,7 @@ import { need, line, whole, dist } from './util.js';
 const isGood = (k) => typeof k === 'string' && Object.hasOwn(GOODS, k), here = (g, c) => { const q = g.players.get(c.id); need(q, `${c.name} is not in the city now`); return q; };
 const beside = (g, p, q) => { if (q.in) g.join2(p, q); else g.place(p, q.x + 1.6, q.z + 1.2, q.h); };
 const word = (g, q, p, text, kind = 'good') => { if (q && q !== p) g.toast(q, text, kind); };
-const placeOf = (g, p) => { if (p.in) return `${p.in.name}, dimension ${p.dim}`; const near = Object.keys(SEND_TO).filter((k) => PLACES[k]?.door).map((k) => [dist(p, PLACES[k].door), k]).sort((a, b) => a[0] - b[0])[0]; return near && near[0] < 60 ? SEND_TO[near[1]] : p.plot !== null && dist(p, plotGate(p.plot)) < 40 ? 'At home' : 'In the streets'; };
+const placeOf = (g, p) => { if (p.in) return `${p.in.name}, dimension ${p.dim}`; const near = Object.keys(SEND_TO).filter((k) => PLACES[k]?.door).map((k) => [dist(p, PLACES[k].door), k]).sort((a, b) => a[0] - b[0])[0]; return near && near[0] < 60 ? SEND_TO[near[1]] : p.plot !== null && dist(p, homeGate(p.plot)) < 40 ? 'At home' : 'In the streets'; };
 // each returns what goes into the log. p: who does it, c: about whom
 const DO = {
   goto(p, c) { beside(this, p, here(this, c)); return ''; },
@@ -48,7 +48,7 @@ const DO = {
     if (h?.org !== m.org) await this.welcome(c.id, m.org, p); await this.setRank(c.id, m.org, m.rank); const r = DEPTS[m.org].ranks[m.rank]; await this.orgLog(m.org, p.id, `${c.name} is now ${r}, set by the city staff`); word(this, this.players.get(c.id), p, `You are ${r} at ${DEPTS[m.org].full} now`); return `${r}, ${DEPTS[m.org].name}`;
   },
   async jobOut(p, c) { const [h] = await this.db.q('SELECT org FROM members WHERE citizen_id = $1', [c.id]); need(h, 'They belong to no organisation'); if (this.orgs[h.org]?.lead?.id === c.id) await this.setLead(h.org, null, `${p.name} ended the lead of ${c.name}`, p.id); await this.dismiss(c.id, h.org, 'out', p.id); await this.tell(c.id, `You left ${DEPTS[h.org].full}`, 'The city staff ended your place in the team.'); return DEPTS[h.org].name; },
-  async plot(p, c) { const [n] = await this.db.q('SELECT count(*)::int AS n FROM plots WHERE citizen_id = $1', [c.id]); need(n.n < this.conf.homes, `A citizen can have ${this.conf.homes} homes`); const idx = await this.givePlot(c.id), at = plotInfo(idx).address; await this.tell(c.id, 'The city gave you a plot', `${at} is yours. Press B there to build.`); return at; },
+  async plot(p, c) { const [n] = await this.db.q('SELECT count(*)::int AS n FROM plots WHERE citizen_id = $1', [c.id]); need(n.n < this.conf.homes, `A citizen can have ${this.conf.homes} homes`); const idx = await this.givePlot(c.id), at = homeInfo(idx).address; await this.tell(c.id, 'The city gave you a plot', `${at} is yours. Press B there to build.`); return at; },
   async lead(p, c, m) { need(isOrg(m.org), 'Choose an organisation'); await this.appoint(c.id, m.org, p); return titleOf(m.org, TOP, true); },
 };
 const CITY = {
@@ -75,7 +75,7 @@ const methods = {
     const [c] = await this.db.q('SELECT id, name, username_key, look, role, money, savings, loan, bill, seen, created, muted_until, banned_until, ban_reason, jail, labour, wanted, hp, food, drink FROM citizens WHERE id = $1 AND NOT closed', [id]); need(c, 'There is no citizen with that number'); const q = this.players.get(id);
     const [bag, cars, plot, member, service, licences, offences, hist, mail] = await Promise.all([this.db.q('SELECT item, qty FROM items WHERE citizen_id = $1 AND qty > 0 ORDER BY item', [id]), this.db.q('SELECT id, type, color, cond, impounded FROM cars WHERE citizen_id = $1 ORDER BY id', [id]), this.db.q('SELECT p.idx, p.name, p.locked, (SELECT count(*)::int FROM pieces x WHERE x.plot = p.idx) AS pieces FROM plots p WHERE p.citizen_id = $1', [id]), this.db.q('SELECT org, rank FROM members WHERE citizen_id = $1', [id]), this.db.q('SELECT dept, done FROM service WHERE citizen_id = $1 AND done > 0 ORDER BY done DESC', [id]), this.db.q('SELECT kind, state, points FROM licences WHERE citizen_id = $1', [id]), this.db.q('SELECT what, outcome, at FROM offences WHERE citizen_id = $1 ORDER BY id DESC LIMIT 10', [id]), this.db.q('SELECT l.action, l.note, l.at, a.name AS by_name FROM modlog l LEFT JOIN citizens a ON a.id = l.by_id WHERE l.about = $1 ORDER BY l.id DESC LIMIT 15', [id]), this.db.q("SELECT delta, balance, reason, at FROM ledger WHERE citizen_id = $1 ORDER BY id DESC LIMIT 12", [id])]);
     const at = (l) => l.map((x) => ({ ...x, at: +new Date(x.at) })), me = member[0] || null;
-    this.send(p, { t: 'admSee', c: { ...row(this, c), created: +new Date(c.created), savings: c.savings, loan: q ? q.loan : c.loan, hp: Math.round(q ? q.hp : c.hp), food: Math.round(q ? q.food : c.food), drink: Math.round(q ? q.drink : c.drink), downed: !!q?.downed, jailLeft: Math.ceil(q ? q.jail || 0 : c.jail), wanted: (q ? q.wanted : c.wanted || []).map((w) => w.what), mutedUntil: c.muted_until ? +new Date(c.muted_until) : 0, ban: c.banned_until && new Date(c.banned_until) > new Date() ? { until: +new Date(c.banned_until), why: c.ban_reason } : null, bag: bag.filter((b) => isGood(b.item)), cars, dim: q?.dim || 0, homes: plot.map((x) => ({ ...x, address: plotInfo(x.idx).address })), org: me && { ...me, lead: this.orgs[me.org]?.lead?.id === id }, service, licences, offences: at(offences), history: at(hist), ledger: at(mail), mine: id === p.id, may: ROLES[p.role] > ROLES[roleOf(c)] || (id === p.id && p.role === 'admin') } });
+    this.send(p, { t: 'admSee', c: { ...row(this, c), created: +new Date(c.created), savings: c.savings, loan: q ? q.loan : c.loan, hp: Math.round(q ? q.hp : c.hp), food: Math.round(q ? q.food : c.food), drink: Math.round(q ? q.drink : c.drink), downed: !!q?.downed, jailLeft: Math.ceil(q ? q.jail || 0 : c.jail), wanted: (q ? q.wanted : c.wanted || []).map((w) => w.what), mutedUntil: c.muted_until ? +new Date(c.muted_until) : 0, ban: c.banned_until && new Date(c.banned_until) > new Date() ? { until: +new Date(c.banned_until), why: c.ban_reason } : null, bag: bag.filter((b) => isGood(b.item)), cars, dim: q?.dim || 0, homes: plot.map((x) => ({ ...x, address: homeInfo(x.idx).address })), org: me && { ...me, lead: this.orgs[me.org]?.lead?.id === id }, service, licences, offences: at(offences), history: at(hist), ledger: at(mail), mine: id === p.id, may: ROLES[p.role] > ROLES[roleOf(c)] || (id === p.id && p.role === 'admin') } });
   },
   async admHome(p) {
     const [[n], [s], reports] = await Promise.all([this.db.q("SELECT count(*)::int AS all, count(*) FILTER (WHERE created > now() - interval '1 day')::int AS fresh, count(*) FILTER (WHERE seen > now() - interval '7 days')::int AS week, coalesce(sum(money + savings), 0)::bigint AS money, coalesce(sum(loan), 0)::bigint AS loans FROM citizens WHERE NOT closed"), this.db.q('SELECT (SELECT count(*)::int FROM pieces) AS pieces, (SELECT count(*)::int FROM cars) AS cars, (SELECT count(*)::int FROM shops WHERE owner IS NOT NULL) AS shops'), this.db.q("SELECT count(*)::int AS n FROM reports WHERE status = 'open'")]);

@@ -70,12 +70,12 @@ export const send = (db, from, to, amount) => db.tx(async (t) => {
   return { fromMoney, toMoney, toName: b.name };
 });
 
-const row = (r) => ({ id: r.id, t: r.t, x: r.x, z: r.z, l: r.l, r: r.r, c: r.c, w: r.w, d: r.d, paid: r.paid });
+const row = (r) => ({ id: r.id, t: r.t, x: r.x, z: r.z, l: r.l, r: r.r, c: r.c, w: r.w, d: r.d, paid: r.paid, ...(r.who && { who: r.who }) });
 export const loadPieces = async (db, plot) => (await db.q('SELECT * FROM pieces WHERE plot = $1 ORDER BY id', [plot])).map(row);
 const refund = (paid) => Math.floor(paid * REFUND);
 // pays for the new pieces, refunds the ones they replace, stores the lot; all or nothing
 // furniture bought in a shop is used first: it costs nothing here, and sells back for what the shop's wholesaler asked
-export const buyPieces = (db, id, plot, list, replaced, reason, bag = {}) => db.tx(async (t) => {
+export const buyPieces = (db, id, plot, list, replaced, reason, bag = {}, who = null) => db.tx(async (t) => {
   const left = { ...bag }, used = {}, paid = list.map((p) => { const k = `piece_${p.t}`; if (left[k] > 0) { left[k]--; used[k] = (used[k] || 0) + 1; return Math.floor(priceOf(p) * 0.5); } return priceOf(p); });
   for (const [k, n] of Object.entries(used)) { const [u] = await t.q('UPDATE items SET qty = qty - $3 WHERE citizen_id = $1 AND item = $2 AND qty >= $3 RETURNING qty', [id, k, n]); if (!u) throw new Refused('Your things have just changed, try again'); }
   let back = 0;
@@ -85,8 +85,8 @@ export const buyPieces = (db, id, plot, list, replaced, reason, bag = {}) => db.
   await treasury(t, cost - back, 'build');
   const out = [];
   for (let k = 0; k < list.length; k += 200) {
-    const part = list.slice(k, k + 200), args = [], vals = part.map((p, i) => { const n = args.length; args.push(plot, p.t, p.x, p.z, p.l, p.r, p.c, p.w, p.d, paid[k + i]); return `(${Array.from({ length: 10 }, (_, i) => `$${n + i + 1}`).join(',')})`; });
-    out.push(...(await t.q(`INSERT INTO pieces (plot, t, x, z, l, r, c, w, d, paid) VALUES ${vals.join(',')} RETURNING *`, args)).map(row));
+    const part = list.slice(k, k + 200), args = [], vals = part.map((p, i) => { const n = args.length; args.push(plot, p.t, p.x, p.z, p.l, p.r, p.c, p.w, p.d, paid[k + i], who); return `(${Array.from({ length: 11 }, (_, i) => `$${n + i + 1}`).join(',')})`; });
+    out.push(...(await t.q(`INSERT INTO pieces (plot, t, x, z, l, r, c, w, d, paid, who) VALUES ${vals.join(',')} RETURNING *`, args)).map(row));
   }
   return { money, pieces: out, cost: cost - back, used: Object.keys(used).length };
 });

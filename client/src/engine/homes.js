@@ -1,9 +1,10 @@
 // Citizens' homes: turns the list of pieces on a plot into meshes, level by level, so floors above you can be hidden.
 import { darken } from './cityview.js';
 import * as THREE from 'three';
+import { homeInfo } from '../../../shared/homes.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
-import { LAND, PLOT, plotInfo } from '../../../shared/city.js';
+import { LAND, PLOT } from '../../../shared/city.js';
 import { ITEM, PAINTS } from '../../../shared/catalog.js';
 import { pieceY, homeShape } from '../../../shared/build.js';
 import { Kit } from './kit.js';
@@ -62,10 +63,11 @@ export async function pieceObject(p, { mats, furn, trees }) {
   g.add(k.build(mats)); return g;
 }
 export class HomeView {
-  constructor({ scene, mats, furn, trees, idx, jobs = null }) { const p = plotInfo(idx); Object.assign(this, { mats, furn, trees, idx, jobs, info: p, pieces: [], shape: homeShape([]), lights: [], doors: [] }); this.root = new THREE.Group(); this.root.position.set(p.x, LAND, p.z); this.root.rotation.y = p.rot === 2 ? Math.PI : 0; scene.add(this.root); this.levels = []; this.cut = 9; }
+  constructor({ scene, mats, furn, trees, idx, jobs = null, base = null }) { const p = homeInfo(idx); Object.assign(this, { base, mats, furn, trees, idx, jobs, info: p, pieces: [], shape: homeShape([]), lights: [], doors: [] }); this.root = new THREE.Group(); this.root.position.set(p.x, p.y ?? LAND, p.z); this.root.rotation.y = p.rot === 2 ? Math.PI : 0; scene.add(this.root); this.levels = []; this.cut = 9; }
   // meta: {owner, ownerName, name, locked}
-  set(pieces, meta) { this.pieces = pieces; if (meta) this.meta = { ...this.meta, ...meta }; this.shape = homeShape(pieces, this.meta?.locked); if (this.jobs && !this.levels.length && pieces.length) this.jobs.add(`home ${this.idx}`, this.making(), () => 30); else this.rebuild(); this.board(); this.onBuilt?.(this.idx, pieces.length > 0); }
-  relock(on) { this.meta.locked = on; this.shape = homeShape(this.pieces, on); }
+  // base: what is built into a flat. It is drawn and walked on like the rest, but it is not the owner's
+  set(pieces, meta) { this.pieces = this.base ? [...this.base, ...pieces.filter((p) => p.id > -1000)] : pieces; if (meta) this.meta = { ...this.meta, ...meta }; if (this.base) this.meta.locked = true; this.shape = homeShape(this.pieces, this.meta?.locked); if (this.jobs && !this.levels.length && this.pieces.length) this.jobs.add(`home ${this.idx}`, this.making(), () => 30); else this.rebuild(); this.board(); this.onBuilt?.(this.idx, pieces.length > 0); }
+  relock(on) { if (this.base) return; this.meta.locked = on; this.shape = homeShape(this.pieces, on); }
   rebuild() { this.jobs?.stop(`home ${this.idx}`); whole(this.making()); }
   // in small steps, and shown when all of it is there
   *making() {
@@ -91,7 +93,7 @@ export class HomeView {
   // hide everything above level `cut`, and its roof
   show(cut, force) { if (cut === this.cut && !force) return; this.cut = cut; for (const o of this.levels) { o.g.visible = o.l <= cut; o.roof.visible = o.l < cut; } }
   power(on) { if (this.off === !on && this.offV === this.v) return; this.off = !on; this.offV = this.v; darken(this.root, this.mats, !on); }
-  board() { this.sign?.removeFromParent(); this.sign = null; this.lotSign(); const t = this.meta?.owner ? `#${this.meta.owner}  ${this.meta.name || this.meta.ownerName}` : null; if (!t) return; const s = signTexture(t, { fg: '#2b2e33', bg: '#f4efe4' }); const h = 0.34, w = h * s.ratio, g = new THREE.Group(), k = new Kit(); k.box('wall_walnut', 0, 0.78, -0.03, w + 0.1, h + 0.1, 0.05, '#ffffff'); for (const x of [-w / 2 + 0.1, w / 2 - 0.1]) k.box('wall_walnut', x, 0, -0.03, 0.06, 0.8, 0.05, '#ffffff'); g.add(k.build(this.mats)); const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshStandardMaterial({ map: s.t, roughness: 0.7 })); m.position.set(0, 0.83 + h / 2, 0.002); g.add(m); g.position.set(2.2 + w / 2, 0, PLOT.d / 2 + 0.25); this.sign = g; this.root.add(g); }
+  board() { if (this.base) return; this.sign?.removeFromParent(); this.sign = null; this.lotSign(); const t = this.meta?.owner ? `#${this.meta.owner}  ${this.meta.name || this.meta.ownerName}` : null; if (!t) return; const s = signTexture(t, { fg: '#2b2e33', bg: '#f4efe4' }); const h = 0.34, w = h * s.ratio, g = new THREE.Group(), k = new Kit(); k.box('wall_walnut', 0, 0.78, -0.03, w + 0.1, h + 0.1, 0.05, '#ffffff'); for (const x of [-w / 2 + 0.1, w / 2 - 0.1]) k.box('wall_walnut', x, 0, -0.03, 0.06, 0.8, 0.05, '#ffffff'); g.add(k.build(this.mats)); const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshStandardMaterial({ map: s.t, roughness: 0.7 })); m.position.set(0, 0.83 + h / 2, 0.002); g.add(m); g.position.set(2.2 + w / 2, 0, PLOT.d / 2 + 0.25); this.sign = g; this.root.add(g); }
   // a post at the gate of a plot that is up for auction, with the price
   lotSign() {
     this.post?.removeFromParent(); this.post = null; const l = this.meta?.lot; if (!l) return; const n = (l.bid || l.start).toLocaleString('en-IN'), g = new THREE.Group(), k = new Kit(); for (const x of [-0.72, 0.72]) k.box('timber_planks', x, 0, 0, 0.09, 2.05, 0.09, '#f2efe6'); k.box('gloss', 0, 1.05, 0, 1.7, 0.94, 0.06, '#c8381f'); g.add(k.build(this.mats));

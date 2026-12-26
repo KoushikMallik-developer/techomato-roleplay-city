@@ -46,7 +46,7 @@ export async function startApp({ port = 3000, host = '0.0.0.0', db: dbOpts, log 
     if (url === '/api/reset' || url === '/api/verify') { if (!tries.hit(`${ip(req)}|link`)) return json(res, 429, { error: 'Too many tries, wait ten minutes' }); const id = await auth[url.slice(5)](db, b), q = game.players.get(id); if (q && url === '/api/verify') { q.emailOk = true; game.send(q, { t: 'account', email: q.email, ok: true, mail: game.mail.on }); } else if (q) await game.remove(q, 'Your password was changed. Sign in again.'); return json(res, 200, { ok: true }); }
     if (url === '/api/account') {
       const id = await auth.whoIs(db, req); if (!id) return json(res, 401, { error: 'Sign in first' }); if (!tries.hit(`${id}|account`)) return json(res, 429, { error: 'Too many tries, wait ten minutes' }); if (b?.what === 'email' && b.email && !mails.hit(`id ${id}`)) return json(res, 429, { error: 'You asked a few times already. Try again in an hour.' });
-      const r = await auth.account(db, game.mail, id, auth.tokenOf(req), b), q = game.players.get(id); if (q && 'email' in r) { q.email = r.email; q.emailOk = false; } if (r.closed) { if (q) await game.remove(q, r.text); for (const d of game.plots.values()) if (d.owner === id) { d.name = null; d.ownerName = 'Former citizen'; } } return json(res, 200, r);
+      const r = await auth.account(db, game.mail, id, auth.tokenOf(req), b), q = game.players.get(id); if (q && 'email' in r) { q.email = r.email; q.emailOk = false; } if (r.closed) { if (q) await game.remove(q, r.text); await game.lettingClosed(id); for (const d of game.plots.values()) if (d.owner === id) { d.name = null; d.ownerName = 'Former citizen'; } } return json(res, 200, r);
     }
     return json(res, 404, { error: 'Not found' });
   }

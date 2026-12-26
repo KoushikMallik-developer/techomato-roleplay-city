@@ -121,4 +121,15 @@ CREATE INDEX jobsdone_org ON jobsdone (org, id DESC);
   `
 ALTER TABLE citizens ADD COLUMN down_left int, ADD COLUMN down_why text;
 `,
+  // 11: homes to let. Furniture a tenant brings belongs to the tenant, and a lease remembers up to when its rent is paid.
+  `
+ALTER TABLE pieces ADD COLUMN who int REFERENCES citizens(id);
+CREATE TABLE tolet (plot int PRIMARY KEY REFERENCES plots(idx), rent int NOT NULL CHECK (rent > 0), days int NOT NULL CHECK (days > 0), note text NOT NULL DEFAULT '', at timestamptz NOT NULL DEFAULT now());
+CREATE TABLE letasks (plot int NOT NULL REFERENCES plots(idx), citizen_id int NOT NULL REFERENCES citizens(id), note text NOT NULL DEFAULT '', at timestamptz NOT NULL DEFAULT now(), PRIMARY KEY (plot, citizen_id));
+CREATE INDEX letasks_citizen ON letasks (citizen_id);
+CREATE TABLE leases (id bigserial PRIMARY KEY, plot int NOT NULL REFERENCES plots(idx), owner int NOT NULL REFERENCES citizens(id), tenant int NOT NULL REFERENCES citizens(id), rent int NOT NULL CHECK (rent > 0), days int NOT NULL CHECK (days > 0), state text NOT NULL DEFAULT 'open', began timestamptz NOT NULL DEFAULT now(), paid_to timestamptz NOT NULL, late timestamptz, ends timestamptz, why text, next_rent int, next_at timestamptz, offer bigint, ended timestamptz, CHECK (owner <> tenant OR state = 'ended'));
+CREATE UNIQUE INDEX leases_open ON leases (plot) WHERE state = 'open';
+CREATE INDEX leases_tenant ON leases (tenant) WHERE state = 'open';
+CREATE INDEX leases_owner ON leases (owner) WHERE state = 'open';
+`,
 ];

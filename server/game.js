@@ -7,13 +7,13 @@ import { COUNCIL, fineFor } from '../shared/government.js';
 import { titleOf } from '../shared/orgs.js';
 import { WEARS, slowOf } from '../shared/goods.js';
 import { ITEM, CAR_SPEC, CARS, CAR_SIZE, SEATS } from '../shared/catalog.js';
-import { cleanPiece, problem, replaces } from '../shared/build.js';
+import { cleanPiece, replaces } from '../shared/build.js';
 import { BLUEPRINTS } from '../shared/blueprints.js';
 import { show } from './crowd.js';
 import * as bank from './bank.js';
 import { SYSTEMS } from './systems/index.js';
 import { dist } from './systems/util.js';
-import { HOTEL } from '../shared/homes.js';
+import { HOTEL, isFlat, flatDim, homeInfo, homeGate, fits } from '../shared/homes.js';
 import { Mailer } from './mail.js';
 import { DEFAULTS } from '../shared/safety.js';
 import { inside } from './systems/roads.js';
@@ -85,7 +85,7 @@ export class Game {
     if (this.players.has(id)) await this.leave(this.players.get(id), true); // the same citizen came in twice at once
     this.players.set(id, p); ws.enter?.(id);
     if (id > this.pop) await this.countCity();
-    this.send(p, { t: 'hello', now: Date.now(), you: { ...this.card(p), address: p.plot === null ? null : plotInfo(p.plot).address, x: p.x, z: p.z }, city: this.cityInfo(), people: [...this.players.values()].map((q) => this.card(q)), broken: [...this.broken], first, ...this.extra(p) });
+    this.send(p, { t: 'hello', now: Date.now(), you: { ...this.card(p), address: p.plot === null ? null : homeInfo(p.plot).address, x: p.x, z: p.z }, city: this.cityInfo(), people: [...this.players.values()].map((q) => this.card(q)), broken: [...this.broken], first, ...this.extra(p) });
     this.me(p); this.sendCalls(p); await this.hook('entered', p);
     this.all({ t: 'join', who: this.card(p) }, p);
     return p;
@@ -218,8 +218,8 @@ export class Game {
       if (k < 0.4) { const R = this.busy, a = Math.floor(Math.random() * 2 * R) - R, b = Math.floor(Math.random() * 2 * R) - R, node = `${a},${b}`; if (this.broken.has(node)) return null; this.broken.add(node); this.all({ t: 'broken', list: [...this.broken] }); return this.addCall('light', { x: nodePos(a) + ROAD_HALF + 1.2, z: nodePos(b) + ROAD_HALF + 1.2, node, note: 'Signal is flashing amber' }); }
       return this.addCall(k < 0.75 ? 'pothole' : 'debris', { ...this.lanePoint(), note: k < 0.75 ? 'Deep hole in the lane' : 'Boxes fell off a truck' });
     }
-    if (dept === 'gov') { const own = [...this.plots.values()].filter((q) => q.owner && q.pieces?.length > 5); if (own.length && Math.random() < 0.6) { const idx = pickOf(own).idx; return this.addCall('inspect', { ...plotGate(idx), plot: idx, place: plotInfo(idx).address, note: 'Routine safety inspection of a home' }); } const d = PLACES[pickOf(DOORS)].door; if ([...this.calls.values()].some((c) => c.kind === 'inspect' && dist(c, d) < 5)) return null; return this.addCall('inspect', { x: d.x, z: d.z, note: 'Fire exits, steps and lights at the entrance' }); }
-    if (dept === 'courier') { const idx = this.owned.size && Math.random() < Math.min(0.75, this.owned.size / 30) ? pickOf([...this.owned]) : -1, to = idx < 0 ? PLACES[pickOf(DOORS)].door : plotGate(idx), g = { x: to.x, z: to.z }, d = PLACES.courier.duty, place = idx < 0 ? placeName(g.x, g.z) : plotInfo(idx).address; return this.addCall('parcel', { x: d.x, z: d.z, goal: g, place, bonus: Math.round(Math.hypot(g.x - d.x, g.z - d.z) * 0.22), note: `Parcel for ${place}` }); }
+    if (dept === 'gov') { const own = [...this.plots.values()].filter((q) => q.owner && q.pieces?.length > 5); if (own.length && Math.random() < 0.6) { const idx = pickOf(own).idx; return this.addCall('inspect', { ...homeGate(idx), plot: idx, place: homeInfo(idx).address, note: 'Routine safety inspection of a home' }); } const d = PLACES[pickOf(DOORS)].door; if ([...this.calls.values()].some((c) => c.kind === 'inspect' && dist(c, d) < 5)) return null; return this.addCall('inspect', { x: d.x, z: d.z, note: 'Fire exits, steps and lights at the entrance' }); }
+    if (dept === 'courier') { const idx = this.owned.size && Math.random() < Math.min(0.75, this.owned.size / 30) ? pickOf([...this.owned]) : -1, to = idx < 0 ? PLACES[pickOf(DOORS)].door : homeGate(idx), g = { x: to.x, z: to.z }, d = PLACES.courier.duty, place = idx < 0 ? placeName(g.x, g.z) : homeInfo(idx).address; return this.addCall('parcel', { x: d.x, z: d.z, goal: g, place, bonus: Math.round(Math.hypot(g.x - d.x, g.z - d.z) * 0.22), note: `Parcel for ${place}` }); }
     return null;
   }
   // services with more than one kind of post, like ambulance crews and the ward, each get their own calls
@@ -340,15 +340,15 @@ export class Game {
     await this.tell(r.citizen_id, ok ? 'Your home has a name' : 'Your home name was turned down', ok ? `City Hall approved it: ${r.body}` : 'City Hall did not approve that name. You can ask for another one.');
   }
   async plotData(idx) {
-    if (!Number.isInteger(idx) || idx < 0 || idx >= this.plotCount) return null;
-    if (!this.plots.has(idx)) this.plots.set(idx, (async () => { const mates = await this.db.q('SELECT k.citizen_id AS id, k.build, c.name FROM homekeys k JOIN citizens c ON c.id = k.citizen_id WHERE k.plot = $1 ORDER BY c.id', [idx]), [o] = await this.db.q('SELECT p.idx, p.name, p.locked, c.id AS owner, c.name AS owner_name FROM plots p LEFT JOIN citizens c ON c.id = p.citizen_id WHERE p.idx = $1', [idx]); if (!o) return null; return { idx, name: o.name, locked: o.locked, owner: o.owner, ownerName: o.owner_name, mates, pieces: await bank.loadPieces(this.db, idx) }; })());
+    if (!Number.isInteger(idx) || idx < 0 || (idx >= this.plotCount && !isFlat(idx))) return null;
+    if (!this.plots.has(idx)) this.plots.set(idx, (async () => { const mates = await this.db.q('SELECT k.citizen_id AS id, k.build, c.name FROM homekeys k JOIN citizens c ON c.id = k.citizen_id WHERE k.plot = $1 ORDER BY c.id', [idx]), [o] = await this.db.q('SELECT p.idx, p.name, p.locked, c.id AS owner, c.name AS owner_name FROM plots p LEFT JOIN citizens c ON c.id = p.citizen_id WHERE p.idx = $1', [idx]); if (!o) return isFlat(idx) ? { idx, name: null, locked: false, owner: null, ownerName: null, mates: [], pieces: [] } : null; return { idx, name: o.name, locked: o.locked, owner: o.owner, ownerName: o.owner_name, mates, pieces: await bank.loadPieces(this.db, idx) }; })());
     const d = await this.plots.get(idx);
     if (d) this.plots.set(idx, d); else this.plots.delete(idx);
     return d;
   }
   // your own plot, or the home of someone who gave you a key and lets you build
-  async ownPlot(p, m = {}) { const idx = Number.isInteger(m.plot) ? m.plot : p.plot; if (idx === null) throw new Refused('You have no plot yet. Plots are sold at auction.'); if (!p.plots.has(idx) && !p.keys?.get(idx)?.build) throw new Refused('You can only build on your own plot'); if (this.lotOn(idx)?.bid) throw new Refused('Someone has bid for this home. Nothing can change until the auction is over.'); const d = await this.plotData(idx); if (!d) throw new Refused('No such plot'); if (plotAt(p.x, p.z) !== idx && dist(p, plotInfo(idx)) > 45) throw new Refused('Go to your plot to build'); return d; }
-  plotChange(d, gone, added, by, n) { d.pieces = d.pieces.filter((q) => !gone.includes(q.id)).concat(added); this.all({ t: 'pieces', plot: d.idx, gone, added, by: by.id, n }); }
+  async ownPlot(p, m = {}) { const idx = Number.isInteger(m.plot) ? m.plot : p.plot; if (idx === null) throw new Refused('You have no plot yet. Plots are sold at auction.'); if (!p.lives.has(idx) && !p.keys?.get(idx)?.build) throw new Refused(p.plots.has(idx) ? 'Someone rents this home from you, so nothing changes in there without them' : 'You can only build on your own plot'); if (this.lotOn(idx)?.bid && !this.leaseOn(idx)) throw new Refused('Someone has bid for this home. Nothing can change until the auction is over.'); const d = await this.plotData(idx); if (!d) throw new Refused('No such plot'); if (isFlat(idx)) { if (p.dim !== flatDim(idx)) throw new Refused('Go into your flat to furnish it'); } else if (p.in || (plotAt(p.x, p.z) !== idx && dist(p, plotInfo(idx)) > 45)) throw new Refused('Go to your plot to build'); return d; }
+  plotChange(d, gone, added, by, n) { d.pieces = d.pieces.filter((q) => !gone.includes(q.id)).concat(added); const m = { t: 'pieces', plot: d.idx, gone, added, by: by.id, n }; if (isFlat(d.idx)) for (const q of this.inside(flatDim(d.idx))) this.send(q, m); else this.all(m); }
 }
 
 // where a car is at this moment: its driver last told us up to a tenth of a second ago. Without this it would jump back and forth on other screens
@@ -357,38 +357,38 @@ const moving = (c) => (c?.who && !c.step && ['downed', 'clinic', 'breakdown'].in
 const need = (ok, why) => { if (!ok) throw new Refused(why); };
 const HOLDS = {}; // what E can do besides a job: filled by the systems
 const ACTIONS = {
-  async plots(p, m) { if (!Array.isArray(m.ids)) return; for (const idx of m.ids.slice(0, 60)) { const d = await this.plotData(idx); if (d) this.send(p, { t: 'plot', d: this.plotFor(p, d) }); } },
+  async plots(p, m) { if (!Array.isArray(m.ids)) return; for (const idx of m.ids.slice(0, 60)) { if (isFlat(idx) && p.dim !== flatDim(idx)) continue; const d = await this.plotData(idx); if (d) this.send(p, { t: 'plot', d: this.plotFor(p, d) }); } },
   async place(p, m) {
-    const d = await this.ownPlot(p, m), list = Array.isArray(m.list) ? m.list.slice(0, 200).map(cleanPiece) : [];
+    const d = await this.ownPlot(p, m), list = Array.isArray(m.list) ? m.list.slice(0, 200).map(cleanPiece) : [], tenant = this.leaseOn(d.idx)?.tenant || null;
     need(list.length && list.every(Boolean), 'That cannot be placed');
     const gone = [], work = [...d.pieces], fresh = [];
     for (const q of list) {
       const old = replaces(work, q);
-      if (old) { if (old.t === q.t && old.c === q.c) continue; need(old.id > 0, 'Two pieces in one place'); need(d.owner === p.id, 'Only the owner can replace a wall or a floor'); work.splice(work.indexOf(old), 1); gone.push(old.id); }
-      const why = problem(work, q); need(!why, why);
+      if (old) { if (old.t === q.t && old.c === q.c) continue; need(!tenant, 'The walls and floors belong to the owner'); need(old.id > 0, 'Two pieces in one place'); need(d.owner === p.id, 'Only the owner can replace a wall or a floor'); work.splice(work.indexOf(old), 1); gone.push(old.id); }
+      const why = fits(d.idx, work, q, !!tenant); need(!why, why);
       const t = { ...q, id: -1 - fresh.length }; work.push(t); fresh.push(q);
     }
     need(fresh.length, 'That is there already');
-    const r = await bank.buyPieces(this.db, p.id, d.idx, fresh, gone, `Built: ${ITEM[fresh[0].t].name}${fresh.length > 1 ? ` x${fresh.length}` : ''}`, p.bag);
+    const r = await bank.buyPieces(this.db, p.id, d.idx, fresh, gone, `Built: ${ITEM[fresh[0].t].name}${fresh.length > 1 ? ` x${fresh.length}` : ''}`, p.bag, tenant);
     p.money = r.money; this.plotChange(d, gone, r.pieces, p, m.n); this.me(p); if (r.used) await this.reloadBag(p);
   },
   async shift(p, m) {
-    const d = await this.ownPlot(p, m), old = d.pieces.find((q) => q.id === m.id), q = cleanPiece(m.p); need(old && q && q.t === old.t && q.w === old.w && q.d === old.d, 'That cannot be moved');
-    const rest = d.pieces.filter((k) => k !== old); need(!replaces(rest, q), 'Something is there already'); const why = problem(rest, q); need(!why, why);
+    const d = await this.ownPlot(p, m), old = d.pieces.find((q) => q.id === m.id), q = cleanPiece(m.p); need(old && q && q.t === old.t && q.w === old.w && q.d === old.d, 'That cannot be moved'); const tenant = this.leaseOn(d.idx)?.tenant || null; need(!tenant || old.who === tenant, 'That belongs to the owner');
+    const rest = d.pieces.filter((k) => k !== old); need(!replaces(rest, q), 'Something is there already'); const why = fits(d.idx, rest, q, !!tenant); need(!why, why);
     await this.db.q('UPDATE pieces SET x = $3, z = $4, l = $5, r = $6, c = $7 WHERE plot = $1 AND id = $2', [d.idx, old.id, q.x, q.z, q.l, q.r, q.c]);
-    this.plotChange(d, [old.id], [{ ...q, id: old.id, paid: old.paid }], p, m.n);
+    this.plotChange(d, [old.id], [{ ...q, id: old.id, paid: old.paid, ...(old.who && { who: old.who }) }], p, m.n);
   },
   async sell(p, m) {
-    const d = await this.ownPlot(p, m); need(d.owner === p.id, 'Only the owner can sell things here'); const ids = m.all ? d.pieces.map((q) => q.id) : [m.id].filter(Number.isInteger); need(ids.length, 'There is nothing to sell');
+    const d = await this.ownPlot(p, m); const tenant = this.leaseOn(d.idx)?.tenant || null; need(this.livesIn(d) === p.id, 'Only the owner can sell things here'); const mine = tenant ? d.pieces.filter((q) => q.who === tenant) : d.pieces, ids = m.all ? mine.map((q) => q.id) : [m.id].filter(Number.isInteger); need(m.all || mine.some((q) => q.id === m.id) || !tenant, 'That belongs to the owner'); need(ids.length, 'There is nothing to sell');
     const r = await bank.sellPieces(this.db, p.id, d.idx, ids, m.all ? 'Cleared the plot' : 'Sold a piece'); p.money = r.money; this.plotChange(d, r.ids, [], p, m.n); this.me(p); this.toast(p, `Sold for ${r.back}`);
   },
   async blueprint(p, m) {
-    const d = await this.ownPlot(p, m); need(d.owner === p.id, 'Only the owner can do that'); const b = BLUEPRINTS.find((q) => q.id === m.id); need(b, 'No such home'); need(!d.pieces.length, 'Clear your plot first: a ready home needs an empty plot');
+    const d = await this.ownPlot(p, m); need(d.owner === p.id && !isFlat(d.idx) && !this.leaseOn(d.idx), 'Only the owner can do that'); const b = BLUEPRINTS.find((q) => q.id === m.id); need(b, 'No such home'); need(!d.pieces.length, 'Clear your plot first: a ready home needs an empty plot');
     const r = await bank.buyPieces(this.db, p.id, d.idx, b.pieces, [], `Built: ${b.name}`); p.money = r.money; this.plotChange(d, [], r.pieces, p, m.n); this.me(p); this.toast(p, `${b.name} built`, 'good');
   },
   async lock(p, m) { const d = await this.myHome(p, m); await this.db.q('UPDATE plots SET locked = $2 WHERE idx = $1', [d.idx, !!m.on]); d.locked = !!m.on; this.tellPlot(d); this.toast(p, d.locked ? 'Your doors are locked' : 'Your doors are open to visitors'); },
   async nameHome(p, m) {
-    need(p.plot !== null, 'You have no home to name yet');
+    need(p.plot !== null && p.plots.has(p.plot), 'You can name a home of your own, when it is your main home');
     const s = String(m.text ?? '').trim().replace(/\s+/g, ' ').normalize('NFC'); need(/^[\p{L}\p{M}\p{N}' .,&-]{3,24}$/u.test(s), 'Home names are 3 to 24 letters or numbers'); need(this.mask(s) === s, 'City Hall does not allow that name');
     const [o] = await this.db.q("SELECT id FROM requests WHERE citizen_id = $1 AND status = 'open' AND kind = 'homename'", [p.id]); need(!o, 'City Hall is still looking at your last request');
     p.money = await bank.fee(this.db, p.id, FEES.homeName, 'Home name application'); await this.db.q("INSERT INTO requests (citizen_id, kind, body) VALUES ($1, 'homename', $2)", [p.id, s]);

@@ -1,6 +1,6 @@
 // What E offers at each place in the city. Places come from the shared plan, so they are where the server expects them.
 import { PLACES, STOPS, blockPlan, plotAt } from '../../shared/city.js';
-import { HOTEL } from '../../shared/homes.js';
+import { HOTEL, SETS, flatOf } from '../../shared/homes.js';
 
 const SHOPS = blockPlan(-1, -1).buildings.filter((b) => b.room === 'shop');
 export const TILLS = SHOPS.map((b) => ({ shop: b.shop, x: b.x + b.inside.spots.till[0], z: b.z + b.inside.spots.till[1] })), FRONTS = SHOPS.map((b) => ({ shop: b.shop, x: b.x + b.inside.spots.duty[0], z: b.z + b.inside.spots.duty[1] }));
@@ -22,6 +22,8 @@ const POINTS = [
   { at: () => PLACES.sports.duty, r: 3, on: () => true, e: { label: 'Sports Club', panel: 'sports' } },
   { at: () => STOPS.map((s) => ({ ...s.wait, id: s.id })), r: 4, on: (s) => !s.dept, e: (q) => ({ label: `Bus stop: ${STOPS[q.id].name}`, panel: 'bus', target: q.id }) },
   { at: () => FRONTS, r: 2.6, on: () => true, e: (q, s) => ({ label: s.shop === q.shop ? 'Your shop' : 'Buy something', panel: 'shop', target: q.shop }) },
+  { at: () => PLACES.flats.lift, r: 3, on: () => true, e: { label: 'Take the lift', panel: 'lift' } },
+  { at: () => [PLACES.agency.desk, PLACES.agency.board], r: 3, on: () => true, e: { label: 'Homes to rent and buy', panel: 'agency' } },
   { at: () => [HOTEL.door, HOTEL.desk], r: 3, on: () => true, e: { label: 'Hotel', panel: 'hotel' } },
   { at: (g) => { const w = g.walk; if (!w) return null; let i = plotAt(w.x, w.z); if (i < 0) i = plotAt(w.x, w.z - 4); if (i < 0) i = plotAt(w.x, w.z + 4); const m = i >= 0 && g.homes.get(i)?.meta; return m?.lot ? { x: w.x, z: w.z, plot: i } : null; }, r: 3, on: (s) => !s.task, e: (q) => ({ label: 'Up for auction', panel: 'homes', target: { lot: q.plot } }) },
   { at: () => PLACES.bank.counter, r: 3, on: () => true, e: { label: 'City Bank', panel: 'bank', target: 'counter' } },
@@ -36,4 +38,9 @@ export function pointNear(g, me, s, state) {
   if (s.dept === 'police' && !s.escort) for (const [id, c] of g.cars) { const q = c.o.root.position; if (c.owner && c.owner !== g.you.id && !c.d && near(q, 4)) return { label: 'Tow this car', hold: { k: 'tow', id } }; }
   if (state.bag?.repairkit) for (const [id, c] of g.cars) if (c.cond < 9.5 && !c.d && near(c.o.root.position, 4)) return { label: 'Repair this car', hold: { k: 'repair', id } };
   return null;
+}
+// the hallway of the tower: the lift, and a door on each side
+export function hallOffer(me, state) {
+  const H = SETS.hall, near = (q, r) => Math.hypot(me.x - H.x - q.x, me.z - H.z - q.z) < r, o = H.spots, d = o.doors.findIndex((q) => near(q, 1.5)); if (d < 0) return near(o.lift, 1.9) ? { label: 'Take the lift', panel: 'lift' } : null;
+  const idx = state.hall.idx[d], own = (state.me.plots || []).some((q) => q.idx === idx) || (state.me.homes || []).some((q) => q.plot === idx), no = flatOf(idx).no; return { label: own ? `Go into ${no}, your home` : `Flat ${no}`, send: { t: 'flatIn', door: d } };
 }
