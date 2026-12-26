@@ -19,8 +19,9 @@ const methods = {
   },
   govInfo() { return { policy: this.policy, mayor: this.mayor && { id: this.mayor.id, name: this.mayor.name, until: this.mayor.until }, election: this.election && { from: this.election.from, ends: this.election.ends } }; },
   async startElection(now = Date.now()) {
-    const t = this.times(); await this.db.q('INSERT INTO elections (made, vote_from, ends) VALUES ($1, $2, $3)', [new Date(now), new Date(now + t.stand * HOUR), new Date(now + (t.stand + t.vote) * HOUR)]);
-    await this.loadGov(); await this.cityLog('An election for mayor was called'); this.all({ t: 'announce', from: 'City Hall', text: 'An election for mayor has begun. Citizens can stand at City Hall now.' }); this.dutyChanged();
+    const t = this.times(), [e] = await this.db.q('INSERT INTO elections (made, vote_from, ends) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING RETURNING id', [new Date(now), new Date(now + t.stand * HOUR), new Date(now + (t.stand + t.vote) * HOUR)]);
+    await this.loadGov(); if (!e) return; // two asked in the same moment
+    await this.cityLog('An election for mayor was called'); this.all({ t: 'announce', from: 'City Hall', text: 'An election for mayor has begun. Citizens can stand at City Hall now.' }); this.dutyChanged();
   },
   async setMayor(id, until, why) {
     const was = this.mayor?.id; await this.db.q('UPDATE city SET mayor = $1, mayor_until = $2, mayor_grants = 0 WHERE id = 1', [id, until && new Date(until)]); await this.db.q('DELETE FROM petition'); await this.loadGov(); await this.cityLog(why, id);

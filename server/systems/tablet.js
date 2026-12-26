@@ -63,7 +63,7 @@ export default {
     tabHold(p, m) { if (m.on) on(p); this.hold2(p, m.on && !p.downed && !p.cuffed ? 'tablet' : null); },
     async tab(p, m) { need(typeof m.app === 'string', 'No such app'); await this.tabShow(p, m.app); },
     async tabFind(p, m) {
-      on(p); app(this, p, FILES[p.dept]); const q = line(m.q, 24).replace(/^#/, ''); need(/^\d{1,9}$/.test(q) || q.length > 1, 'Type a number, or at least two letters'); const now = Date.now(); need(!(now - (p.findAt || 0) < 400), 'Slow down a little'); p.findAt = now;
+      on(p); app(this, p, FILES[p.dept]); const q = line(m.q, 24).replace(/^#/, ''); need(/^\d{1,9}$/.test(q) || (q.length > 1 && !/^\d+$/.test(q)), 'Type a number, or at least two letters'); const now = Date.now(); need(!(now - (p.findAt || 0) < 400), 'Slow down a little'); p.findAt = now;
       const list = /^\d+$/.test(q) ? await this.db.q('SELECT id, name, look FROM citizens WHERE id = $1 AND NOT closed', [Number(q)]) : await this.db.q("SELECT id, name, look FROM citizens WHERE NOT closed AND (name ILIKE $1 OR name ILIKE $2) ORDER BY seen DESC LIMIT 8", [`${S(q)}%`, `% ${S(q)}%`]);
       this.send(p, { t: 'tab', app: 'found', data: { q, list: list.map((c) => ({ ...c, on: this.players.has(c.id) })) } });
     },

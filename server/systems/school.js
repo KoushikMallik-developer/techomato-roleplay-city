@@ -30,6 +30,7 @@ export default {
   tick(g, now) {
     const l = g.lesson; if (!l || g.tick % 5) return; const t = g.players.get(l.by); if (!t || !inSchool(t)) { l.away ||= now; if (now - l.away > 20000) g.endLesson('The teacher left the room').catch((e) => g.log('lesson failed', e)); } else l.away = 0;
     for (const x of l.pupils.values()) { const p = g.players.get(x.id); if (p && !inSchool(p)) { l.pupils.delete(x.id); g.send(p, { t: 'lesson', l: null }); g.tellLesson(); } }
+    if (g.lesson !== l) return; // it has just ended
     if (l.state === 'ask' && (now > l.until || (l.pupils.size && [...l.pupils.values()].every((x) => x.said[l.k] !== undefined)))) g.closeAsk();
   },
   actions: {

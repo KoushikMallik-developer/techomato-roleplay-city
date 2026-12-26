@@ -21,6 +21,9 @@ import { handling } from '../shared/vehicles.js';
 import { heightAt } from '../shared/ground.js';
 
 const { Refused } = bank;
+const BREATH = { most: 60, each: 15 }; // messages of one player: so many at once, so many a second
+// what a citizen who comes back in the same hour still has to wait for, and what the police still look for
+const KEPT = ['robAt', 'helpAt', 'studied', 'bookAt', 'aidAt', 'healedAt', 'strangers', 'reported', 'reportAt', 'looks', 'chat', 'loot', 'askedAt', 'fightAt', 'ticketAt', 'findAt', 'breath', 'breathAt'];
 const FOOT = 7.2; // fastest anyone runs, m/s
 const r2 = (v) => Math.round(v * 100) / 100;
 const pickOf = (a) => a[Math.floor(Math.random() * a.length)];
@@ -34,7 +37,7 @@ export const knows = () => Object.keys(ACTIONS); // every kind of message a citi
 export class Game {
   constructor(db, { log = console.log, mail } = {}) {
     this.mail = mail instanceof Mailer ? mail : new Mailer(mail); this.conf = { ...DEFAULTS }; this.policy = { ...COUNCIL };
-    Object.assign(this, { db, log, players: new Map(), cars: new Map(), calls: new Map(), plots: new Map(), broken: new Set(), nextId: 1, tick: 0, spawnAt: {}, pop: 0, rings: 0, busy: 3 });
+    Object.assign(this, { db, log, purses: new bank.Purses(db), joining: new Map(), leaving: new Map(), kept: new Map(), players: new Map(), cars: new Map(), calls: new Map(), plots: new Map(), broken: new Set(), nextId: 1, tick: 0, spawnAt: {}, pop: 0, rings: 0, busy: 3 });
   }
   // every part of the city beyond the basics lives in server/systems and joins in through these hooks
   async hook(name, ...a) { for (const s of SYSTEMS) if (s[name]) await s[name](this, ...a); }
@@ -47,7 +50,12 @@ export class Game {
     if (run) { this.timer = setInterval(() => { try { this.step(); } catch (e) { this.log('tick failed', e); } }, 100); this.saver = setInterval(() => this.saveAll().catch((e) => this.log('save failed', e.message)), 60000); }
     return this;
   }
-  async stop() { clearInterval(this.timer); clearInterval(this.saver); await this.hook('stop'); await this.saveAll(); for (const p of this.players.values()) p.ws?.close(1001, 'The city is restarting'); }
+  // the city closes for a moment: nobody new comes in, what is going on is finished, and everyone leaves in the ordinary way, so nothing is lost and nobody gains by it
+  async stop() {
+    this.stopping = true; clearInterval(this.timer); clearInterval(this.saver); await Promise.allSettled([...this.joining.values()]); await this.saveAll(); for (const s of SYSTEMS) if (s.stop) await Promise.resolve(s.stop(this)).catch((e) => this.log('stop failed', e));
+    // whoever is in handcuffs goes first: once the officer has left, they would be free
+    const all = [...this.players.values()].sort((a, b) => (b.cuffed ? 1 : 0) - (a.cuffed ? 1 : 0)); for (let k = 0; k < all.length; k += 16) await Promise.allSettled(all.slice(k, k + 16).map((p) => { const ws = p.ws; return this.leave(p).finally(() => ws?.close(1012, 'The city is restarting')); }));
+  }
   async countCity() {
     const [c] = await this.db.q('SELECT next_citizen, next_plot, treasury FROM city WHERE id = 1');
     this.pop = c.next_citizen - 1; this.plotCount = c.next_plot; this.treasury = c.treasury;
@@ -61,7 +69,7 @@ export class Game {
 
   /* ---------- messages ---------- */
   send(p, m) { if (p.ws && p.ws.readyState === 1) p.ws.send(JSON.stringify(m)); }
-  all(m, except) { const s = JSON.stringify(m); for (const p of this.players.values()) if (p !== except && p.ws?.readyState === 1 && !p.ws.door) p.ws.send(s); this.links?.cast(s, except?.ws); }
+  all(m, except) { if (this.stopping) return; const s = JSON.stringify(m); for (const p of this.players.values()) if (p !== except && p.ws?.readyState === 1 && !p.ws.door) p.ws.send(s); this.links?.cast(s, except?.ws); }
   toast(p, text, kind = 'info') { this.send(p, { t: 'toast', text, kind }); }
   notice(p, title, text) { this.send(p, { t: 'notice', title, text }); }
   // reaches a citizen now, or the next time they come in
@@ -72,17 +80,20 @@ export class Game {
   me(p) { const m = { t: 'me', money: p.money, hp: Math.round(p.hp), dept: p.dept, post: p.post || null, done: p.done, wanted: p.wanted, task: p.task, cars: p.garage }; this.hookNow('me', p, m); this.send(p, m); }
 
   /* ---------- arriving and leaving ---------- */
-  async join(id, ws) {
-    const [c] = await this.db.q('SELECT * FROM citizens WHERE id = $1', [id]);
-    if (!c || c.closed) throw new Refused('No such citizen');
+  // one at a time for each citizen: whoever was here before leaves first and everything about them is written down, then it is read again
+  join(id, ws) { const before = this.joining.get(id) || Promise.resolve(), now = before.catch(() => {}).then(() => this.comeIn(id, ws)); this.joining.set(id, now); return now.finally(() => { if (this.joining.get(id) === now) this.joining.delete(id); }); }
+  async comeIn(id, ws) {
     const old = this.players.get(id);
     if (old) { this.send(old, { t: 'bye', text: 'You signed in somewhere else' }); await this.leave(old, true); }
+    await this.leaving.get(id); await this.purses.open(this.db, id);
+    const [c] = await this.db.q('SELECT * FROM citizens WHERE id = $1', [id]);
+    if (!c || c.closed) throw new Refused('No such citizen');
     const done = Object.fromEntries((await this.db.q('SELECT dept, done FROM service WHERE citizen_id = $1', [id])).map((s) => [s.dept, s.done]));
     const garage = await this.db.q('SELECT id, type, color, impounded FROM cars WHERE citizen_id = $1 ORDER BY id', [id]);
     const first = c.x === null;
-    const p = { id, ws, name: c.name, look: c.look, money: c.money, hp: Math.max(20, c.hp), plot: null, plots: new Set(), dim: 0, in: null, x: first ? SPAWN.x + (Math.random() - 0.5) * 10 : c.x, z: first ? SPAWN.z + Math.random() * 4 : c.z, y: 0, h: 0, a: 'idle', sp: 0, budget: 10, moved: Date.now(), dept: null, done, garage, wanted: Array.isArray(c.wanted) ? c.wanted : [], car: null, seat: 0, task: null, downed: 0, chat: [], queue: Promise.resolve(), fast: 0, seen: Date.now() };
-    p.newHere = first; this.unstick(p); await this.hook('join', p, c);
-    if (this.players.has(id)) await this.leave(this.players.get(id), true); // the same citizen came in twice at once
+    const p = { id, ws, name: c.name, look: c.look, hp: Math.max(20, c.hp), plot: null, plots: new Set(), dim: 0, in: null, x: first ? SPAWN.x + (Math.random() - 0.5) * 10 : c.x, z: first ? SPAWN.z + Math.random() * 4 : c.z, y: 0, h: 0, a: 'idle', sp: 0, budget: 10, moved: Date.now(), dept: null, done, garage, wanted: Array.isArray(c.wanted) ? c.wanted : [], car: null, seat: 0, task: null, downed: 0, chat: [], queue: Promise.resolve(), fast: 0, seen: Date.now() };
+    const purses = this.purses; Object.defineProperty(p, 'money', { enumerable: true, get: () => purses.of(id), set(v) { if (purses.open_) purses.m.get(id).money = v; } }); // only the bank changes it. Tests may
+    p.newHere = first; this.unstick(p); await this.hook('join', p, c); const kept = this.kept.get(id); if (kept) Object.assign(p, kept.o); this.kept.delete(id); if (this.stopping) throw new Refused('The city is restarting');
     this.players.set(id, p); ws.enter?.(id);
     if (id > this.pop) await this.countCity();
     this.send(p, { t: 'hello', now: Date.now(), you: { ...this.card(p), address: p.plot === null ? null : homeInfo(p.plot).address, x: p.x, z: p.z }, city: this.cityInfo(), people: [...this.players.values()].map((q) => this.card(q)), broken: [...this.broken], first, ...this.extra(p) });
@@ -91,24 +102,33 @@ export class Game {
     return p;
   }
   extra(p) { const o = {}; this.hookNow('hello', p, o); return o; }
-  async leave(p, quiet) {
-    if (this.players.get(p.id) !== p) return;
+  leave(p, quiet) {
+    if (this.players.get(p.id) !== p) return this.leaving.get(p.id) || Promise.resolve();
+    const now = this.goOut(p, quiet).finally(() => { if (this.leaving.get(p.id) === now) this.leaving.delete(p.id); }); this.leaving.set(p.id, now); return now;
+  }
+  async goOut(p, quiet) {
     this.hookNow('leave', p); this.players.delete(p.id);
     if (p.car) this.getOut(p);
     this.dropTask(p, 'left the city');
     for (const [k, v] of this.cars) if (v.owner === p.id) { this.emptyCar(v); this.cars.delete(k); }
     this.all({ t: 'left', id: p.id });
     if (p.dept) this.dutyChanged();
-    await this.save(p).catch((e) => this.log('save failed', e.message));
+    // whatever they were in the middle of is finished first, so what is written down is how it ended
+    const o = {}; for (const k of KEPT) if (p[k] !== undefined && p[k] !== null) o[k] = p[k]; this.kept.set(p.id, { o, at: Date.now() });
+    await Promise.race([p.queue, new Promise((ok) => { setTimeout(ok, 3000).unref?.(); })]); await this.hook('left', p).catch((e) => this.log('leave failed', e)); await this.save(p).catch((e) => this.log('save failed', e.message));
+    if (!this.players.has(p.id) && !this.joining.has(p.id)) this.purses.close(p.id);
     if (quiet) p.ws?.close(4001, 'Signed in elsewhere');
   }
   save(p) { return this.db.q('UPDATE citizens SET x = $2, z = $3, hp = $4, jail = $5, labour = $6, wanted = $7::jsonb, food = $8, drink = $9, down_left = $10, down_why = $11, seen = now() WHERE id = $1', [p.id, p.in ? p.in.back.x : p.x, p.in ? p.in.back.z : p.z, Math.round(Math.max(0, p.hp)), Math.round(p.jail || 0), p.labour || 0, JSON.stringify(p.wanted), p.food, p.drink, p.downed ? Math.max(1, Math.ceil(p.downLeft)) : null, p.downed ? p.downWhy : null]); }
-  async saveAll() { for (const p of [...this.players.values()]) await this.save(p); for (const v of [...this.cars.values()]) await this.saveCar(v); }
+  // a few at a time, and one that cannot be written never holds up the others
+  async saveAll() { const all = [...[...this.players.values()].map((p) => () => this.save(p)), ...[...this.cars.values()].map((v) => () => this.saveCar(v))]; for (let k = 0; k < all.length; k += 16) for (const r of await Promise.allSettled(all.slice(k, k + 16).map((f) => f()))) if (r.status === 'rejected') this.log('save failed', r.reason?.message); }
 
   // one message at a time per citizen, so two quick clicks cannot race each other
   handle(p, m) {
     if (m?.t === 'mv') return this.move(p, m);
-    p.seen = Date.now();
+    const now = Date.now(); p.seen = now;
+    // far more than any person can press; a program that goes on and on is not heard
+    p.breath = Math.min(BREATH.most, (p.breath ?? BREATH.most) + ((now - (p.breathAt || now)) / 1000) * BREATH.each); p.breathAt = now; if (p.breath < 1) { if (m?.n) this.send(p, { t: 'nak', n: m.n, text: 'Slow down a little' }); return null; } p.breath--;
     p.backlog = (p.backlog || 0) + 1;
     if (p.backlog > 40) { p.backlog--; return null; }
     p.queue = p.queue.then(() => this.act(p, m)).catch((e) => {
@@ -118,6 +138,7 @@ export class Game {
     return p.queue;
   }
   async act(p, m) {
+    if (!sound(m)) throw new Refused('That did not work, please try again');
     const f = Object.hasOwn(ACTIONS, m?.t) && ACTIONS[m.t];
     if (!f || this.players.get(p.id) !== p) return;
     if (p.downed && !DOWN_MAY.has(m.t)) throw new Refused('You are knocked out. You can only call the medical staff.');
@@ -316,6 +337,7 @@ export class Game {
     }
     if (this.tick % 10 === 0) { this.feedCalls(now); for (const [k, v] of this.cars) if (!v.seats.some(Boolean) && !v.keep && now - v.used > 480000) this.cars.delete(k); }
     this.hookNow('tick', now, dt);
+    if (this.tick % 600 === 0) for (const [id, k] of this.kept) if (now - k.at > 3600000) this.kept.delete(id);
     if (this.tick % 300 === 0) this.countCity().catch((e) => this.log('count failed', e.message));
     this.snapshot(now);
   }
@@ -355,6 +377,9 @@ export class Game {
 const ahead = (v, now) => { const s = v.seats[0] && v.at ? Math.max(0, Math.min(0.15, (now - v.at) / 1000)) : 0; return [r2(v.x + Math.sin(v.h) * v.v * s), r2(v.z + Math.cos(v.h) * v.v * s), r2(v.h)]; };
 const moving = (c) => (c?.who && !c.step && ['downed', 'clinic', 'breakdown'].includes(c.kind) ? [r2(c.x), r2(c.z)] : undefined); // where the citizen who called is now
 const need = (ok, why) => { if (!ok) throw new Refused(why); };
+// what a message may look like at all, whatever kind it is: short, plain values, and lists only where a list belongs. Everything after this can rely on it
+const LISTS = new Set(['list', 'ids', 'p', 'offer', 'a', 'set', 'rules', 'words', 'd']), NUMBERED = new Set(['id', 'who', 'to', 'by', 'v', 'car', 'plot']);
+export const sound = (m) => { if (!m || typeof m !== 'object' || Array.isArray(m) || typeof m.t !== 'string') return false; for (const k in m) { const v = m[k]; if (v && typeof v === 'object' && !LISTS.has(k)) return false; if (typeof v === 'string' && v.length > 4000) return false; if (typeof v === 'number' && NUMBERED.has(k) && Math.abs(v) > 2147483647) return false; } return true; };
 const HOLDS = {}; // what E can do besides a job: filled by the systems
 const ACTIONS = {
   async plots(p, m) { if (!Array.isArray(m.ids)) return; for (const idx of m.ids.slice(0, 60)) { if (isFlat(idx) && p.dim !== flatDim(idx)) continue; const d = await this.plotData(idx); if (d) this.send(p, { t: 'plot', d: this.plotFor(p, d) }); } },

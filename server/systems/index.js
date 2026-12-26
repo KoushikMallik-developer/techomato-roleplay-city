@@ -1,4 +1,4 @@
-// The parts of the city, in the order they are asked. Each may offer: start, stop, join, entered, leave, hello, me, card, before, tick, boarded, legDone, newDay, actions.
+// The parts of the city, in the order they are asked. Each may offer: start, stop, join, entered, leave (at once), left (afterwards, waited for), hello, me, card, before, tick, boarded, legDone, newDay, actions.
 import safety from './safety.js';
 import admin from './admin.js';
 import justice from './justice.js';

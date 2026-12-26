@@ -25,7 +25,7 @@ export async function openDb({ url = process.env.DATABASE_URL, dir = process.env
       kind: 'postgres', ...wrap(pool),
       async tx(fn) {
         const c = await pool.connect();
-        try { await c.query('BEGIN'); const r = await fn(wrap(c)); await c.query('COMMIT'); return r; } catch (e) { await c.query('ROLLBACK').catch(() => {}); throw e; } finally { c.release(); }
+        try { await c.query('BEGIN'); const t = { ...wrap(c), moved: [] }, r = await fn(t); await c.query('COMMIT'); if (t.moved.length) db.onMoved?.(t.moved); return r; } catch (e) { await c.query('ROLLBACK').catch(() => {}); throw e; } finally { c.release(); }
       },
       close: () => pool.end(),
     };
@@ -34,7 +34,7 @@ export async function openDb({ url = process.env.DATABASE_URL, dir = process.env
     if (!memory) fs.mkdirSync(dir, { recursive: true });
     const lite = await PGlite.create(memory ? 'memory://' : path.join(dir, 'city'), { parsers: { 20: Number } });
     const wrap = (c) => ({ q: async (sql, args) => (await c.query(sql, args)).rows, run: (sql) => c.exec(sql) });
-    db = { kind: 'embedded', ...wrap(lite), tx: (fn) => lite.transaction((t) => fn(wrap(t))), close: () => lite.close() };
+    db = { kind: 'embedded', ...wrap(lite), async tx(fn) { let t; const r = await lite.transaction((k) => fn((t = { ...wrap(k), moved: [] }))); if (t.moved.length) db.onMoved?.(t.moved); return r; }, close: () => lite.close() };
   }
   await migrate(db);
   return db;
