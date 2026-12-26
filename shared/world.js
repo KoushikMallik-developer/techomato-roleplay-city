@@ -2,7 +2,7 @@
 // The server and the browser use the same numbers, so a kerb, a bridge or a garden wall is in the same place for everyone.
 import data from './world.data.js';
 import { terrain, waterAt, toSea, toHills, riverAt, lakeAt, hash2, clamp, ease, noise, BOUNDS } from './terrain.js';
-export { terrain, waterAt, hash2, BOUNDS };
+export { terrain, waterAt, riverAt, lakeAt, toSea, toHills, hash2, BOUNDS };
 export const AREA = 96; // things are handed out in squares of this size
 export const LAND = 0.12; // pavements and plots lie one kerb above the road
 export const PLOT = { w: 24, d: 34, cell: 2, levels: 3, levelH: 3, base: 0.15 };
@@ -17,19 +17,42 @@ export const JUNCTIONS = [], ROADS = [];
 {
   const n = nums(data.nodes); for (let i = 0; i < n.length; i += 3) JUNCTIONS.push({ id: i / 3, x: X(n[i]), z: X(n[i + 1]), y: Y(n[i + 2]), e: [] });
   const e = nums(data.edges), l = nums(data.line), names = Object.keys(KINDS); let k = 0;
-  const make = (id, a, b, kind, name, half, walk, pts) => { // near a junction the road lies flat, so that streets meet without a step
+  // where a street bends, two more points between every two, so that it is a curve and not a row of corners
+  const bend = (p) => { const n = p.length, o = [p[0]], ang = (i) => { if (i < 1 || i > n - 2) return 0; const ux = p[i][0] - p[i - 1][0], uz = p[i][1] - p[i - 1][1], vx = p[i + 1][0] - p[i][0], vz = p[i + 1][1] - p[i][1]; return Math.abs(ux * vz - uz * vx) / (Math.sqrt((ux * ux + uz * uz) * (vx * vx + vz * vz)) || 1); }; for (let i = 0; i + 1 < n; i++) { const b = p[i], c = p[i + 1], l = Math.hypot(c[0] - b[0], c[1] - b[1]); if (l > 6 && Math.max(ang(i), ang(i + 1)) > 0.045) { const a = p[i - 1] || [2 * b[0] - c[0], 2 * b[1] - c[1]], d = p[i + 2] || [2 * c[0] - b[0], 2 * c[1] - b[1]]; for (const t of [1 / 3, 2 / 3]) { const t2 = t * t, t3 = t2 * t, q = (k) => 0.5 * (2 * b[k] + (c[k] - a[k]) * t + (2 * a[k] - 5 * b[k] + 4 * c[k] - d[k]) * t2 + (3 * b[k] - a[k] - 3 * c[k] + d[k]) * t3); o.push([q(0), q(1), b[2] + (c[2] - b[2]) * t]); } } o.push(c); } return o; };
+  const lenOf = (p) => { let l = 0; for (let i = 0; i + 1 < p.length; i++) l += Math.hypot(p[i + 1][0] - p[i][0], p[i + 1][1] - p[i][1]); return l; };
+  const make = (id, a, b, kind, name, half, walk, pts) => { const was = lenOf(pts); pts = bend(pts); // near a junction the road lies flat, so that streets meet without a step
     const L = [0], P = []; let len = 0; for (let i = 0; i + 1 < pts.length; i++) len += Math.hypot(pts[i + 1][0] - pts[i][0], pts[i + 1][1] - pts[i][1]);
     const flat = Math.min(half + 5, len * 0.3); let s = 0; P.push(pts[0]); for (let i = 0; i + 1 < pts.length; i++) { const p = pts[i], q = pts[i + 1], d = Math.hypot(q[0] - p[0], q[1] - p[1]); for (const f of [flat, len - flat]) if (a && f > s + 0.5 && f < s + d - 0.5) { const t = (f - s) / d; P.push([p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t, f === flat ? pts[0][2] : pts[pts.length - 1][2]]); } s += d; P.push(q); }
     for (let i = 0; i + 1 < P.length; i++) L.push(L[i] + Math.hypot(P[i + 1][0] - P[i][0], P[i + 1][1] - P[i][1])); if (a) for (let i = 1; i + 1 < P.length; i++) { if (L[i] < flat - 0.2) P[i][2] = P[0][2]; if (L[i] > len - flat + 0.2) P[i][2] = P[P.length - 1][2]; }
-    const o = { id, a, b, kind, name, half, walk, p: P, L, len, decks: [], lanes: KINDS[kind]?.lanes || 1 }; ROADS.push(o); return o; };
+    const o = { id, a, b, kind, name, half, walk, p: P, L, len, decks: [], lanes: KINDS[kind]?.lanes || 1, grown: len / (was || 1) }; ROADS.push(o); return o; };
   for (let i = 0; i < e.length; i += 5) { const kind = names[e[i + 2]], pts = []; for (let q = 0; q < e[i + 4]; q++, k += 3) pts.push([X(l[k]), X(l[k + 1]), Y(l[k + 2])]); const a = JUNCTIONS[e[i]], b = JUNCTIONS[e[i + 1]], r = make(ROADS.length, a, b, kind, data.names[e[i + 3]], KINDS[kind].half, KINDS[kind].walk, pts); a.e.push(r); b.e.push(r); }
-  for (const [i, a, b] of data.decks) ROADS[i].decks.push([a, b]);
+  for (const [i, a, b] of data.decks) ROADS[i].decks.push([a * ROADS[i].grown, b * ROADS[i].grown]);
   for (const [name, kind, half, s] of data.air) { const v = nums(s), pts = []; for (let q = 0; q < v.length; q += 3) pts.push([X(v[q]), X(v[q + 1]), Y(v[q + 2])]); const r = make(ROADS.length, null, null, kind, name, half, 0, pts); r.air = true; r.decks = [[0, r.len]]; }
 }
 export const AIR = ROADS.filter((r) => r.air);
 // a place on a road, s metres from its start: { x, z, y, dx, dz } with the direction it runs in
 export function along(r, s, o = {}) { const L = r.L, P = r.p; let a = 0, b = L.length - 2; s = clamp(s, 0, r.len); while (a < b) { const m = (a + b + 1) >> 1; if (L[m] <= s) a = m; else b = m - 1; } const p = P[a], q = P[a + 1], l = L[a + 1] - L[a] || 1, t = (s - L[a]) / l; o.x = p[0] + (q[0] - p[0]) * t; o.z = p[1] + (q[1] - p[1]) * t; o.y = p[2] + (q[2] - p[2]) * t; o.dx = (q[0] - p[0]) / l; o.dz = (q[1] - p[1]) / l; o.up = (q[2] - p[2]) / l; return o; }
 const onDeck = (r, s) => { for (const d of r.decks) if (s >= d[0] && s <= d[1]) return true; return false; };
+
+/* ---------- how streets meet ----------
+   n.arms: the roads at a junction, going round it: { r, out: 1 when the road starts here, dx, dz, a: angle, T: the junction ends this far along the road }
+   n.corners[i]: between arm i and the next one: { x, z: where the kerbs would cross, tl: where the round corner starts before that, R, cx, cz: its circle } or null where the street just runs on */
+const ROUND = { highway: 10, avenue: 8, street: 6, lane: 4.6, road: 7, dirt: 4 };
+export const BULB = 9.4; // the turning circle at the end of a street
+for (const n of JUNCTIONS) {
+  n.arms = n.e.flatMap((r) => (r.a === n && r.b === n ? [[r, 1], [r, -1]] : [[r, r.a === n ? 1 : -1]])).map(([r, out]) => { const q = along(r, out > 0 ? Math.min(9, r.len / 2) : r.len - Math.min(9, r.len / 2)), l = Math.hypot(q.x - n.x, q.z - n.z) || 1; return { r, out, dx: (q.x - n.x) / l, dz: (q.z - n.z) / l, a: Math.atan2(q.z - n.z, q.x - n.x), T: 0 }; }).sort((p, q) => p.a - q.a); n.corners = [];
+  if (n.arms.length === 1) { n.bulb = ['street', 'lane'].includes(n.arms[0].r.kind) ? BULB : 0; n.arms[0].T = n.bulb ? Math.min(BULB, n.arms[0].r.len * 0.45) : 0; } else for (let i = 0; i < n.arms.length; i++) {
+    const A = n.arms[i], B = n.arms[(i + 1) % n.arms.length]; let f = B.a - A.a; if (f <= 0) f += Math.PI * 2; if (f > 2.85) { n.corners.push(null); continue; } const hA = A.r.half, hB = B.r.half, S = Math.max(0.2, Math.sin(f)), tA = (hB + hA * Math.cos(f)) / S, tB = (hA + hB * Math.cos(f)) / S, wA = hA + A.r.walk, wB = hB + B.r.walk;
+    const cap = Math.min(A.r.len, B.r.len) * 0.45, tl = Math.max(0.5, Math.min(Math.min(ROUND[A.r.kind], ROUND[B.r.kind]) / Math.tan(f / 2), 14, cap - Math.max(tA, tB))), R = tl * Math.tan(f / 2), x = n.x + A.dx * tA - A.dz * hA, z = n.z + A.dz * tA + A.dx * hA, m = R / Math.sin(f / 2), bx = Math.cos(A.a + f / 2), bz = Math.sin(A.a + f / 2);
+    n.corners.push({ x, z, tl, R, cx: x + bx * m, cz: z + bz * m, tA, tB, f }); A.T = Math.max(A.T, Math.min(A.r.len * 0.46, 34, Math.max(tA + tl, (wB + wA * Math.cos(f)) / S))); B.T = Math.max(B.T, Math.min(B.r.len * 0.46, 34, Math.max(tB + tl, (wA + wB * Math.cos(f)) / S)));
+  }
+  for (const m of n.arms) { if (n.arms.length === 2 && !n.corners.some(Boolean)) m.T = 0; m.r[m.out > 0 ? 't0' : 't1'] = m.T; }
+}
+// is a place inside a junction, where the kerb goes round the corner or round a turning circle? 1 road, 2 pavement, 0 neither
+function atJunction(n, x, z) {
+  if (n.bulb) { const d = Math.hypot(x - n.x, z - n.z); return d < n.bulb ? 1 : d < n.bulb + n.arms[0].r.walk ? 2 : 0; }
+  for (let i = 0; i < n.corners.length; i++) { const c = n.corners[i]; if (!c) continue; const ex = x - c.x, ez = z - c.z; if (ex * ex + ez * ez > c.tl * c.tl) continue; const A = n.arms[i], B = n.arms[(i + 1) % n.arms.length], D = A.dx * B.dz - A.dz * B.dx, u = (ex * B.dz - ez * B.dx) / D, v = (A.dx * ez - A.dz * ex) / D; if (u > -0.05 && v > -0.05 && u + v < c.tl && Math.hypot(x - c.cx, z - c.cz) > c.R) return 1; } return 0;
+}
 
 /* ---------- plots, houses, shops ---------- */
 // every rectangle is { x, z, y, h, w, d }: its front looks along h, which is (sin h, cos h)
@@ -43,15 +66,19 @@ export const toWorld = (p, x, z) => { const c = Math.cos(p.h), s = Math.sin(p.h)
 export const toLocal = (p, x, z) => { const c = Math.cos(p.h), s = Math.sin(p.h), a = x - p.x, b = z - p.z; return [a * c - b * s, a * s + b * c]; };
 const within = (r, x, z, m = 0) => { const c = Math.cos(r.h), s = Math.sin(r.h), a = x - r.x, b = z - r.z; return Math.abs(a * c - b * s) <= r.w / 2 + m && Math.abs(a * s + b * c) <= r.d / 2 + m; };
 export function plotInfo(idx) { const p = PLOTS[idx]; if (p && !p.address) { p.address = `${p.no} ${ROADS[p.road].name}`; p.district = DISTRICT_NAMES[p.zone]; p.i = Math.round(p.x / AREA); p.j = Math.round(p.z / AREA); } return p; }
+// plots open one after the other, when the ones before are sold. Until then somebody else's house stands there; one in nine is just a garden
+let opened = 0; export const openPlots = () => opened; export function setOpened(n) { opened = Math.max(0, Math.min(PLOTS.length, n | 0)); }
+export const hasHouse = (p) => p.t === 'house' || (p.t === 'plot' && p.idx >= opened && hash2(p.idx, 3, 305) > 0.11);
 export function plotGate(idx) { const p = plotInfo(idx), [x, z] = toWorld(p, 0, p.d / 2 + 1); return { x, z, y: p.y + LAND, h: p.h }; }
 export const plotsOfBlock = (i, j) => near(i, j).plots.map((p) => p.idx);
 
 /* ---------- finding things by place ---------- */
 const C = 24, cells = new Map(), key = (i, j) => (i + 400) * 1024 + (j + 400); // small squares: which roads and rectangles touch them
 const cellOf = (x, z) => cells.get(key(Math.floor(x / C), Math.floor(z / C)));
-const into = (i, j) => { const k = key(i, j); let c = cells.get(k); if (!c) cells.set(k, (c = { seg: [], far: [], pads: [], padsFar: [] })); return c; };
+const into = (i, j) => { const k = key(i, j); let c = cells.get(k); if (!c) cells.set(k, (c = { seg: [], far: [], pads: [], padsFar: [], nodes: [] })); return c; };
 const REACH = 26, PADREACH = 15;
 for (const r of ROADS) for (let i = 0; i + 1 < r.p.length; i++) { const a = r.p[i], b = r.p[i + 1], s = { r, i, x: a[0], z: a[1], y: a[2], dx: b[0] - a[0], dz: b[1] - a[1], dy: b[2] - a[2], s0: r.L[i], l: r.L[i + 1] - r.L[i] || 1e-6 }; s.q = 1 / (s.dx * s.dx + s.dz * s.dz || 1); const w = r.half + r.walk + 0.3, F = w + (r.kind === 'dirt' || r.kind === 'road' ? REACH * 1.5 : REACH), x0 = Math.min(a[0], b[0]), x1 = Math.max(a[0], b[0]), z0 = Math.min(a[1], b[1]), z1 = Math.max(a[1], b[1]); for (let u = Math.floor((x0 - F) / C); u <= Math.floor((x1 + F) / C); u++) for (let v = Math.floor((z0 - F) / C); v <= Math.floor((z1 + F) / C); v++) { const mx = (u + 0.5) * C, mz = (v + 0.5) * C, t = clamp(((mx - s.x) * s.dx + (mz - s.z) * s.dz) * s.q, 0, 1), d = Math.hypot(mx - s.x - s.dx * t, mz - s.z - s.dz * t) - C * 0.7072; if (d > F) continue; const c = into(u, v); c.far.push(s); if (d <= w) c.seg.push(s); } }
+for (const n of JUNCTIONS) if (n.arms.length !== 2 || n.corners.some(Boolean)) { const R = n.bulb ? n.bulb + 3 : Math.max(...n.arms.map((a) => a.T)) + 8; for (let u = Math.floor((n.x - R) / C); u <= Math.floor((n.x + R) / C); u++) for (let v = Math.floor((n.z - R) / C); v <= Math.floor((n.z + R) / C); v++) into(u, v).nodes.push(n); }
 const PADS = []; for (const [t, l] of [['plot', PLOTS], ['house', HOUSES], ['shop', SHOPS], ['site', Object.values(SITES)]]) for (const p of l) { p.t = t; p.c = Math.cos(p.h); p.s = Math.sin(p.h); PADS.push(p); const R = Math.hypot(p.w, p.d) / 2 + PADREACH; for (let u = Math.floor((p.x - R) / C); u <= Math.floor((p.x + R) / C); u++) for (let v = Math.floor((p.z - R) / C); v <= Math.floor((p.z + R) / C); v++) { const mx = (u + 0.5) * C - p.x, mz = (v + 0.5) * C - p.z, a = Math.max(0, Math.abs(mx * p.c - mz * p.s) - p.w / 2 - C * 0.7072), b = Math.max(0, Math.abs(mx * p.s + mz * p.c) - p.d / 2 - C * 0.7072); if (a > PADREACH || b > PADREACH) continue; const c = into(u, v); c.padsFar.push(p); if (!a && !b) c.pads.push(p); } }
 export function padAt(x, z) { const c = cellOf(x, z); if (c) for (const p of c.pads) { const a = x - p.x, b = z - p.z; if (Math.abs(a * p.c - b * p.s) <= p.w / 2 && Math.abs(a * p.s + b * p.c) <= p.d / 2) return p; } return null; }
 export function plotAt(x, z) { const p = padAt(x, z); return p && p.t === 'plot' ? p.idx : -1; }
@@ -80,6 +107,7 @@ export function surface(x, z, y = Infinity, out = {}) {
   const c = cellOf(x, z), top = y + 0.6; out.deck = false; out.road = -1; out.water = null; let best = null, bd = 9, bt = 0, up = null, uy = -Infinity, ut = 0;
   if (c) for (const s of c.seg) { const r = s.r, t = clamp(((x - s.x) * s.dx + (z - s.z) * s.dz) * s.q, 0, 1), ex = x - s.x - s.dx * t, ez = z - s.z - s.dz * t, w = r.half + r.walk, d2 = ex * ex + ez * ez; if (d2 > w * w) continue; const d = Math.sqrt(d2); if (r.decks.length && onDeck(r, s.s0 + s.l * t)) { const h = s.y + s.dy * t + (d > r.half ? LAND : 0); if (h <= top && h > uy) { up = s; uy = h; ut = t; } continue; } const k = d - r.half; if (k < bd) { bd = k; best = s; bt = t; } }
   if (up && !(best && best.y + best.dy * bt > uy)) { const l = 1 / Math.sqrt((up.dy / up.l) ** 2 + 1), g = up.dy / up.l; out.y = uy; out.nx = (-g * up.dx * l) / up.l; out.ny = l; out.nz = (-g * up.dz * l) / up.l; out.kind = 'deck'; out.deck = true; out.road = up.r.id; return out; }
+  if (c && c.nodes.length && (!best || bd > 0)) for (const n of c.nodes) { const w = atJunction(n, x, z); if (w === 1 || (w === 2 && !best)) { const r = n.arms[0].r; out.y = (best && w === 1 ? best.y + best.dy * bt : n.y) + (w === 2 ? LAND : 0); out.nx = out.nz = 0; out.ny = 1; out.kind = w === 1 ? 'road' : 'pave'; out.road = (best?.r || r).id; return out; } }
   if (best) { const r = best.r, g = best.dy / best.l, l = 1 / Math.sqrt(g * g + 1), walk = bd > 0; out.y = best.y + best.dy * bt + (walk && r.kind !== 'dirt' ? LAND : 0); out.nx = (-g * best.dx * l) / best.l; out.ny = l; out.nz = (-g * best.dz * l) / best.l; out.kind = r.kind === 'dirt' ? 'dirt' : walk ? (r.kind === 'road' ? 'gravel' : 'pave') : 'road'; out.road = r.id; return out; }
   const p = c && padAt(x, z); if (p) { out.y = p.y + LAND; out.nx = 0; out.ny = 1; out.nz = 0; out.kind = p.t === 'plot' || p.t === 'house' ? 'grass' : 'pave'; return out; }
   netAt(x, z, out); out.water = waterLevel(x, z); out.kind = out.y < 2.6 && toSea(x, z) < 70 ? 'sand' : landUse(x, z) === 'field' ? 'dirt' : 'grass'; return out;
@@ -87,7 +115,7 @@ export function surface(x, z, y = Infinity, out = {}) {
 export const groundAt = (x, z) => surface(x, z, -Infinity, spare).y; // the ground itself, below any bridge
 export const landY = (x, z, y = Infinity) => surface(x, z, y, spare).y;
 // what grows where nobody has built
-export function landUse(x, z) { const m = toHills(x, z); if (m > 30) return 'forest'; if (m > -330) return noise(x / 260, z / 260, 51) > -0.05 ? 'field' : noise(x / 90, z / 90, 52) > 0.1 ? 'forest' : 'meadow'; return 'meadow'; }
+export function landUse(x, z) { const m = toHills(x, z); if (m > 30) return 'forest'; if ((x + 190) * (x + 190) + (z - 600) * (z - 600) < 430 * 430) return 'city'; if (m > -330) return noise(x / 260, z / 260, 51) > -0.05 ? 'field' : noise(x / 90, z / 90, 52) > 0.1 ? 'forest' : 'meadow'; return 'meadow'; }
 
 /* ---------- roads for driving ---------- */
 // the road nearest to a place: { r, s: metres along it, d: metres from its middle, side: +1 on the left of its direction }
@@ -112,4 +140,5 @@ export function districtAt(x, z) { let b = null, bd = Infinity; for (let i = 0; 
 const ZONES = DISTRICT_NAMES.map((_, i) => { let x = 0, z = 0, n = 0; for (const p of PLOTS) if (p.zone === i) { x += p.x; z += p.z; n++; } return n ? [x / n, z / n] : [-250, 480]; });
 /* ---------- everything in one square ---------- */
 const squares = new Map(); for (const [t, l] of [['plots', PLOTS], ['houses', HOUSES], ['shops', SHOPS], ['sites', Object.values(SITES)], ['junctions', JUNCTIONS], ['parks', PARKS]]) for (const p of l) near(Math.round(p.x / AREA), Math.round(p.z / AREA))[t].push(p); for (const r of ROADS) { const m = along(r, r.len / 2); near(Math.round(m.x / AREA), Math.round(m.z / AREA)).roads.push(r); r.mid = [m.x, m.z]; }
-export function near(i, j) { const k = key(i, j); let q = squares.get(k); if (!q) squares.set(k, (q = { i, j, plots: [], houses: [], shops: [], sites: [], junctions: [], parks: [], roads: [] })); return q; }
+for (const r of ROADS) for (let i = 0; i + 1 < r.p.length; i++) near(Math.round((r.p[i][0] + r.p[i + 1][0]) / 2 / AREA), Math.round((r.p[i][1] + r.p[i + 1][1]) / 2 / AREA)).segs.push({ r, i });
+export function near(i, j) { const k = key(i, j); let q = squares.get(k); if (!q) squares.set(k, (q = { i, j, plots: [], houses: [], shops: [], sites: [], junctions: [], parks: [], roads: [], segs: [] })); return q; }

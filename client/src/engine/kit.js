@@ -19,7 +19,9 @@ class Part {
 export class Kit {
   constructor() { this.parts = new Map(); this.ox = 0; this.oy = 0; this.oz = 0; this.c = 1; this.s = 0; }
   // where the next shapes go: position and turn around the vertical
-  at(x, y, z, ry = 0) { this.ox = x; this.oy = y; this.oz = z; this.c = Math.cos(ry); this.s = Math.sin(ry); return this; }
+  at(x, y, z, ry = 0) { const t = this.t; if (t) { const a = x - t.x, b = z - t.z; x = t.x + a * t.c + b * t.s; z = t.z - a * t.s + b * t.c; y += t.y; ry += t.h; } this.ox = x; this.oy = y; this.oz = z; this.c = Math.cos(ry); this.s = Math.sin(ry); return this; }
+  // everything from now on is turned by h around the point (x, z) and stands y higher. Without a place: back to normal
+  turn(p) { this.t = p ? { x: p.x, z: p.z, y: p.y || 0, h: p.h || 0, c: Math.cos(p.h || 0), s: Math.sin(p.h || 0) } : null; return this.at(0, 0, 0); }
   part(mat) { let p = this.parts.get(mat); if (!p) this.parts.set(mat, (p = new Part())); return p; }
   v(p, x, y, z, nx, ny, nz, u, w, r, g, b) {
     const n = p.nv++, i = n * 3, c = this.c, s = this.s; p.pos[i] = this.ox + x * c + z * s; p.pos[i + 1] = this.oy + y; p.pos[i + 2] = this.oz - x * s + z * c;
