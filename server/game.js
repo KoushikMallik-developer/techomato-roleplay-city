@@ -15,6 +15,9 @@ import { dist } from './systems/util.js';
 import { HOTEL } from '../shared/homes.js';
 import { Mailer } from './mail.js';
 import { DEFAULTS } from '../shared/safety.js';
+import { inside } from './systems/roads.js';
+import { handling } from '../shared/vehicles.js';
+import { heightAt } from '../shared/ground.js';
 
 const { Refused } = bank;
 const FOOT = 7.2; // fastest anyone runs, m/s
@@ -132,16 +135,16 @@ export class Game {
     const v = p.car && this.cars.get(p.car), driving = v && p.seat === 0;
     if (v && !driving) { p.x = v.x; p.z = v.z; return; }
     if (!!m.v !== !!driving) return; // a message from before getting in or out
-    const vmax = driving ? CAR_SPEC[v.type].vmax * 1.12 * slowOf(v.cond ?? 100) + (v.cond < 30 ? 4 : 0) : FOOT * 1.1;
+    let vmax = FOOT * 1.1; if (driving) { const top = CAR_SPEC[v.type].vmax * 1.12 * slowOf(v.cond ?? 100) + (v.cond < 30 ? 4 : 0); v.lim = Math.min(v.lim ?? 14, (v.real ?? 0) + 15) + handling(v.type).pull * 1.7 * dt; vmax = Math.min(top, v.lim); if (inside(m.x, m.z, heightAt(m.x, m.z, Math.min(num(m.y) ? m.y : 0, (p.y || 0) + 9)))) { this.send(p, { t: 'fix', x: p.x, y: p.y, z: p.z, h: p.h }); return; } } // a car needs time to get fast
     // a travel allowance that fills with time: lag is forgiven, teleporting is not
     p.budget = Math.min(p.budget + vmax * dt, vmax * 1.6 + 3);
     const d = Math.hypot(m.x - p.x, m.z - p.z), [ex, ez] = p.in ? [m.x, m.z] : hold(m.x, m.z, this.rings, driving);
     if (d > p.budget + 0.5 || Math.hypot(m.x - ex, m.z - ez) > 0.6) { this.send(p, { t: 'fix', x: p.x, y: p.y, z: p.z, h: p.h }); p.fixes = (p.fixes || 0) + 1; return; }
-    p.budget -= d; if (driving) this.wearDown(v, d * WEARS); p.x = m.x; p.z = m.z; p.h = m.h; p.y = num(m.y) ? Math.max(-1, Math.min(14, m.y)) : 0;
+    p.budget -= d; if (driving) this.wearDown(v, d * WEARS); p.x = m.x; p.z = m.z; p.h = m.h; p.y = num(m.y) ? Math.max(-60, Math.min(driving ? heightAt(m.x, m.z, Math.min(m.y, (p.y || 0) + 9)) + 12 : 900, m.y)) : 0;
     p.sp = num(m.sp) ? Math.max(-15, Math.min(60, m.sp)) : 0;
     p.a = typeof m.a === 'string' && m.a.length < 10 ? m.a : 'idle';
     if (d > 0.05) p.seen = now;
-    if (driving) { v.x = p.x; v.z = p.z; v.h = p.h; v.v = p.sp; v.st = num(m.st) ? Math.max(-1, Math.min(1, m.st)) : 0; v.used = now; v.real = (v.real ?? 0) * 0.7 + (dt > 0.02 ? Math.min(70, d / dt) : 0) * 0.3; }
+    if (driving) { v.x = p.x; v.y = p.y; v.z = p.z; v.h = p.h; v.v = p.sp; v.st = num(m.st) ? Math.max(-1, Math.min(1, m.st)) : 0; v.used = now; v.at = now; v.real = (v.real ?? 0) * 0.7 + (dt > 0.02 ? Math.min(70, d / dt) : 0) * 0.3; this.hookNow('drove', p, v, m, d, dt); }
   }
   // someone who left the game where a new street or building stands now is put on the pavement in front of it
   unstick(p) {
@@ -154,12 +157,12 @@ export class Game {
   put(p, x, z, h = 0) { if (p.car) this.getOut(p); p.x = x; p.z = z; p.y = 0; p.hold = null; p.h = h; p.budget = 5; this.send(p, { t: 'fix', x, y: 0, z, h, hard: true }); }
 
   /* ---------- cars ---------- */
-  addCar(o) { const v = { id: this.nextId++, v: 0, st: 0, siren: false, seats: Array(SEATS[o.type] || 2).fill(null), used: Date.now(), color: 0, ...o }; this.cars.set(v.id, v); return v; }
+  addCar(o) { const v = { id: this.nextId++, v: 0, st: 0, siren: false, seats: Array(SEATS[o.type] || 2).fill(null), used: Date.now(), color: 0, ...o }; v.y ??= heightAt(v.x, v.z); this.cars.set(v.id, v); return v; }
   emptyCar(v) { for (const id of v.seats) { const p = id && this.players.get(id); if (p) this.getOut(p); } }
   getOut(p) {
     const v = this.cars.get(p.car); const seat = p.seat;
     p.car = null; p.seat = 0; p.a = 'idle';
-    if (v) { if (v.seats[seat] === p.id) v.seats[seat] = null; if (seat === 0) { v.v = 0; v.siren = false; } const s = (CAR_SIZE[v.type]?.[0] || 1.9) / 2 + 0.7, k = seat ? -1 : 1; p.x = v.x + Math.cos(v.h) * s * k; p.z = v.z - Math.sin(v.h) * s * k; p.h = v.h; }
+    if (v) { if (v.seats[seat] === p.id) v.seats[seat] = null; if (seat === 0) { this.rollOn(v); if (!v.free) v.v = 0; v.hand = 0; v.lim = v.was = v.top = undefined; v.siren = false; } const s = (CAR_SIZE[v.type]?.[0] || 1.9) / 2 + 0.7, k = seat ? -1 : 1; p.x = v.x + Math.cos(v.h) * s * k; p.z = v.z - Math.sin(v.h) * s * k; p.h = v.h; }
     p.budget = 8; p.fast = 0;
     this.send(p, { t: 'out', x: p.x, z: p.z, h: p.h });
   }
@@ -231,7 +234,7 @@ export class Game {
     const T = TASKS[c.kind], d = c.dept;
     const quick = Math.max(0, 1 - (Date.now() - c.takenAt) / 240000); // up to 30% more for a fast answer
     const base = Math.round((T.pay + (c.bonus || 0) + extra) * (1 + 0.3 * quick));
-    this.endCall(c, 'done'); await this.pay(p, d, base, T.title);
+    this.endCall(c, 'done'); await this.pay(p, d, base, T.title); await this.hook('finished', p, c);
   }
   // wages: the mayor's pay and tax, the rank, and what the treasury can afford
   async pay(p, dept, base, title) {
@@ -283,7 +286,7 @@ export class Game {
       if (!d) continue;
       const sp = Math.min(Math.abs(v.v), v.real ?? 0); // what the driver says, but never more than they really covered
       if (sp > 5) for (const p of this.players.values()) {
-        if (p.car || p.downed || p === d || p.y > 1.5 || p.dim) continue;
+        if (p.car || p.downed || p === d || Math.abs(p.y - (v.y ?? 0)) > 1.5 || p.dim) continue;
         const dx = p.x - v.x, dz = p.z - v.z, f = dx * Math.sin(v.h) + dz * Math.cos(v.h), s = dx * Math.cos(v.h) - dz * Math.sin(v.h), [w, l] = CAR_SIZE[v.type];
         if (Math.abs(f) < l / 2 + 0.5 && Math.abs(s) < w / 2 + 0.35 && now - (p.hitAt || 0) > 1500) { p.hitAt = now; this.hurt(p, Math.round((sp - 3) * 6), d); }
       }
@@ -319,7 +322,7 @@ export class Game {
     const d = {}; for (const p of this.players.values()) if (p.dim) d[p.id] = p.dim;
     const frame = { now, g, d,
       p: [...this.players.values()].map((q) => [q.id, r2(q.x), r2(q.y), r2(q.z), r2(q.h), q.downed ? 'down' : q.a, q.car || 0, q.seat]),
-      v: [...this.cars.values()].map((v) => [v.id, v.type, v.color, r2(v.x), r2(v.z), r2(v.h), r2(v.v), r2(v.st), v.siren ? 1 : 0, v.seats[0] || 0, v.seats.every((s, i) => !i || s) ? 1 : 0, v.owner || 0, r2((v.cond ?? 100) / 10)]),
+      v: [...this.cars.values()].map((v) => [v.id, v.type, v.color, ...ahead(v, now), r2(v.v), r2(v.st), (v.siren ? 1 : 0) | (v.hand ? 2 : 0), v.seats[0] || 0, v.seats.every((s, i) => !i || s) ? 1 : 0, v.owner || 0, r2((v.cond ?? 100) / 10), v.dents || 0, r2(v.y ?? heightAt(v.x, v.z))]),
     };
     this.links?.frame(frame); // the doors work out what their own players see
     const here = []; for (const p of this.players.values()) if (p.ws?.readyState === 1 && !p.ws.door && p.ws.bufferedAmount < 400000) { p.ws.id = p.id; here.push(p.ws); }
@@ -346,6 +349,8 @@ export class Game {
   plotChange(d, gone, added, by, n) { d.pieces = d.pieces.filter((q) => !gone.includes(q.id)).concat(added); this.all({ t: 'pieces', plot: d.idx, gone, added, by: by.id, n }); }
 }
 
+// where a car is at this moment: its driver last told us up to a tenth of a second ago. Without this it would jump back and forth on other screens
+const ahead = (v, now) => { const s = v.seats[0] && v.at ? Math.max(0, Math.min(0.15, (now - v.at) / 1000)) : 0; return [r2(v.x + Math.sin(v.h) * v.v * s), r2(v.z + Math.cos(v.h) * v.v * s), r2(v.h)]; };
 const moving = (c) => (c?.who && !c.step && ['downed', 'clinic', 'breakdown'].includes(c.kind) ? [r2(c.x), r2(c.z)] : undefined); // where the citizen who called is now
 const need = (ok, why) => { if (!ok) throw new Refused(why); };
 const HOLDS = {}; // what E can do besides a job: filled by the systems
@@ -393,7 +398,7 @@ const ACTIONS = {
     need(!p.car, 'You are already in a car'); const v = this.cars.get(m.v); need(v && dist(p, v) < 6, 'Walk up to the car first');
     const mine = v.owner === p.id || v.work === p.id || (v.dept && v.dept === p.dept);
     const seat = !v.seats[0] && mine ? 0 : v.seats[0] ? v.seats.findIndex((s, i) => i && !s) : -1; need(seat >= 0, v.seats[0] ? 'The car is full' : 'This car is locked');
-    v.seats[seat] = p.id; p.car = v.id; p.seat = seat; p.x = v.x; p.z = v.z; p.h = v.h; p.y = 0; p.budget = 6; p.hold = null; v.used = Date.now(); this.send(p, { t: 'in', v: v.id, seat, x: v.x, z: v.z, h: v.h, type: v.type, cond: v.cond === undefined ? undefined : Math.round(v.cond) }); this.hookNow('boarded', p, v);
+    v.seats[seat] = p.id; p.car = v.id; p.seat = seat; p.x = v.x; p.z = v.z; p.h = v.h; p.y = v.y; p.budget = 6; p.hold = null; v.used = Date.now(); this.send(p, { t: 'in', v: v.id, seat, x: v.x, y: v.y, z: v.z, h: v.h, go: v.free && !seat ? +v.v.toFixed(1) : 0, type: v.type, cond: v.cond === undefined ? undefined : Math.round(v.cond) }); this.hookNow('boarded', p, v);
   },
   exit(p) { need(p.car, 'You are not in a car'); this.getOut(p); },
   siren(p, m) { const v = this.cars.get(p.car); if (v && p.seat === 0 && (CAR_SPEC[v.type].siren || CAR_SPEC[v.type].beacon)) v.siren = !!m.on; },

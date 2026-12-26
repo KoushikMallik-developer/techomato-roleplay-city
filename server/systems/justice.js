@@ -4,7 +4,7 @@ import { CRIMES, FEES, LABOUR, bailFor } from '../../shared/jobs.js';
 import * as bank from '../bank.js';
 import { need, dist, between } from './util.js';
 
-const { cells, book, impound, free, records } = PLACES.police;
+const { cells, book, impound, free } = PLACES.police;
 export const TILLS = blockPlan(-1, -1).buildings.filter((b) => b.room === 'shop').map((b) => ({ x: b.x + b.inside.spots.till[0], z: b.z + b.inside.spots.till[1] }));
 const cop = (p) => need(p.dept === 'police', 'Only police can do that');
 const jailTime = (p) => p.wanted.reduce((s, w) => s + (w.jail || 0), 0);
@@ -86,10 +86,6 @@ export default {
     labour(p) { need(p.jail > 0, 'You are not in custody'); const n = Math.ceil(p.jail / LABOUR); this.setFree(p, `Clean ${n} spots around City Hall and the park. Leave the centre and you are back in a cell.`); p.labour = n; this.nextLitter(p); this.all({ t: 'who', who: this.card(p) }); },
     async release(p, m) { cop(p); need(p.escort, 'You have nobody with you'); this.release(p); this.me(p); },
     async impounded(p, m) { need(dist(p, impound) < 6, 'Go to the desk in Police Headquarters'); const g = p.garage.find((c) => c.id === m.id && c.impounded); need(g, 'That car is not here'); p.money = await bank.fee(this.db, p.id, FEES.impound, 'Towed car', 'fines'); await this.db.q('UPDATE cars SET impounded = false WHERE id = $1', [g.id]); g.impounded = false; const s = this.freeSpot(PLACES.police.garage); if (s) { for (const [k, v] of this.cars) if (v.garage === g.id) this.cars.delete(k); this.addCar({ type: g.type, color: g.color, ...s, owner: p.id, garage: g.id, cond: g.cond ?? 100 }); } this.me(p); this.toast(p, s ? 'Your car is outside' : 'Your car is back. Call it from Your cars.', 'good'); },
-    async police(p, m) {
-      cop(p); need(dist(p, records) < 8 || (p.car && this.cars.get(p.car)?.type === 'police'), 'Use the computer at headquarters or in your patrol car'); need(Number.isInteger(m.id), 'Type a citizen number'); const [c] = await this.db.q('SELECT id, name FROM citizens WHERE id = $1 AND NOT closed', [m.id]); need(c, 'There is no citizen with that number');
-      const list = await this.db.q('SELECT what, outcome, at FROM offences WHERE citizen_id = $1 ORDER BY id DESC LIMIT 20', [m.id]), q = this.players.get(m.id), o = { t: 'record', id: c.id, name: c.name, online: !!q, wanted: q ? q.wanted.map((w) => ({ what: w.what, fine: w.fine, jail: w.jail })) : [], list: list.map((x) => ({ ...x, at: +new Date(x.at) })) }; await this.hook('record', c.id, o); this.send(p, o);
-    },
   },
 };
 

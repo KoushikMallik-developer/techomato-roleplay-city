@@ -11,11 +11,12 @@ import { Cars, Car } from './engine/cars.js';
 import { People, Person, nameTag } from './engine/people.js';
 import { HomeView, Furniture } from './engine/homes.js';
 import { Rooms } from './engine/rooms.js';
-import { Walker, Driver, around, clearTo } from './engine/body.js';
+import { Walker, around, clearTo } from './engine/body.js';
+import { heightAt } from '../../shared/ground.js';
+import { Traffic, Chase, specOf } from './drive/play.js';
 import { Ball, Stage, Blaze, Leak, Spray, Marker, callObject, deptColor } from './engine/fx.js';
 import { Builder } from './engine/builder.js';
 import { Sound } from './engine/audio.js';
-import { slowOf } from '../../shared/goods.js';
 import { PITCH, whereOf } from '../../shared/life.js';
 import { Voice } from './voice.js';
 import { Net } from './net.js';
@@ -52,7 +53,7 @@ export class Game {
     this.goal = new Marker('#ffd35a', true); this.goal.root.visible = false; this.scene.add(this.goal.root); this.spray = new Spray(); this.scene.add(this.spray.root);
     this.pace = new Pace({ on: state.auto !== false, step: state.auto !== false ? state.pace?.[quality] || 0 : 0 }); this.quality = quality; this.usePace(); this.nights = new THREE.Group(); this.scene.add(this.nights); // the lamps are all in one group: by day it is switched off, so the graphics card does not work for them
     this.lamps = Array.from({ length: q.shadow ? 7 : 4 }, () => { const l = new THREE.PointLight(0xffd9a0, 0, 24, 1.6); this.nights.add(l); return l; }); this.beams = [-1, 1].map(() => { const l = new THREE.SpotLight(0xfff2dc, 0, 60, 0.5, 0.6, 1.3); this.nights.add(l, l.target); return l; });
-    this.city.onBlock = (i, j, on) => this.block(i, j, on); this.ui = set; this.ball = new Ball(); this.scene.add(this.ball.root); this.stages = new Map(); this.voice = new Voice(this); if (socket) this.net = new Net((m) => this.on(m), (s) => set({ link: s }));
+    this.city.onBlock = (i, j, on) => this.block(i, j, on); this.ui = set; this.traffic = new Traffic(this); this.chase = new Chase(); this.ball = new Ball(); this.scene.add(this.ball.root); this.stages = new Map(); this.voice = new Voice(this); if (socket) this.net = new Net((m) => this.on(m), (s) => set({ link: s }));
   }
   say(t, k) { toast(t, k); if (k === 'bad') this.sound.bad(); }
 
@@ -120,9 +121,10 @@ export class Game {
   on_plot(m) { const h = this.homes.get(m.d.idx); if (h) h.set(m.d.pieces, m.d); set((s) => ({ plots: { ...s.plots, [m.d.idx]: { owner: m.d.owner, ownerName: m.d.ownerName, name: m.d.name, locked: m.d.locked, lock: m.d.lock, mates: m.d.mates, guests: m.d.guests, build: m.d.build, n: m.d.pieces.length } } })); }
   on_pieces(m) { const h = this.homes.get(m.plot); if (h) h.set(h.pieces.filter((p) => !m.gone.includes(p.id)).concat(m.added)); if ((m.plot === this.you.plot || m.plot === this.build?.idx) && h) set((s) => ({ plots: { ...s.plots, [m.plot]: { ...s.plots[m.plot], n: h.pieces.length } } })); }
   on_plotInfo(m) { const h = this.homes.get(m.idx); if (h?.meta) { Object.assign(h.meta, { name: m.name, lot: m.lot, owner: m.owner, ownerName: m.ownerName }); h.relock(m.locked); h.board(); } set((s) => ({ plots: { ...s.plots, [m.idx]: { ...s.plots[m.idx], owner: m.owner, ownerName: m.ownerName, name: m.name, locked: m.locked, lock: m.lock, mates: m.mates, guests: m.guests, build: m.build } } })); }
-  on_fix(m) { if (this.drive) { Object.assign(this.drive, { x: m.x, z: m.z, v: 0 }); return; } const w = this.walk; w.x = m.x; w.z = m.z; if (this.inside) { w.y = this.inside.y; w.vy = 0; w.air = false; if (m.hard) { w.h = m.h || 0; this.yaw = w.h; } return; } w.y = Math.max(m.y || 0, landY(m.x, m.z) + (roomAt(m.x, m.z)?.inside.base || 0)); w.vy = 0; if (m.hard) this.city.update(m.x, m.z, 3); }
-  on_in(m) { this.ride = m.v; set({ car: { id: m.v, type: m.type, seat: m.seat, siren: false, cond: m.cond ?? 100 }, near: null }); if (m.seat === 0) { this.drive = new Driver(m, specOf(m.type, m.cond ?? 100), CAR_SIZE[m.type]); this.yaw = m.h; } }
-  on_out(m) { this.drive = null; this.ride = null; this.sound.engine(null); Object.assign(this.walk, { x: m.x, z: m.z, h: m.h, y: landY(m.x, m.z), sp: 0, vy: 0, air: false }); set({ car: null }); }
+  on_push(m) { this.traffic.on_push(m); }
+  on_fix(m) { if (this.drive) { this.drive.moveTo(m.x, m.z, m.h, m.hard ? m.y : undefined); if (m.hard) this.yaw = m.h; return; } const w = this.walk; w.x = m.x; w.z = m.z; if (this.inside) { w.y = this.inside.y; w.vy = w.vx = w.vz = 0; w.air = false; if (m.hard) { w.h = m.h || 0; this.yaw = w.h; } return; } w.y = Math.max(m.y || 0, landY(m.x, m.z) + (roomAt(m.x, m.z)?.inside.base || 0)); w.vy = w.vx = w.vz = 0; if (m.hard) this.city.update(m.x, m.z, 3); }
+  on_in(m) { this.ride = m.v; set({ car: { id: m.v, type: m.type, seat: m.seat, siren: false, cond: m.cond ?? 100 }, near: null }); if (m.seat === 0) { this.drive = this.traffic.start(m); this.yaw = m.h; } }
+  on_out(m) { this.traffic.leave(); this.drive = null; this.ride = null; this.sound.engine(null); this.sound.skid(0); Object.assign(this.walk, { x: m.x, z: m.z, h: m.h, y: landY(m.x, m.z), sp: 0, vx: 0, vz: 0, vy: 0, air: false }); set({ car: null }); }
   on_hold(m) { this.holding = m.on ? { t: performance.now(), s: m.s, act: m.act } : null; set({ hold: this.holding }); }
   on_hit() { set({ hitAt: performance.now() }); this.sound.bump(8); }
   on_desk(m) { set({ desk: m, deskDone: null, panel: 'desk' }); document.exitPointerLock?.(); }
@@ -132,6 +134,8 @@ export class Game {
   on_record(m) { set({ record: m }); }
   on_medicine(m) { set({ medicine: m.n }); }
   on_org(m) { set({ org: m }); }
+  on_tab(m) { set((s) => ({ tab: { ...s.tab, [m.app]: m.data } })); }
+  on_held(m) { const w = this.who.get(m.id); if (w) { w.h = m.h || undefined; this.people.get(m.id)?.o.hold?.(m.h); if (m.id === this.you?.id) this.self?.hold?.(m.h); } }
   on_gov(m) { set({ gov: m }); }
   on_theory(m) { set({ theory: m.list, theoryDone: null, panel: 'licences' }); }
   on_theoryDone(m) { set({ theory: null, theoryDone: m, panel: 'licences' }); }
@@ -141,7 +145,7 @@ export class Game {
   on_deal(m) { set({ deal: m.on ? m : null }); if (m.on) document.exitPointerLock?.(); }
   on_power(m) { this.city.setOut(m.blocks); }
   on_dark(m) { this.dark = new Set(m.plots); }
-  on_cond(m) { if (this.drive && m.v === this.ride) { this.drive.spec = specOf(state.car.type, m.c); set({ car: { ...state.car, cond: m.c } }); } }
+  on_cond(m) { if (this.drive && m.v === this.ride) { this.drive.tune(specOf(state.car.type, m.c)); set({ car: { ...state.car, cond: m.c } }); } }
   on_ledger(m) { set({ ledger: m.list }); }
   // another dimension: the room is put up, everyone else disappears with the next picture from the server
   on_dim(m) {
@@ -154,7 +158,7 @@ export class Game {
     const seen = new Set(); this.taskAt = m.g;
     for (const [id, x, y, z, h, a, car, seat] of m.p) { seen.add(id); let p = this.people.get(id); if (!p) { const w = this.who.get(id); if (!w) continue; p = { o: new Person(this.people3, uniformFor(w)), k: new Track() }; p.o.wear(wearFor(w)); this.tag(p, w); this.scene.add(p.o.root); this.people.set(id, p); } p.k.add(m.now, x, y, z, h); p.a = a; p.car = car; p.seat = seat; }
     for (const [id, p] of this.people) if (!seen.has(id)) { p.o.dispose(); this.people.delete(id); }
-    seen.clear(); for (const [id, type, color, x, z, h, v, st, siren, d, r, owner, cond] of m.v) { seen.add(id); let c = this.cars.get(id); if (!c) { c = { o: new Car(this.cars3, CAR_SPEC[type].style, LIVERY[type] || CAR_COLORS[color]), k: new Track(), type }; this.scene.add(c.o.root); this.cars.set(id, c); } c.k.add(m.now, x, 0, z, h, v, st); c.siren = !!siren; c.d = d; c.r = r; c.owner = owner; c.cond = cond; }
+    seen.clear(); for (const [id, type, color, x, z, h, v, st, siren, d, r, owner, cond, dents, y] of m.v) { seen.add(id); let c = this.cars.get(id); if (!c) { c = { o: new Car(this.cars3, CAR_SPEC[type].style, LIVERY[type] || CAR_COLORS[color]), type }; this.scene.add(c.o.root); this.cars.set(id, c); } this.traffic.row(c, m.now, x, z, h, v, st, siren, d, dents, y); c.d = d; c.r = r; c.owner = owner; c.cond = cond; }
     for (const [id, c] of this.cars) if (!seen.has(id)) { c.o.dispose(); this.cars.delete(id); }
   }
   tag(p, w) { p.tag?.removeFromParent(); p.tag = nameTag(`${w.mayor ? 'Mayor ' : ''}${w.name}${p.talking ? '  \u25CF' : ''}`, w.id, p.talking ? '#7fe0a0' : w.mayor ? '#ffd35a' : w.team ? { red: '#ff8d73', blue: '#8dbcff' }[w.team] : w.dept ? deptColor(w.dept) : '#ffffff'); p.o.root.add(p.tag); }
@@ -206,7 +210,7 @@ export class Game {
   stop() { cancelAnimationFrame(this.raf); this.voice.off(); this.net?.close(); this.sound.c?.close(); this.renderer.dispose(); }
   frame(dt) {
     const t0 = performance.now(); this.t += dt; this.pad?.update(dt); if (!this.walk) return; const server = (this.net ? this.net.now() : Date.now()) / 1000, at = server * 1000 - DELAY; this.move(dt); const me = this.drive || this.walk;
-    if (this.ride && !this.drive) { const c = this.cars.get(this.ride)?.k.at(at); if (c) Object.assign(this.walk, { x: c.x, z: c.z, h: c.h }); }
+    if (this.ride && !this.drive) { const c = this.cars.get(this.ride)?.m; if (c) Object.assign(this.walk, { x: c.x, z: c.z, h: c.h }); }
     // the streets ahead are prepared before we get there: `soon` is where we are in a few seconds
     const v = this.drive ? this.drive.v : 0, soon = Math.abs(v) > 4 ? [me.x + Math.sin(me.h) * v * 2.4, me.z + Math.cos(me.h) * v * 2.4] : null, all = this.city.update(me.x, me.z, this.ready ? 0 : 3, soon);
     if (this.ready) { const here = this.city.blocks.has(`${Math.round(me.x / P)},${Math.round(me.z / P)}`); this.jobs.run(here ? 3 : 12, here ? 8e5 : 4e6); } else if (!all) set({ loading: Math.min(80, 80 * (this.city.blocks.size / (2 * Math.min(this.q.radius, this.city.rings) + 1) ** 2)) }); else this.warmUp(server);
@@ -218,13 +222,13 @@ export class Game {
     const t1 = performance.now(); if (this.shadowEvery > 1) this.renderer.shadowMap.needsUpdate = (this.n = (this.n || 0) + 1) % this.shadowEvery === 0; this.renderer.render(this.scene, this.cam); if (this.work) { this.work.game = Math.max(this.work.game, t1 - t0); this.work.draw = Math.max(this.work.draw, performance.now() - t1); }
   }
   move(dt) {
-    const k = this.keys, q = this.stick, lim = (v) => Math.max(-1, Math.min(1, v)), s = lim((k.KeyA || k.ArrowLeft ? 1 : 0) - (k.KeyD || k.ArrowRight ? 1 : 0) - q.x); let f = lim((k.KeyW || k.ArrowUp ? 1 : 0) - (k.KeyS || k.ArrowDown ? 1 : 0) + (this.drive ? 0 : q.y)); if (this.drive && q.gas !== null) f = lim(q.gas); if (q.x || q.y) this.emote = null;
-    if (this.drive) { const d = this.drive, others = []; for (const [id, c] of this.cars) if (id !== this.ride && !c.o.gone) { const p = c.o.root.position; if (Math.hypot(p.x - d.x, p.z - d.z) < 12) this.discs(others, p, c.o); } d.bump = 0; d.step(dt, this.build ? 0 : f, this.build ? 0 : s, !!k.Space, others, this.homes); if (d.bump > 2) { this.sound.bump(d.bump); if (d.bump > 3) this.net.send({ t: 'bump', f: +d.bump.toFixed(1) }); } this.sound.engine(d.v, f > 0); if (performance.now() - this.looked > 1400 && Math.abs(d.v) > 2) this.yaw = lerpA(this.yaw, d.v < -1 ? d.h : d.h, Math.min(1, 2.6 * dt)); const c = this.cars.get(this.ride); if (c) { c.o.root.position.set(d.x, landY(d.x, d.z), d.z); c.o.root.rotation.y = d.h; c.o.update(dt, d.v, d.st, c.siren, this.t); } return; }
+    const k = this.keys, q = this.stick, lim = (v) => Math.max(-1, Math.min(1, v)), s = lim((k.KeyA || k.ArrowLeft ? 1 : 0) - (k.KeyD || k.ArrowRight ? 1 : 0) - (this.drive ? q.x * Math.sqrt(Math.abs(q.x)) : q.x)); let f = lim((k.KeyW || k.ArrowUp ? 1 : 0) - (k.KeyS || k.ArrowDown ? 1 : 0) + (this.drive ? 0 : q.y)); if (this.drive && q.gas !== null) f = lim(q.gas); if (q.x || q.y) this.emote = null;
+    if (this.drive) { this.traffic.drive(dt, this.build ? 0 : f, this.build ? 0 : s, !!k.Space); this.yaw = this.chase.yaw(this.yaw, this.drive, dt, performance.now() - this.looked < 1400); return; }
     const lead = state.me?.cuffed && this.people.get(state.me.cuffed); if (lead && !this.ride) { const r = lead.o.root, w = this.walk, h = r.rotation.y, x = r.position.x - Math.sin(h) * 1.1 + Math.cos(h) * 0.4, z = r.position.z - Math.cos(h) * 1.1 - Math.sin(h) * 0.4, d = Math.hypot(x - w.x, z - w.z); w.sp = Math.min(6.4, d / Math.max(dt, 0.02)); const f = Math.min(1, 9 * dt); w.x += (x - w.x) * f; w.z += (z - w.z) * f; w.y = r.position.y; w.h = lerpA(w.h, h, f); w.sp = Math.min(6.4, (d * f) / Math.max(dt, 0.001)); return; }
     if (this.inside && !this.down) { const m = Math.hypot(f, s), l = Math.max(1, m), sin = Math.sin(this.yaw), cos = Math.cos(this.yaw), stay = this.holding || !m; this.inside.step(this.walk, dt, stay ? { x: 0, z: 0 } : { x: (sin * f + cos * s) / l, z: (cos * f - sin * s) / l }, !!(k.ShiftLeft || k.ShiftRight) || Math.hypot(q.x, q.y) > 0.96, !!k.Space); this.foot = (this.foot || 0) + this.walk.sp * dt; if (this.foot > 0.78 && !this.walk.air) { this.foot = 0; this.sound.step(false); } return; }
     if (this.ride || this.build || this.down) { this.walk.step(dt, { x: 0, z: 0 }, false, false, this.homes); return; }
     const m = Math.hypot(f, s), l = Math.max(1, m), run = !!(k.ShiftLeft || k.ShiftRight) || Math.hypot(q.x, q.y) > 0.96, sin = Math.sin(this.yaw), cos = Math.cos(this.yaw); // the camera looks along (sin, cos)
-    const w = { x: ((sin * f + cos * s) / l) * (f || s ? 1 : 0), z: ((cos * f - sin * s) / l) * (f || s ? 1 : 0) }; if (this.holding) { w.x = w.z = 0; } const n = Math.max(1, Math.ceil(dt / 0.034)); for (let i = 0; i < n; i++) this.walk.step(dt / n, w, run, !!k.Space && !i, this.homes);
+    const w = { x: ((sin * f + cos * s) / l) * (f || s ? 1 : 0), z: ((cos * f - sin * s) / l) * (f || s ? 1 : 0) }; if (this.holding) { w.x = w.z = 0; } this.walk.step(dt, w, run, !!k.Space, this.homes, this.traffic.boxes(this.walk)); if (this.walk.landed > 3.4) { this.dip = Math.min(0.22, this.walk.landed * 0.03); this.sound.step(true); }
     this.foot = (this.foot || 0) + this.walk.sp * dt; if (this.foot > (this.walk.sp > 3 ? 1.5 : 0.78) && !this.walk.air) { this.foot = 0; this.sound.step(landY(this.walk.x, this.walk.z) > 0); }
   }
   disc1(p, o) { const out = []; this.discs(out, p, o); return out; }
@@ -234,13 +238,12 @@ export class Game {
     if (this.self) { const w = this.walk; this.self.root.visible = !this.ride && !(this.build) && this.dist > 0.9; this.self.root.position.set(w.x, w.y, w.z); this.self.root.rotation.y = w.h; const a = this.moveName(); if (a !== this.self.a) this.self.play(a); this.self.update(dt, w.sp); }
     const crowd = (p, vis) => { const s = p.k.at(at); if (!s) return; const r = p.o.root, d = Math.hypot(r.position.x - s.x, r.position.z - s.z); p.sp = THREE.MathUtils.damp(p.sp || 0, dt > 0 ? Math.min(8, d / dt) : 0, 9, dt); r.position.set(s.x, this.inside ? s.y + this.inside.y : Math.max(s.y, landY(s.x, s.z)), s.z); r.rotation.y = s.h; r.visible = vis; const a = (p.a === 'walk' || p.a === 'run') && p.sp < 0.15 ? 'idle' : p.a; if (a !== p.o.a) p.o.play(a); if (vis) p.o.watch(this.cam, dt, p.sp); };
     for (const p of this.people.values()) crowd(p, !p.car);
-    let siren = 0; const roll = (c, id) => { if (id === this.ride && this.drive) { if (c.siren) siren = 1; return; } const s = c.k.at(at); if (!s) return; c.o.root.position.set(s.x, landY(s.x, s.z), s.z); c.o.root.rotation.y = s.h; const d = Math.hypot(s.x - this.cam.position.x, s.z - this.cam.position.z); c.o.root.visible = d < 260; c.o.update(dt, s.v, s.st, c.siren, this.t); if (c.siren) siren = Math.max(siren, 1 - d / 160); };
-    for (const [id, c] of this.cars) roll(c, id); this.sound.siren(Math.max(0, siren));
+    this.sound.siren(this.traffic.others(dt));
   }
   camera(dt) {
-    const d = this.drive, r = !d && this.ride, me = d || this.walk, long = this.ride ? CAR_SIZE[state.car?.type]?.[1] || 5 : 0, want = this.ride ? long * 0.75 + this.dist * 0.75 : this.dist, up = this.ride ? 1.5 : 1.52, inside = !!this.inside || (!this.ride && (this.indoors(me) || roomAt(me.x, me.z))); const p = this.pitch + (inside ? 0.16 : 0) + (this.ride ? -0.02 : 0); if (r) this.yaw = lerpA(this.yaw, me.h, Math.min(1, 1.5 * dt));
-    const a = { x: me.x, y: (this.walk && !d ? this.walk.y : landY(me.x, me.z)) + up, z: me.z }; const dir = { x: -Math.sin(this.yaw) * Math.cos(p), y: Math.sin(p), z: -Math.cos(this.yaw) * Math.cos(p) }, side = this.ride || inside ? 0 : 0.38; a.x -= Math.cos(this.yaw) * side; a.z += Math.sin(this.yaw) * side; const L = inside ? Math.min(want, 4.2) : want, b = { x: a.x + dir.x * L, y: Math.max(0.35, a.y + dir.y * L), z: a.z + dir.z * L }; const solids = this.inside ? [...this.inside.solids.filter((s) => s.y1 - s.y0 > 1.6), this.inside.lid] : around(me.x, me.z, this.homes, 16).filter((s) => !s.carOnly && s.y1 - s.y0 > 1.6 && s.x1 - s.x0 + s.z1 - s.z0 > 1.2); for (const [id, c] of this.cars) if (id !== this.ride) { const q = c.o.root.position; if (Math.hypot(q.x - me.x, q.z - me.z) < 14) { const h = c.o.T.H || 1.5; for (const e of this.disc1(q, c.o)) solids.push({ x0: e.x - e.r, x1: e.x + e.r, z0: e.z - e.r, z1: e.z + e.r, y0: 0, y1: h }); } } const f = Math.max(0.12, clearTo(a, b, solids) - 0.04); this.cf = f < (this.cf ?? 1) ? f : THREE.MathUtils.damp(this.cf ?? 1, f, 5, dt); const y = THREE.MathUtils.damp(this.cy ?? a.y, a.y, 14, dt); this.cy = y;
-    this.cam.position.set(a.x + (b.x - a.x) * this.cf, y + (b.y - a.y) * this.cf, a.z + (b.z - a.z) * this.cf); this.cam.lookAt(a.x, y, a.z); const fov = 58 + (d ? Math.min(14, Math.abs(d.v) * 0.32) : 0); if (Math.abs(fov - this.cam.fov) > 0.1) { this.cam.fov = lerp(this.cam.fov, fov, Math.min(1, 4 * dt)); this.cam.updateProjectionMatrix(); }
+    const d = this.drive, r = !d && this.ride, me = d || this.walk, long = this.ride ? CAR_SIZE[state.car?.type]?.[1] || 5 : 0, want = this.ride ? long * 0.75 + this.dist * 0.75 + (d ? this.chase.reach(d, dt) : 0) : this.dist, up = this.ride ? 1.5 : 1.52, inside = !!this.inside || (!this.ride && (this.indoors(me) || roomAt(me.x, me.z))); const p = this.pitch + (inside ? 0.16 : 0) + (this.ride ? -0.02 : 0) - (d ? this.chase.tilt(d, dt) : 0); if (r) this.yaw = lerpA(this.yaw, me.h, Math.min(1, 1.5 * dt));
+    const a = { x: me.x, y: (d ? d.y : r ? this.cars.get(this.ride)?.o.root.position.y ?? this.walk.y : this.walk.y) + up, z: me.z }; const dir = { x: -Math.sin(this.yaw) * Math.cos(p), y: Math.sin(p), z: -Math.cos(this.yaw) * Math.cos(p) }, side = this.ride || inside ? 0 : 0.38; a.x -= Math.cos(this.yaw) * side; a.z += Math.sin(this.yaw) * side; const L = inside ? Math.min(want, 4.2) : want, b = { x: a.x + dir.x * L, y: a.y + dir.y * L, z: a.z + dir.z * L }; if (!this.inside) b.y = Math.max(b.y, heightAt(b.x, b.z, a.y + 1) + 0.35); const solids = this.inside ? [...this.inside.solids.filter((s) => s.y1 - s.y0 > 1.6), this.inside.lid] : around(me.x, me.z, this.homes, 16).filter((s) => !s.carOnly && s.y1 - s.y0 > 1.6 && s.x1 - s.x0 + s.z1 - s.z0 > 1.2); for (const [id, c] of this.cars) if (id !== this.ride) { const q = c.o.root.position; if (Math.hypot(q.x - me.x, q.z - me.z) < 14) { const h = c.o.T.H || 1.5; for (const e of this.disc1(q, c.o)) solids.push({ x0: e.x - e.r, x1: e.x + e.r, z0: e.z - e.r, z1: e.z + e.r, y0: 0, y1: h }); } } const f = Math.max(0.12, clearTo(a, b, solids) - 0.04); this.cf = f < (this.cf ?? 1) ? f : THREE.MathUtils.damp(this.cf ?? 1, f, 5, dt); const y = THREE.MathUtils.damp(this.cy ?? a.y, a.y, 14, dt); this.cy = y;
+    this.cam.position.set(a.x + (b.x - a.x) * this.cf, y + (b.y - a.y) * this.cf, a.z + (b.z - a.z) * this.cf); if (this.dip > 0.002) { this.cam.position.y -= this.dip; this.dip *= Math.exp(-9 * dt); } const sk = this.traffic.shake; if (sk > 0.01) { this.cam.position.x += Math.sin(this.t * 71) * sk * 0.09; this.cam.position.y += Math.sin(this.t * 83 + 1) * sk * 0.09; } this.cam.lookAt(a.x, y, a.z); const fov = 58 + (d ? Math.min(14, Math.abs(d.v) * 0.32) : 0); if (Math.abs(fov - this.cam.fov) > 0.1) { this.cam.fov = lerp(this.cam.fov, fov, Math.min(1, 4 * dt)); this.cam.updateProjectionMatrix(); }
   }
   // the home we are inside of, if there is a roof or a floor over our head
   indoors(me) { const idx = plotAt(me.x, me.z), h = idx >= 0 && this.homes.get(idx); if (!h || !h.pieces.length) return null; const [u, v] = toLocal(plotInfo(idx), me.x, me.z), f = h.shape.floors.some((q) => q.y < 7 && u > q.b[0] - 0.1 && u < q.b[2] + 0.1 && v > q.b[1] - 0.1 && v < q.b[3] + 0.1 && Math.abs(q.y + LAND - me.y) < 0.8 && q.y >= 0.1); return f ? h : null; }
@@ -275,8 +278,7 @@ export class Game {
     }
     const key = JSON.stringify([e, car]); if (key !== this.nearKey) { this.nearKey = key; set({ near: e || car ? { e, car } : null }); } const place = this.inside ? this.inside.name : placeName(me.x, me.z), kmh = this.drive ? Math.round(Math.abs(this.drive.v) * 3.6) : null; if (place !== state.place || Math.abs(hour - state.hour) > 0.016 || kmh !== state.kmh) set({ place, hour, kmh });
   }
-  tellServer() { if (!this.net || this.down || state.me?.cuffed) return; const d = this.drive, w = this.walk; if (this.ride && !d) return; if (d) this.net.send({ t: 'mv', v: 1, x: +d.x.toFixed(2), z: +d.z.toFixed(2), h: +(d.h % 6.28319).toFixed(3), sp: +d.v.toFixed(2), st: +d.st.toFixed(2) }); else this.net.send({ t: 'mv', x: +w.x.toFixed(2), y: +(w.y - (this.inside?.y || 0)).toFixed(2), z: +w.z.toFixed(2), h: +(w.h % 6.28319).toFixed(3), a: this.moveName(), sp: +w.sp.toFixed(2) }); }
+  tellServer() { if (!this.net || this.down || state.me?.cuffed) return; const d = this.drive, w = this.walk; if (this.ride && !d) return; if (d) this.net.send({ t: 'mv', v: 1, x: +d.x.toFixed(2), y: +d.y.toFixed(2), z: +d.z.toFixed(2), h: +(d.h % 6.28319).toFixed(3), sp: +d.v.toFixed(2), st: +(d.steer / 0.45).toFixed(2), ...(d.skid > 0.45 && { k: 1 }) }); else this.net.send({ t: 'mv', x: +w.x.toFixed(2), y: +(w.y - (this.inside?.y || 0)).toFixed(2), z: +w.z.toFixed(2), h: +(w.h % 6.28319).toFixed(3), a: this.moveName(), sp: +w.sp.toFixed(2) }); }
 }
-const specOf = (type, cond) => ({ ...CAR_SPEC[type], vmax: CAR_SPEC[type].vmax * slowOf(cond) });
 const LIVERY = { taxi: '#e2b21a', utility: '#2f6f8f', gov: '#1e1e22', courier: '#e8e8e4', school: '#e0a51c' };
 export { SPAWN };

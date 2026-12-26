@@ -12,11 +12,13 @@ import rooms from './rooms.js';
 import money from './money.js';
 import utility from './utility.js';
 import trade from './trade.js';
+import tablet from './tablet.js';
 import transport from './transport.js';
 import school from './school.js';
 import social from './social.js';
 import sport from './sport.js';
 import events from './events.js';
 import voice from './voice.js';
+import roads from './roads.js';
 
-export const SYSTEMS = [safety, admin, justice, health, orgs, government, licences, goods, homes, rooms, money, utility, trade, transport, school, social, sport, events, voice];
+export const SYSTEMS = [safety, admin, justice, health, orgs, tablet, government, licences, goods, homes, rooms, money, utility, trade, transport, school, social, sport, events, voice, roads];

@@ -1,0 +1,68 @@
+// Everything on wheels in the running game: your car, the cars around you, what happens when they meet, and what the server has to know about it.
+import { surface, heightAt } from '../../../shared/ground.js';
+import { CAR_SIZE, CAR_SPEC } from '../../../shared/catalog.js';
+import { slowOf } from '../../../shared/goods.js';
+import { partOf, push } from '../../../shared/physics.js';
+import { Driver } from './driver.js';
+import { Motion } from './motion.js';
+import { Effects } from './effects.js';
+import { Loose } from './loose.js';
+import { around } from '../engine/body.js';
+
+export const specOf = (type, cond) => ({ ...CAR_SPEC[type], vmax: CAR_SPEC[type].vmax * slowOf(cond) });
+const TALL = { van: 2.1, courier: 2.1, ambulance: 2.8, firetruck: 3.1, service: 2.3, utility: 2.3, bus: 3.2, suv: 1.8, auto: 1.75, lorry: 3, army_truck: 2.9, minitruck: 1.85, army_jeep: 1.85, scooter: 1.1, bike: 1.1 };
+const GROUND = {};
+export class Traffic {
+  constructor(game) { this.g = game; this.fx = new Effects(game.scene); this.loose = new Loose({ scene: game.scene, mats: game.mats, amber: game.cars3.mat.amber }); this.met = new Map(); this.send = 0; this.blow = null; this.shove = new Map(); this.shake = 0; this.list = []; }
+  // a row about a car from the server
+  row(c, now, x, z, h, v, st, flags, driver, dents, y) { c.m ||= new Motion(c.type, CAR_SIZE[c.type]); c.m.H = TALL[c.type] || 1.45; c.m.add(now, x, z, h, v, st, !!driver); c.m.y = y; c.siren = !!(flags & 1); c.slides = !!(flags & 2); c.o.dent?.(dents || 0); }
+  start(m) { const d = new Driver(m, specOf(m.type, m.cond ?? 100), CAR_SIZE[m.type]); this.met.clear(); this.shove.clear(); this.blow = null; this.back = 0; return d; }
+
+  // we get out: the car goes on from where we saw it
+  leave() { const g = this.g, d = g.drive, m = g.cars.get(g.ride)?.m; if (!d || !m) return; m.ex = d.x - m.x; m.ez = d.z - m.z; m.eh = 0; }
+
+  /* ---------- your own car, once a frame ---------- */
+  drive(dt, gas, turn, hand) {
+    const g = this.g, d = g.drive, near = []; d.bump = 0; const reach = 9 + d.speed * 0.12;
+    for (const [id, c] of g.cars) { if (id === g.ride || !c.m || c.o.gone) continue; const q = c.m; if (Math.abs(q.x - d.x) > reach + q.L || Math.abs(q.z - d.z) > reach + q.L) continue; q.id = id; q.free = !q.driven; q.quiet = (this.met.get(id) || 0) > g.t + 0.3; near.push(q); }
+    d.step(dt, gas, turn, hand, near, g.homes, (kind, dv, k, o, out) => this.hit(kind, dv, k, o, out));
+    if (d.bump > 1.4) { g.sound.bump(d.bump); this.shake = Math.min(1, this.shake + d.bump * 0.07); } if (g.t - this.send > 0.1) this.flush(); if (d.wet > 1.4 && g.t - (this.wetAt || -9) > 3) { this.wetAt = g.t; g.net?.send({ t: 'wet' }); }
+    const c = g.cars.get(g.ride); if (c) { c.o.root.position.set(d.x, d.y, d.z); c.o.root.rotation.y = d.h; c.o.update(dt, d.v, d.steer / 0.45, c.siren, g.t, d); }
+    g.sound.engine(d.v, d.gas > 0.1, d.rpm, d.t.voice); g.sound.skid?.(d.skid); this.marks('me', d, d.wheels.map((w) => [w.x, w.g, w.z, w.slip * Math.min(1, d.speed / 6)]), d.t); this.back = d.v < -1 ? this.back + dt : 0;
+  }
+  hit(kind, dv, k, o, out) {
+    const g = this.g, d = g.drive; if (dv > 2.2) this.fx.crash(k.px, d.y + 0.55, k.pz, k.nx, k.nz, dv); if (dv > 2.6 && (!this.blow || dv > this.blow.f)) this.blow = { f: dv, p: partOf(d, k.px, k.pz) };
+    if (kind !== 'car') return; this.met.set(o.id, g.t + 0.45); const s = this.shove.get(o.id) || { jx: 0, jz: 0 }; s.jx += out.jx; s.jz += out.jz; s.x = k.px; s.z = k.pz; this.shove.set(o.id, s); if (o.free) o.hold(0.3, around(o.x, o.z, null, 7).filter((q) => !q.loose && q.y1 > 0.5 && q.y0 < 1.6));
+  }
+  flush() { const g = this.g; this.send = g.t; if (this.blow) { g.net?.send({ t: 'bump', f: +this.blow.f.toFixed(1), p: this.blow.p }); this.blow = null; } for (const [v, s] of this.shove) { const m = this.g.cars.get(v)?.m; if (m && Math.hypot(s.jx, s.jz) > m.m * 0.04) g.net?.send({ t: 'ram', v, jx: Math.round(s.jx), jz: Math.round(s.jz), x: +s.x.toFixed(2), z: +s.z.toFixed(2) }); } this.shove.clear(); }
+  // somebody drove into us
+  on_push(m) { const g = this.g, d = g.drive; if (!d || m.v !== g.ride || (this.met.get(m.by) || 0) > g.t) return; push(d, m.jx, m.jz, m.x, m.z); const dv = Math.hypot(m.jx, m.jz) / d.m; this.met.set(m.by, g.t + 0.6); if (dv > 1.2) { this.shake = Math.min(1, this.shake + dv * 0.07); g.sound.bump(dv); this.fx.crash(m.x, d.y + 0.55, m.z, 0, 0, dv); } }
+
+  /* ---------- everyone else's ---------- */
+  others(dt) {
+    const g = this.g, now = g.net ? g.net.now() : Date.now(), eye = g.cam.position; let siren = 0; this.list.length = 0;
+    for (const [id, c] of g.cars) {
+      const m = c.m; if (!m) continue; m.step(now, dt); const mine = id === g.ride && g.drive; if (mine) { if (c.siren) siren = 1; this.list.push(g.drive); continue; } const r = c.o.root, far = Math.hypot(m.x - eye.x, m.z - eye.z); r.visible = far < 260; if (c.siren) siren = Math.max(siren, 1 - far / 160); if (!r.visible) continue; if (far < 130) this.list.push(m);
+      const s = Math.sin(m.h) * m.L * 0.32, k = Math.cos(m.h) * m.L * 0.32, hy = (c.y ?? m.y ?? 0) + 0.3, near = Math.abs(hy - 0.3 - (m.y ?? 0)) > 1.5 ? (m.y ?? 0) + 0.3 : hy, high = !m.driven && m.y > heightAt(m.x, m.z, near) + 0.4, a = high ? m.y : heightAt(m.x + s, m.z + k, near), b = high ? m.y : heightAt(m.x - s, m.z - k, near), f = 1 - Math.exp(-14 * dt); c.y = c.y === undefined ? (a + b) / 2 : c.y + ((a + b) / 2 - c.y) * f; c.tip = (c.tip || 0) + ((a - b) / (m.L * 0.64) - (c.tip || 0)) * f; r.position.set(m.x, c.y, m.z); r.rotation.y = m.h; c.o.update(dt, m.driven ? m.v : m.vx * Math.sin(m.h) + m.vz * Math.cos(m.h), m.st, c.siren, g.t, null, m.w, c.tip);
+      if (far < 90) { const bad = c.slides || (!m.driven && Math.hypot(m.vx, m.vz) > 1.5); if (bad || c.marked) { const sn = Math.sin(m.h), cs = Math.cos(m.h), t = m.t || m; this.marks(id, m, c.o.wheels.map((w) => [m.x + sn * w.position.z + cs * w.position.x, c.y, m.z + cs * w.position.z - sn * w.position.x, bad ? 0.7 : 0]), t); c.marked = bad; } }
+    }
+    const me = g.drive || g.walk; this.loose.look(me.x, me.z, Math.min(2, g.q.radius)); this.loose.step(dt, me, this.list, g.ride ? null : g.walk, (c, m, into, o) => { if (c === g.drive) { c.vx *= 1 - Math.min(0.2, m / c.m); c.vz *= 1 - Math.min(0.2, m / c.m); if (into > 2) { g.sound.knock?.(into); this.shake = Math.min(1, this.shake + 0.05); } } if (into > 6 && o.kind !== 'cone') this.fx.puff(o.x, o.y + 0.4, o.z, 0, 0, 0.7, [0.6, 0.58, 0.55], 0.25, 0.7); });
+    if (!g.drive) g.sound.skid?.(0); this.fx.update(dt); this.shake *= Math.exp(-5 * dt); return Math.max(0, siren);
+  }
+  // black lines and smoke where tyres slide, dust on grass
+  marks(id, d, wheels, t) { const wide = (t.wheels || 4) < 4 ? 0.11 : d.W > 2.2 ? 0.3 : 0.2; wheels.forEach(([x, y, z, k], i) => { const kind = surface(x, z, (y ?? 0) + 0.2, GROUND).kind, road = kind === 'road' || kind === 'deck'; this.fx.mark(`${id}:${i}`, x, y ?? GROUND.y, z, d.h, wide, road ? k : 0); if (k > 0.55 && Math.random() < 0.3) this.fx.puff(x, (y || 0) + 0.15, z, d.vx * 0.15, d.vz * 0.15, road ? 0.75 : 0.95, road ? [0.82, 0.82, 0.84] : [0.62, 0.55, 0.42], road ? 0.2 * k : 0.16, 1.2); }); }
+  // cars as boxes for someone on foot, only the close ones
+  boxes(w) { const out = []; for (const [id, c] of this.g.cars) { const m = c.m; if (!m || id === this.g.ride || Math.abs(m.x - w.x) > m.L || Math.abs(m.z - w.z) > m.L) continue; out.push(m); } return out; }
+}
+
+/* ---------- the camera behind a car ---------- */
+const turnTo = (d) => ((((d + Math.PI) % 6.283185) + 6.283185) % 6.283185) - Math.PI;
+export class Chase {
+  constructor() { this.a = 0; this.lift = 0; }
+  // how the view turns after the car: it looks where the car is heading, so a slide is easy to catch. free: the driver is looking around
+  yaw(yaw, d, dt, free) { if (free || Math.abs(d.v) < 1.2) return yaw; const slide = d.speed > 5 && d.v > 0 ? Math.max(-0.6, Math.min(0.6, Math.atan2(d.vl, d.v))) * 0.6 : 0, want = d.h + slide + d.st * Math.min(0.1, d.speed * 0.008); return yaw + turnTo(want - yaw) * (1 - Math.exp(-(2 + Math.min(3, d.speed * 0.16)) * dt)); }
+  // on a slope the view tips with the road
+  tilt(d, dt) { this.lift += (Math.max(-0.35, Math.min(0.35, d.air ? this.lift : Math.atan(d.pitch))) * 0.75 - this.lift) * (1 - Math.exp(-3 * dt)); return this.lift; }
+  // sets back a little when the car pulls away, comes closer under braking. Metres
+  reach(d, dt) { const acc = dt > 0 ? (d.v - (this.v ?? d.v)) / dt : 0; this.v = d.v; this.a += (Math.max(-9, Math.min(9, acc)) - this.a) * (1 - Math.exp(-3.5 * dt)); return this.a * 0.07 + Math.min(1.5, Math.abs(d.v) * 0.035); }
+}

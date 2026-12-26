@@ -25,7 +25,7 @@ test('robbery, arrest, custody and the money going back', async () => {
   // leaving the game does not end the time
   const left = G(bob).jail; await bob.close(); const r = await c.post('/api/login', { username: 'bob', password: 'correct horse' }), b2 = new Client(c.base, r.cookie), me = b2.wait((m) => m.t === 'me' && m.jail); await b2.open; assert.ok((await me).jail.left > left - 5); b2.id = bob.id;
   await b2.ask({ t: 'bail' }, (m) => m.t === 'me' && !m.jail); assert.equal(await cash(b2), 5000 - 480); assert.equal(G(b2).pen, null);
-  at(cop, PLACES.police.records); const f = await cop.ask({ t: 'police', id: bob.id }, 'record'); assert.equal(f.list.length, 1); await b2.ask({ t: 'police', id: cop.id }, bad); for (const k of [cop, b2, ann]) await k.close();
+  at(cop, PLACES.police.records); await b2.ask({ t: 'tabFile', id: cop.id }, bad); for (const k of [cop, b2, ann]) await k.close();
 });
 test('community work frees a citizen, and running away brings them back; leaving in handcuffs does not help', async () => {
   const cop = await enter(c, 'cop2', 'Co Pperson'), k = await enter(c, 'kim', 'Kim Cleaner'); c.game.lockUp(G(k), 100); await k.ask({ t: 'labour' }, (m) => m.t === 'me' && m.labour); assert.equal(G(k).labour, 3); await k.ask({ t: 'duty', dept: 'police' }, bad); await k.ask({ t: 'hold', on: true, k: 'litter' }, bad);
