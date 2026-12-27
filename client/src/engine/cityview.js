@@ -11,6 +11,8 @@ import { drawBuilding } from './buildings.js';
 import { ARMY as BASE, sweep } from './army.js';
 import { GANG } from './gangs.js';
 import { PRISON } from './prison.js';
+import { BORDER, fences } from './border.js';
+import { onFence } from '../../../shared/border.js';
 import { draw, LAWN } from './usa.js';
 import { STREET, footShade } from './street.js';
 import { Herd } from './herd.js';
@@ -32,7 +34,7 @@ import { yardOf } from '../../../shared/dressing.js';
 import { ground, streets, water, waterMaterial } from './land.js';
 import { signTexture } from './materials.js';
 
-const LAMP_H = 6.2, ARMY = { ...BASE, ...GANG, ...PRISON };
+const LAMP_H = 6.2, ARMY = { ...BASE, ...GANG, ...PRISON, ...BORDER };
 // how high above the block the flat things lie
 const FLAT = { bays: 0.09, arrow: 0.09, hatch: 0.092, courtlines: 0.09, grate: 0.004, gravel: 0.086, lawn: 0.03, bed: 0.05 };
 export function bench(k, x, y, z, r) { k.at(x, y, z, (r * Math.PI) / 2); for (const s of [-0.75, 0.75]) { k.box('metal', s, 0, 0, 0.06, 0.45, 0.45, '#2d3238', 'b'); k.box('metal', s, 0.45, -0.22, 0.06, 0.45, 0.05, '#2d3238'); } for (let i = 0; i < 4; i++) k.box('timber_grey_oak', 0, 0.45, -0.17 + i * 0.12, 1.9, 0.04, 0.1, '#e0b98c'); for (let i = 0; i < 3; i++) k.box('timber_grey_oak', 0, 0.56 + i * 0.13, -0.25, 1.9, 0.1, 0.035, '#e0b98c'); k.at(0, 0, 0); }
@@ -101,7 +103,8 @@ export class CityView {
     this.lite = lite; // fewer flowers, bikes and lights on strings, for phones and slow computers
     Object.assign(this, { scene, mats, cars, radius, blocks: new Map(), jobs: new Jobs(), at: { x: 0, z: 0 }, clock: { value: 0 } }); this.out = new Set(); this.shops = []; this.root = new THREE.Group(); this.root.name = 'city'; scene.add(this.root); this.herd = new Herd({ root: this.root, reach: lite ? 0.8 : radius > 2 ? 1.2 : 1 }); this.trees = new Leaves(mats, this.clock, lite); this.trees.stock(this.herd); stockProps(this.herd, mats, this.clock, lite); stockAir(this.herd, mats, this.clock, lite); this.birds = new Birds(this.root, this.clock, lite); this.halos = new Halos(this.root, mats, lite); gates(); cinemas(); this.marks = new Marks(this.root, mats, lite); this.jobs.add('marks', this.marks.build(NOCAST), () => 300); this.turf = new greens.Turf(this.herd, lite, (idx) => this.built?.has(idx)); if (cars?.garage) parkCars(this.herd, cars.garage, lite); this.broken = new Set(); this.signals = new Signals(this.root);
     this.sea = waterMaterial(this.clock); this.tide = new THREE.PlaneGeometry(P, P).rotateX(-Math.PI / 2); this.far = base === null ? null : new Far({ base, scene, small: lite, load: loadFar });
-    this.off = onOpened((a, b) => { const again = new Set(); for (let n = a; n < b; n++) { const p = plotInfo(n); if (p && this.blocks.has(`${p.i},${p.j}`)) again.add(`${p.i},${p.j}`); } for (const k of again) this.again(k); });
+    const offFence = onFence((i, j) => { if (this.blocks.has(`${i},${j}`)) this.again(`${i},${j}`); });
+    const offPlots = onOpened((a, b) => { const again = new Set(); for (let n = a; n < b; n++) { const p = plotInfo(n); if (p && this.blocks.has(`${p.i},${p.j}`)) again.add(`${p.i},${p.j}`); } for (const k of again) this.again(k); }); this.off = () => { offPlots(); offFence(); };
   }
   // keeps the squares near (x, z). New ones become jobs, the nearest first; run them with jobs.run(). go: [x, z], where the player will be soon.
   // max: build up to this many squares at once, right now (while loading)
@@ -123,7 +126,7 @@ export class CityView {
     try {
       if (!cell) {
         parts.push(yield* ground(mats, i, j, lite)); yield; const w = water(i, j); if (w) { const m = new THREE.Mesh(w, this.sea); m.name = 'water'; parts.push(m); } if (toSea(i * P, j * P) < 150) { const m = new THREE.Mesh(this.tide, this.sea); m.position.set(i * P, 0, j * P); m.name = 'sea'; m.userData.shared = true; late.push(m); } yield;
-        yield* streets(k, i, j, lite); yield; yield* paths(k, parkIn(i, j), lite); yield; side = roadside(i, j); yield* furniture(k, side); yield; yield* decals(k, i, j, side, lite); yield; skins(k, plan); yield* ribbon(k, i, j, lite); festoons(k, side, here.shops); gateways(k, i, j); yield;
+        yield* streets(k, i, j, lite); yield; yield* paths(k, parkIn(i, j), lite); yield; side = roadside(i, j); yield* furniture(k, side); yield; yield* decals(k, i, j, side, lite); yield; skins(k, plan); yield* ribbon(k, i, j, lite); festoons(k, side, here.shops); gateways(k, i, j); yield; fences(k, i, j, g, lite); yield;
         greens.merge(put, plan.dress || {}); for (const t of side.trees) greens.tree(put, t); yield; for (const t of wild(i, j)) greens.tree(put, t); yield;
         for (const p of [...here.shops, ...here.houses]) if (p.carpark) for (const t of carpark(p).trees) { const [x, z] = toWorld(p, t.x, t.z); greens.tree(put, { ...t, x, z, y: p.y + LAND }, 'maple'); }
         for (const p of here.shops) { pad(k, p); draw(k, p, shopKind(p)); forecourt(k, p, shopKind(p)); cinema(k, p); if (p.carpark) apron(k, p, -LANE, LANE, 'asphalt', '#8d8e92'); yield; }

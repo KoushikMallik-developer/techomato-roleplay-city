@@ -21,7 +21,8 @@ const drop = (e, to) => { e.gone = true; e.to = to; console.log('took out', data
     join(m, nearest(m)); } } // two Deodar Lanes side by side
 for (const [x, z] of [[-846, 84], [-58, -1555]]) { const n = find(x, z); if (n >= 0 && ends(n).length === 1) join(n, nearest(n)); }
 // places added after the first map: name, x, z, height, heading, width, depth
-const added = [['prison', -2921, 438, 31.6, -1.341, 170, 140]], sites = [...data.sites.filter((s) => !added.some((q) => q[0] === s[0])), ...added];
+const added = [['prison', -2921, 438, 31.6, -1.341, 170, 140],
+  ['post_gate', -3512.68, 940.2, 49.48, 2.9095, 30, 26], ['post_plain', -3839.29, 2286.33, 29.85, -1.818, 30, 26], ['post_ghat', -3400.45, 167.54, 61.37, -1.4988, 30, 26], ['post_shikhar', -3387.89, -1683.69, 82.56, -1.4442, 30, 26], ['post_pine', -1290.74, -2760.09, 51.2, -2.9141, 30, 26], ['post_patrol', 1851.41, -3001.54, 55.62, 2.7628, 30, 26], ['post_light', 3734.98, -3375.09, 30.12, 2.7913, 22, 18], ['post_bay', 2098.98, 2631.06, 4.33, 0.9952, 22, 18], ['post_west', -3701.65, 3220.96, 5.3, -0.036, 22, 18], ['post_east', 3302.52, 620.65, 4.22, 0.8305, 22, 18], ['post_cape', 3261.12, -1359.48, 4.42, 0.9145, 22, 18]], sites = [...data.sites.filter((s) => !added.some((q) => q[0] === s[0])), ...added];
 // new numbers for roads and junctions, and every home still knows its street
 const live = edges.filter((e) => !e.gone), num = new Map(live.map((e, i) => [e.id, i])), used = nodes.map((_, i) => i).filter((i) => live.some((e) => e.a === i || e.b === i)), nn = new Map(used.map((n, i) => [n, i]));
 const road = (id, x, z) => { let e = edges[id]; if (e.gone) e = e.to; const all = live.filter((q) => q === e || q.was === e); return num.get(all.sort((p, q) => where(p, [X(x), X(z)]).w - where(q, [X(x), X(z)]).w)[0].id); };
