@@ -152,4 +152,9 @@ CREATE INDEX oddities_at ON oddities (at DESC);
 CREATE TABLE carkeys (car bigint NOT NULL REFERENCES cars(id) ON DELETE CASCADE, citizen_id int NOT NULL REFERENCES citizens(id) ON DELETE CASCADE, at timestamptz NOT NULL DEFAULT now(), PRIMARY KEY (car, citizen_id));
 CREATE INDEX carkeys_citizen ON carkeys (citizen_id);
 `,
+`
+CREATE TABLE pins (id bigserial PRIMARY KEY, citizen_id int NOT NULL REFERENCES citizens(id) ON DELETE CASCADE, name text NOT NULL, x real NOT NULL, z real NOT NULL, at timestamptz NOT NULL DEFAULT now());
+CREATE INDEX pins_citizen ON pins (citizen_id);
+ALTER TABLE citizens ADD COLUMN map_share boolean NOT NULL DEFAULT false;
+`,
 ];

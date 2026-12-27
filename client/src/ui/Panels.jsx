@@ -8,7 +8,7 @@ import { ROLE_NAMES } from '../../../shared/ranks.js';
 import { PLACES } from '../../../shared/city.js';
 import { state, set, useStore } from '../store.js';
 import { comfort, SIZES } from '../input.js';
-import { CityMap } from './Map.jsx';
+import { CityMap } from './CityMap.jsx';
 import { Report, SafetyButtons, Account } from './Safety.jsx';
 import { Admin } from './Admin.jsx';
 import { Agency, Lift } from './Agency.jsx';

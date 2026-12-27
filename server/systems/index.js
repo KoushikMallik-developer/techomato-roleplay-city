@@ -25,5 +25,6 @@ import lets from './lets.js';
 import indoors from './indoors.js';
 import parking from './parking.js';
 import watch from './watch.js';
+import map from './map.js';
 
-export const SYSTEMS = [safety, admin, watch, justice, health, orgs, down, tablet, government, licences, goods, homes, lets, parking, rooms, indoors, money, utility, trade, transport, school, social, sport, events, voice, roads];
+export const SYSTEMS = [safety, admin, watch, justice, health, orgs, down, tablet, government, licences, goods, homes, lets, parking, rooms, indoors, money, utility, trade, transport, school, social, sport, events, voice, roads, map];

@@ -38,8 +38,8 @@ export default {
   me(g, p, m) { m.jail = p.jail > 0 ? { left: Math.ceil(p.jail), bail: bailFor(p.jail), spots: Math.ceil(p.jail / LABOUR) } : null; m.labour = p.labour > 0 ? { left: p.labour, at: p.litter } : null; m.cuffed = p.cuffed; m.escort = p.escort; },
   card(g, p, c) { if (p.labour > 0) c.vest = 1; if (jailTime(p)) c.wanted = 1; },
   before(g, p, m) {
-    if (p.cuffed) need(['chat', 'plots', 'report', 'block', 'dm', 'dmOpen', 'phone', 'friend', 'dmFriends', 'voice', 'vsig', 'hold', 'ledger'].includes(m.t) && !(m.t === 'hold' && m.on), 'You are in handcuffs');
-    if (p.jail > 0) need(['chat', 'plots', 'report', 'block', 'ledger', 'bail', 'labour', 'emote'].includes(m.t) || m.t.startsWith('mod') || m.t.startsWith('adm'), 'You are in custody');
+    if (p.cuffed) need(['chat', 'plots', 'report', 'block', 'dm', 'dmOpen', 'phone', 'friend', 'dmFriends', 'voice', 'vsig', 'hold', 'ledger', 'mapSee'].includes(m.t) && !(m.t === 'hold' && m.on), 'You are in handcuffs');
+    if (p.jail > 0) need(['chat', 'plots', 'report', 'block', 'ledger', 'bail', 'labour', 'emote', 'mapSee'].includes(m.t) || m.t.startsWith('mod') || m.t.startsWith('adm'), 'You are in custody');
     if (p.labour > 0) need(!['taxi', 'duty', 'enter', 'carOut', 'carIn', 'carMove', 'busTo', 'homeVisit', 'eventGo', 'joinMatch', 'lap', 'callTaxi'].includes(m.t), 'Finish your community work first');
   },
   tick(g, now, dt) {
