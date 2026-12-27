@@ -1,7 +1,7 @@
 // The game in the browser: draws the city, moves you, and shows what the server says about everyone else.
 import * as THREE from 'three';
 import { parkSigns } from './play/parks.js';
-import { parkAt } from '../../shared/parking.js';
+import { bayAt, homeAt, openTo } from '../../shared/parking.js';
 import { P, PLACES, LAND, SPAWN, INNER, plotInfo, plotsOfBlock, plotAt, placeName, landY, toLocal, roomAt } from '../../shared/city.js';
 import { CAR_SPEC, CAR_SIZE, CAR_COLORS } from '../../shared/catalog.js';
 import { DEPTS, TASKS, dayTime, carOf } from '../../shared/jobs.js';
@@ -284,7 +284,7 @@ export class Game {
     if (this.inside && !this.down) e = this.inside.offer(me); else if (state.hall && !this.down) e = hallOffer(me, state);
     else if (!this.down && !this.build && s) {
       const st = c && TASKS[c.kind].steps[c.step]; const g = c && this.callSpot(c); if (st && !st.auto && near(g, st.r) && (!this.ride || st.car)) e = { label: st.act, hold: true };
-      if (!e && this.drive && Math.abs(this.drive.v) < 1.5) { const v = this.cars.get(this.ride), k = v?.garage && v.owner === this.you.id && parkAt(this.drive, (s.plots || []).map((q) => q.idx)); if (k) e = { label: `Park here: ${k.name}`, send: { t: 'carIn' } }; }
+      if (!e && this.drive && Math.abs(this.drive.v) < 1.5) { const v = this.cars.get(this.ride), o = v?.garage && bayAt(this.drive); if (o ? openTo(o.k, s.org?.id) : v?.garage && homeAt(this.drive, (s.plots || []).map((q) => q.idx)) !== null) e = { label: 'Put it into the garage', send: { t: 'carIn' } }; }
       if (!e && !this.ride) {
         if (s.dept === 'gov' && near(PLACES.gov.desk, 3.6)) e = { label: 'Take the next paper', send: { t: 'deskNext' } };
         if (!e && s.team && state.match?.state === 'play' && near(this.ball.to, 1.9)) e = { label: 'Kick the ball', kick: true };
@@ -292,7 +292,7 @@ export class Game {
         for (const d of Object.keys(DEPTS)) if (!e && near(PLACES[d].duty, d === 'courier' ? 4 : 2.6)) e = s.dept === d ? { label: `${DEPTS[d].name} desk`, panel: 'jobs' } : s.dept ? null : { label: `Work here: ${DEPTS[d].role}`, panel: 'duty', target: d };
         if (!e && near(PLACES.dealer.duty, 5)) e = { label: 'Look at cars', panel: 'dealer' };
         if (!e) { let b = 3; for (const [id, p] of this.people) { const d = p.o.root.position.distanceTo(this.self.root.position); if (!p.car && d < b) { b = d; const q = this.who.get(id); e = p.o.a === 'down' ? (s.dept === 'medical' || state.bag?.medikit > 0 ? { label: `Revive ${q?.name || 'them'}`, hold: { k: 'revive', id } } : { label: `${q?.name || 'Someone'} is knocked out. A medikit helps`, panel: 'person', target: id }) : q?.wanted && s.dept === 'police' && !s.escort ? { label: `Arrest ${q.name}`, hold: { k: 'arrest', id } } : { label: `${q?.name || 'Citizen'} (#${id})`, panel: 'person', target: id }; } } }
-        let b = 4.6; for (const [id, q] of this.cars) { const p = q.o.root.position, d = Math.hypot(p.x - me.x, p.z - me.z) - q.o.T.L / 2 + 1.6, mine = q.owner === this.you.id || s.test?.car === id || (s.dept && q.type === carOf(s.dept, s.post)); if (d < b && (q.d ? !q.r : mine)) { b = d; car = { id, label: q.d ? 'Get in as passenger' : 'Drive' }; } }
+        let b = 4.6; for (const [id, q] of this.cars) { const p = q.o.root.position, d = Math.hypot(p.x - me.x, p.z - me.z) - q.o.T.L / 2 + 1.6, mine = q.owner === this.you.id || (q.garage && s.lent?.includes(q.garage)) || s.test?.car === id || (s.dept && q.type === carOf(s.dept, s.post)); if (d < b && (q.d ? !q.r : mine)) { b = d; car = { id, label: q.d ? 'Get in as passenger' : 'Drive' }; } }
       }
     }
     const key = JSON.stringify([e, car]); if (key !== this.nearKey) { this.nearKey = key; set({ near: e || car ? { e, car } : null }); } const place = state.dim ? state.dimName || this.inside?.name : signName(roomAt(me.x, me.z)?.sign) || placeName(me.x, me.z), kmh = this.drive ? Math.round(Math.abs(this.drive.v) * 3.6) : null; if (place !== state.place || Math.abs(hour - state.hour) > 0.016 || kmh !== state.kmh) set({ place, hour, kmh });

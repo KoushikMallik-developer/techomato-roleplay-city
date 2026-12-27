@@ -1,7 +1,7 @@
 // What E offers at each place in the city. Places come from the shared plan, so they are where the server expects them.
 import { PLACES, STOPS, blockPlan, plotAt } from '../../shared/city.js';
 import { HOTEL, SETS, flatOf } from '../../shared/homes.js';
-import { parkAt } from '../../shared/parking.js';
+import { bayNear, fills, homeAt, openTo } from '../../shared/parking.js';
 
 const SHOPS = blockPlan(-1, -1).buildings.filter((b) => b.room === 'shop');
 export const TILLS = SHOPS.map((b) => ({ shop: b.shop, x: b.x + b.inside.spots.till[0], z: b.z + b.inside.spots.till[1] })), FRONTS = SHOPS.map((b) => ({ shop: b.shop, x: b.x + b.inside.spots.duty[0], z: b.z + b.inside.spots.duty[1] }));
@@ -38,7 +38,9 @@ export function pointNear(g, me, s, state) {
   if (!s.dept && (state.city?.duty?.police || 0) > 0) for (const t of TILLS) if (near(t, 1.9)) return { label: 'Rob the till', hold: { k: 'rob', id: t.shop } };
   if (s.dept === 'police' && !s.escort) for (const [id, c] of g.cars) { const q = c.o.root.position; if (c.owner && c.owner !== g.you.id && !c.d && near(q, 4)) return { label: 'Tow this car', hold: { k: 'tow', id } }; }
   if (state.bag?.repairkit) for (const [id, c] of g.cars) if (c.cond < 9.5 && !c.d && near(c.o.root.position, 4)) return { label: 'Repair this car', hold: { k: 'repair', id } };
-  const k = s.cars.length > 0 && parkAt(me, (s.plots || []).map((q) => q.idx)); if (k && (Math.hypot(k.x - me.x, k.z - me.z) < 7 || k.spots.some((q) => near(q, 5)))) { const own = [...g.cars.values()].find((c) => c.garage && c.owner === g.you.id && !c.d && near(c.o.root.position, 6)), n = s.cars.filter((c) => c.place === k.id && !c.ready).length; if (own || n || k.home === undefined) return own ? { label: `Park your car: ${k.name}`, send: { t: 'carIn', id: own.garage } } : { label: n ? `Take out a car: ${k.name}` : `Car park: ${k.name}`, panel: 'garage' }; }
+  // the garage: in a free bay, or at home
+  const o = bayNear(me); if (o) { if (o.k.kind === 'impound') return s.cars.some((c) => c.impounded) ? { label: 'Get your towed car back', panel: 'towed' } : null; if (!s.cars.length || !openTo(o.k, s.org?.id)) return null; for (const [, c] of g.cars) if (fills(o.b, c.o.root.position)) return null; return { label: `Your garage: bay ${o.b.n}`, panel: 'garage' }; }
+  if (s.cars.length && homeAt(me, (s.plots || []).map((q) => q.idx)) !== null) { const own = [...g.cars.values()].some((c) => c.garage && c.owner === g.you.id && !c.d && near(c.o.root.position, 4)); if (!own) return { label: 'Your garage', panel: 'garage' }; }
   return null;
 }
 // the hallway of the tower: the lift, and a door on each side

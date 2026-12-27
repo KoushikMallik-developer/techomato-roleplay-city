@@ -1,9 +1,13 @@
 // Police work between players: robbing a till, arrest, custody, bail or community work, towed cars, and the records.
 import { PLACES, blockPlan, onRoad, INNER } from '../../shared/city.js';
 import { CRIMES, FEES, LABOUR, bailFor } from '../../shared/jobs.js';
+import { CARS } from '../../shared/catalog.js';
+import { bayAt, bayNear } from '../../shared/parking.js';
 import * as bank from '../bank.js';
 import { need, dist, between } from './util.js';
 
+// what a towed car costs its owner: a share of its price
+export const dueFor = (type) => Math.max(FEES.impound, Math.round(((CARS[type]?.price || 0) * FEES.impoundShare) / 100));
 const { cells, book, impound, free } = PLACES.police;
 export const TILLS = blockPlan(-1, -1).buildings.filter((b) => b.room === 'shop').map((b) => ({ x: b.x + b.inside.spots.till[0], z: b.z + b.inside.spots.till[1] }));
 const cop = (p) => need(p.dept === 'police', 'Only police can do that');
@@ -75,8 +79,8 @@ export default {
       } };
     },
     tow(p, m) {
-      cop(p); const v = this.cars.get(m.id); need(v && v.garage, 'Only a citizen\'s car can be towed'); need(!v.seats.some(Boolean), 'Someone is sitting in it'); const o = this.players.get(v.owner); need(onRoad(v.x, v.z) || (o && o.wanted.some((w) => w.jail)), 'It is parked well. Only cars left on the road, or of someone wanted, can be towed.'); need(Date.now() - v.used > 60000 || (o && o.wanted.some((w) => w.jail)), 'Give the owner a minute to come back');
-      return { act: 'Towing the car', s: 4, r: 4, spot: () => (this.cars.has(v.id) ? v : null), done: async () => { need(this.cars.has(v.id) && !v.seats.some(Boolean), 'The car is gone'); const [c] = await this.db.q('UPDATE cars SET impounded = true WHERE id = $1 AND NOT impounded RETURNING citizen_id', [v.garage]); this.cars.delete(v.id); need(c, 'Already towed'); if (o) { const g = o.garage.find((x) => x.id === v.garage); if (g) g.impounded = true; this.me(o); } await this.tell(c.citizen_id, 'Your car was towed', `Officer ${p.name} had it taken away. You can pay for it at the desk in Police Headquarters.`); await this.pay(p, 'police', 80, 'Car towed'); } };
+      cop(p); const v = this.cars.get(m.id); need(v && v.garage, 'Only a citizen\'s car can be towed'); need(!v.seats.some(Boolean), 'Someone is sitting in it'); const o = this.players.get(v.owner); need(onRoad(v.x, v.z) || (bayNear(v, 9) && !bayAt(v)) || (o && o.wanted.some((w) => w.jail)), 'It is parked well. Only cars left on the road, or of someone wanted, can be towed.'); need(Date.now() - v.used > 60000 || (o && o.wanted.some((w) => w.jail)), 'Give the owner a minute to come back');
+      return { act: 'Towing the car', s: 4, r: 4, spot: () => (this.cars.has(v.id) ? v : null), done: async () => { need(this.cars.has(v.id) && !v.seats.some(Boolean), 'The car is gone'); const [c] = await this.db.q('UPDATE cars SET impounded = true WHERE id = $1 AND NOT impounded RETURNING citizen_id', [v.garage]); this.cars.delete(v.id); this.outs.delete(v.garage); need(c, 'Already towed'); if (o) { const g = o.garage.find((x) => x.id === v.garage); if (g) g.impounded = true; this.me(o); } await this.tell(c.citizen_id, 'Your car was towed', `Officer ${p.name} had it taken away. You can pay for it at the desk in Police Headquarters.`); await this.pay(p, 'police', 80, 'Car towed'); } };
     },
     litter(p) { need(p.labour > 0 && p.litter, 'You have no community work'); const at = p.litter; return { act: 'Cleaning up', s: 2.5, r: 2.6, spot: () => (p.litter === at ? at : null), done: () => { p.labour--; if (!p.labour) { p.litter = null; this.me(p); this.all({ t: 'who', who: this.card(p) }); this.toast(p, 'Done. The city thanks you, and you are free.', 'good'); } else this.nextLitter(p); } }; },
   },
@@ -84,7 +88,12 @@ export default {
     async bail(p) { need(p.jail > 0, 'You are not in custody'); const cost = bailFor(p.jail); p.money = await bank.fee(this.db, p.id, cost, 'Bail', 'fines'); this.setFree(p, `Bail paid: ${cost}`); },
     labour(p) { need(p.jail > 0, 'You are not in custody'); const n = Math.ceil(p.jail / LABOUR); this.setFree(p, `Clean ${n} spots around City Hall and the park. Leave the centre and you are back in a cell.`); p.labour = n; this.nextLitter(p); this.all({ t: 'who', who: this.card(p) }); },
     async release(p, m) { cop(p); need(p.escort, 'You have nobody with you'); this.release(p); this.me(p); },
-    async impounded(p, m) { need(dist(p, impound) < 6, 'Go to the desk in Police Headquarters'); const g = p.garage.find((c) => c.id === m.id && c.impounded); need(g, 'That car is not here'); p.money = await bank.fee(this.db, p.id, FEES.impound, 'Towed car', 'fines'); await this.db.q('UPDATE cars SET impounded = false, place = NULL WHERE id = $1', [g.id]); g.impounded = false; const s = await this.bringOut(p, g, PLACES.police.garage); this.me(p); this.toast(p, s ? 'Your car is outside' : 'Your car is back. It stands in the car park of Police Headquarters.', 'good'); },
+    // at the desk it goes into the garage; in a free bay of the impound lot it comes out right there
+    async impounded(p, m) {
+      const o = bayNear(p), yard = o?.k.kind === 'impound'; need(yard || dist(p, impound) < 6, 'Go to the desk in Police Headquarters'); const g = p.garage.find((c) => c.id === m.id && c.impounded); need(g, 'That car is not here'); const a = dueFor(g.type);
+      p.money = await this.db.tx(async (t) => { const [r] = await t.q('UPDATE cars SET impounded = false WHERE id = $1 AND citizen_id = $2 AND impounded RETURNING id', [g.id, p.id]); need(r, 'That car is not here'); const c = await bank.change(t, p.id, -a, 'Towed car'); await bank.treasury(t, a, 'fines'); return c; }); g.impounded = false;
+      const out = yard && !p.car && this.outNow(p) < this.conf.carsOut && this.bayClear(o, p); if (out) this.beside(p, this.carOnRoad(p, g, o.b)); this.me(p); this.toast(p, out ? 'Your car is here' : 'Paid. Your car is in your garage again.', 'good');
+    },
   },
 };
 
