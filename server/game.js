@@ -3,6 +3,7 @@ import { P, LAND, PLACES, SPAWN, SHOPFRONTS, plotInfo, plotAt, placeName, setOpe
 import { hasLights } from '../shared/roadside.js';
 import { hold } from '../shared/edge.js';
 import { DOWN_MAY } from '../shared/care.js';
+import { SHOWS } from '../shared/moves.js';
 import { DEPTS, TASKS, carOf, DESK_PAY, FEES, EMOTES, RULES, rankOf } from '../shared/jobs.js';
 import { COUNCIL, fineFor } from '../shared/government.js';
 import { titleOf } from '../shared/orgs.js';
@@ -187,7 +188,7 @@ export class Game {
     if (!p.in && d > 0.01 && (!mayStep(this, p, m, y, driving ? d * 1.3 + 2 : Math.max(d * 1.2 + 0.4, FOOT * dt + 0.8), !!driving) || !this.mayPass(p, m))) { this.send(p, { t: 'fix', x: p.x, y: p.y, z: p.z, h: p.h }); this.odd(p, 'wall'); return; } p.fresh = false;
     p.budget -= d; if (driving) this.wearDown(v, d * WEARS); p.x = m.x; p.z = m.z; p.h = m.h; p.y = y; if (!p.in && !driving) this.inOrOut(p);
     p.sp = num(m.sp) ? (driving ? Math.max(-15, Math.min(60, m.sp)) : Math.max(0, Math.min(RUN + 0.4, m.sp))) : 0;
-    p.a = typeof m.a === 'string' && /^[a-z]{1,9}$/i.test(m.a) && m.a !== 'down' ? m.a : 'idle';
+    p.a = SHOWS.has(m.a) ? m.a : 'idle';
     if (d > 0.05) p.seen = now;
     if (driving) { v.x = p.x; v.y = p.y; v.z = p.z; v.h = p.h; v.v = p.sp; v.st = num(m.st) ? Math.max(-1, Math.min(1, m.st)) : 0; v.used = now; v.at = now; v.real = Math.min(70, (v.real ?? 0) * Math.exp(-dt / 0.6) + d / 0.6); /* metres a second, over about half a second. Messages that arrive all at once count just the same */ this.hookNow('drove', p, v, m, d, dt); }
   }

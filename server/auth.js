@@ -2,7 +2,8 @@
 import crypto from 'node:crypto';
 import { promisify } from 'node:util';
 import { enrol, Refused } from './bank.js';
-import { LOOKS } from '../shared/catalog.js';
+import { goodLook } from '../shared/looks.js';
+import { goodStart } from '../shared/clothes.js';
 import { EMAIL_RE } from './mail.js';
 import { DEFAULTS } from '../shared/safety.js';
 import { ROLES } from '../shared/ranks.js';
@@ -37,12 +38,13 @@ export async function register(db, b, conf = DEFAULTS) {
   const username = String(b?.username ?? '').trim(), password = String(b?.password ?? '');
   if (!/^[A-Za-z0-9_]{3,20}$/.test(username)) throw new Refused('Usernames are 3 to 20 letters, numbers or underscores');
   strong(password, username); const email = emailOf(b?.email), name = citizenName(b?.name);
-  if (!LOOKS.includes(b?.look)) throw new Refused('Choose how your citizen looks');
+  if (!goodLook(b?.look)) throw new Refused('Choose how your citizen looks');
+  if (b.wear !== undefined && !goodStart(b.wear)) throw new Refused('Choose your first clothes from the list');
   if (conf.words.some((w) => w.length > 1 && `${name} ${username}`.toLowerCase().includes(w))) throw new Refused('Please choose another name');
   if (b?.agree !== true) throw new Refused(`You need to be ${conf.minAge} or older and accept the city rules`);
   // the username of the city owner is not for whoever comes first: in a city with citizens it has to exist before OWNER names it
   if (ownerKey() === username.toLowerCase() && (await db.q('SELECT 1 AS x FROM citizens LIMIT 1')).length) throw new Refused('That username is taken');
-  return enrol(db, { username, pass: await hashPass(password), name, look: b.look, email });
+  return enrol(db, { username, pass: await hashPass(password), name, look: b.look, wear: b.wear, email });
 }
 export async function login(db, b) {
   const [c] = await db.q('SELECT id, pass, banned_until, ban_reason, closed FROM citizens WHERE username_key = $1', [String(b?.username ?? '').trim().toLowerCase()]);
