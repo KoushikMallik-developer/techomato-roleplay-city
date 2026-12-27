@@ -1,0 +1,61 @@
+// node tools/world/far.mjs : what one sees from far away. Heights, plain shapes of every building, trees and a picture of the land from above,
+// written to public/assets/map/far.bin, far.jpg and far_s.jpg. client/src/engine/far.js draws them. Run it after make.mjs and parks.mjs
+import { createRequire } from 'node:module'; import fs from 'node:fs'; import path from 'node:path';
+const { createCanvas, loadImage } = createRequire(new URL('../../tests/visual/', import.meta.url))('@napi-rs/canvas');
+globalThis.document ||= { createElement: () => { const g = new Proxy({}, { get: (o, k) => (k in o ? o[k] : k === 'measureText' ? (t) => ({ width: t.length * 30 }) : () => {}), set: (o, k, v) => ((o[k] = v), true) }); return { width: 0, height: 0, getContext: () => g }; } };
+const C = await import('../../shared/city.js'), W = await import('../../shared/world.js'), { terrain, noise } = await import('../../shared/terrain.js'), { lotShape } = await import('../../shared/lots.js'), { Kit } = await import('../../client/src/engine/kit.js'), { draw } = await import('../../client/src/engine/usa.js'), { lookOf } = await import('../../client/src/engine/land.js'), { FAR } = await import('../../client/src/engine/farplan.js'), THREE = await import('three');
+const ROOT = new URL('../../public/assets/', import.meta.url).pathname, t0 = Date.now(), log = (s) => console.log(s, `${((Date.now() - t0) / 1000) | 0} s`), lin = (v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4), srgb = (v) => (v <= 0.0031308 ? v * 12.92 : 1.055 * Math.max(0, v) ** (1 / 2.4) - 0.055);
+const inside = (x, z) => x > C.BOUNDS.x0 && x < C.BOUNDS.x1 && z > C.BOUNDS.z0 && z < C.BOUNDS.z1;
+
+// behind the last mountains of the world the same land goes on, as in a mirror
+const mir = (v) => (v < -4600 ? -9200 - v : v);
+
+// the average colour of a picture, in linear light
+const mean = new Map(); async function avg(name) { if (mean.has(name)) return mean.get(name); let o = [0.6, 0.6, 0.6]; const f = path.join(ROOT, 'tex', `${name}_c.webp`); if (fs.existsSync(f)) { const im = await loadImage(f), c = createCanvas(16, 16).getContext('2d'); c.drawImage(im, 0, 0, 16, 16); const d = c.getImageData(0, 0, 16, 16).data; o = [0, 1, 2].map((q) => { let s = 0; for (let i = q; i < d.length; i += 4) s += lin(d[i] / 255); return s / 256; }); } mean.set(name, o); return o; }
+
+/* ---------- heights ---------- */
+const { x0, z0, nx, nz, step } = FAR, Y = new Int16Array(nx * nz);
+for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { const x = x0 + i * step, z = z0 + j * step; let y = inside(x, z) ? W.groundAt(x, z) : terrain(mir(x), mir(z)); const w = inside(x, z) ? W.waterLevel(x, z) : null; if (w !== null && w > y && w > 1) y = w; Y[j * nx + i] = Math.round(Math.max(-60, y) * 20); } log('heights');
+
+/* ---------- buildings ---------- */
+const boxes = [], SKIP = /glass|pane|grass|line|letters|glow|asphalt|road|pav|slab|win|water|metal/, rgb = (c) => { const q = c.map((v) => Math.max(0, Math.min(1, srgb(v)))); return (Math.round(q[0] * 31) << 11) | (Math.round(q[1] * 63) << 5) | Math.round(q[2] * 31); };
+async function looks(k, base) { // the colours of walls and roofs, and how high it goes
+  const wall = [0, 0, 0, 0], roof = [0, 0, 0, 0]; let top = 0; for (const [m, p] of k.parts) { const a = await avg(m.replace(/^paint$|^gloss$/, 'none')); for (let t = 0; t < p.ni; t += 3) { const [i, j, l] = [0, 1, 2].map((n) => p.idx[t + n] * 3), ux = p.pos[j] - p.pos[i], uy = p.pos[j + 1] - p.pos[i + 1], uz = p.pos[j + 2] - p.pos[i + 2], vx = p.pos[l] - p.pos[i], vy = p.pos[l + 1] - p.pos[i + 1], vz = p.pos[l + 2] - p.pos[i + 2], area = Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx) / 2, ny = p.nor[i + 1], y = (p.pos[i + 1] + p.pos[j + 1] + p.pos[l + 1]) / 3 - base; if (area > 1.5 && !/metal|letters/.test(m)) top = Math.max(top, p.pos[i + 1] - base, p.pos[j + 1] - base, p.pos[l + 1] - base); if (SKIP.test(m) || y < 0.5) continue; const q = Math.abs(ny) < 0.35 ? wall : ny > 0.4 && y > 2.4 ? roof : null; if (!q) continue; for (let n = 0; n < 3; n++) q[n] += a[n] * p.col[i + n] * area; q[3] += area; } }
+  const f = (q, d) => (q[3] ? q.slice(0, 3).map((v) => v / q[3]) : d); return { top, wall: rgb(f(wall, [0.4, 0.38, 0.35])), roof: rgb(f(roof, [0.3, 0.3, 0.3])) };
+}
+const TOWER = new Set(['setback', 'glass', 'office', 'loft', 'main', 'apartments', 'brownstone', 'deco', 'garage', 'warehouse', 'strip', 'motel', 'diner', 'petrol']), GLASS = new Set(['glass', 'office']);
+const put = (p, x, z, w, d, y, h, ridge, wall, roof, plot, style) => { const [X, Z] = W.toWorld(p, x, z), a = Math.atan2(Math.sin(p.h), Math.cos(p.h)); boxes.push([X * 4, Z * 4, y * 20, w * 20, d * 20, h * 20, ridge * 20, a * 10000, wall, roof, plot, style].map(Math.round)); };
+const lots = [...W.SHOPS, ...W.HOUSES, ...W.PLOTS].filter((p) => !p.carpark && W.hasHouse({ ...p, t: p.t }) || p.t === 'shop'); let n = 0;
+for (const p of lots) { if (p.carpark) continue; const kind = p.t === 'shop' ? C.shopKind(p) : C.houseKind(p), S = lotShape(p, kind).filter((s) => !s[6] && s[4] >= 2.9 && (s[2] - s[0]) * (s[3] - s[1]) > 18).sort((a, b) => (b[2] - b[0]) * (b[3] - b[1]) - (a[2] - a[0]) * (a[3] - a[1])); if (!S.length) continue; const k = Object.assign(new Kit(), { lite: true }); draw(k, p, kind); const L = await looks(k, p.y + W.LAND), town = TOWER.has(kind);
+  S.slice(0, 3).forEach((s, q) => { const y = s[5] || 0, w = s[2] - s[0], d = s[3] - s[1], big = q === 0, h = town ? (big ? Math.max(3, L.top - (kind === 'main' || kind === 'brownstone' ? 0.6 : 1.4)) : Math.min(s[4], L.top)) - y : Math.min(s[4], L.top) * (big ? 0.82 : 0.75) - y, ridge = town ? 0 : Math.max(0.8, (big ? L.top : Math.min(L.top, s[4] + 1.2)) - y - h); put(p, (s[0] + s[2]) / 2, (s[1] + s[3]) / 2, w, d, p.y + W.LAND + y, h, ridge, L.wall, L.roof, p.t === 'plot' ? p.idx + 1 : 0, GLASS.has(kind) ? 2 : town ? 1 : 0); }); if (++n % 3000 === 0) log(`${n} buildings`); }
+for (const S of Object.values(W.SITES)) { const g = C.blockPlan(Math.round(S.x / 96), Math.round(S.z / 96)).grounds.find((o) => o.id === S.id); for (const b of g?.plan.buildings || []) { const m = await avg(b.mat || 'wall_stone'); put(S, b.x, b.z, b.w, b.d, S.y + W.LAND, b.h || (b.floors || 1) * (b.fh || 3.4) + 1, 0, rgb(m.map((v) => v * 0.95)), rgb([0.42, 0.41, 0.39]), 0, b.style === 'glass' ? 2 : 1); } }
+log(`${boxes.length} shapes`);
+
+/* ---------- trees ---------- */
+const trees = [], G = 25; for (let a = Math.floor(C.BOUNDS.x0 / G); a * G < C.BOUNDS.x1; a++) for (let b = Math.floor(C.BOUNDS.z0 / G); b * G < C.BOUNDS.z1; b++) { const x = (a + 0.1 + 0.8 * W.hash2(a, b, 501)) * G, z = (b + 0.1 + 0.8 * W.hash2(a, b, 502)) * G; if (!inside(x, z)) continue; const use = W.landUse(x, z), q = W.hash2(a, b, 503), m = noise(x / 46, z / 46, 414); if (use === 'city' || q > (use === 'forest' ? 0.75 + 0.5 * m : use === 'meadow' ? 0.05 + 0.4 * Math.max(0, m - 0.1) : 0.03)) continue; const s = W.surface(x, z, Infinity, {}); if ((s.kind !== 'grass' && s.kind !== 'dirt') || s.road >= 0 || s.ny < 0.74 || s.y > 395 || s.water !== null || W.padAt(x, z) || W.riverAt(x, z)?.d < 6) continue; const r = W.roadNear(x, z, 14, () => true); if (r && r.d < r.r.half + r.r.walk + 3) continue; if (s.y > 300 && q > 0.45) continue; trees.push([x * 4, z * 4, s.y * 20, (0.8 + W.hash2(a, b, 504) * 0.7) * 1000 + (s.y > 150 && W.hash2(a, b, 505) < 0.75 ? 10000 : 0)].map(Math.round)); }
+trees.sort((p, q) => W.hash2(p[0], p[1], 506) - W.hash2(q[0], q[1], 506)); log(`${trees.length} trees`);
+
+const head = new Int32Array([0x46415233, nx, nz, boxes.length, trees.length]), u16 = (l) => { const o = new Int16Array(l.length * (l[0]?.length || 0)); let i = 0; for (const r of l) for (const v of r) o[i++] = v > 32767 ? v - 65536 : v; return o; };
+fs.writeFileSync(path.join(ROOT, 'map/far.bin'), Buffer.concat([head, Y, ...(nx * nz % 2 ? [new Int16Array(1)] : []), u16(boxes), u16(trees)].map((a) => Buffer.from(a.buffer, a.byteOffset, a.byteLength))));
+
+/* ---------- the picture ---------- */
+const PW = 4096, wide = (nx - 1) * step, deep = (nz - 1) * step, PH = Math.round((PW * deep) / wide), k = PW / wide, bw = PW / 2, bh = Math.ceil(PH / 2), bk = k / 2, base = createCanvas(bw, bh), bc = base.getContext('2d'), im = bc.createImageData(bw, bh), hy = new Float32Array(bw * bh);
+const at = (x, z) => { const u = (x - x0) / step, v = (z - z0) / step, a = Math.min(nx - 2, Math.max(0, Math.floor(u))), b = Math.min(nz - 2, Math.max(0, Math.floor(v))), p = u - a, q = v - b, y = (i, j) => Y[(b + j) * nx + a + i] / 20; return y(0, 0) * (1 - p) * (1 - q) + y(1, 0) * p * (1 - q) + y(0, 1) * (1 - p) * q + y(1, 1) * p * q; };
+for (let j = 0; j < bh; j++) for (let i = 0; i < bw; i++) { const x = x0 + (i + 0.5) / bk, z = z0 + (j + 0.5) / bk; hy[j * bw + i] = terrain(mir(x), mir(z)); } log('relief');
+const grass = await avg('grass'), earth = await avg('wall_plaster_clay'), c = new THREE.Color(), o = [0, 0, 0], ROCK = [0.24, 0.225, 0.2];
+for (let j = 0; j < bh; j++) for (let i = 0; i < bw; i++) {
+  const q = j * bw + i, X0 = x0 + (i + 0.5) / bk, Z0 = z0 + (j + 0.5) / bk, x = mir(X0), z = mir(Z0), y = hy[q], gx = ((hy[q + (i < bw - 1 ? 1 : 0)] - hy[q - (i ? 1 : 0)]) * bk) / 2, gz = ((hy[q + (j < bh - 1 ? bw : 0)] - hy[q - (j ? bw : 0)]) * bk) / 2, steep = Math.hypot(gx, gz); let r;
+  const w = inside(X0, Z0) ? W.waterLevel(X0, Z0) : y < 0 ? 0 : null; if (w !== null && w > y) r = [0.045, 0.085, 0.1]; else {
+    lookOf(x, z, y, steep, c, o); const n = 1 + 0.12 * noise(x / 37, z / 37, 601) + 0.08 * noise(x / 11, z / 11, 602), rockN = 0.75 + 0.5 * (noise(x / 24 + y / 30, z / 24, 603) * 0.5 + 0.5) + 0.35 * noise(y / 9, x / 200, 604); const C3 = [c.r, c.g, c.b]; r = [0, 1, 2].map((e) => { let v = grass[e] * n * 1.03; v += (earth[e] * [1.05, 0.98, 0.84][e] * 0.9 - v) * o[0]; v += (earth[e] * [1.5, 1.42, 1.22][e] - v) * o[1]; v += (ROCK[e] * rockN - v) * o[2]; return v; }); const g = r[0] * 0.3 + r[1] * 0.59 + r[2] * 0.11; r = r.map((v, e) => (g + (v - g) * 0.8) * [1.18, 1.1, 1.1][e] * C3[e]);
+    // small ridges and gullies that the coarse shape has lost
+    const f = Math.max(0.55, Math.min(1.45, 1 + (hy[q] - (hy[Math.max(0, q - 5)] + hy[Math.min(hy.length - 1, q + 5)] + hy[Math.max(0, q - 5 * bw)] + hy[Math.min(hy.length - 1, q + 5 * bw)]) / 4) * 0.075)); r = r.map((v) => v * f); if (W.landUse(x, z) === 'forest' && y < 395 && steep < 0.95) { const t = 0.55 * (1 - Math.max(0, (y - 300) / 95)); r = r.map((v, e) => v + ([0.05, 0.075, 0.03][e] - v) * t); } }
+  im.data.set([srgb(r[0]) * 255, srgb(r[1]) * 255, srgb(r[2]) * 255, 255], q * 4);
+} bc.putImageData(im, 0, 0); log('land');
+const cv = createCanvas(PW, PH), g = cv.getContext('2d'); g.drawImage(base, 0, 0, PW, PH); g.setTransform(k, 0, 0, k, -x0 * k, -z0 * k); g.lineJoin = g.lineCap = 'round';
+const css = (m, f = 1) => `rgb(${m.map((v) => Math.round(Math.max(0, Math.min(1, srgb(v * f))) * 255)).join(',')})`, rect = (p, w, d, col) => { const [a, b, e, f] = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([u, v]) => W.toWorld(p, (u * w) / 2, (v * d) / 2)); g.fillStyle = col; g.beginPath(); g.moveTo(...a); g.lineTo(...b); g.lineTo(...e); g.lineTo(...f); g.closePath(); g.fill(); };
+const lawn = css([0.13, 0.17, 0.06]), slab = css([0.36, 0.345, 0.32]), tar = css([0.1, 0.1, 0.105]), walk = css([0.38, 0.365, 0.34]);
+for (const p of W.PARKS) rect(p, p.w, p.d, css([0.12, 0.17, 0.055]));
+const line = (r, w, col) => { g.strokeStyle = col; g.lineWidth = w; g.beginPath(); r.p.forEach((q, i) => (i ? g.lineTo(q[0], q[1]) : g.moveTo(q[0], q[1]))); g.stroke(); };
+for (const p of [...W.PLOTS, ...W.HOUSES]) rect(p, p.w, p.d, p.carpark ? tar : lawn); for (const p of W.SHOPS) rect(p, p.w, p.d, p.carpark ? tar : slab); for (const S of Object.values(W.SITES)) rect(S, S.w, S.d, ['airport', 'army', 'garden', 'heliport'].includes(S.id) ? lawn : slab);
+for (const r of W.ROADS) if (!r.air && r.kind !== 'dirt' && r.walk) line(r, (r.half + r.walk) * 2, walk); for (const r of W.ROADS) if (!r.air) line(r, r.half * 2, r.kind === 'dirt' ? css([0.3, 0.22, 0.13]) : tar);
+fs.writeFileSync(path.join(ROOT, 'map/far.jpg'), cv.toBuffer('image/jpeg', 80)); const sm = createCanvas(2048, bh); sm.getContext('2d').drawImage(cv, 0, 0, 2048, bh); fs.writeFileSync(path.join(ROOT, 'map/far_s.jpg'), sm.toBuffer('image/jpeg', 80)); log('picture');

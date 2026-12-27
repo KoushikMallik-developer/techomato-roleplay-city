@@ -137,8 +137,8 @@ CREATE INDEX leases_owner ON leases (owner) WHERE state = 'open';
 ALTER TABLE modlog ADD COLUMN rank text, ADD COLUMN worth bigint NOT NULL DEFAULT 0;
 UPDATE modlog SET rank = c.role FROM citizens c WHERE c.id = modlog.by_id AND c.role <> 'citizen';
 CREATE INDEX modlog_by ON modlog (by_id, at DESC);
-`,
-// 13: car parks. place: a car park, home:number, or nothing while the car is out. tank: petrol or charge, in percent.
+  `,
+  // 13: car parks. place: a car park, home:number, or nothing while the car is out. tank: petrol or charge, in percent.
 `
 ALTER TABLE cars ADD COLUMN place text, ADD COLUMN x real, ADD COLUMN z real, ADD COLUMN ready_at timestamptz, ADD COLUMN parked_at timestamptz, ADD COLUMN tank real NOT NULL DEFAULT 100;
 `,
@@ -160,7 +160,11 @@ CREATE TABLE trunklog (id bigserial PRIMARY KEY, car bigint REFERENCES cars(id) 
 CREATE INDEX trunklog_car ON trunklog (car, id);
 CREATE INDEX trunklog_org ON trunklog (org, id);
 `,
-// 17: own pins on the map, and whether friends may see where you are
+// 17: the city has hills and bridges now, so a saved place needs a height
+`
+ALTER TABLE citizens ADD COLUMN y real;
+`,
+// 18: own pins on the map, and whether friends may see where you are
 `
 CREATE TABLE pins (id bigserial PRIMARY KEY, citizen_id int NOT NULL REFERENCES citizens(id) ON DELETE CASCADE, name text NOT NULL, x real NOT NULL, z real NOT NULL, at timestamptz NOT NULL DEFAULT now());
 CREATE INDEX pins_citizen ON pins (citizen_id);

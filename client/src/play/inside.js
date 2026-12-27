@@ -9,7 +9,7 @@ const G = 0.3; // how wide a person is
 export class Inside {
   constructor(g, m) {
     const s = (this.s = SETS[m.set]); Object.assign(this, { dim: m.dim, name: m.name, mine: m.mine, idx: m.home ?? null, y: floorOf(s), x: s.x, z: s.z });
-    const h = (this.home = new HomeView({ scene: g.scene, mats: g.mats, furn: g.furn, trees: g.trees, idx: m.home ?? 0, base: m.home ? s.pieces : null })); h.info = { x: s.x, z: s.z, rot: 0, i: 0, j: 0 }; h.root.position.set(s.x, s.y + LAND, s.z); h.root.rotation.y = 0;
+    const h = (this.home = new HomeView({ scene: g.scene, mats: g.mats, furn: g.furn, trees: g.trees, idx: m.home ?? 0, base: m.home ? s.pieces : null })); h.info = { x: s.x, y: s.y, z: s.z, h: 0, i: 0, j: 0 }; h.root.position.set(s.x, s.y + LAND, s.z); h.root.rotation.y = 0;
     h.set(m.home ? [] : s.pieces.map((p, i) => ({ ...p, id: i + 1 })), { locked: true, owner: null });
     const y0 = s.y + LAND; this.y0 = y0; this.measure();
     const [a, b, c, d] = s.box; this.lid = { x0: s.x + a - 1, x1: s.x + c + 1, z0: s.z + b - 1, z1: s.z + d + 1, y0: this.y + 2.68, y1: this.y + 5 }; // the ceiling stops the camera

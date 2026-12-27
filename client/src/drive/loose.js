@@ -1,8 +1,7 @@
 // Light things on the street that move when a car or a citizen runs into them: cones, bins, crates, barrels, café chairs and tables.
 // They are only scenery, so every browser moves them by itself; the server is not asked. When nobody is near they stand in their places again.
 import * as THREE from 'three';
-import { P, LAND, LOOSE, landY, hash2 } from '../../../shared/city.js';
-import { planAt, here } from '../../../shared/edge.js';
+import { P, LOOSE, blockPlan, standY, hash2 } from '../../../shared/city.js';
 import { Kit } from '../engine/kit.js';
 
 const D = '#2d3238', M = (x, y, z) => new THREE.Matrix4().makeTranslation(x, y, z), WHITE = new THREE.Color('#ffffff');
@@ -19,7 +18,7 @@ const KINDS = {
 const seed = (p) => Math.abs(Math.round(p.x * 3 + p.z * 7));
 // what a thing in the city plan is made of
 function itemsOf(p) {
-  const y = LAND + (p.y || 0), at = (kind, x, z, ry = 0, dye = null, dy = 0) => ({ kind, x0: p.x + x, z0: p.z + z, y0: y + dy, a0: (p.r * Math.PI) / 2 + ry, dye });
+  const y = p.y, c = Math.cos(p.site.h), s = Math.sin(p.site.h), at = (kind, x, z, ry = 0, dye = null, dy = 0) => ({ kind, x0: p.x + x * c + z * s, z0: p.z - x * s + z * c, y0: y + dy, a0: p.h + ry, dye });
   if (p.t === 'cafe') return [at('table', 0, 0, 0, p.c), ...[0.5, 2.6, 4.7].map((a) => at('chair', Math.sin(a) * 0.8, Math.cos(a) * 0.8, a + Math.PI))];
   if (p.t === 'crates') { const s = p.r % 2 ? [[0, -0.45], [0.05, 0.4], [0, -0.05]] : [[-0.45, 0], [0.4, 0.05], [-0.05, 0]]; const l = [at('crate', ...s[0], 0.1), at('crate', ...s[1], -0.15), at('crate', ...s[2], 0.3, null, 0.42)]; for (const o of l) o.pile = l; return l; }
   if (p.t === 'barrel') return [at('barrel', 0, 0, 0, seed(p) % 2 ? '#1f6fa8' : '#c99216')];
@@ -31,10 +30,10 @@ export class Loose {
   model(kind) { const K = KINDS[kind]; if (!K.parts) { const k = new Kit(); K.draw(k); K.parts = k.build({ get: () => null }).children.map((m) => ({ g: m.geometry, name: m.name })); } return K; }
   // the things of the blocks around (x, z), as many as the picture quality shows
   look(x, z, radius) {
-    const ci = Math.round(x / P), cj = Math.round(z / P), key = `${ci},${cj},${radius},${here()}`; if (key === this.key) return; this.key = key; const want = new Map();
-    for (let i = ci - radius; i <= ci + radius; i++) for (let j = cj - radius; j <= cj + radius; j++) { const plan = planAt(i, j, here()); if (plan) want.set(`${i},${j}`, plan); }
+    const ci = Math.round(x / P), cj = Math.round(z / P), key = `${ci},${cj},${radius}`; if (key === this.key) return; this.key = key; const want = new Map();
+    for (let i = ci - radius; i <= ci + radius; i++) for (let j = cj - radius; j <= cj + radius; j++) { const plan = blockPlan(i, j); if (plan.props.length) want.set(`${i},${j}`, plan); }
     for (const [k, b] of this.blocks) if (!want.has(k) || want.get(k) !== b.plan) { for (const o of b.list) this.home(o, true); this.blocks.delete(k); }
-    for (const [k, plan] of want) if (!this.blocks.has(k)) { const list = []; for (const p of plan.props) if (LOOSE.has(p.t)) { const wall = plan.solid.find((s) => s.loose === p), l = itemsOf(p); l.forEach((o) => { o.wall = wall; this.home(o); list.push(o); }); } this.blocks.set(k, { plan, list }); }
+    for (const [k, plan] of want) if (!this.blocks.has(k)) { const list = []; for (const p of plan.props) if (p.site && LOOSE.has(p.t)) { const wall = plan.solid.find((s) => s.loose === p), l = itemsOf(p); l.forEach((o) => { o.wall = wall; this.home(o); list.push(o); }); } this.blocks.set(k, { plan, list }); }
     this.lay();
   }
   lay() {
@@ -62,7 +61,7 @@ export class Loose {
       }
     }
     for (const o of this.awake) {
-      const K = KINDS[o.kind], g = landY(o.x, o.z), down = o.y <= g + 0.002; o.vy -= 9.8 * dt; o.x += o.vx * dt; o.y += o.vy * dt; o.z += o.vz * dt; o.ry += o.wy * dt; o.tilt += o.vt * dt;
+      const K = KINDS[o.kind], g = standY(o.x, o.z, o.y), down = o.y <= g + 0.002; o.vy -= 9.8 * dt; o.x += o.vx * dt; o.y += o.vy * dt; o.z += o.vz * dt; o.ry += o.wy * dt; o.tilt += o.vt * dt;
       if (o.y <= g) { o.y = g; if (o.vy < -1.2) { o.vy *= -0.32; o.vt *= 0.75; } else o.vy = 0; } if (down) { const v = Math.hypot(o.vx, o.vz), f = v > 0.01 ? Math.max(0, 1 - ((K.lie > 0.23 && Math.abs(Math.sin(o.tilt)) > 0.8 ? 2.2 : 5.5) * dt) / v) : 0; o.vx *= f; o.vz *= f; o.wy *= Math.exp(-3 * dt);
         // it comes to rest standing or lying, whichever is nearer
         const q = Math.PI / 2, to = Math.round(o.tilt / q) * q, slow = Math.hypot(o.vx, o.vz) < 2.4; o.vt += (to - o.tilt) * (slow ? 60 : 14) * dt; o.vt *= Math.exp(-(slow ? 9 : 2) * dt); if (Math.hypot(o.vx, o.vz) < 0.03 && Math.abs(o.vt) < 0.05 && Math.abs(to - o.tilt) < 0.02) { o.tilt = to; o.vx = o.vz = o.wy = o.vt = 0; this.awake.delete(o); o.quiet = 0; if (Math.round(to / q) % 4 === 0 && o.wall && Math.hypot(o.x - o.x0, o.z - o.z0) < 0.05) o.wall.gone = false; } }

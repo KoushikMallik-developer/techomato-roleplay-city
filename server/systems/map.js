@@ -1,5 +1,5 @@
 // The city map: pins of your own, and where your cars, your colleagues on duty and the friends who allow it are. Nobody else's place ever leaves the server through here.
-import { bounds } from '../../shared/mapsize.js';
+import { BOUNDS } from '../../shared/city.js';
 import { need, line, whole } from './util.js';
 export const PINS = 20;
 const methods = {
@@ -19,7 +19,7 @@ export default {
     // asked every few seconds while the map is open
     mapSee(p) { const now = Date.now(); if (now - (p.mapAt || 0) < 900) return; p.mapAt = now; this.send(p, { t: 'mapSee', people: this.seenBy(p), cars: p.garage.map((c) => [c.id, this.outCar(c.id)]).filter(([, v]) => v).map(([id, v]) => [id, Math.round(v.x), Math.round(v.z)]) }); },
     async pinAdd(p, m) {
-      need(p.pins.size < PINS, `You have ${PINS} pins already. Delete one first.`); need(!p.pinBusy, 'One moment'); const b = bounds(this.rings), name = this.mask(line(m.name, 24)); need(name, 'Give the pin a name'); need(typeof m.x === 'number' && typeof m.z === 'number' && m.x >= b.x0 && m.x <= b.x1 && m.z >= b.z0 && m.z <= b.z1, 'That is outside the city');
+      need(p.pins.size < PINS, `You have ${PINS} pins already. Delete one first.`); need(!p.pinBusy, 'One moment'); const b = BOUNDS, name = this.mask(line(m.name, 24)); need(name, 'Give the pin a name'); need(typeof m.x === 'number' && typeof m.z === 'number' && m.x >= b.x0 && m.x <= b.x1 && m.z >= b.z0 && m.z <= b.z1, 'That is outside the city');
       p.pinBusy = true; try { const x = Math.round(m.x * 10) / 10, z = Math.round(m.z * 10) / 10, [r] = await this.db.q('INSERT INTO pins (citizen_id, name, x, z) VALUES ($1, $2, $3, $4) RETURNING id', [p.id, name, x, z]), id = Number(r.id); p.pins.set(id, { id, name, x, z }); } finally { p.pinBusy = false; } this.tellPins(p);
     },
     async pinDel(p, m) { need(whole(m.id, 1, Number.MAX_SAFE_INTEGER) && p.pins.has(m.id), 'That pin is gone'); p.pins.delete(m.id); await this.db.q('DELETE FROM pins WHERE id = $1 AND citizen_id = $2', [m.id, p.id]); this.tellPins(p); },

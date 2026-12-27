@@ -1,13 +1,14 @@
 // Papers from City Hall: the driving test with theory and a real drive, penalty points, and the trade licence for a shop.
-import { P, PLACES, ROAD_HALF, SIDE, LANE, nodePos, nearNode, signal } from '../../shared/city.js';
+import { PLACES, leftLoop, loopPoints, wayPoints, roadNear, along, JUNCTIONS } from '../../shared/city.js';
+import { lightAt, hasLights } from '../../shared/roadside.js';
 import { LICENCE as L, THEORY, ASK, PASS } from '../../shared/government.js';
 import * as bank from '../bank.js';
 import { need, dist, line } from './util.js';
 
 const S = PLACES.school, C = PLACES.gov.licence, SHOP_RE = /^[\p{L}\p{M}\p{N}' .,&-]{3,20}$/u;
 const shuffle = (a) => a.map((v) => [Math.random(), v]).sort((p, q) => p[0] - q[0]).map((v) => v[1]);
-// the test drive: junction to junction around four blocks, a point in the correct lane halfway along each street
-export const COURSE = (() => { const n = [[-3, -3], [-2, -3], [-1, -3], [-1, -2], [0, -2], [0, -1], [-1, -1], [-2, -1], [-2, -2], [-2, -3]]; return n.slice(1).map(([a, b], k) => { const [c, d] = n[k], dx = Math.sign(a - c), dz = Math.sign(b - d); return { x: (nodePos(a) + nodePos(c)) / 2 + dz * SIDE * LANE, z: (nodePos(b) + nodePos(d)) / 2 - dx * SIDE * LANE }; }); })();
+// the test drive: from the school to the lake, once around the blocks there with their traffic lights
+export const COURSE = (() => { const loop = loopPoints(leftLoop(149, 1), 130); return [...wayPoints(S.garage[0], loop[0], 160), ...loop]; })();
 const save = (db, id, kind, state, points = 0, name = null) => db.q('INSERT INTO licences (citizen_id, kind, state, points, name) VALUES ($1, $2, $3, $4, $5) ON CONFLICT (citizen_id, kind) DO UPDATE SET state = $3, points = $4, name = $5, at = now()', [id, kind, state, points, name]);
 const words = (p) => (p.driving?.state === 'active' ? `Driving licence, ${p.driving.points} of ${L.limit} points` : p.driving?.state === 'suspended' ? 'Driving licence taken away' : 'No driving licence');
 const methods = {
@@ -39,10 +40,11 @@ export default {
       if (p.car !== v.id) { if (now - t.left > 45000) g.endTest(p, false, 'You left the car for too long.'); continue; } t.left = now;
       const next = COURSE[t.k], sp = Math.min(Math.abs(v.v), v.real ?? 0); if (dist(v, next) < 7) { t.k++; if (t.k === COURSE.length) { g.endTest(p, true); continue; } g.me(p); }
       t.fast = sp > (g.policy.limit / 3.6) * 1.12 ? t.fast + dt : 0; if (t.fast > 1.2) { t.fast = 0; g.fault(p, 'Too fast'); if (!p.test) continue; }
-      const a = nearNode(v.x), b = nearNode(v.z), nx = nodePos(a), nz = nodePos(b), inX = Math.abs(v.x - nx) < ROAD_HALF, inZ = Math.abs(v.z - nz) < ROAD_HALF, box = inX && inZ, sx = Math.sin(v.h), cz = Math.cos(v.h), axis = Math.abs(sx) > Math.abs(cz) ? 'x' : 'z';
-      if (box && !t.box && sp > 3 && v.v > 0 && !g.broken.has(`${a},${b}`) && signal(a, b, axis, now / 1000) === 'r' && signal(a, b, axis, now / 1000 - 0.7) === 'r') g.fault(p, 'Went through a red light'); t.box = box; if (!p.test) continue;
-      // on a street, away from the junctions: the car belongs on its own side
-      const along = axis === 'z' ? inX && Math.abs(v.z - nz) > ROAD_HALF + 5 : inZ && Math.abs(v.x - nx) > ROAD_HALF + 5, off = axis === 'z' ? (v.x - nx) * Math.sign(cz) * SIDE : -(v.z - nz) * Math.sign(sx) * SIDE; t.wrong = along && sp > 4 && off < -0.8 ? t.wrong + dt : 0; if (t.wrong > 2) { t.wrong = 0; g.fault(p, 'On the wrong side of the road'); }
+      const o = roadNear(v.x, v.z, 14); if (!o) { t.at = null; continue; } const { r } = o, q = along(r, o.s), way = Math.sin(v.h) * q.dx + Math.cos(v.h) * q.dz >= 0 ? 1 : -1, off = o.d * o.side * way, box = o.s < (r.t0 || 0) || o.s > r.len - (r.t1 || 0);
+      // the light of the street the car came along, when it enters the junction at its end
+      if (box && t.at && sp > 3 && v.v > 0) { const e = JUNCTIONS.find((n) => n.e.includes(t.at.r) && Math.hypot(n.x - v.x, n.z - v.z) < 26 && hasLights(n)), arm = e?.arms.find((a) => a.r === t.at.r && (a.out > 0 ? -1 : 1) === t.at.way); if (arm && !g.broken.has(e.id) && lightAt(e, arm, now / 1000) === 'r' && lightAt(e, arm, now / 1000 - 0.7) === 'r') g.fault(p, 'Went through a red light'); } t.at = box ? null : { r, way }; if (!p.test) continue;
+      // on a street, away from the junctions: the car belongs on its own side, the left
+      const along2 = !box && o.s > (r.t0 || 0) + 6 && o.s < r.len - (r.t1 || 0) - 6 && o.d < r.half && r.lanes !== undefined; t.wrong = along2 && sp > 4 && off < -0.8 ? t.wrong + dt : 0; if (t.wrong > 2) { t.wrong = 0; g.fault(p, 'On the wrong side of the road'); }
     }
   },
   actions: {
@@ -56,7 +58,7 @@ export default {
     },
     async drivingTest(p) {
       need(dist(p, S.duty) < 6, 'Go to the desk in City School'); need(p.driving?.state === 'theory', p.driving?.state === 'active' ? 'You have a driving licence already' : 'Pass the theory test at City Hall first'); need(!p.test, 'You are taking the test already'); need(!p.dept, 'Go off duty first'); const s = this.freeSpot(S.garage); need(s, 'Both school cars are out. Try again in a moment.');
-      p.money = await bank.fee(this.db, p.id, L.lesson, 'Driving test'); const v = this.addCar({ type: 'school', color: 5, ...s, work: p.id, keep: true }); p.test = { car: v.id, k: 0, faults: [], last: {}, until: Date.now() + L.minutes * 60000, left: Date.now(), fast: 0, wrong: 0, box: false }; this.me(p); this.send(p, { t: 'mark', x: v.x, z: v.z, text: 'School car' });
+      p.money = await bank.fee(this.db, p.id, L.lesson, 'Driving test'); const v = this.addCar({ type: 'school', color: 5, ...s, work: p.id, keep: true }); p.test = { car: v.id, k: 0, faults: [], last: {}, until: Date.now() + L.minutes * 60000, left: Date.now(), fast: 0, wrong: 0, at: null }; this.me(p); this.send(p, { t: 'mark', x: v.x, z: v.z, text: 'School car' });
       this.notice(p, 'Your driving test', `Get into the yellow school car and follow the yellow line past ${COURSE.length} points. Keep left, stop at red, and stay under ${this.policy.limit} km/h. More than ${L.faults} faults end the test.`);
     },
     stopTest(p) { need(p.test, 'You are not taking a test'); this.endTest(p, false, ''); },
@@ -70,4 +72,3 @@ export default {
     },
   },
 };
-export { P };

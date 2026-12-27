@@ -1,5 +1,6 @@
 // The live city. The server owns everything that matters: who is where, what they own, which jobs are open and what they pay.
-import { P, INNER, LANE, ROAD_HALF, PLACES, SPAWN, nodePos, nearNode, plotInfo, plotGate, plotAt, blockPlan, blockType, ringsFor, busyRings, placeName } from '../shared/city.js';
+import { P, LAND, PLACES, SPAWN, SHOPFRONTS, plotInfo, plotAt, placeName, setOpened, solidsNear, inBox, surface, standY, tooDeep, groundAt, roadNear, lane, someStreet, pavementAt, laneAt, nearJunction, onRoad, inCell } from '../shared/city.js';
+import { hasLights } from '../shared/roadside.js';
 import { hold } from '../shared/edge.js';
 import { DOWN_MAY } from '../shared/care.js';
 import { DEPTS, TASKS, carOf, DESK_PAY, FEES, EMOTES, RULES, rankOf } from '../shared/jobs.js';
@@ -13,7 +14,7 @@ import { show } from './crowd.js';
 import * as bank from './bank.js';
 import { SYSTEMS } from './systems/index.js';
 import { dist, far } from './systems/util.js';
-import { HOTEL, isFlat, flatDim, homeInfo, homeGate, fits } from '../shared/homes.js';
+import { HOTEL, SETS, floorOf, isFlat, flatDim, homeInfo, homeGate, fits } from '../shared/homes.js';
 import { Mailer } from './mail.js';
 import { DEFAULTS } from '../shared/safety.js';
 import { inside } from './systems/roads.js';
@@ -22,6 +23,8 @@ import { heightAt } from '../shared/ground.js';
 import { RUN, footing, heightFor, mayStep, walled } from './systems/steps.js';
 
 const { Refused } = bank;
+const SP = {};
+const WORLD = 2; // which map saved places belong to
 const BREATH = { most: 60, each: 15 }; // messages of one player: so many at once, so many a second
 // what a citizen who comes back in the same hour still has to wait for, and what the police still look for
 const SIGHT = 6 * P; // homes further away than this are nobody's business: no browser draws them
@@ -39,7 +42,7 @@ export const knows = () => Object.keys(ACTIONS); // every kind of message a citi
 export class Game {
   constructor(db, { log = console.log, mail } = {}) {
     this.mail = mail instanceof Mailer ? mail : new Mailer(mail); this.conf = { ...DEFAULTS }; this.policy = { ...COUNCIL };
-    Object.assign(this, { db, log, purses: new bank.Purses(db), joining: new Map(), leaving: new Map(), kept: new Map(), players: new Map(), cars: new Map(), calls: new Map(), plots: new Map(), broken: new Set(), nextId: 1, tick: 0, spawnAt: {}, pop: 0, rings: 0, busy: 3 });
+    Object.assign(this, { db, log, purses: new bank.Purses(db), joining: new Map(), leaving: new Map(), kept: new Map(), players: new Map(), cars: new Map(), calls: new Map(), plots: new Map(), broken: new Set(), nextId: 1, tick: 0, spawnAt: {}, pop: 0 });
   }
   // every part of the city beyond the basics lives in server/systems and joins in through these hooks
   async hook(name, ...a) { for (const s of SYSTEMS) if (s[name]) await s[name](this, ...a); }
@@ -47,7 +50,7 @@ export class Game {
   async setConf(key, value) { await this.db.q('INSERT INTO settings (key, value) VALUES ($1, $2::jsonb) ON CONFLICT (key) DO UPDATE SET value = $2::jsonb', [key, JSON.stringify(value)]); this.conf[key] = value; }
   async start(run = true) {
     for (const r of await this.db.q('SELECT key, value FROM settings')) this.conf[r.key] = r.value;
-    await this.countCity(); await this.hook('start');
+    await this.countCity(); await this.newWorld(); await this.hook('start');
     this.last = Date.now();
     if (run) { this.timer = setInterval(() => { try { this.step(); } catch (e) { this.log('tick failed', e); } }, 100); this.saver = setInterval(() => this.saveAll().catch((e) => this.log('save failed', e.message)), 60000); }
     return this;
@@ -61,12 +64,16 @@ export class Game {
   async countCity() {
     const [c] = await this.db.q('SELECT next_citizen, next_plot, treasury FROM city WHERE id = 1');
     this.pop = c.next_citizen - 1; this.plotCount = c.next_plot; this.treasury = c.treasury;
-    const rings = ringsFor(this.plotCount);
-    if (rings !== this.rings) { this.rings = rings; this.busy = busyRings(this.plotCount); this.all({ t: 'city', ...this.cityInfo() }); for (const p of this.players.values()) this.unstick(p); }
+    if (this.plotCount !== this.opened) { this.opened = this.plotCount; setOpened(this.plotCount); this.all({ t: 'city', ...this.cityInfo() }); }
+  }
+  // the streets moved once. Everybody who was somewhere in the old city wakes up at their gate, or in front of the hotel
+  async newWorld() {
+    if (this.conf.world === WORLD) return; const l = await this.db.q('SELECT id, home FROM citizens WHERE x IS NOT NULL');
+    await this.db.tx(async (t) => { for (const c of l) { const g = c.home === null ? SPAWN : homeGate(c.home); await t.q('UPDATE citizens SET x = $2, z = $3, y = $4 WHERE id = $1', [c.id, g.x, g.z, g.y]); } await t.q("UPDATE cars SET x = NULL, z = NULL, place = CASE WHEN place LIKE 'home:%' THEN place END"); /* the old car parks are gone: each car goes to the one nearest to its owner's home */ await t.q("INSERT INTO settings (key, value) VALUES ('world', $1::jsonb) ON CONFLICT (key) DO UPDATE SET value = $1::jsonb", [JSON.stringify(WORLD)]); }); this.conf.world = WORLD;
   }
   // a bonus event set by the staff
   bonus() { const b = this.conf.boost; return b && b.until > Date.now() ? b.pay : 1; }
-  cityInfo() { return { ...this.govInfo(), hour: this.conf.hour, boost: this.bonus() > 1 ? this.conf.boost : null, orgs: this.orgList(), medikit: this.conf.medikitPrice, carsOut: this.conf.carsOut, rings: this.rings, pop: this.pop, treasury: this.treasury, plots: this.plotCount, duty: Object.fromEntries(Object.keys(DEPTS).map((d) => [d, this.onDuty(d).length])) }; }
+  cityInfo() { return { ...this.govInfo(), hour: this.conf.hour, boost: this.bonus() > 1 ? this.conf.boost : null, orgs: this.orgList(), medikit: this.conf.medikitPrice, carsOut: this.conf.carsOut, pop: this.pop, treasury: this.treasury, plots: this.plotCount, duty: Object.fromEntries(Object.keys(DEPTS).map((d) => [d, this.onDuty(d).length])) }; }
   get now() { return Date.now() / 1000; }
 
   /* ---------- messages ---------- */
@@ -93,14 +100,14 @@ export class Game {
     const done = Object.fromEntries((await this.db.q('SELECT dept, done FROM service WHERE citizen_id = $1', [id])).map((s) => [s.dept, s.done]));
     const garage = await this.carsOf(id);
     const first = c.x === null;
-    const p = { id, ws, name: c.name, look: c.look, hp: Math.max(20, c.hp), plot: null, plots: new Set(), dim: 0, in: null, x: first ? SPAWN.x + (Math.random() - 0.5) * 10 : c.x, z: first ? SPAWN.z + Math.random() * 4 : c.z, y: 0, h: 0, a: 'idle', sp: 0, fresh: true, budget: 10, moved: Date.now(), dept: null, done, garage, wanted: Array.isArray(c.wanted) ? c.wanted : [], car: null, seat: 0, task: null, downed: 0, chat: [], queue: Promise.resolve(), fast: 0, seen: Date.now() };
+    const p = { id, ws, name: c.name, look: c.look, hp: Math.max(20, c.hp), plot: null, plots: new Set(), dim: 0, in: null, x: first ? SPAWN.x + (Math.random() - 0.5) * 10 : c.x, z: first ? SPAWN.z + Math.random() * 4 : c.z, y: first ? SPAWN.y : c.y ?? Infinity, h: 0, a: 'idle', sp: 0, fresh: true, budget: 10, moved: Date.now(), dept: null, done, garage, wanted: Array.isArray(c.wanted) ? c.wanted : [], car: null, seat: 0, task: null, downed: 0, chat: [], queue: Promise.resolve(), fast: 0, seen: Date.now() };
     const purses = this.purses; Object.defineProperty(p, 'money', { enumerable: true, get: () => purses.of(id), set(v) { if (purses.open_) purses.m.get(id).money = v; } }); // only the bank changes it. Tests may
     p.newHere = first; this.unstick(p); await this.hook('join', p, c); { const [n] = await this.db.q('SELECT banned_until > now() AS banned FROM citizens WHERE id = $1', [id]); if (n?.banned) throw new Refused('Removed from the city'); } const kept = this.kept.get(id); if (kept) Object.assign(p, kept.o); this.kept.delete(id); if (this.stopping) throw new Refused('The city is restarting');
     this.players.set(id, p); ws.enter?.(id);
     await this.hook('again', p); // from here on every change reaches them. What somebody else changed while all this was read is read once more
     if (this.players.get(id) !== p) throw new Refused('You left the city');
     if (id > this.pop) await this.countCity();
-    this.send(p, { t: 'hello', now: Date.now(), you: { ...this.card(p), address: p.plot === null ? null : homeInfo(p.plot).address, x: p.x, z: p.z }, city: this.cityInfo(), people: [...this.players.values()].map((q) => this.card(q)), broken: [...this.broken], first, ...this.extra(p) });
+    this.send(p, { t: 'hello', now: Date.now(), you: { ...this.card(p), address: p.plot === null ? null : homeInfo(p.plot).address, x: p.x, y: p.y, z: p.z }, city: this.cityInfo(), people: [...this.players.values()].map((q) => this.card(q)), broken: [...this.broken], first, ...this.extra(p) });
     this.me(p); const all = SYSTEMS.map((s) => s.entered?.(this, p)); this.sendCalls(p); await Promise.all(all); // a cell or a hotel room at once, before they can do anything else
     this.all({ t: 'join', who: this.card(p) }, p);
     return p;
@@ -127,7 +134,7 @@ export class Game {
     if (!this.players.has(p.id) && !this.joining.has(p.id)) this.purses.close(p.id);
     if (quiet) p.ws?.close(4001, 'Signed in elsewhere');
   }
-  save(p) { return this.db.q('UPDATE citizens SET x = $2, z = $3, hp = $4, jail = $5, labour = $6, wanted = $7::jsonb, food = $8, drink = $9, down_left = $10, down_why = $11, seen = now() WHERE id = $1', [p.id, p.in ? p.in.back.x : p.x, p.in ? p.in.back.z : p.z, Math.round(Math.max(0, p.hp)), Math.round(p.jail || 0), p.labour || 0, JSON.stringify(p.wanted), p.food, p.drink, p.downed ? Math.max(1, Math.ceil(p.downLeft)) : null, p.downed ? p.downWhy : null]); }
+  save(p) { return this.db.q('UPDATE citizens SET x = $2, z = $3, hp = $4, jail = $5, labour = $6, wanted = $7::jsonb, food = $8, drink = $9, down_left = $10, down_why = $11, y = $12, seen = now() WHERE id = $1', [p.id, p.in ? p.in.back.x : p.x, p.in ? p.in.back.z : p.z, Math.round(Math.max(0, p.hp)), Math.round(p.jail || 0), p.labour || 0, JSON.stringify(p.wanted), p.food, p.drink, p.downed ? Math.max(1, Math.ceil(p.downLeft)) : null, p.downed ? p.downWhy : null, p.in ? p.in.back.y ?? null : p.y]); }
   // a few at a time, and one that cannot be written never holds up the others
   async saveAll() { const all = [...[...this.players.values()].map((p) => () => this.save(p)), ...[...this.cars.values()].map((v) => () => this.saveCar(v))]; for (let k = 0; k < all.length; k += 16) for (const r of await Promise.allSettled(all.slice(k, k + 16).map((f) => f()))) if (r.status === 'rejected') this.log('save failed', r.reason?.message); }
 
@@ -166,15 +173,16 @@ export class Game {
     if (p.in) { if (!this.inRoom(p, m, dt)) return; }
     else if (p.still > now) { this.send(p, { t: 'fix', x: p.x, y: p.y, z: p.z, h: p.h }); return; }
     const v = p.car && this.cars.get(p.car), driving = v && p.seat === 0;
-    if (v && !driving) { p.x = v.x; p.z = v.z; return; }
+    if (!v && !p.in && num(m.y) && tooDeep(m.x, m.z, m.y) && surface(m.x, m.z, m.y, SP).water > m.y + 0.9) { this.send(p, { t: 'fix', x: p.x, y: p.y, z: p.z, h: p.h }); return; } // nobody walks along the bottom of the river
+    if (v && !driving) { p.x = v.x; p.y = v.y; p.z = v.z; return; }
     if (!!m.v !== !!driving) return; // a message from before getting in or out
-    let vmax = FOOT; if (driving) { const top = CAR_SPEC[v.type].vmax * 1.12 * slowOf(v.cond ?? 100) + (v.cond < 30 ? 4 : 0); v.lim = Math.min(v.lim ?? 14, (v.real ?? 0) + 15) + handling(v.type).pull * 1.7 * dt; vmax = Math.min(top, v.lim); if (inside(m.x, m.z, heightAt(m.x, m.z, Math.min(num(m.y) ? m.y : 0, (p.y || 0) + 9)))) { this.send(p, { t: 'fix', x: p.x, y: p.y, z: p.z, h: p.h }); return; } } // a car needs time to get fast
+    let vmax = FOOT; if (driving) { const top = CAR_SPEC[v.type].vmax * 1.12 * slowOf(v.cond ?? 100) + (v.cond < 30 ? 4 : 0); v.lim = Math.min(v.lim ?? 14, (v.real ?? 0) + 15) + handling(v.type).pull * 1.7 * dt; vmax = Math.min(top, v.lim); if (inside(m.x, m.z, heightAt(m.x, m.z, Math.min(num(m.y) ? m.y : p.y, p.y + 9)))) { this.send(p, { t: 'fix', x: p.x, y: p.y, z: p.z, h: p.h }); return; } } // a car needs time to get fast
     // a travel allowance that fills with time: lag is forgiven, teleporting is not
     p.budget = Math.max(p.budget, Math.min(p.budget + vmax * dt, driving ? vmax * 1.6 + 3 : vmax * 2.2 + 1));
-    const d = Math.hypot(m.x - p.x, m.z - p.z), [ex, ez] = p.in ? [m.x, m.z] : hold(m.x, m.z, this.rings, driving);
+    const d = Math.hypot(m.x - p.x, m.z - p.z), [ex, ez] = p.in ? [m.x, m.z] : hold(m.x, m.z);
     if (d > p.budget + 0.5 || Math.hypot(m.x - ex, m.z - ez) > 0.6) { this.send(p, { t: 'fix', x: p.x, y: p.y, z: p.z, h: p.h }); p.fixes = (p.fixes || 0) + 1; this.odd(p, 'far'); return; }
     // the way there has to be free, and nobody hangs in the air
-    let y = 0; if (p.in) y = num(m.y) ? Math.max(-1, Math.min(4, m.y)) : 0; else if (driving) y = num(m.y) ? Math.max(-60, Math.min(heightAt(m.x, m.z, Math.min(m.y, (p.y || 0) + 9)) + 12, m.y)) : 0; else { if (p.fresh) { p.y = num(m.y) ? Math.min(m.y, footing(this, m.x, m.z, m.y + 0.3)) : 0; p.air = p.base = null; } y = heightFor(this, p, m, now); }
+    let y; if (p.in) { const f = floorOf(SETS[p.in.set]); y = num(m.y) ? Math.max(f - 1, Math.min(f + 4, m.y)) : f; } else if (driving) { y = num(m.y) ? Math.min(m.y, p.y + 9) : p.y; const f = heightAt(m.x, m.z, y); y = Math.max(f - 6, Math.min(f + 12, y)); } else { if (p.fresh) { p.y = num(m.y) ? Math.max(groundAt(m.x, m.z) - 0.6, Math.min(m.y, footing(this, m.x, m.z, m.y + 0.3))) : standY(m.x, m.z, p.y + 0.6); p.air = p.base = null; } y = heightFor(this, p, m, now); }
     if (!p.in && d > 0.01 && (!mayStep(this, p, m, y, driving ? d * 1.3 + 2 : Math.max(d * 1.2 + 0.4, FOOT * dt + 0.8), !!driving) || !this.mayPass(p, m))) { this.send(p, { t: 'fix', x: p.x, y: p.y, z: p.z, h: p.h }); this.odd(p, 'wall'); return; } p.fresh = false;
     p.budget -= d; if (driving) this.wearDown(v, d * WEARS); p.x = m.x; p.z = m.z; p.h = m.h; p.y = y; if (!p.in && !driving) this.inOrOut(p);
     p.sp = num(m.sp) ? (driving ? Math.max(-15, Math.min(60, m.sp)) : Math.max(0, Math.min(RUN + 0.4, m.sp))) : 0;
@@ -182,20 +190,24 @@ export class Game {
     if (d > 0.05) p.seen = now;
     if (driving) { v.x = p.x; v.y = p.y; v.z = p.z; v.h = p.h; v.v = p.sp; v.st = num(m.st) ? Math.max(-1, Math.min(1, m.st)) : 0; v.used = now; v.at = now; v.real = Math.min(70, (v.real ?? 0) * Math.exp(-dt / 0.6) + d / 0.6); /* metres a second, over about half a second. Messages that arrive all at once count just the same */ this.hookNow('drove', p, v, m, d, dt); }
   }
+  // how high they are. On foot nobody stays in the air for longer than a jump or a fall takes, and nobody is below the ground
   // someone who left the game where a new street or building stands now is put on the pavement in front of it
   unstick(p) {
-    if (p.car) return; let [x, z] = hold(p.x, p.z, this.rings); const i = Math.round(x / P), j = Math.round(z / P);
-    if (Math.max(Math.abs(i), Math.abs(j)) <= this.rings && blockPlan(i, j).solid.some((s) => !s.low && !s.carOnly && s.y1 > 1 && !(s.y0 > 1.5) && x > s.x0 - 0.2 && x < s.x1 + 0.2 && z > s.z0 - 0.2 && z < s.z1 + 0.2)) { const u = x - i * P, v = z - j * P, e = INNER + 1.4; if (Math.abs(u) > Math.abs(v)) x = i * P + Math.sign(u) * e; else z = j * P + (Math.sign(v) || 1) * e; }
-    if (x === p.x && z === p.z) return; if (this.players.get(p.id) === p) this.place(p, x, z, p.h); else { p.x = x; p.z = z; }
+    if (p.car || p.in) return; const [x, z] = hold(p.x, p.z); p.y = standY(x, z, Number.isFinite(p.y) ? p.y + 0.5 : groundAt(x, z) + 2.6); if (inCell(x, z)) { this.moveTo(p, SPAWN); return; }
+    const wet = tooDeep(x, z, p.y + 0.3), stuck = solidsNear(x, z, 0.4).some((s) => !s.low && !s.carOnly && s.y1 > p.y + 1 && s.y0 < p.y + 1.5 && inBox(s, x, z, 0.2)); if (!wet && !stuck) { if (x !== p.x || z !== p.z) this.moveTo(p, { x, z, y: p.y }); return; }
+    this.moveTo(p, this.streetBeside(x, z));
   }
+  moveTo(p, q) { if (this.players.get(p.id) === p) this.place(p, q.x, q.z, p.h, q.y); else { p.x = q.x; p.z = q.z; p.y = q.y; } }
+  // the pavement closest to a place
+  streetBeside(x, z) { const o = roadNear(x, z, 9000, (r) => !r.air && r.kind !== 'highway' && r.kind !== 'dirt'), { r } = o, e = Math.min(14, r.len / 2), s = Math.max((r.t0 || 0) + 2, Math.min(r.len - (r.t1 || 0) - 2, Math.max(e, Math.min(r.len - e, o.s)))); return pavementAt({ r, s, way: o.side }); }
   // behind the wheel or on another seat
   sit(p, v, seat) {
     if (seat === 0) v.last = p.id; // who drove it last, for the police
     v.seats[seat] = p.id; p.car = v.id; p.seat = seat; p.x = v.x; p.z = v.z; p.h = v.h; p.y = v.y; p.budget = 6; p.hold = null; v.used = Date.now(); this.send(p, { t: 'in', v: v.id, seat, x: v.x, y: v.y, z: v.z, h: v.h, go: v.free && !seat ? +v.v.toFixed(1) : 0, type: v.type, cond: v.cond === undefined ? undefined : Math.round(v.cond) }); this.hookNow('boarded', p, v);
   }
   // puts someone somewhere in the open city. A room they were in is left behind
-  place(p, x, z, h = 0, y = 0) { if (p.in) this.outOfRoom(p); else if (p.dim) this.toStreet(p); this.put(p, x, z, h, y); }
-  put(p, x, z, h = 0, y = 0) { if (p.car) this.getOut(p); p.x = x; p.z = z; p.y = y; p.fresh = true; p.air = p.base = null; p.hold = null; p.h = h; p.budget = 5; p.moved = Date.now(); /* a step from before, still on its way, is not a way back */ this.send(p, { t: 'fix', x, y, z, h, hard: true }); }
+  place(p, x, z, h = 0, y = undefined) { if (p.in) this.outOfRoom(p); else if (p.dim) this.toStreet(p); this.put(p, x, z, h, y); }
+  put(p, x, z, h = 0, y = p.in ? floorOf(SETS[p.in.set]) : standY(x, z, groundAt(x, z) + 2.6)) { if (p.car) this.getOut(p); p.x = x; p.z = z; p.y = y; p.fresh = true; p.air = p.base = null; p.hold = null; p.h = h; p.budget = 5; p.moved = Date.now(); /* a step from before, still on its way, is not a way back */ this.send(p, { t: 'fix', x, y, z, h, hard: true }); }
 
   /* ---------- cars ---------- */
   addCar(o) { const v = { id: this.nextId++, v: 0, st: 0, siren: false, seats: Array(SEATS[o.type] || 2).fill(null), used: Date.now(), color: 0, ...o }; v.y ??= heightAt(v.x, v.z); this.cars.set(v.id, v); if (v.garage) (this.outs ||= new Map()).set(v.garage, v); return v; }
@@ -208,20 +220,15 @@ export class Game {
   getOut(p) {
     const v = this.cars.get(p.car); const seat = p.seat;
     p.car = null; p.seat = 0; p.a = 'idle';
-    if (v) { if (v.seats[seat] === p.id) v.seats[seat] = null; if (seat === 0) { this.rollOn(v); if (!v.free) v.v = 0; v.hand = 0; v.lim = v.was = v.top = v.odo = v.lies = undefined; v.siren = false; } [p.x, p.z] = this.besideCar(p, v, seat ? -1 : 1); p.h = v.h; }
+    if (v) { if (v.seats[seat] === p.id) v.seats[seat] = null; if (seat === 0) { this.rollOn(v); if (!v.free) v.v = 0; v.hand = 0; v.lim = v.was = v.top = v.odo = v.lies = undefined; v.siren = false; } [p.x, p.z] = this.besideCar(p, v, seat ? -1 : 1); p.y = standY(p.x, p.z, (v.y ?? p.y) + 0.5); p.h = v.h; }
     p.budget = 8; p.fast = 0; p.fresh = true;
-    this.send(p, { t: 'out', x: p.x, z: p.z, h: p.h });
+    this.send(p, { t: 'out', x: p.x, y: p.y, z: p.z, h: p.h });
   }
   freeSpot(list) { return list.find((g) => ![...this.cars.values()].some((v) => dist(v, g) < 4.5)); }
-  // the nearest kerb: the left edge of the lane beside the player
+  // the nearest kerb: a free place at the left edge of the street beside the player
   kerb(p) {
-    const nx = nodePos(nearNode(p.x)), nz = nodePos(nearNode(p.z)), byX = Math.abs(p.x - nx) < Math.abs(p.z - nz);
-    for (let k = 0; k < 14; k++) {
-      const o = (k % 2 ? -1 : 1) * Math.ceil(k / 2) * 7;
-      const g = byX ? { x: nx + Math.sign(p.x - nx || 1) * (ROAD_HALF - 1.2), z: p.z + o, h: p.x > nx ? 0 : Math.PI } : { x: p.x + o, z: nz + Math.sign(p.z - nz || 1) * (ROAD_HALF - 1.2), h: p.z > nz ? -Math.PI / 2 : Math.PI / 2 };
-      const cross = byX ? Math.abs(g.z - nodePos(nearNode(g.z))) : Math.abs(g.x - nodePos(nearNode(g.x)));
-      if (cross > ROAD_HALF + 5 && ![...this.cars.values()].some((v) => dist(v, g) < 5.5)) return g;
-    }
+    const o = roadNear(p.x, p.z, 150, (r) => !r.air && r.kind !== 'highway' && r.kind !== 'dirt'); if (!o) return null; const { r } = o, a = (r.t0 || 0) + 7, b = r.len - (r.t1 || 0) - 7;
+    for (let k = 0; k < 14; k++) { const s = o.s + (k % 2 ? -1 : 1) * Math.ceil(k / 2) * 7; if (s < a || s > b) continue; for (const way of [o.side, -o.side]) { const g = lane(r, s, way, r.half - 1.2); if (![...this.cars.values()].some((v) => dist(v, g) < 5.5)) return { x: g.x, y: g.y, z: g.z, h: g.h }; } }
     return null;
   }
 
@@ -235,7 +242,7 @@ export class Game {
   pushCall(c) { const m = { t: 'call', c: this.callView(c) }; if (!c.who) this.all(m); else if (!this.stopping) for (const p of this.players.values()) if (this.hearsOf(p, c)) this.send(p, m); }
   addCall(kind, o) {
     const T = TASKS[kind], c = { id: this.nextId++, kind, dept: T.dept, step: 0, taken: null, at: Date.now(), a: 'idle', h: 0, ...o };
-    c.place = o.place || placeName(c.x, c.z);
+    c.y ??= standY(c.x, c.z, groundAt(c.x, c.z) + 2.6); c.place = o.place || placeName(c.x, c.z);
     this.calls.set(c.id, c); this.pushCall(c);
     for (const p of this.onDuty(c.dept)) if (!p.task && !p.downed && (!T.post || T.post === p.post)) this.toast(p, `${T.title}: ${c.place}`, 'call');
     return c;
@@ -247,25 +254,25 @@ export class Game {
     if (p && p.task === c.id) { p.task = null; p.hold = null; this.me(p); }
     this.all({ t: 'uncall', id: c.id, why });
   }
-  dropTask(p, why) { const c = p.task && this.calls.get(p.task); p.task = null; p.hold = null; if (c) { c.taken = null; c.step = 0; c.hidden = false; c.a = 'idle'; if (c.home) { c.x = c.home.x; c.z = c.home.z; } if (c.legs) { c.leg = 0; c.x = c.legs[0].x; c.z = c.legs[0].z; } if (c.kind === 'parcel') this.endCall(c, why); else this.pushCall(c); } }
-  // a random point on the pavement, away from the city centre square
-  pavement() { for (;;) { const R = this.busy, i = Math.floor(Math.random() * (2 * R + 1)) - R, j = Math.floor(Math.random() * (2 * R + 1)) - R, s = Math.random() < 0.5 ? -1 : 1, k = (Math.random() - 0.5) * 2 * (INNER - 6), e = INNER + 1.4; const q = Math.random() < 0.5 ? { x: i * P + k, z: j * P + s * e } : { x: i * P + s * e, z: j * P + k }; if (Math.hypot(q.x, q.z) > 60) return q; } }
-  lanePoint() { for (;;) { const R = this.busy, n = Math.floor(Math.random() * (2 * R)) - R, i = Math.floor(Math.random() * (2 * R + 1)) - R, k = i * P + (Math.random() - 0.5) * 56, o = (Math.random() < 0.5 ? -1 : 1) * LANE, q = Math.random() < 0.5 ? { x: nodePos(n) + o, z: k } : { x: k, z: nodePos(n) + o }; if (![...this.calls.values()].some((c) => dist(c, q) < 25)) return q; } }
+  dropTask(p, why) { const c = p.task && this.calls.get(p.task); p.task = null; p.hold = null; if (c) { c.taken = null; c.step = 0; c.hidden = false; c.a = 'idle'; if (c.home) { c.x = c.home.x; c.z = c.home.z; c.y = c.home.y ?? c.y; } if (c.legs) { c.leg = 0; Object.assign(c, { x: c.legs[0].x, y: c.legs[0].y, z: c.legs[0].z }); } if (c.kind === 'parcel') this.endCall(c, why); else this.pushCall(c); } }
+  // where work turns up: some street around the building of a service, with a pavement
+  pavement(dept = 'gov', reach = 700) { const at = PLACES[dept].duty; for (let n = 0; ; n++) { const q = pavementAt(someStreet(at, reach)); if (n > 20 || (Math.hypot(q.x - at.x, q.z - at.z) > 50 && !tooDeep(q.x, q.z))) return q; } }
+  lanePoint(dept = 'roads', reach = 900) { for (let n = 0; ; n++) { const q = laneAt(someStreet(PLACES[dept].duty, reach)); if (n > 30 || ![...this.calls.values()].some((c) => dist(c, q) < 25)) return q; } }
   makeCall(dept, post = null) {
     for (const s of SYSTEMS) { const c = s.makeCall?.(this, dept, post); if (c) return c; }
     if (dept === 'police') {
       if ([...this.calls.values()].filter((c) => c.kind === 'patrol' && !c.taken).length > 1) return null;
-      const legs = [this.pavement()]; for (let n = 0; n < 40 && legs.length < 4; n++) { const q = this.pavement(); if (legs.every((l) => dist(l, q) > 110) && dist(legs.at(-1), q) < 420) legs.push(q); } return this.addCall('patrol', { ...legs[0], legs: legs.map((l) => ({ ...l, name: placeName(l.x, l.z) })), leg: 0, note: `${legs.length} places to check` });
+      const legs = [this.pavement('police')]; for (let n = 0; n < 60 && legs.length < 4; n++) { const q = this.pavement('police'); if (legs.every((l) => dist(l, q) > 110) && dist(legs.at(-1), q) < 420) legs.push(q); } return this.addCall('patrol', { ...legs[0], legs: legs.map((l) => ({ ...l, name: placeName(l.x, l.z) })), leg: 0, note: `${legs.length} places to check` });
     }
-    if (dept === 'fire') { const spots = []; for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) if (['market', 'offices', 'dealer'].includes(blockType(i, j))) for (const b of blockPlan(i, j).buildings) spots.push({ x: b.x + (Math.random() - 0.5) * b.w * 0.6, z: b.z + b.d / 2 + 0.4 }); const q = pickOf(spots.filter((s) => ![...this.calls.values()].some((c) => dist(c, s) < 20))); return q && this.addCall('blaze', { ...q, note: 'Smoke reported at the front' }); }
+    if (dept === 'fire') { const at = PLACES.fire.duty, near = SHOPFRONTS.filter((q) => Math.hypot(q.x - at.x, q.z - at.z) < 1100 && ![...this.calls.values()].some((c) => dist(c, q) < 20)), q = pickOf(near); return q && this.addCall('blaze', { x: q.x, z: q.z, y: q.y, note: 'Smoke reported at the front' }); }
     if (dept === 'roads') {
-      if (Math.random() < 0.22 && ![...this.calls.values()].some((c) => c.kind === 'bins' && !c.taken)) { const a = this.pavement(), i = Math.round(a.x / P) * P, j = Math.round(a.z / P) * P, e = INNER + 1.3, legs = [[-e, 10], [6, e], [e, -12], [-14, -e]].map(([x, z]) => ({ x: i + x, z: j + z })); return this.addCall('bins', { ...legs[0], legs, leg: 0, note: `${legs.length} bins to empty` }); }
+      if (Math.random() < 0.22 && ![...this.calls.values()].some((c) => c.kind === 'bins' && !c.taken)) { const a = this.pavement('roads'), legs = [a]; for (let n = 0; n < 60 && legs.length < 4; n++) { const o = roadNear(a.x + (Math.random() - 0.5) * 260, a.z + (Math.random() - 0.5) * 260, 60, (r) => !r.air && r.walk > 1.2 && r.kind !== 'highway'); if (!o || o.s < (o.r.t0 || 0) + 4 || o.s > o.r.len - (o.r.t1 || 0) - 4) continue; const q = pavementAt({ r: o.r, s: o.s, way: o.side }); if (legs.every((l) => dist(l, q) > 25)) legs.push(q); } return this.addCall('bins', { ...legs[0], legs, leg: 0, note: `${legs.length} bins to empty` }); }
       const k = Math.random();
-      if (k < 0.4) { const R = this.busy, a = Math.floor(Math.random() * 2 * R) - R, b = Math.floor(Math.random() * 2 * R) - R, node = `${a},${b}`; if (this.broken.has(node)) return null; this.broken.add(node); this.all({ t: 'broken', list: [...this.broken] }); return this.addCall('light', { x: nodePos(a) + ROAD_HALF + 1.2, z: nodePos(b) + ROAD_HALF + 1.2, node, note: 'Signal is flashing amber' }); }
+      if (k < 0.4) { const at = this.pavement('roads', 1100), n = nearJunction(at.x, at.z); if (n && hasLights(n) && !this.broken.has(n.id)) { const [arm] = n.arms, r = arm.r, s = arm.out > 0 ? (r.t0 || 0) + 1 : r.len - (r.t1 || 0) - 1, q = lane(r, s, arm.out > 0 ? 1 : -1, r.half + 0.9); this.broken.add(n.id); this.all({ t: 'broken', list: [...this.broken] }); return this.addCall('light', { x: q.x, z: q.z, y: q.y, node: n.id, note: 'Signal is flashing amber' }); } }
       return this.addCall(k < 0.75 ? 'pothole' : 'debris', { ...this.lanePoint(), note: k < 0.75 ? 'Deep hole in the lane' : 'Boxes fell off a truck' });
     }
-    if (dept === 'gov') { const own = [...this.plots.values()].filter((q) => q.owner && q.pieces?.length > 5); if (own.length && Math.random() < 0.6) { const idx = pickOf(own).idx; return this.addCall('inspect', { ...homeGate(idx), plot: idx, place: homeInfo(idx).address, note: 'Routine safety inspection of a home' }); } const d = PLACES[pickOf(DOORS)].door; if ([...this.calls.values()].some((c) => c.kind === 'inspect' && dist(c, d) < 5)) return null; return this.addCall('inspect', { x: d.x, z: d.z, note: 'Fire exits, steps and lights at the entrance' }); }
-    if (dept === 'courier') { const idx = this.owned.size && Math.random() < Math.min(0.75, this.owned.size / 30) ? pickOf([...this.owned]) : -1, to = idx < 0 ? PLACES[pickOf(DOORS)].door : homeGate(idx), g = { x: to.x, z: to.z }, d = PLACES.courier.duty, place = idx < 0 ? placeName(g.x, g.z) : homeInfo(idx).address; return this.addCall('parcel', { x: d.x, z: d.z, goal: g, place, bonus: Math.round(Math.hypot(g.x - d.x, g.z - d.z) * 0.22), note: `Parcel for ${place}` }); }
+    if (dept === 'gov') { const own = [...this.plots.values()].filter((q) => q.owner && q.pieces?.length > 5); if (own.length && Math.random() < 0.6) { const idx = pickOf(own).idx; return this.addCall('inspect', { ...homeGate(idx), plot: idx, place: homeInfo(idx).address, note: 'Routine safety inspection of a home' }); } const d = PLACES[pickOf(DOORS)].door; if ([...this.calls.values()].some((c) => c.kind === 'inspect' && dist(c, d) < 5)) return null; return this.addCall('inspect', { x: d.x, z: d.z, y: d.y, note: 'Fire exits, steps and lights at the entrance' }); }
+    if (dept === 'courier') { const idx = this.owned.size && Math.random() < Math.min(0.75, this.owned.size / 30) ? pickOf([...this.owned]) : -1, to = idx < 0 ? PLACES[pickOf(DOORS)].door : homeGate(idx), g = { x: to.x, y: to.y, z: to.z }, d = PLACES.courier.duty, place = idx < 0 ? placeName(g.x, g.z) : homeInfo(idx).address; return this.addCall('parcel', { x: d.x, z: d.z, y: d.y, goal: g, place, bonus: Math.round(Math.hypot(g.x - d.x, g.z - d.z) * 0.22), note: `Parcel for ${place}` }); }
     return null;
   }
   // services with more than one kind of post, like ambulance crews and the ward, each get their own calls
@@ -307,7 +314,7 @@ export class Game {
     if (c.kind === 'parcel' && c.step === 0) this.toast(p, `Parcel loaded. Deliver to ${c.place}.`, 'good');
     if (c.kind === 'downed') { const v = this.players.get(c.who); if (v?.downed) { this.standUp(v); this.toast(v, `${p.name} brought you back. Take it slowly for a moment.`, 'good'); } }
     if (c.kind === 'report') { const v = this.players.get(c.who); if (v) this.toast(v, `Officer ${p.name} took your statement`, 'good'); }
-    if (c.legs && c.step === 0 && c.leg + 1 < c.legs.length && (await this.legDone(p, c)) !== false) { c.leg++; Object.assign(c, { x: c.legs[c.leg].x, z: c.legs[c.leg].z, place: c.legs[c.leg].name || c.place }); this.pushCall(c); this.me(p); return; }
+    if (c.legs && c.step === 0 && c.leg + 1 < c.legs.length && (await this.legDone(p, c)) !== false) { c.leg++; Object.assign(c, { x: c.legs[c.leg].x, y: c.legs[c.leg].y, z: c.legs[c.leg].z, place: c.legs[c.leg].name || c.place }); this.pushCall(c); this.me(p); return; }
     for (const s of SYSTEMS) if (s.stepDone && (await s.stepDone(this, p, c)) === false) return;
     if (c.step + 1 < TASKS[c.kind].steps.length) { c.step++; this.pushCall(c); this.me(p); return; }
     await this.finish(p, c);
@@ -315,10 +322,10 @@ export class Game {
   async legDone(p, c) { for (const s of SYSTEMS) if (s.legDone && (await s.legDone(this, p, c)) === false) return false; return true; }
   runCalls(dt, now) {
     for (const c of this.calls.values()) {
-      if (c.kind === 'downed') { const v = this.players.get(c.who); if (!v?.downed) { this.endCall(c, 'They are fine now'); continue; } c.x = v.x; c.z = v.z; }
-      if (c.kind === 'clinic') { const v = this.players.get(c.who); if (!v || v.downed || v.hp >= 95 || dist(v, PLACES.medical.counter) > 34) this.endCall(c, 'The patient left'); else { c.x = v.x; c.z = v.z; } }
+      if (c.kind === 'downed') { const v = this.players.get(c.who); if (!v?.downed) { this.endCall(c, 'They are fine now'); continue; } c.x = v.x; c.y = v.y; c.z = v.z; }
+      if (c.kind === 'clinic') { const v = this.players.get(c.who); if (!v || v.downed || v.hp >= 95 || dist(v, PLACES.medical.counter) > 34) this.endCall(c, 'The patient left'); else { c.x = v.x; c.y = v.y; c.z = v.z; } }
       if (c.kind === 'report' && !this.players.has(c.who)) this.endCall(c, 'The caller left');
-      if (c.kind === 'breakdown') { const v = this.cars.get(c.car); if (!v) this.endCall(c, 'The owner has called the car home'); else if (v.cond >= 60) this.endCall(c, 'It runs again'); else { c.x = v.x; c.z = v.z; } }
+      if (c.kind === 'breakdown') { const v = this.cars.get(c.car); if (!v) this.endCall(c, 'The owner has called the car home'); else if (v.cond >= 60) this.endCall(c, 'It runs again'); else { c.x = v.x; c.y = v.y; c.z = v.z; } }
     }
   }
 
@@ -337,7 +344,7 @@ export class Game {
       if (!d) continue;
       const sp = v.lies ? v.lies.v : Math.min(Math.abs(v.v), v.real ?? 0); // what the driver says, but never more than they really covered
       if (sp > 5) for (const p of this.players.values()) {
-        if (p.car || p.downed || p === d || Math.abs(p.y - (v.y ?? 0)) > 1.75 || p.dim) continue;
+        if (p.car || p.downed || p === d || Math.abs(p.y - (v.y ?? p.y)) > 1.75 || p.dim) continue;
         const dx = p.x - v.x, dz = p.z - v.z, f = dx * Math.sin(v.h) + dz * Math.cos(v.h), s = dx * Math.cos(v.h) - dz * Math.sin(v.h), [w, l] = CAR_SIZE[v.type];
         if (Math.abs(f) < l / 2 + 0.5 && Math.abs(s) < w / 2 + 0.35 && now - (p.hitAt || 0) > 1500) { p.hitAt = now; this.hurt(p, Math.round((sp - 3) * 6), d); }
       }
@@ -489,7 +496,7 @@ const ACTIONS = {
   },
   async taxi(p, m) {
     need(!p.car, 'Leave the car first'); need(!p.task, 'Finish your task first'); const g = m.to === 'home' ? this.homeGate(p, m.plot) : m.to === 'hotel' ? HOTEL.door : Object.hasOwn(PLACES, m.to) && PLACES[m.to].door || null; need(g, 'The taxi does not go there'); const cost = (5 + Math.round(dist(p, g) * 0.03)) * (this.cabs(p) ? 2 : 1);
-    p.money = await bank.fee(this.db, p.id, cost, 'Taxi'); this.place(p, g.x, g.z); this.me(p); this.toast(p, `Taxi: ${cost}`);
+    p.money = await bank.fee(this.db, p.id, cost, 'Taxi'); this.place(p, g.x, g.z, g.h); this.me(p); this.toast(p, `Taxi: ${cost}`);
   },
   async fine(p, m) {
     need(p.dept === 'police', 'Only police can fine'); const q = this.players.get(m.id); need(q && q !== p && dist(p, q) < 8, 'Get closer'); need(q.wanted.length, `${q.name} has done nothing wrong`); need(q.wanted.some((w) => w.fine), 'That needs an arrest, not a fine'); need(Math.abs(q.sp) < 4, 'They have to stop first');

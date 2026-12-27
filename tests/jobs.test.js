@@ -1,7 +1,7 @@
 import test, { after, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { city, enter, put, bad } from './helpers.js';
-import { PLACES, plotGate, nodePos } from '../shared/city.js';
+import { PLACES, plotGate } from '../shared/city.js';
 import { BLUEPRINTS } from '../shared/blueprints.js';
 
 let c; before(async () => { c = await city(); }); after(() => c.app.close());

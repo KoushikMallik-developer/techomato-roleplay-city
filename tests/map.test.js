@@ -2,13 +2,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { still as city, enter, put, bad, Client } from './helpers.js';
-import { PLACES } from '../shared/city.js';
-import { bounds } from '../shared/mapsize.js';
+import { BOUNDS, PLACES, plotInfo, setOpened } from '../shared/city.js';
 import { PINS } from '../server/systems/map.js';
 
 const see = (k) => { k.game.players.get(k.id).mapAt = 0; return k.ask({ t: 'mapSee' }, 'mapSee'); };
 test('pins: named, kept, limited, and only your own can be deleted', async () => {
-  const c = await city(), a = await enter(c, 'pinner', 'Pia Pin'), b = await enter(c, 'thief', 'Theo Thief'), edge = bounds(c.game.rings);
+  const c = await city(), a = await enter(c, 'pinner', 'Pia Pin'), b = await enter(c, 'thief', 'Theo Thief'), edge = BOUNDS;
   const l = await a.ask({ t: 'pinAdd', x: 10.123, z: -20, name: '  Fishing \u202e spot that has a very long name indeed ' }, 'pins'); assert.equal(l.list.length, 1); const pin = l.list[0]; assert.ok(pin.name.length <= 24 && pin.name.startsWith('Fishing') && !/\u202e/.test(pin.name)); assert.equal(pin.x, 10.1);
   for (const m of [{ x: edge.x1 + 1, z: 0, name: 'Out' }, { x: 'a', z: 0, name: 'No' }, { x: NaN, z: 0, name: 'No' }, { x: 0, name: 'No' }, { x: 0, z: 0, name: '   ' }, { x: 0, z: 0 }]) assert.ok(await a.ask({ t: 'pinAdd', ...m }, bad));
   assert.match((await b.ask({ t: 'pinDel', id: pin.id }, bad)).text, /gone/); for (const id of ['1', -1, null, { a: 1 }, 1e99]) assert.ok(await a.ask({ t: 'pinDel', id }, bad));
@@ -27,12 +26,12 @@ test('the map shows people only when they are a friend who allows it, or a colle
   P(a).dept = P(x).dept = 'police'; assert.deepEqual((await see(a)).people, [[x.id, 10 * x.id, 30, 1]]); P(x).dept = 'fire'; assert.deepEqual(await ids(a), []); await c.app.close();
 });
 test('the map screen: names, streets, ways, and signs that never cover each other', async () => {
-  const { find, setSize, spot, way } = await import('../client/src/map/atlas.js'), { fixedPlaces, lay, metres, KINDS } = await import('../client/src/map/places.js'); setSize(5); const all = fixedPlaces();
+  const { find, spot, way } = await import('../client/src/map/atlas.js'), { fixedPlaces, lay, metres, KINDS } = await import('../client/src/map/places.js'); const all = fixedPlaces();
   assert.ok(all.length > 20); assert.equal(new Set(all.map((p) => p.key)).size, all.length); for (const p of all) { assert.ok(Number.isFinite(p.x + p.z) && p.name && p.icon && /^#/.test(p.color), p.key); assert.ok(KINDS.some(([k]) => k === p.kind), p.kind); }
   const { G } = await import('../client/src/map/signs.js'); for (const n of [...all.map((p) => p.icon), ...KINDS.map((k) => k[2]), 'home', 'car', 'flag', 'tag', 'alert', 'users', 'pin', 'target']) assert.ok(G[n], n);
   for (const k of [0.1, 0.2, 0.45, 1, 2.5, 5]) for (const only of [new Set(), new Set(['parking']), new Set(['stop', 'org'])]) { const s = lay(all, k, only, 36, 7), fits = all.filter((p) => (only.size ? only.has(p.kind) : !p.from || k >= p.from)); assert.equal(s.reduce((n, q) => n + 1 + q.more.length, 0), fits.length, 'every place is on it or counted'); const box = s.flatMap((q) => [[q, q.p.x * k, q.p.z * k, 31, 31], ...(q.named ? [[q, q.p.x * k, q.p.z * k + 28.5, q.p.name.length * 7 + 14, 22]] : [])]); for (const [i, u] of box.entries()) for (const v of box.slice(i + 1)) if (u[0] !== v[0]) assert.ok(Math.abs(u[1] - v[1]) >= (u[3] + v[3]) / 2 - 1.5 || Math.abs(u[2] - v[2]) >= (u[4] + v[4]) / 2 - 1.5, `${u[0].p.name} and ${v[0].p.name} at ${k}`); }
-  const w = way(PLACES.police.door, PLACES.medical.door); assert.ok(w.len >= Math.hypot(PLACES.police.door.x - PLACES.medical.door.x, PLACES.police.door.z - PLACES.medical.door.z) - 0.01 && w.len < 900); assert.deepEqual(way({ x: 1, z: 1 }, { x: 3, z: 1 }).len, 2);
-  const [s] = find('lot'); assert.equal(s.name, 'Lotus Street'); assert.deepEqual(find(''), []); assert.deepEqual(find('zzz'), []); const [h] = find('12 l'), at = h || find('1 lotus')[0]; if (at) { const q = spot(at.x, at.z); assert.equal(q.plot, at.plot); assert.equal(q.name, at.name); } assert.equal(metres(4), '10 m'); assert.equal(metres(996), '1.0 km'); assert.equal(metres(1540), '1.5 km');
+  const w = way(PLACES.police.door, PLACES.medical.door); assert.ok(w.len >= Math.hypot(PLACES.police.door.x - PLACES.medical.door.x, PLACES.police.door.z - PLACES.medical.door.z) - 0.01 && w.len < 3000); assert.deepEqual(way({ x: 1, z: 1 }, { x: 3, z: 1 }).len, 2);
+  const l = find('lotus'); assert.ok(l.length && l.every((s) => /lotus/i.test(s.name))); assert.deepEqual(find(''), []); assert.deepEqual(find('zzz'), []); setOpened(500); const o = plotInfo(120), at = find(o.address)[0]; assert.equal(at.plot, 120); assert.equal(spot(at.x, at.z).name, o.address); assert.equal(find(plotInfo(9000).address).some((q) => q.plot === 9000), false, 'land that is not open yet has no address to find'); assert.equal(metres(4), '10 m'); assert.equal(metres(996), '1.0 km'); assert.equal(metres(1540), '1.5 km');
 });
 test('the sheets: every square once, never more than allowed, and nothing drawn again while it stands', async () => {
   const made = []; globalThis.document ||= { createElement: () => ({ getContext: () => ({ setTransform() {} }) }) }; const { Tiles } = await import('../client/src/map/tiles.js'), c = { save() {}, restore() {}, translate() {}, rotate() {}, drawImage() {} }, t = new Tiles((x, v) => made.push(`${v.k.toFixed(4)}:${v.x}:${v.z}`), 40), v = { x: 5, z: 5, k: 0.5 };

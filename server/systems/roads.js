@@ -2,7 +2,7 @@
 // Each browser moves its own car. Everything it says about a crash is held against the speeds the server measured, and the damage is worked out here.
 import { touch, slide, push, partOf } from '../../shared/physics.js';
 import { handling } from '../../shared/vehicles.js';
-import { P, blockPlan, blockType } from '../../shared/city.js';
+import { roomAt, inBox } from '../../shared/city.js';
 import { hold } from '../../shared/edge.js';
 import { surface, heightAt, nearestRoad, solidsNear } from '../../shared/ground.js';
 import { need } from './util.js';
@@ -40,14 +40,14 @@ export default {
     for (const v of g.cars.values()) {
       if (v.cond !== undefined) { if (v.dents && v.cond > (v.wore ?? 100) + 5) v.dents = v.cond >= 95 ? 0 : fewer(v.dents); v.wore = v.cond; } // a repair takes dents out
       if (v.odd && now - v.odd.at > 700) { if (now - (v.bumpAt || 0) > 1600) { v.bumpAt = now; g.crashed(v, v.odd.f, 0); } v.odd = null; }
-      const o = v.free; if (!o) continue; if (v.seats[0]) { v.free = null; continue; } const go = slide(o, dt, solidsNear(o.x, o.z, 9, o.y), o.roll, surface); const [x, z] = hold(o.x, o.z, g.rings, true); if (x !== o.x) o.vx *= -0.1; if (z !== o.z) o.vz *= -0.1; o.x = x; o.z = z;
+      const o = v.free; if (!o) continue; if (v.seats[0]) { v.free = null; continue; } const go = slide(o, dt, solidsNear(o.x, o.z, 9, o.y), o.roll, surface); const [x, z] = hold(o.x, o.z); if (x !== o.x) o.vx *= -0.1; if (z !== o.z) o.vz *= -0.1; o.x = x; o.z = z;
       if (Math.hypot(o.vx, o.vz) > 0.4) for (const u of g.cars.values()) if (u !== v && !u.seats[0] && Math.abs((u.y ?? o.y) - o.y) < 1.7 && Math.abs(u.x - o.x) < 14 && Math.abs(u.z - o.z) < 14) { const t = size(u), k = touch(o, { x: u.x, z: u.z, h: u.h, W: t.W, L: t.L }); if (!k) continue; const into = -(o.vx * k.nx + o.vz * k.nz); if (into <= 0) continue; const j = (into * o.m * t.m) / (o.m + t.m); g.shoved(u, -k.nx * j, -k.nz * j, k.px, k.pz); push(o, k.nx * j, k.nz * j, k.px, k.pz); o.x += k.nx * k.depth; o.z += k.nz * k.depth; }
-      v.x = o.x; v.y = o.y; v.z = o.z; v.h = o.h; v.v = o.vx * Math.sin(o.h) + o.vz * Math.cos(o.h); if (!go) { v.v = 0; v.free = null; if (surface(v.x, v.z, v.y, S).water > v.y + 0.6) { const r = nearestRoad(v.x, v.z); Object.assign(v, { x: r.x, y: r.y, z: r.z, h: r.h }); soaked(g, v); } } for (const id of v.seats) { const q = id && g.players.get(id); if (q) { q.x = v.x; q.z = v.z; } }
+      v.x = o.x; v.y = o.y; v.z = o.z; v.h = o.h; v.v = o.vx * Math.sin(o.h) + o.vz * Math.cos(o.h); if (!go) { v.v = 0; v.free = null; if (surface(v.x, v.z, v.y, S).water > v.y + 0.6) { const r = nearestRoad(v.x, v.z); Object.assign(v, { x: r.x, y: r.y, z: r.z, h: r.h }); soaked(g, v); } } for (const id of v.seats) { const q = id && g.players.get(id); if (q) { q.x = v.x; q.y = v.y; q.z = v.z; } }
     }
   },
   actions: {
     // our car lies in deep water. The server looks for itself, then a crane puts it back on the nearest road
-    wet(p) { const v = p.car && this.cars.get(p.car); need(v && !p.seat, 'You are not driving'); const y = v.y ?? 0; if (!(surface(v.x, v.z, y, S).water > y + 0.3)) return; const r = nearestRoad(v.x, v.z); Object.assign(v, { x: r.x, y: r.y, z: r.z, h: r.h, v: 0, real: 0, lim: undefined, was: null, top: null }); soaked(this, v); for (const id of v.seats) { const q = id && this.players.get(id); if (q) { Object.assign(q, { x: r.x, y: r.y, z: r.z, h: r.h, sp: 0, budget: 8 }); this.send(q, { t: 'fix', x: r.x, y: r.y, z: r.z, h: r.h, hard: true }); this.toast(q, 'Your car was pulled out of the water. It needs a repair.', 'bad'); } } },
+    wet(p) { const v = p.car && this.cars.get(p.car); need(v && !p.seat, 'You are not driving'); const y = v.y ?? heightAt(v.x, v.z); if (!(surface(v.x, v.z, y, S).water > y + 0.3)) return; const r = nearestRoad(v.x, v.z); Object.assign(v, { x: r.x, y: r.y, z: r.z, h: r.h, v: 0, real: 0, lim: undefined, was: null, top: null }); soaked(this, v); for (const id of v.seats) { const q = id && this.players.get(id); if (q) { Object.assign(q, { x: r.x, y: r.y, z: r.z, h: r.h, sp: 0, budget: 8 }); this.send(q, { t: 'fix', x: r.x, y: r.y, z: r.z, h: r.h, hard: true }); this.toast(q, 'Your car was pulled out of the water. It needs a repair.', 'bad'); } } },
     // our own car took a blow
     bump(p, m) {
       const v = p.car && this.cars.get(p.car); if (!v || p.seat || !num(m.f) || !(m.f > 2.5)) return; const now = Date.now(); if (now - (v.bumpAt || 0) < 300) return; v.bumpAt = now; v.odd = null; let f = Math.min(m.f, fastest(v, now) + (v.pushed && now - v.pushed.at < 900 ? v.pushed.v : 0)); f = Math.min(f, 45); if (f > 2.5) this.crashed(v, f, Number.isInteger(m.p) ? m.p & 7 : 0);
@@ -65,6 +65,6 @@ export default {
 };
 // is the middle of a car inside something it cannot be in?
 export function inside(x, z, y = 0) {
-  const i = Math.round(x / P), j = Math.round(z / P); if (blockType(i, j) === undefined) return false; for (const b of blockPlan(i, j).buildings) if (y < (b.h || 9) - 1 && Math.abs(x - b.x) < b.w / 2 - 0.4 && Math.abs(z - b.z) < b.d / 2 - 0.4) return true;
-  for (const s of solidsNear(x, z, 1, y)) if (s.y1 > y + 1.2 && x > s.x0 + 0.25 && x < s.x1 - 0.25 && z > s.z0 + 0.25 && z < s.z1 - 0.25) return true; return false;
+  const r = roomAt(x, z); if (r?.site && y < r.site.y + (r.h || 9) - 1) return true;
+  for (const s of solidsNear(x, z, 1, y)) if (s.y1 > y + 1.2 && inBox(s, x, z, -0.25)) return true; return false;
 }

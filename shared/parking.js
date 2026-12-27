@@ -3,19 +3,9 @@
 import * as city from './city.js';
 import { homeGate, isFlat } from './homes.js';
 import { CARS } from './catalog.js';
-const { PLACES, STOPS = [] } = city;
+const { PLACES } = city;
 
-// the new city brings its own car parks. Until then they are the kerbs in front of places everybody knows
-const KERBS = [['gov', 'City Hall', 'door'], ['medical', 'City Hospital', 'door'], ['police', 'Police Headquarters', 'door'], ['hotel', 'Neelkamal Hotel', 'door'], ['store', 'Market', 'door'], ['dealer', 'Motor House', 'door'], ['transport', 'Bus station', 'door'], ['school', 'City School', 'door'], ['utility', 'Water & Power', 'door'], ['sports', 'Sports Ground', 'duty'], ['fbi', 'Business District', 'door']];
-function kerbs() {
-  const { nodePos, nearNode, ROAD_HALF, P } = city, taken = [...STOPS.map((s) => s.wait || s), ...Object.values(PLACES).flatMap((p) => [...(p.garage || []), ...(p.rank || [])])];
-  return KERBS.map(([id, name, at]) => {
-    const q = PLACES[id][at] || PLACES[id].duty, nx = nodePos(nearNode(q.x)), nz = nodePos(nearNode(q.z)), byX = Math.abs(q.x - nx) < Math.abs(q.z - nz), side = byX ? Math.sign(q.x - nx) || 1 : Math.sign(q.z - nz) || 1, mid = Math.round((byX ? q.z : q.x) / P) * P, spots = [];
-    for (const o of [0, 7, -7, 14, -14, 21, -21, 28, -28]) { const s = byX ? { x: nx + side * (ROAD_HALF - 1.2), z: mid + o, h: side > 0 ? 0 : Math.PI } : { x: mid + o, z: nz + side * (ROAD_HALF - 1.2), h: side > 0 ? -Math.PI / 2 : Math.PI / 2 }; if (!taken.some((t) => Math.hypot(t.x - s.x, t.z - s.z) < 7)) spots.push(s); }
-    taken.push(...spots); const bays = spots.map((s, i) => ({ n: i + 1, ...s, len: 6.4, wid: 2.7 })), k = side * (ROAD_HALF + 1.1); return { id, name, ...(byX ? { x: nx + k, z: mid } : { x: mid, z: nz + k }), bays, size: bays.length, kind: 'public', sign: true };
-  }).filter((p) => p.bays.length > 2);
-}
-export const PARKINGS = (PLACES.parkings?.length ? PLACES.parkings : kerbs()).map((k) => ({ kind: 'public', for: 'car', ...k, id: String(k.id) }));
+export const PARKINGS = PLACES.parkings.map((k) => ({ kind: 'public', for: 'car', ...k, id: String(k.id) }));
 export const PARK = Object.fromEntries(PARKINGS.map((k) => [k.id, k]));
 // cars and everything else on wheels, 'air' for the pads at the airport, 'boat' for the berths in the harbour. Each kind comes out and goes in only at its own places
 export const kindOf = (type) => CARS[type]?.for || 'car';

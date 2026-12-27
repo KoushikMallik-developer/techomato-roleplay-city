@@ -22,7 +22,7 @@ const methods = {
   // in or out? After every step on foot, and whenever somebody was put somewhere
   inOrOut(p) {
     if (p.in || p.car) { if (p.car && p.dim && !p.in) this.toStreet(p); return; } const idx = plotAt(p.x, p.z), d = idx >= 0 ? this.plots.get(idx) : null; if (!ready(d)) { if (p.dim) this.toStreet(p); if (!d && idx >= 0 && this.owned.has(idx)) this.plotData(idx).then((x) => { if (x && this.players.get(p.id) === p) this.inOrOut(p); }).catch(() => {}); return; }
-    if (d.pieces.length < 5) { if (p.dim) this.toStreet(p); return; } const [u, v] = toLocal(plotInfo(idx), p.x, p.z), plan = this.plan(d), here = p.dim === houseDim(idx), now = plan.any ? plan.who(u, v, p.y - LAND) : false;
+    if (d.pieces.length < 5) { if (p.dim) this.toStreet(p); return; } const [u, v] = toLocal(plotInfo(idx), p.x, p.z), plan = this.plan(d), here = p.dim === houseDim(idx), now = plan.any ? plan.who(u, v, p.y - LAND - plotInfo(idx).y) : false;
     if (p.dim && !here) this.toStreet(p); if (now === true && !here) { if (!this.mayEnter(p, d)) { const g = homeGate(idx); this.place(p, g.x, g.z); return; } this.toHouse(p, d); } else if (now === false && here) this.toStreet(p);
     if (!p.full?.has(idx) && p.knows?.has(idx) && this.seesIn(p, d)) this.sendPlot(p, d);
   },

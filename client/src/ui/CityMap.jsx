@@ -5,9 +5,9 @@ import { PLACES } from '../../../shared/city.js';
 import { CARS } from '../../../shared/catalog.js';
 import { shown } from '../../../shared/coords.js';
 import { state, set, useStore } from '../store.js';
-import { Chart, hands, wipe } from '../map/chart.js';
-import { KINDS, fixedPlaces, forget, lay, metres, ownPlaces } from '../map/places.js';
-import { find, setSize, spot, stay, way } from '../map/atlas.js';
+import { Chart, hands } from '../map/chart.js';
+import { KINDS, fixedPlaces, lay, metres, ownPlaces } from '../map/places.js';
+import { find, spot, stay, way } from '../map/atlas.js';
 import { pad } from '../map/pad.js';
 import { Icon, Key, Money, scene } from './parts.jsx';
 import { Glyph } from './glyphs.jsx';
@@ -20,12 +20,11 @@ const close = () => set({ panel: null, target: null });
 const same = (a, b) => a && b && Math.hypot(a.x - b.x, a.z - b.z) < 3;
 
 export function CityMap({ g, onClose = close }) {
-  const me = useStore((s) => s.me), pins = useStore((s) => s.pins), share = useStore((s) => s.share), lots = useStore((s) => s.lots), calls = useStore((s) => s.calls), people = useStore((s) => s.people), aim = useStore((s) => s.waypoint), seen = useStore((s) => s.mapSee), slim = useStore((s) => s.slim), padOn = useStore((s) => s.how === 'pad'), coords = useStore((s) => s.coords) && mayCoords();
+  const me = useStore((s) => s.me), pins = useStore((s) => s.pins), share = useStore((s) => s.share), lots = useStore((s) => s.lots), calls = useStore((s) => s.calls), shops = useStore((s) => s.shops), people = useStore((s) => s.people), aim = useStore((s) => s.waypoint), seen = useStore((s) => s.mapSee), slim = useStore((s) => s.slim), padOn = useStore((s) => s.how === 'pad'), coords = useStore((s) => s.coords) && mayCoords();
   const canvas = useRef(null), stage = useRef(null), root = useRef(null), chart = useRef(null), marks = useRef(new Map()), meAt = useRef(null), side = useRef(null), card = useRef(null), tapped = useRef(null), homed = useRef(null);
   const [only, setOnly] = useState(() => new Set()), [text, setText] = useState(''), [pick, setPick] = useState(null), [list, setList] = useState(false), [look, setLook] = useState(mapLook), [k, setK] = useState(0.5), [goal, setGoal] = useState(null), [tip, setTip] = useState('');
-  if (setSize(g.city.rings)) { wipe(); forget(); }
-  const own = useMemo(() => ownPlaces({ ...state, me, pins, lots, calls }, { ...g, cars: new Map(), callSpot: (c) => g.callSpot(c) }).concat((seen?.cars || []).flatMap(([id, x, z]) => { const c = me.cars?.find((q) => q.id === id); return c ? [{ key: `car${id}`, kind: 'mine', icon: 'car', color: '#a3303f', name: c.name || CARS[c.type]?.name || 'Your car', sub: 'Your car', x, z, pri: 8 }] : []; })), [me, pins, lots, calls, seen]);
-  const all = useMemo(() => [...fixedPlaces(), ...own], [own, g.city.rings]), kinds = useMemo(() => { const has = new Set(all.map((p) => p.kind)); return KINDS.filter(([id]) => has.has(id)); }, [all]);
+  const own = useMemo(() => ownPlaces({ ...state, me, pins, lots, calls, shops }, { ...g, cars: new Map(), callSpot: (c) => g.callSpot(c) }).concat((seen?.cars || []).flatMap(([id, x, z]) => { const c = me.cars?.find((q) => q.id === id); return c ? [{ key: `car${id}`, kind: 'mine', icon: 'car', color: '#a3303f', name: c.name || CARS[c.type]?.name || 'Your car', sub: 'Your car', x, z, pri: 8 }] : []; })), [me, pins, lots, calls, seen, shops]);
+  const all = useMemo(() => [...fixedPlaces(), ...own], [own]), kinds = useMemo(() => { const has = new Set(all.map((p) => p.kind)); return KINDS.filter(([id]) => has.has(id)); }, [all]);
   const signs = useMemo(() => lay(pick?.p && !only.has(pick.p.kind) && only.size ? [...all.filter((p) => only.has(p.kind)), { ...pick.p, kind: [...only][0] }] : all, k, only, slim ? 42 : 36, slim ? 7.6 : 7), [all, k, only, slim, pick?.p?.key]);
   useEffect(() => { const em = slim ? 7.6 : 7; chart.current?.avoid(signs.flatMap(({ p, named }) => [[p.x, p.z, 32, 32], ...(named ? [[p.x, p.z + 28 / k, p.name.length * em + 14, 24]] : [])])); }, [signs]);
   const mates = (seen?.people || []).map(([id, x, z, mate]) => ({ id, x, z, mate, name: people[id]?.name || `#${id}`, color: mate && me.dept ? DEPTS[me.dept].color : '#1d8a49' })), sides = beside(mates, signs, k, slim ? 7.6 : 7);
@@ -80,7 +79,8 @@ export function CityMap({ g, onClose = close }) {
 }
 const short = (n) => n.split(/\s+/).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
 // a person next to a place steps aside, so both can be read
-function beside(l, signs, k, em) { const box = signs.flatMap(({ p, named }) => [[p.x * k, p.z * k, 34, 34], ...(named ? [[p.x * k, p.z * k + 28, p.name.length * em + 14, 24]] : [])]); return l.map((m) => { const x = m.x * k, z = m.z * k, w = k > 0.2 ? Math.max(28, m.name.length * em + 14) : 28, h = k > 0.2 ? 50 : 28, d = k > 0.2 ? 11 : 0, at = [[0, 0], [0, -44], [44, 0], [-44, 0], [0, 58], [70, 0], [-70, 0], [60, -44], [-60, -44], [0, -74]].find(([a, b]) => box.every((q) => Math.abs(q[0] - x - a) >= (q[2] + w) / 2 || Math.abs(q[1] - z - b - d) >= (q[3] + h) / 2)) || [0, 0]; box.push([x + at[0], z + at[1] + d, w, h]); return at; }); }
+const AROUND = [[0, 0], ...[44, 62, 82, 104].flatMap((r) => [[0, -r], [r, 0], [-r, 0], [0, r], [r * 0.75, -r * 0.75], [-r * 0.75, -r * 0.75], [r * 0.75, r * 0.75], [-r * 0.75, r * 0.75]])];
+function beside(l, signs, k, em) { const box = signs.flatMap(({ p, named }) => [[p.x * k, p.z * k, 34, 34], ...(named ? [[p.x * k, p.z * k + 28, p.name.length * em + 14, 24]] : [])]); return l.map((m) => { const x = m.x * k, z = m.z * k, w = k > 0.2 ? Math.max(28, m.name.length * em + 14) : 28, h = k > 0.2 ? 50 : 28, d = k > 0.2 ? 11 : 0, at = AROUND.find(([a, b]) => box.every((q) => Math.abs(q[0] - x - a) >= (q[2] + w) / 2 || Math.abs(q[1] - z - b - d) >= (q[3] + h) / 2)) || [0, 0]; box.push([x + at[0], z + at[1] + d, w, h]); return at; }); }
 const duty = (n) => (n ? `${n} on duty` : 'Nobody on duty');
 function search(text, all) { const t = text.trim().toLowerCase(), l = all.filter((p) => p.name.toLowerCase().split(/[\s#]+/).some((_, i, w) => w.slice(i).join(' ').startsWith(t)) || (t.length > 2 && p.name.toLowerCase().includes(t))).sort((a, b) => b.pri - a.pri).slice(0, 7); return [...l, ...find(text, 8 - Math.min(5, l.length))]; }
 function Card({ box, g, q, at, trip, cabs, aim, n, onGo, onPick, onClose, full, coords }) {

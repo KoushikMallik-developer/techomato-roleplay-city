@@ -1,55 +1,55 @@
 // What the map screen knows about the land: how it is drawn, what it is called, where the streets lead. Everything else in this folder and ui/CityMap.jsx works with any city that answers these questions.
-import { P, INNER, WALK, ROAD_HALF, PLOT, blockType, blockPlan, plotsOfBlock, plotInfo, nodePos, nearNode, streetName, avenueName, placeName, PLACES } from '../../../shared/city.js';
-import { SHORE, hold } from '../../../shared/edge.js';
-import { bounds as size } from '../../../shared/mapsize.js';
+import { ROADS, AIR, PARKS, PLOTS, DISTRICT_NAMES, AREA, near, BOUNDS, along, routeTo, plotInfo, plotAt, openPlots, districtAt } from '../../../shared/world.js';
+import { COAST, RIVERS, LAKE, noise } from '../../../shared/terrain.js';
+import { placeName } from '../../../shared/city.js';
 import { LOOKS } from './looks.js';
-let R = 5; export const setSize = (rings) => { const was = R; R = rings; return was !== rings; };
-const edge = () => (R + 0.5) * P;
-export const bounds = () => size(R);
-export const heart = () => ({ x0: -edge(), z0: -edge(), x1: edge(), z1: edge() }); // where the streets are
-export const LOOSE = 0.96; // the widest view: 1 is the whole land
-export const stay = (x, z) => hold(x, z, R);
-export const door = (k) => PLACES[k]?.door || PLACES[k]?.duty || PLACES[k];
-const GREEN = new Set(['park', 'garden', 'sports']);
-// the land, the streets and the buildings around v.x, v.z, without a single word on it
+export const bounds = () => BOUNDS;
+export const heart = () => ({ x0: -3200, z0: -2700, x1: 2800, z1: 1950 }); // where the streets are
+export const LOOSE = 1.35; // how much closer than the whole land the widest view is: round the city there are only hills and the sea
+export const stay = (x, z) => [Math.max(BOUNDS.x0, Math.min(BOUNDS.x1, x)), Math.max(BOUNDS.z0, Math.min(BOUNDS.z1, z))];
+const lakeEdge = Array.from({ length: 90 }, (_, i) => { const a = (i / 90) * Math.PI * 2, c = Math.cos(a), s = Math.sin(a); let r = 1; for (let k = 0; k < 6; k++) { const x = LAKE.x + c * r * LAKE.rx, z = LAKE.z + s * r * LAKE.rz; r = 1 + 0.17 * noise(x / 210 + 7, z / 210, 31) + 0.05 * noise(x / 60, z / 60, 32); } return [LAKE.x + c * r * LAKE.rx, LAKE.z + s * r * LAKE.rz]; });
+// the hills come as one small picture. Until it is there, the land is plain
+export const hills = { pic: null, dark: null, load(then) { if (this.asked) return; this.asked = true; const i = new Image(); i.onload = () => { this.pic = i; const c = document.createElement('canvas'); c.width = i.width; c.height = i.height; const x = c.getContext('2d'); x.drawImage(i, 0, 0); x.globalCompositeOperation = 'multiply'; x.fillStyle = '#39474a'; x.fillRect(0, 0, c.width, c.height); this.dark = c; then(); }; i.src = '/assets/map/land.jpg'; } };
+const path = (T, pts) => pts.forEach((p, i) => (i ? T.lineTo(p[0], p[1]) : T.moveTo(p[0], p[1])));
+const LEAST = { highway: 3.2, avenue: 2.3, street: 1, lane: 0.8, road: 1.5, dirt: 0.8, deck: 2.2, ramp: 1.4 }, ORDER = ['dirt', 'lane', 'street', 'road', 'avenue', 'highway'];
+const squares = (v, X, Z) => { const o = [], i0 = Math.round((v.x - X) / AREA) - 1, i1 = Math.round((v.x + X) / AREA) + 1, j0 = Math.round((v.z - Z) / AREA) - 1, j1 = Math.round((v.z + Z) / AREA) + 1; for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) o.push(near(i, j)); return o; };
+// the land, the water, the streets and the buildings around v.x, v.z, without a single word on it
 export function ground(c, v, w, h, look = 'dark') {
-  const L = LOOKS[look], k = v.k, px = 1 / k, X = w / 2 / k, Z = h / 2 / k, e = edge(); c.save(); c.fillStyle = L.land; c.fillRect(0, 0, w, h); c.translate(w / 2, h / 2); c.scale(k, k); c.translate(-v.x, -v.z);
-  const box = (x, z, hw, hd, f, r = 0) => { c.fillStyle = f; c.beginPath(); if (r && c.roundRect) c.roundRect(x - hw, z - hd, hw * 2, hd * 2, r); else c.rect(x - hw, z - hd, hw * 2, hd * 2); c.fill(); }, poly = (pts, f) => { c.fillStyle = f; c.beginPath(); pts.forEach(([a, b], i) => (i ? c.lineTo(a, b) : c.moveTo(a, b))); c.closePath(); c.fill(); }, D = 5000;
-  for (const [m, a] of [[60, 0.5], [130, 0.75], [230, 1]]) { c.globalAlpha = a; poly([[-e - m, D], [-D, D], [-D, -D], [D, -D], [D, -e - m], [-e - m, -e - m]], L.wood); } c.globalAlpha = 1;
-  poly([[e + SHORE.quay, -e - 26], [D, -e - 26 - (D - e) * 0.75], [D, D], [-e - 26 - (D - e) * 0.75, D], [-e - 26, e + SHORE.quay], [e + SHORE.quay, e + SHORE.quay]], L.sea); box((e + e + SHORE.quay) / 2, SHORE.quay / 2, SHORE.quay / 2, e + SHORE.quay / 2, L.quay); box(SHORE.quay / 2, e + SHORE.quay / 2, e + SHORE.quay / 2, SHORE.quay / 2, L.quay); box(e + (SHORE.quay + 45) / 2, 0, (45 - SHORE.quay) / 2, e, L.sand); const q = SHORE.pier; box(0, e + (q.from + q.neck) / 2, q.half, (q.neck - q.from) / 2, L.sand); box(0, e + (q.neck + q.to) / 2, q.head, (q.to - q.neck) / 2, L.sand);
-  box(0, 0, e + 5, e + 5, L.road.street[0], 6); c.strokeStyle = L.road.street[1]; c.lineWidth = Math.max(px, 0.6);
-  const i0 = Math.max(-R, Math.floor((v.x - X) / P)), i1 = Math.min(R, Math.ceil((v.x + X) / P)), j0 = Math.max(-R, Math.floor((v.z - Z) / P)), j1 = Math.min(R, Math.ceil((v.z + Z) / P));
-  for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) {
-    const t = blockType(i, j), a = INNER + WALK; box(i * P, j * P, a, a, L.pave, 7); if (GREEN.has(t)) box(i * P, j * P, INNER, INNER, L.park, 4); else if (t !== 'homes') box(i * P, j * P, INNER, INNER, L.use, 4);
-    if (t === 'homes') for (const n of plotsOfBlock(i, j)) { const p = plotInfo(n); box(p.x, p.z, PLOT.w / 2 - 0.6, PLOT.d / 2 - 0.6, L.plot, 1.5); if (k > 0.5) { c.strokeStyle = L.plotEdge; c.lineWidth = Math.max(px, 0.3); c.strokeRect(p.x - PLOT.w / 2 + 0.6, p.z - PLOT.d / 2 + 0.6, PLOT.w - 1.2, PLOT.d - 1.2); } }
-    else for (const b of blockPlan(i, j).buildings) { box(b.x, b.z, b.w / 2, b.d / 2, GREEN.has(t) ? L.park : L.site, 1); if (GREEN.has(t)) box(b.x, b.z, b.w / 2, b.d / 2, L.site, 1); if (k > 0.4) { c.strokeStyle = L.siteEdge; c.lineWidth = Math.max(px, 0.3); c.strokeRect(b.x - b.w / 2, b.z - b.d / 2, b.w, b.d); } }
-  }
-  if (k > 1) { c.strokeStyle = L.road.avenue[0]; c.lineWidth = Math.max(px, 0.18); c.setLineDash([3, 5]); for (let n = i0 - 1; n <= i1; n++) { c.beginPath(); c.moveTo(nodePos(n), -e); c.lineTo(nodePos(n), e); c.stroke(); } for (let n = j0 - 1; n <= j1; n++) { c.beginPath(); c.moveTo(-e, nodePos(n)); c.lineTo(e, nodePos(n)); c.stroke(); } c.setLineDash([]); }
+  const L = LOOKS[look], k = v.k, px = 1 / k, X = w / 2 / k, Z = h / 2 / k, box = (x, z, r) => Math.abs(x - v.x) < X + r && Math.abs(z - v.z) < Z + r;
+  c.save(); c.fillStyle = L.land; c.fillRect(0, 0, w, h); c.translate(w / 2, h / 2); c.scale(k, k); c.translate(-v.x, -v.z); c.lineJoin = 'round'; c.lineCap = 'round';
+  const pic = look === 'dark' ? hills.dark : hills.pic; if (pic) { c.globalAlpha = k > 0.6 ? 0.55 : 0.9; c.drawImage(pic, BOUNDS.x0, BOUNDS.z0, BOUNDS.x1 - BOUNDS.x0, BOUNDS.z1 - BOUNDS.z0); c.globalAlpha = 1; for (const [a, b, x, z, w2, d2] of [[BOUNDS.x0, 0, BOUNDS.x0 - 9, BOUNDS.z0 - 9, 700, 9e3], [0, BOUNDS.z0, BOUNDS.x0 - 9, BOUNDS.z0 - 9, 9e3, 700], [BOUNDS.x1, 0, BOUNDS.x1 - 691, BOUNDS.z0 - 9, 700, 9e3]]) { const s = a > 0 ? -1 : 1, G = a ? c.createLinearGradient(a, 0, a + 680 * s, 0) : c.createLinearGradient(0, b, 0, b + 680); G.addColorStop(0, L.land); G.addColorStop(1, `${L.land}00`); c.fillStyle = G; c.fillRect(x, z, w2, d2); } }
+  const water = (edge) => { for (const r of Object.values(RIVERS)) for (let i = 0; i + 1 < r.p.length; i++) { const a = r.p[i], b = r.p[i + 1]; if (!box(a[0], a[1], 260)) continue; c.strokeStyle = edge ? L.shore : L.sea; c.lineWidth = Math.max((a[3] + b[3]) / 2, 2 * px) + (edge ? 2 * px : 0); c.beginPath(); c.moveTo(a[0], a[1]); c.lineTo(b[0], b[1]); c.stroke(); } };
+  water(true); c.beginPath(); path(c, [...COAST, [6e4, -3600], [6e4, 6e4], [-6e4, 6e4], [-6e4, 3250]]); c.closePath(); c.fillStyle = L.sea; c.fill(); c.lineWidth = Math.max(1.5 * px, 2); c.strokeStyle = L.shore; c.stroke(); c.beginPath(); path(c, lakeEdge); c.closePath(); c.fillStyle = L.sea; c.fill(); c.stroke(); water(false);
+  for (const p of PARKS) if (box(p.x, p.z, 340)) { c.save(); c.translate(p.x, p.z); c.rotate(-p.h); c.beginPath(); for (let i = 0; i < 60; i++) { const a = (i / 60) * Math.PI * 2, q = (t) => Math.sign(t) * Math.sqrt(Math.abs(t)); c.lineTo((q(Math.cos(a)) * p.w) / 2, (q(Math.sin(a)) * p.d) / 2); } c.closePath(); c.fillStyle = L.park; c.fill(); c.lineWidth = Math.max(px, 1); c.strokeStyle = L.parkEdge; c.stroke(); c.restore(); }
+  const sq = squares(v, X, Z), some = (n) => sq.flatMap((s) => s[n]), rects = (list, fill, line, in_ = 0) => { if (!list.length) return; c.beginPath(); for (const p of list) { const cs = Math.cos(p.h), sn = Math.sin(p.h), a = p.w / 2 - in_, b = p.d / 2 - in_; [[-a, -b], [a, -b], [a, b], [-a, b]].forEach(([u, q], i) => { const x = p.x + u * cs + q * sn, z = p.z - u * sn + q * cs; if (i) c.lineTo(x, z); else c.moveTo(x, z); }); c.closePath(); } c.fillStyle = fill; c.fill(); if (line && k > 0.4) { c.strokeStyle = line; c.lineWidth = Math.min(0.7, px); c.stroke(); } };
+  if (k > 0.1) { const homes = some('houses'); rects(some('plots'), L.plot, L.plotEdge, 0.6); rects(homes, L.plot, L.plotEdge, 0.6); if (k > 0.3) rects(homes, L.house, L.houseEdge, 7); rects(some('shops'), L.shop, L.shopEdge); }
+  rects(some('sites'), L.site, L.siteEdge);
+  const roads = [...new Set(some('through'))], lines = []; for (const kind of ORDER) { const T = new Path2D(); let wd = 0; for (const r of roads) if (r.kind === kind && !r.air) { path(T, r.p); wd = Math.max(r.half * 2, LEAST[kind] * px); } if (wd && (k > 0.1 || kind === 'avenue' || kind === 'highway' || kind === 'road')) lines.push([kind, T, wd]); }
+  if (k > 0.14) for (const [kind, T, wd] of lines) if (kind !== 'dirt') { c.strokeStyle = L.road[kind][1]; c.lineWidth = wd + 1.6 * px; c.stroke(T); }
+  for (const [kind, T, wd] of lines) { c.strokeStyle = L.road[kind][0]; c.lineWidth = wd; if (kind === 'dirt') c.setLineDash([9, 5]); c.stroke(T); c.setLineDash([]); }
+  const over = roads.flatMap((r) => r.decks.map(([a, b]) => [r, a, b])).sort((a, b) => (a[0].air ? 1 : 0) - (b[0].air ? 1 : 0) || (a[0].kind === 'ramp' ? -1 : 0)), step = Math.max(12, 5 * px); c.lineCap = 'butt';
+  for (const [r, a, b] of over) { const n = Math.max(1, Math.ceil((b - a) / step)), T = new Path2D(); for (let i = 0; i <= n; i++) { const q = along(r, a + ((b - a) * i) / n); if (i) T.lineTo(q.x, q.z); else T.moveTo(q.x, q.z); } const wd = Math.max(r.half * 2, LEAST[r.kind] * px); c.strokeStyle = L.road.deck[1]; c.lineWidth = wd + 3 * px; c.stroke(T); c.strokeStyle = L.road[r.kind][0]; c.lineWidth = wd; c.lineCap = 'round'; c.stroke(T); c.lineCap = 'butt'; }
   c.restore();
 }
+const MIDDLE = DISTRICT_NAMES.map((_, i) => { let x = 0, z = 0, n = 0; for (const p of PLOTS) if (p.zone === i) { x += p.x; z += p.z; n++; } return n ? [x / n, z / n] : null; }); MIDDLE[0] = [-190, 560];
+// a street below a flyover: its name would seem to be the flyover's
+const under = (r, m) => r.p.some((p, i) => { const q = r.p[i + 1]; if (!q) return false; const a = q[0] - p[0], b = q[1] - p[1], t = Math.max(0, Math.min(1, ((m.x - p[0]) * a + (m.z - p[1]) * b) / (a * a + b * b || 1))); return Math.hypot(p[0] + a * t - m.x, p[1] + b * t - m.z) < r.half + 8; });
+const long = new Map(); for (const r of ROADS) { const l = long.get(r.name); if (l) l.push(r); else long.set(r.name, [r]); }
 // words on the map inside a view, the most important first: { t, x, z, a: angle, s: size, w: weight, kind }
 export function names(v, w, h) {
-  const o = [], X = w / 2 / v.k, Z = h / 2 / v.k, every = Math.max(P * 2, 460 / v.k), e = edge(); if (v.k < 0.16) return o;
-  for (let n = -R; n <= R + 1; n++) { const p = nodePos(n - 1); if (Math.abs(p - v.x) < X) for (let z = Math.ceil((v.z - Z) / every) * every; z <= v.z + Z; z += every) if (Math.abs(z) < e - 30) o.push({ t: avenueName(n - 1), x: p, z: Math.round(z / P) * P, a: -Math.PI / 2, s: 13, w: 600, kind: 'word' }); if (Math.abs(p - v.z) < Z) for (let x = Math.ceil((v.x - X) / every) * every; x <= v.x + X; x += every) if (Math.abs(x) < e - 30) o.push({ t: streetName(n - 1), x: Math.round(x / P) * P, z: p, a: 0, s: 13, w: 600, kind: 'word' }); }
+  const o = [], k = v.k, X = w / 2 / k, Z = h / 2 / k, inside = (x, z) => Math.abs(x - v.x) < X && Math.abs(z - v.z) < Z;
+  if (k < 0.8) for (const [i, n] of DISTRICT_NAMES.entries()) { const m = MIDDLE[i]; if (m && inside(m[0], m[1])) o.push({ t: n.toUpperCase(), x: m[0], z: m[1], a: 0, s: k > 0.2 ? 19 : 15, w: 700, kind: 'big' }); }
+  if (inside(LAKE.x, LAKE.z)) o.push({ t: 'Moti Lake', x: LAKE.x, z: LAKE.z, a: 0, s: 16, w: 600, kind: 'water' }); if (k > 0.12) for (const p of PARKS) if (inside(p.x, p.z)) o.push({ t: p.name, x: p.x, z: p.z, a: 0, s: 14, w: 600, kind: 'green' });
+  if (k < 0.07) return o; const done = new Map(), roads = [...new Set(squares(v, X, Z).flatMap((s) => s.through))].filter((r) => r.kind !== 'ramp' && (r.half * 2 * k > 4 || ((r.kind === 'highway' || r.kind === 'avenue') && k > 0.07) || (r.kind === 'road' && k > 0.12))).sort((a, b) => b.half - a.half || b.len - a.len);
+  for (const r of roads) { const big = r.kind === 'highway' || r.kind === 'avenue'; if (r.len * k < r.name.length * (big ? 3 : 6) + 10) continue; const n = Math.max(1, Math.floor((r.len * k) / 520)); for (let i = 0; i < n; i++) { const m = along(r, (r.len * (i + 0.5)) / n); if (!inside(m.x, m.z) || (!r.air && AIR.some((q) => q.kind !== 'ramp' && under(q, m)))) continue; const l = done.get(r.name) || []; if (l.some((q) => Math.hypot(q[0] - m.x, q[1] - m.z) * k < 440)) continue; let a = Math.atan2(m.dz, m.dx); while (a > Math.PI / 2) a -= Math.PI; while (a <= -Math.PI / 2) a += Math.PI; l.push([m.x, m.z]); done.set(r.name, l); o.push({ t: r.name, x: m.x, z: m.z, a, s: big ? 14 : 13, w: 600, kind: 'word' }); } }
   return o;
 }
-// along the roads: nearest junctions, then one turn
-export function way(a, b) {
-  const len = (r) => ({ pts: r, len: r.reduce((s, p, i) => s + (i ? Math.hypot(p.x - r[i - 1].x, p.z - r[i - 1].z) : 0), 0) }); if (Math.round(a.x / P) === Math.round(b.x / P) && Math.round(a.z / P) === Math.round(b.z / P)) return len([a, b]);
-  let best = null; const two = (n) => [Math.floor(n / P - 0.5), Math.floor(n / P - 0.5) + 1], near = (q) => two(q.x).flatMap((i) => two(q.z).map((j) => ({ x: nodePos(i), z: nodePos(j) }))), d = (p, q) => Math.abs(p.x - q.x) + Math.abs(p.z - q.z), snap = (q) => { const nx = nodePos(nearNode(q.x)), nz = nodePos(nearNode(q.z)); return Math.abs(q.x - nx) < Math.abs(q.z - nz) ? { x: nx, z: q.z } : { x: q.x, z: nz }; };
-  const s = snap(a), t = snap(b); if ((s.x === t.x && nodePos(nearNode(s.x)) === s.x) || (s.z === t.z && nodePos(nearNode(s.z)) === s.z)) return len([a, s, t, b]);
-  const on = (n, q) => n.x === q.x || n.z === q.z; for (const m of near(a)) if (on(m, s)) for (const n of near(b)) if (on(n, t)) { const l = d(s, m) + d(m, n) + d(n, t); if (!best || l < best.l) best = { l, r: [a, s, m, { x: n.x, z: m.z }, n, t, b] }; } return len(best ? best.r : [a, b]);
-}
-// what is at a point: { name, plot }
-export function spot(x, z) {
-  const i = Math.round(x / P), j = Math.round(z / P); if (Math.max(Math.abs(i), Math.abs(j)) > R) return { name: placeName(x, z), plot: -1 };
-  for (const n of plotsOfBlock(i, j)) { const p = plotInfo(n); if (Math.abs(p.x - x) < PLOT.w / 2 && Math.abs(p.z - z) < PLOT.d / 2) return { name: p.address, plot: n }; }
-  const nx = nearNode(x), nz = nearNode(z), ax = Math.abs(x - nodePos(nx)), az = Math.abs(z - nodePos(nz)); return { name: ax < ROAD_HALF + WALK || az < ROAD_HALF + WALK ? (ax < az ? avenueName(nx) : streetName(nz)) : placeName(x, z), plot: -1 };
-}
-export const plotBox = (idx) => { const p = plotInfo(idx); return { x: p.x, z: p.z, w: PLOT.w, d: PLOT.d, h: 0, address: p.address }; };
-// streets and addresses that fit what somebody typed
+export function way(a, b) { const p = Math.hypot(a.x - b.x, a.z - b.z) < 30 ? [] : routeTo(a, b), pts = [{ x: a.x, z: a.z }, ...p, { x: b.x, z: b.z }]; return { pts, len: pts.reduce((s, q, i) => s + (i ? Math.hypot(q.x - pts[i - 1].x, q.z - pts[i - 1].z) : 0), 0) }; }
+export function spot(x, z) { const n = plotAt(x, z), zone = districtAt(x, z), name = placeName(x, z) || zone; return n >= 0 && n < openPlots() ? { name: plotInfo(n).address, sub: plotInfo(n).district, plot: n } : { name, sub: /sea|beach|hills|Lake$/i.test(name) || name === zone ? '' : zone, plot: -1 }; }
+export const plotBox = (idx) => plotInfo(idx);
 export function find(text, most = 6) {
-  const t = text.trim().toLowerCase(), m = /^(\d+)\s*(.*)$/.exec(t), o = []; if (t.length < 2 && !m) return o;
-  if (m && m[2].length > 1) { for (let i = -R; i <= R && o.length < most; i++) for (let j = -R; j <= R && o.length < most; j++) if (blockType(i, j) === 'homes') for (const n of plotsOfBlock(i, j)) { const a = plotInfo(n).address; if (a.toLowerCase().startsWith(t)) o.push({ key: `plot${n}`, name: a, sub: 'Address', x: plotInfo(n).x, z: plotInfo(n).z, plot: n }); } return o.slice(0, most); }
-  for (let n = -R - 1; n <= R; n++) for (const [f, x, z] of [[streetName, 0, nodePos(n)], [avenueName, nodePos(n), 0]]) if (f(n).toLowerCase().split(' ').some((_, i, l) => l.slice(i).join(' ').startsWith(t))) o.push({ key: f(n), name: f(n), sub: 'Street', x, z }); return o.slice(0, most);
+  const t = text.trim().toLowerCase(), m = /^(\d+)\s*(.*)$/.exec(t), o = []; if (t.length < 2 && !m) return o; const fits = (n) => n.toLowerCase().split(' ').some((_, i, l) => l.slice(i).join(' ').startsWith(m ? m[2] : t));
+  if (!m) for (const [i, n] of DISTRICT_NAMES.entries()) if (MIDDLE[i] && fits(n)) o.push({ key: `zone${i}`, name: n, sub: 'District', x: MIDDLE[i][0], z: MIDDLE[i][1], k: 0.3 });
+  if (m) { if (m[2].length > 1) for (const p of PLOTS) { if (p.idx >= openPlots() || p.no !== Number(m[1]) || !fits(ROADS[p.road].name)) continue; const q = plotInfo(p.idx); o.push({ key: `plot${p.idx}`, name: q.address, sub: q.district, x: p.x, z: p.z, plot: p.idx }); if (o.length >= most) break; } return o; }
+  for (const [n, l] of long) { if (o.length >= most) break; if (!fits(n)) continue; const r = l.reduce((a, b) => (b.len > a.len ? b : a)), q = along(r, r.len / 2); o.push({ key: n, name: n, sub: districtAt(q.x, q.z), x: q.x, z: q.z }); } return o.slice(0, most);
 }

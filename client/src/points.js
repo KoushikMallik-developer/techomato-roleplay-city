@@ -1,12 +1,11 @@
 // What E offers at each place in the city. Places come from the shared plan, so they are where the server expects them.
-import { LAND, PLACES, STOPS, blockPlan, plotAt, toLocal } from '../../shared/city.js';
+import { LAND, PLACES, STOPS, MARKET, plotAt, toLocal } from '../../shared/city.js';
 import { HOTEL, SETS, flatOf } from '../../shared/homes.js';
 import { REACH, rearOf } from '../../shared/trunk.js';
 import { carOf } from '../../shared/jobs.js';
 import { bayNear, fills, homeAt, openTo } from '../../shared/parking.js';
 
-const SHOPS = blockPlan(-1, -1).buildings.filter((b) => b.room === 'shop');
-export const TILLS = SHOPS.map((b) => ({ shop: b.shop, x: b.x + b.inside.spots.till[0], z: b.z + b.inside.spots.till[1] })), FRONTS = SHOPS.map((b) => ({ shop: b.shop, x: b.x + b.inside.spots.duty[0], z: b.z + b.inside.spots.duty[1] }));
+export const TILLS = MARKET.map((m) => ({ shop: m.shop, ...m.till })), FRONTS = MARKET.map((m) => ({ shop: m.shop, ...m.front }));
 // each: where, how near, when it shows, what it offers
 const POINTS = [
   { at: () => PLACES.police.book, r: 4, on: (s) => s.escort, e: { label: 'Book into custody', hold: { k: 'book' } } },
@@ -28,12 +27,12 @@ const POINTS = [
   { at: () => PLACES.flats.lift, r: 3, on: () => true, e: { label: 'Take the lift', panel: 'lift' } },
   { at: () => [PLACES.agency.desk, PLACES.agency.board], r: 3, on: () => true, e: { label: 'Homes to rent and buy', panel: 'agency' } },
   { at: () => [HOTEL.door, HOTEL.desk], r: 3, on: () => true, e: { label: 'Hotel', panel: 'hotel' } },
-  { at: (g) => { const w = g.walk; if (!w) return null; let i = plotAt(w.x, w.z); if (i < 0) i = plotAt(w.x, w.z - 4); if (i < 0) i = plotAt(w.x, w.z + 4); const m = i >= 0 && g.homes.get(i)?.meta; return m?.lot ? { x: w.x, z: w.z, plot: i } : null; }, r: 3, on: (s) => !s.task, e: (q) => ({ label: 'Up for auction', panel: 'homes', target: { lot: q.plot } }) },
+  { at: (g) => { const w = g.walk; if (!w) return null; let i = -1; for (const [a, b] of [[0, 0], [4, 0], [-4, 0], [0, 4], [0, -4]]) if (i < 0) i = plotAt(w.x + a, w.z + b); const m = i >= 0 && g.homes.get(i)?.meta; return m?.lot ? { x: w.x, z: w.z, plot: i } : null; }, r: 3, on: (s) => !s.task, e: (q) => ({ label: 'Up for auction', panel: 'homes', target: { lot: q.plot } }) },
   { at: () => PLACES.bank.counter, r: 3, on: () => true, e: { label: 'City Bank', panel: 'bank', target: 'counter' } },
   { at: () => PLACES.bank.atm, r: 2.6, on: () => true, e: { label: 'Cash machine', panel: 'bank', target: 'atm' } },
 ];
 // inside a house the way to the garage is at any of its doors
-const atDoor = (g, idx, me) => { const h = g.homes.get(idx); if (!h) return false; const [u, v] = toLocal(h.info, me.x, me.z); return h.doors.some((d) => Math.hypot(d.x - u, d.z - v) < 1.7 && Math.abs(d.y + LAND - me.y) < 1.5); };
+const atDoor = (g, idx, me) => { const h = g.homes.get(idx); if (!h) return false; const [u, v] = toLocal(h.info, me.x, me.z); return h.doors.some((d) => Math.hypot(d.x - u, d.z - v) < 1.7 && Math.abs(d.y + LAND + h.info.y - me.y) < 1.5); };
 export function pointNear(g, me, s, state) {
   const near = (q, r) => Math.hypot(q.x - me.x, q.z - me.z) <= r;
   if (s.jail) return { label: 'Custody', panel: 'custody' };

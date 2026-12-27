@@ -1,13 +1,13 @@
 // The map that can be moved: a canvas with the drawn sheets, the way and the words, and one place that knows where every metre is on the screen. Mouse, wheel, fingers, keys and the controller all end up here.
 import { LOOKS } from './looks.js';
 import { Tiles } from './tiles.js';
-import { LOOSE, bounds, heart, ground, names, stay } from './atlas.js';
-const sheets = {}; export const sheetsOf = (look) => (sheets[look] ||= new Tiles((c, v, w, h) => ground(c, v, w, h, look), 90)); // shared by the small and the large map
-export const wipe = () => { for (const t of Object.values(sheets)) t.clear(); };
+import { LOOSE, bounds, heart, hills, ground, names, stay } from './atlas.js';
+const sheets = {}, charts = new Set(), wipe = () => { for (const t of Object.values(sheets)) t.clear(); for (const c of charts) c.dirty = true; };
+export const sheetsOf = (look) => { hills.load(wipe); return (sheets[look] ||= new Tiles((c, v, w, h) => ground(c, v, w, h, look), 90)); }; // shared by the small and the large map
 const FONT = '"Barlow Condensed", sans-serif', clamp = (n, a, b) => Math.max(a, Math.min(b, n)), MOST = 5;
 export class Chart {
-  constructor(canvas, { x, z, k = 0.5, look = 'dark', moved = () => {}, calm = false }) { Object.assign(this, { canvas, v: { x, z, k }, to: { x, z, k }, look, moved, calm, w: 0, h: 0, held: 0, slip: { x: 0, z: 0 }, words: null, dirty: true, line: null, extra: null, block: [] }); this.fit(); const step = (t) => { this.raf = requestAnimationFrame(step); this.frame(t); }; this.raf = requestAnimationFrame(step); }
-  stop() { cancelAnimationFrame(this.raf); }
+  constructor(canvas, { x, z, k = 0.5, look = 'dark', moved = () => {}, calm = false }) { Object.assign(this, { canvas, v: { x, z, k }, to: { x, z, k }, look, moved, calm, w: 0, h: 0, held: 0, slip: { x: 0, z: 0 }, words: null, dirty: true, line: null, extra: null, block: [] }); charts.add(this); this.fit(); const step = (t) => { this.raf = requestAnimationFrame(step); this.frame(t); }; this.raf = requestAnimationFrame(step); }
+  stop() { charts.delete(this); cancelAnimationFrame(this.raf); }
   least() { const b = bounds(); return Math.min(this.w / (b.x1 - b.x0), this.h / (b.z1 - b.z0)) * LOOSE || 0.05; }
   fit() { const c = this.canvas, w = c.clientWidth || 0, h = c.clientHeight || 0; if (!w || (w === this.w && h === this.h)) return; const d = Math.min(2, Math.max(1, globalThis.devicePixelRatio || 1)); Object.assign(this, { w, h, d, dirty: true, words: null }); c.width = Math.round(w * d); c.height = Math.round(h * d); this.keep(); }
   keep() { this.to.k = clamp(this.to.k, this.least(), MOST); const [x, z] = stay(this.to.x, this.to.z), H = heart(), pull = (q, a, b, px) => { const t = clamp((px / this.to.k / (b - a) - 0.8) / 0.4, 0, 1); return q + ((a + b) / 2 - q) * t; }; this.to.x = pull(x, H.x0, H.x1, this.w); this.to.z = pull(z, H.z0, H.z1, this.h); } // the more of the city is in view, the more it sits in the middle

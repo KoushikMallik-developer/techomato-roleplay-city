@@ -19,6 +19,7 @@ const c = await city(), g = c.game; let S, game, set, jar = '';
 /* ---------- a page without a browser ---------- */
 const dom = new JSDOM('<!doctype html><html><body><div id="root"></div></body></html>', { url: `${c.base}/`, pretendToBeVisual: false }), win = dom.window, doc = win.document;
 const pen = () => new Proxy({}, { get: (o, k) => (k in o ? o[k] : k === 'measureText' ? (t) => ({ width: String(t).length * 8 }) : k === 'getImageData' || k === 'createImageData' ? (a, b, w, h) => ({ width: w || a, height: h || b, data: new Uint8ClampedArray((w || a) * (h || b) * 4) }) : /^create/.test(String(k)) ? () => ({ addColorStop() {} }) : k === 'isPointInPath' ? () => false : () => undefined), set: (o, k, v) => { o[k] = v; return true; } });
+win.Path2D = globalThis.Path2D = class { constructor() { return new Proxy(this, { get: (o, k) => (k in o ? o[k] : () => {}) }); } };
 win.HTMLCanvasElement.prototype.getContext = function (t) { if (t === '2d') return (this._pen ||= Object.assign(pen(), { canvas: this })); this._gl ||= fakeCanvas(1280, 720).context; return this._gl; };
 win.HTMLCanvasElement.prototype.toDataURL = () => 'data:,'; win.HTMLCanvasElement.prototype.requestPointerLock = () => Promise.resolve(); doc.exitPointerLock = () => {}; win.scrollTo = () => {};
 Object.defineProperties(win, { innerWidth: { value: 1280 }, innerHeight: { value: 720 } });
