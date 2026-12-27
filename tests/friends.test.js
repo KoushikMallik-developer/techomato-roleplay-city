@@ -1,14 +1,14 @@
 // Friends, messages, shared homes and talking to people nearby.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { still as city, run, enter, put, atPlot, bad, Client } from './helpers.js';
+import { still as city, run, enter, put, atPlot, bad, Client, until } from './helpers.js';
 import { plotInfo, plotAt, PLACES, LAND, toWorld, toLocal } from '../shared/city.js';
 import { iceFor } from '../server/systems/voice.js';
 
 const pair = async (c, a, b) => { const asks = b.wait((m) => m.t === 'me' && m.asks === 1); a.send({ t: 'friend', id: b.id }); await asks; await b.ask({ t: 'friend', id: a.id }, (m) => m.t === 'phone' && m.friends[0]?.state === 'ok'); };
 test('messages reach people who are away, stay private, and respect blocks', async () => {
   const c = await city(), a = await enter(c, 'writer', 'Wina Write'), b = await enter(c, 'reader', 'Ravi Read'), x = await enter(c, 'other', 'Olga Other'), heard = []; x.ws.on('message', (d) => { const m = JSON.parse(d); if (m.t === 'dm') heard.push(m); });
-  const got = b.wait('dm'); a.send({ t: 'dm', to: b.id, text: 'Meet me at the park' }); assert.equal((await got).m.text, 'Meet me at the park'); await b.close(); await new Promise((r) => setTimeout(r, 60)); await a.ask({ t: 'dm', to: b.id, text: 'Where are you?' }, 'dm');
+  const got = b.wait('dm'); a.send({ t: 'dm', to: b.id, text: 'Meet me at the park' }); assert.equal((await got).m.text, 'Meet me at the park'); await b.close(); await until(() => !c.game.players.has(b.id)); await a.ask({ t: 'dm', to: b.id, text: 'Where are you?' }, 'dm');
   const b2 = new Client(c.base, b.cookie); await b2.wait((m) => m.t === 'me' && m.unread === 2); const l = await b2.ask({ t: 'dmOpen', id: a.id }, 'dms'); assert.deepEqual(l.list.map((m) => m.text), ['Meet me at the park', 'Where are you?']); assert.equal(c.game.players.get(b.id).unread, 0); assert.equal(heard.length, 0);
   await b2.ask({ t: 'block', id: a.id, on: true }, (m) => m.t === 'me' && m.blocks.length); assert.match((await a.ask({ t: 'dm', to: b.id, text: 'Hello?' }, bad)).text, /cannot be reached/); await x.ask({ t: 'dmFriends', on: true }, 'phone'); assert.match((await a.ask({ t: 'dm', to: x.id, text: 'Hi' }, bad)).text, /cannot be reached/); await pair(c, a, x); await a.ask({ t: 'dm', to: x.id, text: 'Hi friend' }, 'dm'); await c.app.close();
 });
