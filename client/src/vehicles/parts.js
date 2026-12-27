@@ -1,6 +1,7 @@
 // Pieces that many vehicles share: wheels, seats, dashboards, mirrors, lamps, grilles.
 import { M, tint, of, lerp, clamp, LIGHT } from './mesh.js';
 import { arc, round } from './shell.js';
+import { glass } from './cockpit.js';
 
 const PI2 = Math.PI * 2;
 /* ---------- wheels: the middle at 0 0 0, outside towards +x ---------- */
@@ -21,12 +22,16 @@ export function wheel(k, { R, tw = 0.19, rim = 0.64, style = 'five', cap = '#b9b
   else { const [num, a, b, two] = { five: [5, 0.16, 0.11, 0], seven: [7, 0.1, 0.085, 0], ten: [10, 0.075, 0.05, 0], split: [5, 0.07, 0.05, 0.17], blade: [5, 0.08, 0.06, 0.17], black: [6, 0.13, 0.1, 0], wire: [16, 0.015, 0.015, 0] }[style]; for (let i = 0; i < num; i++) for (const s of two ? [-1, 1] : [0]) spoke((i / num) * PI2 + s * two, r * a, r * b, h * 0.62, h * 0.8, h * 0.4); k.lathe(0, 0, 0, [[r * 0.24, h * 0.4], [r * 0.22, h * 0.7], [r * 0.12, h * 0.78], [0, h * 0.78]], metal, { axis: 'x', seg: 18 }); }
 }
 // the dark half pipe above a wheel. x: outer end
-export function wheelhouse(k, x, y, z, r, deep, low = -0.1) { if (k.q === 2) return; const n = k.q ? 8 : 14, a = arc(z, y, r, low, Math.PI - low, n); k.net([a.map(([c, b]) => [x, b, c]), a.map(([c, b]) => [x - deep, b, c])], M.dark, { flip: false }); k.net([a.map(([c, b]) => [x - deep, b, c]), a.map(([c, b]) => [x - deep, y, lerp(c, z, 0.98)])], M.dark, { flip: false }); }
+// at(z, y): x of the skin there, so that the lining begins right behind its edge
+export function wheelhouse(k, at, y, z, r, deep, foot) {
+  const n = k.q ? 12 : 40, low = Math.asin(clamp((foot - y) / r, -0.95, 0.95)), a = arc(z, y, r, low, Math.PI - low, n), lip = a.map(([c, b]) => at(c, b) - 0.004), x = Math.min(...lip) - 0.02, in1 = arc(z, y, r + 0.012, low, Math.PI - low, n);
+  k.net([a.map(([c, b], i) => [lip[i], b, c]), in1.map(([c, b]) => [x, b, c]), in1.map(([c, b]) => [x - deep, b, c])], M.dark); k.net([in1.map(([c, b]) => [x - deep, b, c]), in1.map(([c]) => [x - deep, foot, c])], M.dark);
+}
 
 /* ---------- inside ---------- */
 // x < 0 is the right-hand side seen by the driver: that is where the wheel is
-export function seat(k, x, y, z, w = 0.48, m = M.seat, { head = true, back = 0.62, lean = 0.24, deep = 0.48 } = {}) {
-  k.soft(x, y + 0.08, z, w, 0.16, deep, 0.05, m); k.at(x, y + 0.12, z - deep / 2 + 0.04, () => { k.soft(0, back / 2, 0, w, back, 0.13, 0.05, m); if (k.q === 0) { for (const s of [-1, 1]) k.soft(s * (w / 2 - 0.045), back * 0.42, 0.05, 0.07, back * 0.7, 0.1, 0.03, m); } if (head) { k.soft(0, back + 0.12, 0.0, w * 0.52, 0.17, 0.1, 0.04, m); if (k.q === 0) for (const s of [-1, 1]) k.cyl(s * 0.06, back + 0.02, 0, 0.007, 0.08, M.steel, { seg: 6 }); } }, 0, -lean);
+export function seat(k, x, y, z, w = 0.48, m = M.seat, { inlay = null, head = true, back = 0.62, lean = 0.24, deep = 0.48 } = {}) {
+  const soft = k.q === 0 ? 4 : 2, in2 = inlay || m; k.soft(x, y + 0.08, z, w, 0.16, deep, 0.055, m, soft); if (k.q === 0) k.soft(x, y + 0.088, z + 0.01, w * 0.6, 0.158, deep * 0.86, 0.03, in2, 3); k.at(x, y + 0.12, z - deep / 2 + 0.04, () => { k.soft(0, back / 2, 0, w, back, 0.13, 0.055, m, soft); if (k.q === 0) for (let i = 0; i < 4; i++) k.soft(0, back * (0.2 + i * 0.185), 0.012, w * 0.58, back * 0.18, 0.125, 0.018, in2, 2); if (k.q === 0) { for (const s of [-1, 1]) k.soft(s * (w / 2 - 0.045), back * 0.42, 0.05, 0.07, back * 0.7, 0.1, 0.03, m); } if (head) { k.soft(0, back + 0.12, 0.0, w * 0.52, 0.17, 0.1, 0.04, m); if (k.q === 0) for (const s of [-1, 1]) k.cyl(s * 0.06, back + 0.02, 0, 0.007, 0.08, M.steel, { seg: 6 }); } }, 0, -lean);
 }
 export function steering(k, x, y, z, r = 0.185, tilt = 0.42, m = M.black) {
   const n = k.q ? 12 : 32; k.at(x, y, z, () => { k.tube(Array.from({ length: n }, (_, i) => { const a = (i / n) * PI2; return [Math.cos(a) * r, Math.sin(a) * r, 0]; }), 0.0145, m, { seg: 8, close: true }); if (k.q) return; k.soft(0, -0.012, 0.012, 0.15, 0.11, 0.05, 0.024, m, 3); k.lathe(0, -0.008, -0.014, [[0, -0.0035], [0.018, -0.003], [0.02, 0]], M.steel, { axis: 'z', seg: 14 }); for (const a of [0.08, Math.PI - 0.08]) k.at(Math.cos(a) * r * 0.66, Math.sin(a) * r * 0.66 - 0.014, 0.006, () => { k.soft(0, 0, 0, r * 0.76, 0.036, 0.018, 0.008, M.steel); k.box(0, 0.002, -0.0095, 0.04, 0.02, 0.002, M.black); }); k.at(0, -r * 0.66, 0.006, () => k.soft(0, 0, 0, 0.045, r * 0.7, 0.018, 0.008, M.steel)); k.cyl(0, 0, 0.16, 0.03, 0.28, m, { axis: 'z', seg: 10 }); }, 0, tilt);
@@ -48,11 +53,11 @@ export function dash(k, s) {
   // the inner mirror and the sun visors
   const top = Math.max(...g.roof.map((r) => r[1])) - 0.13, zt = g.f1 - 0.06; k.at(0, top - 0.02, zt, () => { k.soft(0, 0, 0, 0.23, 0.062, 0.03, 0.013, M.black); k.box(0, 0, -0.0165, 0.21, 0.046, 0.002, M.mirror); k.cyl(0, 0.045, 0.02, 0.008, 0.06, M.black, { seg: 6 }); }, 0.12); for (const x of [-0.33, 0.33]) k.at(x, top + 0.055, zt - 0.09, () => k.soft(0, 0, 0, 0.36, 0.016, 0.15, 0.007, M.lining), 0, 0.1);
 }
-export function seats(k, s) { const m = s.seat || M.seat, y = s.seatY ?? 0.36, [a, b] = s.seatZ; for (const x of [-0.36, 0.36]) seat(k, x, y, a, 0.5, m); if (b !== undefined) { k.soft(0, y + 0.1, b, s.W - 0.5, 0.18, 0.46, 0.05, m); k.at(0, y + 0.16, b - 0.2, () => { k.soft(0, 0.3, 0, s.W - 0.52, 0.6, 0.12, 0.05, m); if (k.q === 0) for (const x of [-0.42, 0.42]) k.soft(x, 0.66, 0, 0.24, 0.13, 0.09, 0.04, m); }, 0, -0.26); } if (s.shelfZ && k.q === 0) k.box(0, s.cab.y0 - 0.03, s.shelfZ, s.W - 0.36, 0.02, 0.5, M.carpet); }
+export function seats(k, s) { const m = s.seat || M.seat, y = s.seatY ?? 0.36, [a, b] = s.seatZ; for (const x of [-0.36, 0.36]) seat(k, x, y, a, 0.5, m, { inlay: s.inlay }); if (b !== undefined) { k.soft(0, y + 0.1, b, s.W - 0.5, 0.18, 0.46, 0.05, m); k.at(0, y + 0.16, b - 0.2, () => { k.soft(0, 0.3, 0, s.W - 0.52, 0.6, 0.12, 0.05, m); if (k.q === 0) for (const x of [-0.42, 0.42]) k.soft(x, 0.66, 0, 0.24, 0.13, 0.09, 0.04, m); }, 0, -0.26); } if (s.shelfZ && k.q === 0) k.box(0, s.cab.y0 - 0.03, s.shelfZ, s.W - 0.36, 0.02, 0.5, M.carpet); }
 
 /* ---------- outside ---------- */
 export function mirror(k, s, body) {
-  const [x, y, z] = s.mirror; if (k.q === 1) { k.box(x + 0.09, y + 0.07, z, 0.17, 0.12, 0.09, body); return; } k.soft(x + 0.09, y + 0.07, z + 0.006, 0.19, 0.122, 0.092, 0.03, s.mirrorColor || body, 3); k.soft(x + 0.09, y + 0.07, z - 0.034, 0.182, 0.114, 0.03, 0.014, M.black); k.box(x + 0.09, y + 0.07, z - 0.05, 0.156, 0.088, 0.004, M.mirror); k.soft(x - 0.01, y + 0.03, z + 0.012, 0.09, 0.05, 0.06, 0.02, M.black); k.box(x + 0.15, y + 0.085, z + 0.041, 0.04, 0.012, 0.03, M.left);
+  const [x, y, z] = s.mirror; if (k.q === 1) { k.box(x + 0.09, y + 0.07, z, 0.17, 0.12, 0.09, body); return; } k.soft(x + 0.09, y + 0.07, z + 0.006, 0.19, 0.122, 0.092, 0.03, s.mirrorColor || body, 3); k.soft(x + 0.09, y + 0.07, z - 0.034, 0.182, 0.114, 0.03, 0.014, M.black); glass(k, x + 0.09, y + 0.07, z - 0.0505, 0.158, 0.09, [0.62, 0.12]); k.soft(x - 0.01, y + 0.03, z + 0.012, 0.09, 0.05, 0.06, 0.02, M.black); k.box(x + 0.15, y + 0.085, z + 0.041, 0.04, 0.012, 0.03, M.left);
 }
 export function handle(k, p, n, m) { if (k.q) return; const [x, y, z] = p; k.soft(x - 0.004, y, z, 0.012, 0.055, 0.15, 0.005, M.dark, 1); k.at(x + 0.018, y + 0.004, z, () => { k.soft(0, 0, 0, 0.018, 0.026, 0.19, 0.008, m); }, 0, 0, Math.asin(clamp(n[1], -1, 1))); for (const e of [-0.085, 0.085]) k.box(x + 0.006, y + 0.004, z + e, 0.026, 0.022, 0.014, m); }
 export function wiper(k, up, s) { for (const [x0, x1] of [[-0.05, -0.58], [0.52, 0.02]]) { const y = s.screen[0][1] + 0.0, at = (x, h) => { const [u, v] = up.F0(Math.abs(x), h), p = up.shell.point(u, v, 0.014); return [p[0] * Math.sign(x || 1), p[1], p[2]]; }; k.tube([at(x0, y + 0.0), at((x0 + x1) / 2, y + 0.022), at(x1, y + 0.05)], 0.007, M.black, { seg: 5 }); k.tube([at(x0, y - 0.03), at(lerp(x0, x1, 0.5), y + 0.028)], 0.009, M.black, { seg: 5 }); } }

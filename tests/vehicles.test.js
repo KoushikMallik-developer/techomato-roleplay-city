@@ -1,15 +1,15 @@
 // Every vehicle is built in all three levels of detail and compared with the numbers the server uses for it.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { CARS, CAR_SPEC, CAR_SIZE, SEATS, BRANDS } from '../shared/catalog.js';
+import { CARS, CAR_SPEC, CAR_SIZE, SEATS, BRANDS, CAR_COLORS } from '../shared/catalog.js';
 import { handling } from '../shared/vehicles.js';
 import { BUILD } from '../client/src/vehicles/models.js';
 import { make } from '../client/src/vehicles/make.js';
 
-const LIMIT = [60000, 13500, 4400];
+const LIMIT = [90000, 13500, 4400];
 test('vehicles: every type has a size, seats and handling, and every car for sale a maker, a price and its own picture', async () => {
   const { existsSync } = await import('node:fs'); for (const t of Object.keys(CAR_SPEC)) { assert.ok(CAR_SIZE[t], t); assert.ok(SEATS[t], t); assert.ok(handling(t).m > 100, t); }
-  for (const [t, c] of Object.entries(CARS)) { assert.ok(BRANDS[c.brand], t); assert.ok(c.name.startsWith(BRANDS[c.brand]), t); assert.ok(BUILD[c.style], t); assert.ok(existsSync(new URL(`../public/assets/ui/thumbs/car_${t}.webp`, import.meta.url)), `no picture of ${t}`); } assert.equal(new Set(Object.values(CARS).map((c) => c.name)).size, Object.keys(CARS).length);
+  for (const [t, c] of Object.entries(CARS)) { assert.ok(BRANDS[c.brand], t); assert.ok(c.name.startsWith(BRANDS[c.brand]), t); assert.ok(BUILD[c.style], t); assert.ok(existsSync(new URL(`../public/assets/ui/thumbs/car_${t}.webp`, import.meta.url)), `no picture of ${t}`); for (const n of CAR_COLORS.keys()) assert.ok(existsSync(new URL(`../public/assets/ui/thumbs/car_${t}_${n}.webp`, import.meta.url)), `no picture of ${t} in colour ${n}: node thumbs.js carcolors ${t}`); } assert.equal(new Set(Object.values(CARS).map((c) => c.name)).size, Object.keys(CARS).length);
 });
 test('vehicles: the model has the size and the wheels that the physics uses', () => {
   for (const [t, c] of Object.entries(CAR_SPEC)) { const b = BUILD[c.style]; if (!b) continue; const [W, L] = CAR_SIZE[t], h = handling(t); assert.ok(Math.abs(b.W - W) < 0.06 && Math.abs(b.L - L) < 0.08, `${t} ${b.W.toFixed(2)} ${b.L.toFixed(2)}`); if (!b.at) { assert.ok(Math.abs(b.axle[0] - h.front) < 0.04 && Math.abs(b.axle[1] - h.rear) < 0.04 && Math.abs(b.track - h.track) < 0.05, `${t} axles ${b.axle.map((x) => x.toFixed(2))} track ${b.track.toFixed(2)}`); } }

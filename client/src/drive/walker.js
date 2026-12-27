@@ -1,5 +1,5 @@
 // Walking, running, jumping and stairs. Works in short steps of its own, so it feels the same at any frame rate.
-import { landY, standY, tooDeep } from '../../../shared/city.js';
+import { landY, standY, tooDeep, inBox } from '../../../shared/city.js';
 import { hold } from '../../../shared/edge.js';
 import { around, floorY, pushOut, STEP } from '../engine/body.js';
 
@@ -26,9 +26,11 @@ export class Walker {
     if (hit > 0.2) { this.stuck += dt; if (this.stuck > 0.4) { Object.assign(this, this.ok); this.vx = this.vz = this.vy = 0; this.stuck = 0; } } else { this.stuck = 0; if (!hit && !this.air && !tooDeep(this.x, this.z, this.y)) { this.ok.x = this.x; this.ok.z = this.z; this.ok.y = this.y; } }
     const g = floorY(this.x, this.z, this.y, homes, all); this.want += dt; this.off = this.air ? this.off + dt : 0;
     if (this.want < LATE && (!this.air || (this.off < LATE && this.vy <= 0))) { this.vy = JUMP; this.air = true; this.off = LATE; this.want = 9; }
-    if (this.air || this.y > g + 0.5) { this.air = true; const v = this.vy; this.vy -= FALL * dt; this.y += ((v + this.vy) / 2) * dt; if (this.y <= g && this.vy <= 0) { this.landed = -this.vy; this.y = g; this.vy = 0; this.air = false; if (this.landed > 6) { this.vx *= 0.4; this.vz *= 0.4; } } } else { this.y += (g - this.y) * (1 - Math.exp(-(g > this.y ? 17 : 21) * dt)); this.vy = 0; }
+    if (this.air || this.y > g + 0.5) { this.air = true; const v = this.vy; this.vy -= FALL * dt; const y0 = this.y; this.y += ((v + this.vy) / 2) * dt; if (this.vy > 0) this.head(y0, all); if (this.y <= g && this.vy <= 0) { this.landed = -this.vy; this.y = g; this.vy = 0; this.air = false; if (this.landed > 6) { this.vx *= 0.4; this.vz *= 0.4; } } } else { this.y += (g - this.y) * (1 - Math.exp(-(g > this.y ? 17 : 21) * dt)); this.vy = 0; }
     { const low = landY(this.x, this.z, this.y + 1); if (!(this.y > low - 0.6)) { this.y = Math.max(low, g); this.vy = 0; this.air = false; } } // never below the ground
   }
+  // the head stops at a ceiling, a balcony or a roof. Without this, somebody who jumps on a table would be pushed out through the wall
+  head(y0, all) { for (const s of all) if (s.y0 >= y0 + TALL - 0.02 && s.y0 < this.y + TALL && (s.W === undefined ? this.x > s.x0 - R && this.x < s.x1 + R && this.z > s.z0 - R && this.z < s.z1 + R : inBox(s, this.x, this.z, R))) { this.y = s.y0 - TALL; this.vy = 0; } }
   // what is left of the speed runs along the wall
   slip(nx, nz) { const v = this.vx * nx + this.vz * nz; if (v < 0) { this.vx -= v * nx; this.vz -= v * nz; } }
   car(c) {
