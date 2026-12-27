@@ -35,7 +35,7 @@ const methods = {
 // ---------- the garage as a room ----------
 Object.assign(methods, {
   // what stands in there, for whoever is inside. Always in the same order, so every car keeps its bay
-  garageList(id) { const o = this.players.get(id); return (o?.garage || []).map((c) => ({ id: c.id, type: c.type, color: c.color, out: !!this.outCar(c.id), impounded: !!c.impounded })); },
+  garageList(id) { const o = this.players.get(id); return (o?.garage || []).map((c) => ({ id: c.id, type: c.type, color: c.color, out: !!this.outCar(c.id), impounded: !!c.impounded, open: this.ajarOf(c.id) })); },
   tellGarage(id) { const dim = garageDim(id), l = this.inside(dim); if (l.length) { const list = this.garageList(id); for (const q of l) this.send(q, { t: 'garage', list }); } },
   garageRoom(p, home, o = p, level = 0, at = null) {
     const n = o.garage.length, set = garageSet(n); this.intoRoom(p, { dim: garageDim(o.id), set, name: o === p ? 'Your garage' : `${o.name}'s garage`, owner: o.id, home, level: Math.min(level, Math.max(0, Math.ceil(n / GAR.page) - 1)), back: homeGate(home) });

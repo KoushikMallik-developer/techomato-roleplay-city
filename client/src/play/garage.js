@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { CARS, CAR_COLORS, CAR_SPEC } from '../../../shared/catalog.js';
 import { GAR } from '../../../shared/homes.js';
+import { loadOf } from '../../../shared/harm.js';
 import { plateOf } from '../../../shared/tablet.js';
 import { signTexture } from '../engine/materials.js';
 import { state } from '../store.js';
@@ -25,12 +26,17 @@ export class GarageRoom extends Inside {
   }
   label(text, x, y, z, h, rx, ry, fg, bg, to = this.fixed) { const { t, ratio } = signTexture(text, { fg, bg }), q = new THREE.Mesh(new THREE.PlaneGeometry(h * ratio, h), new THREE.MeshStandardMaterial({ map: t, transparent: !bg, roughness: 0.7, polygonOffset: !!rx, polygonOffsetFactor: -3, polygonOffsetUnits: -6 })); q.rotation.set(rx, rx ? 0 : ry, rx ? ry : 0); q.position.set(x, y, z); to.add(q); return q; }
   fill(list, level = this.level) {
-    this.list = list; this.level = level; this.pages = Math.max(1, Math.ceil(list.length / GAR.page)); const here = list.slice(level * GAR.page, (level + 1) * GAR.page), key = JSON.stringify([level, here]); if (key === this.key) return; this.key = key; this.clear(); const s = this.s; this.walls = null;
+    this.list = list; this.level = level; this.pages = Math.max(1, Math.ceil(list.length / GAR.page)); const here = list.slice(level * GAR.page, (level + 1) * GAR.page), key = JSON.stringify([level, here.map(({ open, ...c }) => c)]); if (key === this.key) { this.doors(here); return; } this.key = key; this.clear(); const s = this.s; this.walls = null;
     here.forEach((c, i) => {
       const b = s.bays[i]; if (!b) return; const e = b.z < 0 ? -1 : 1; if (c.out || c.impounded) { this.label(`${CARS[c.type]?.name || 'Car'}: ${c.impounded ? 'towed by the police' : 'out in the city'}`, b.x, 1.5, b.z + e * 2.72, 0.2, 0, e < 0 ? 0 : Math.PI, '#f2f4f6', c.impounded ? '#8c2f22' : '#2b4c74', this.signs); return; }
-      const o = this.g.cars3.make(CAR_SPEC[c.type].style, CAR_COLORS[c.color], { text: plateOf(c.id), yellow: false }); o.root.position.set(this.x + b.x, this.y, this.z + b.z); o.root.rotation.y = b.h; o.driven = false; o.update?.(0.016, 0, 0, false, 0, null, 0, 0); this.g.scene.add(o.root); this.cars.push({ ...c, o, x: this.x + b.x, z: this.z + b.z, h: b.h });
-    }); this.of = null; this.measure();
+      const o = this.g.cars3.make(CAR_SPEC[c.type].style, CAR_COLORS[c.color], { text: plateOf(c.id), yellow: false }); o.root.position.set(this.x + b.x, this.y, this.z + b.z); o.root.rotation.y = b.h; o.driven = false; o.update?.(0.016, 0, 0, false, 0, null, 0, 0); this.g.scene.add(o.root); this.cars.push({ ...c, open: 0, o, x: this.x + b.x, z: this.z + b.z, h: b.h });
+    }); this.of = null; this.measure(); this.doors(here, true);
   }
+  // doors and lids, as the server has them. The first time they simply stand open
+  doors(here, first = false) { for (const c of this.cars) { const open = here.find((q) => q.id === c.id)?.open || 0; if (open === c.open) continue; const shut = c.open & ~open & 63; c.open = open; c.o.state(open & 63, null, loadOf(open), first); if (!first) { const p = this.g.cam.position; this.g.sound.door?.(!!shut, Math.hypot(p.x - c.x, p.z - c.z)); } } }
+  update(dt) { super.update(dt); for (const c of this.cars) if (c.o.stir) c.o.update(dt, 0, 0, false, 0, null, 0, 0); }
+  // the door or lid one stands at
+  part(me) { const l = []; for (const c of this.cars) if (Math.hypot(c.x - me.x, c.z - me.z) < 7) { const p = this.g.traffic.partNear(c.id, { m: { x: c.x, z: c.z, h: c.h, v: 0 }, type: c.type, open: c.open, harm: 0 }, me, this.mine || state.me.lent?.includes(c.id)); if (p) l.push(p); } return l[0] || null; }
   clear() { for (const c of this.cars) c.o.dispose(); this.cars = []; for (const q of [...this.signs.children]) { q.removeFromParent(); q.geometry.dispose(); q.material.dispose(); } }
   measure() { const fresh = this.of !== this.home.shape; super.measure(); if (!this.lit2) this.lit2 = this.s.strips.map((q) => ({ x: this.x + q.x, y: this.y + 2.45, z: this.z + q.z, c: '#eef5ff', room: true, home: true, inside: true })); this.lamps = this.lit2; if (fresh && this.cars) for (const c of this.cars) { const w = c.o.T.W / 2, l = c.o.T.L / 2; this.solids.push({ x0: c.x - w, x1: c.x + w, z0: c.z - l, z1: c.z + l, y0: this.y, y1: this.y + 1.3 }); } }
   // the same light at noon and at midnight
