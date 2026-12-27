@@ -126,7 +126,7 @@ export class CityView {
   *place({ id, site, plan }) {
     const g = new THREE.Group(), k = Object.assign(new Kit(), { lite: this.lite }), keep = { mats: this.mats, cars: this.cars, flags: [], beams: [], fountains: [], extraTrees: [] }, green = LAWNS.has(id); g.position.set(site.x, site.y, site.z); g.rotation.y = site.h;
     if (!BIG(site)) pad(k, { x: 0, y: 0, z: 0, h: 0, w: site.w, d: site.d }, green ? 'grass' : 'pave_slab', green ? '#ffffff' : '#d6d1c8');
-    plan.pave.forEach((p, n) => { const y = LAND + 0.006 + (p.n ?? n) * 0.004, [mat, tone] = TONE[p.m] || [p.m, '#ffffff']; k.quad(mat, [p.x - p.w / 2, y, p.z + p.d / 2], [p.x + p.w / 2, y, p.z + p.d / 2], [p.x + p.w / 2, y, p.z - p.d / 2], [p.x - p.w / 2, y, p.z - p.d / 2], tone); }); yield;
+    plan.pave.forEach((p, n) => { const y = LAND + 0.006 + (p.n === undefined ? n * 0.004 : p.n * 0.014), [mat, tone] = TONE[p.m] || [p.m, '#ffffff']; k.quad(mat, [p.x - p.w / 2, y, p.z + p.d / 2], [p.x + p.w / 2, y, p.z + p.d / 2], [p.x + p.w / 2, y, p.z - p.d / 2], [p.x - p.w / 2, y, p.z - p.d / 2], tone); }); yield;
     for (const l of plan.lamps) { k.at(l.x, LAND, l.z, (l.r * Math.PI) / 2); k.cyl('metal', 0, 0, 0, 0.11, 0.09, 0.5, '#2d3238', 8); k.cyl('metal', 0, 0.5, 0, 0.065, 0.05, LAMP_H - 0.5, '#2d3238', 8); k.box('metal', 0, LAMP_H - 0.05, 0.9, 0.07, 0.07, 1.8, '#2d3238'); k.box('metal', 0, LAMP_H - 0.03, 1.7, 0.26, 0.09, 0.7, '#2d3238'); k.box('glow', 0, LAMP_H - 0.06, 1.7, 0.2, 0.03, 0.56, '#fff3dc'); } k.at(0, 0, 0);
     yield* props(k, plan, keep, g); yield; for (const b of plan.buildings) { k.at(b.x, 0, b.z); footShade(k, b, LAND + 0.075); drawBuilding(k, b, g, this.mats); yield; } k.at(0, 0, 0);
     for (const m of k.pieces(this.mats, { noCast: NOCAST })) { g.add(m); yield; }
