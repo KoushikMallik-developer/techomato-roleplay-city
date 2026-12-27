@@ -1,7 +1,7 @@
 // Everything on wheels in the running game: your car, the cars around you, what happens when they meet, and what the server has to know about it.
 import { surface, heightAt, LOOSE } from '../../../shared/ground.js';
 import { CAR_SIZE, CAR_SPEC } from '../../../shared/catalog.js';
-import { paved } from '../../../shared/city.js';
+import { paved } from '../../../shared/city.js'; import { roadNear, ruts } from '../../../shared/world.js';
 import { slowOf } from '../../../shared/goods.js';
 import { CRASH, OPENS, doorsOf, inWorld, isOpen, loadOf, lookOf, nameOf, partOf as part, placesOf, strength } from '../../../shared/harm.js';
 import { partOf, push } from '../../../shared/physics.js';
@@ -56,11 +56,12 @@ export class Traffic {
     if (!g.drive) g.sound.skid?.(0); this.fx.light.value = 1 - 0.9 * (g.sky?.night || 0); this.fx.update(dt); this.shake *= Math.exp(-5 * dt); return Math.max(0, siren);
   }
   // black lines and smoke where tyres slide, dust on grass
-  marks(id, d, wheels, t) { const wide = (t.wheels || 4) < 4 ? 0.11 : d.W > 2.2 ? 0.3 : 0.2; wheels.forEach(([x, y, z, k], i) => { const kind = surface(x, z, (y ?? 0) + 0.2, GROUND).kind, road = kind === 'road' || kind === 'deck'; const v = Math.hypot(d.vx, d.vz), soil = LOOSE[kind], high = d.air && y !== undefined; this.fx.mark(`${id}:${i}`, x, y ?? GROUND.y, z, d.h, wide, road ? k : soil && v > 1 && !high ? 0.3 + 0.3 * k : 0); if (soil && !high && v > 3) { if (Math.random() < this.dt * Math.min(18, v * 0.75) * (1 + k * 1.5) * (i > 1 || wheels.length < 4 ? 1 : 0.35)) this.fx.dust(kind, x, y ?? GROUND.y, z, d.vx, d.vz, v, 1 + k * 0.5); return; } if (k > 0.55 && Math.random() < 0.3) this.fx.puff(x, (y || 0) + 0.15, z, d.vx * 0.15, d.vz * 0.15, road ? 0.75 : 0.95, road ? [0.82, 0.82, 0.84] : [0.62, 0.55, 0.42], road ? 0.2 * k : 0.16, 1.2); }); }
+  marks(id, d, wheels, t) { const wide = (t.wheels || 4) < 4 ? 0.11 : d.W > 2.2 ? 0.3 : 0.2; wheels.forEach(([x, y, z, k], i) => { const kind = surface(x, z, (y ?? 0) + 0.2, GROUND).kind, road = kind === 'road' || kind === 'deck'; const v = Math.hypot(d.vx, d.vz), soil = LOOSE[kind], high = d.air && y !== undefined; this.fx.mark(`${id}:${i}`, x, y ?? GROUND.y, z, d.h, wide, road ? k : soil && v > 1 && !high ? 0.3 + 0.3 * k : 0); if (soil && !high && v > 3) { if (Math.random() < this.dt * Math.min(18, v * 0.75) * (1 + k * 1.5) * (i > 1 || wheels.length < 4 ? 1 : 0.35)) { const n = kind === 'dirt' && roadNear(x, z, 5, TRACK), wet = n ? ruts.mud(n.r, n.s) : 0; if (wet > 0.4) { this.fx.splash(x, y ?? GROUND.y, z, d.vx, d.vz, v, wet); if (id === 'me' && this.g.t - (this.wet || -9) > 0.16) { this.wet = this.g.t; this.g.sound.splash?.(Math.min(1, v / 18) * wet); } } else this.fx.dust(kind, x, y ?? GROUND.y, z, d.vx, d.vz, v, 1 + k * 0.5); } return; } if (k > 0.55 && Math.random() < 0.3) this.fx.puff(x, (y || 0) + 0.15, z, d.vx * 0.15, d.vz * 0.15, road ? 0.75 : 0.95, road ? [0.82, 0.82, 0.84] : [0.62, 0.55, 0.42], road ? 0.2 * k : 0.16, 1.2); }); }
   // cars as boxes for someone on foot, only the close ones
   boxes(w) { const out = []; for (const [id, c] of this.g.cars) { const m = c.m; if (!m || id === this.g.ride || Math.abs(m.x - w.x) > m.L || Math.abs(m.z - w.z) > m.L) continue; out.push(m); } return out; }
 }
 
+const TRACK = (r) => r.kind === 'dirt';
 /* ---------- the camera behind a car ---------- */
 const turnTo = (d) => ((((d + Math.PI) % 6.283185) + 6.283185) % 6.283185) - Math.PI;
 export class Chase {

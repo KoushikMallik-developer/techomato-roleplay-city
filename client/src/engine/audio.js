@@ -12,6 +12,8 @@ export class Sound {
   }
   // wind and tyres on the road, louder and higher with speed. rough: beside the road
   road(v, rough) { if (!this.c) return; if (!this.wind) { if (v < 3) return; const c = this.c, w = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(); w.buffer = this.noise; w.loop = true; f.type = 'lowpass'; g.gain.value = 0; w.connect(f).connect(g).connect(this.out); w.start(); this.wind = { f, g }; } const t = this.c.currentTime, k = Math.min(1, v / 45); this.wind.f.frequency.setTargetAtTime(rough ? 420 + k * 1500 + 260 * Math.random() : 260 + k * 1500, t, rough ? 0.03 : 0.12); this.wind.g.gain.setTargetAtTime(v < 1 ? 0 : (rough ? (0.05 + 0.17 * k ** 0.7) * (0.65 + 0.7 * Math.random()) : 0.02 + 0.15 * k ** 1.4), t, rough ? 0.035 : 0.12); } // stones and earth crackle, a road only hums
+  // a wheel through a wet rut, 0..1
+  splash(k) { if (!this.c || k < 0.08) return; this.hit(170, 1500 + 900 * Math.random(), 0.05 + 0.13 * k, 'bandpass'); this.hit(90, 380, 0.05 + 0.1 * k); }
   // a wheel that hits a bump, 0..1: the springs and the body
   thump(k) { if (!this.c || k < 0.12) return; this.hit(70 + 40 * k, 62, 0.1 + 0.3 * k); this.hit(38, 900, 0.03 + 0.07 * k, 'bandpass'); }
   // tyres that slide, 0..1
