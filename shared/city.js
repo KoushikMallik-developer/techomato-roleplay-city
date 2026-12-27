@@ -2,6 +2,7 @@
 // The land and the streets come from shared/world.js, the ground plans of public places from shared/plans.js, the other buildings from shared/lots.js.
 // The server and the browser both use this file, so a plot, a road or a hospital door is in the same place for everyone.
 import * as W from './world.js';
+import { PRISON } from './prison.js';
 import { groundPlan } from './plans.js';
 import { GANGS, GARAGE } from './gangs.js';
 import { ROOMS, roomShape } from './rooms.js';
@@ -39,7 +40,7 @@ export const ringOfPlot = (idx) => { const p = W.PLOTS[idx]; return 2 + Math.rou
 const PLAN = { mall: 'plaza', college: 'plaza', showroom: 'plaza', harbour: 'plaza', heliport: 'plaza', airport: 'plaza' };
 export const SITE_NAMES = {
   cityhall: 'City Hall', hospital: 'City Hospital', police: 'Police Headquarters', roads: 'Roads & Traffic Depot', fire: 'Fire Station', market: 'Market Row', dealer: 'Motor House', bank: 'City Bank', school: 'City School', sports: 'Sports Ground', works: 'Water & Power Works', station: 'Bus & Taxi Station',
-  hotel: 'Neelkamal Hotel', flats: 'Surya Heights', store: 'Chandni General Store', agency: 'Naya Ghar Estates', gunshop: 'Shergarh Arms', fbi: 'FBI Office', courier: 'Courier Centre', college: 'City College', mall: 'Sunder Mall', offices: 'Trade Centre', garden: 'Lotus Garden', showroom: 'Marine Drive Motors', harbour: 'City Harbour', heliport: 'City Heliport', airport: 'City Airport', army: 'Army Base',
+  hotel: 'Neelkamal Hotel', flats: 'Surya Heights', store: 'Chandni General Store', agency: 'Naya Ghar Estates', gunshop: 'Shergarh Arms', fbi: 'FBI Office', courier: 'Courier Centre', college: 'City College', mall: 'Sunder Mall', offices: 'Trade Centre', garden: 'Lotus Garden', showroom: 'Marine Drive Motors', harbour: 'City Harbour', heliport: 'City Heliport', airport: 'City Airport', army: 'Army Base', prison: 'Neem Valley Prison',
   gang_red: 'Red Gang', gang_purple: 'Purple Gang', gang_yellow: 'Yellow Gang', gang_blue: 'Blue Gang', gang_green: 'Green Gang',
 };
 export const GROUNDS = Object.values(SITES).map((s) => ({ id: s.id, site: s, type: PLAN[s.id] || s.id, name: SITE_NAMES[s.id] || '', plan: groundPlan(PLAN[s.id] || s.id, s) }));
@@ -65,6 +66,10 @@ const base = (() => { const id = 'army', q = (x, z, h = 0) => at(id, x, z, h), h
 export const PLACES = {
   army: base,
   ...Object.fromEntries(Object.keys(GANGS).map((id) => { const s = spots(id, id); return [id, { ...s, desk: s.duty, garage: cars(id, GARAGE), gate: at(id, 0, 27, Math.PI) }]; })),
+  prison: (() => { const id = 'prison', q = (x, z, h = 0) => at(id, x, z, h), hall = spots(id, 'prisonhall'), A = spots(id, 'cellsA'), B = spots(id, 'cellsB'), mess = spots(id, 'prisonmess'), sick = spots(id, 'prisonsick'), work = spots(id, 'prisonwork'); return {
+    ...hall, gate: q(30, 40, Math.PI), van: q(27, 25), pass: { out: q(27.4, 16.2, Math.PI), in: q(27.4, 11.4, Math.PI) }, free: q(-26, 66), cells: [...A.cells, ...B.cells], guards: [A.guard, B.guard], blocks: [A.door, B.door], yard: q(4, -4), phones: [-19.5, -18.1, -16.7, -15.3].map((x) => q(x, 8.9, Math.PI)), weights: [-7, -2.6, 1.8].map((z) => q(-19.6, z, Math.PI / 2)),
+    canteen: mess.counter, kitchen: mess.kitchen, laundry: work.laundry, workshop: work.workshop, garden: [-15, -20.4, -25].map((z) => q(61.6, z, Math.PI / 2)), sick: { duty: sick.duty, beds: sick.beds, exam: sick.exam }, visit: { prisoner: hall.prisoner, visitor: hall.visitor }, garage: [[55, 47], [58, 47], [49, 63]].map(([x, z]) => q(x, z)), site: id,
+  }; })(),
   gov: { ...spots('cityhall', 'cityhall'), garage: cars('cityhall', [[-30, 34], [-24, 34]], Math.PI / 2) },
   medical: { ...spots('hospital', 'hospital'), drop: at('hospital', 16, 6), garage: cars('hospital', [[14, 26], [20, 26], [26, 26], [32, 26]]) },
   police: { ...spots('police', 'police'), drop: at('police', 16, 4), garage: cars('police', [[14, 26], [20, 26], [26, 26], [32, 26]]) },

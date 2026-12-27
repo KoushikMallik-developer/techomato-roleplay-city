@@ -20,9 +20,11 @@ const drop = (e, to) => { e.gone = true; e.to = to; console.log('took out', data
     o.pts = cut.map(([x, z, y, s]) => { const p = [X(x), X(z)], w = where(e, p), f = Math.max(0, Math.min(1, Math.min(s - c + 60, d + 40 - s) / 45)), t = (f * f * (3 - 2 * f)) / 2; return w.w > 30 ? [Math.round(x), Math.round(z), Math.round(y)] : [X16(p[0] + (w.x - p[0]) * t), X16(p[1] + (w.z - p[1]) * t), Math.round(y)]; });
     join(m, nearest(m)); } } // two Deodar Lanes side by side
 for (const [x, z] of [[-846, 84], [-58, -1555]]) { const n = find(x, z); if (n >= 0 && ends(n).length === 1) join(n, nearest(n)); }
+// places added after the first map: name, x, z, height, heading, width, depth
+const added = [['prison', -2921, 438, 31.6, -1.341, 170, 140]], sites = [...data.sites.filter((s) => !added.some((q) => q[0] === s[0])), ...added];
 // new numbers for roads and junctions, and every home still knows its street
 const live = edges.filter((e) => !e.gone), num = new Map(live.map((e, i) => [e.id, i])), used = nodes.map((_, i) => i).filter((i) => live.some((e) => e.a === i || e.b === i)), nn = new Map(used.map((n, i) => [n, i]));
 const road = (id, x, z) => { let e = edges[id]; if (e.gone) e = e.to; const all = live.filter((q) => q === e || q.was === e); return num.get(all.sort((p, q) => where(p, [X(x), X(z)]).w - where(q, [X(x), X(z)]).w)[0].id); };
 const homes = (s, n, at) => pack(rows(s, n).flatMap((r) => { r[at] = road(r[at], r[0], r[1]); return r; }));
-const out = { ...data, decks: live.flatMap((e, i) => e.decks.map((d) => [i, ...d])), nodes: pack(used.flatMap((n) => nodes[n])), edges: pack(live.flatMap((e) => [nn.get(e.a), nn.get(e.b), e.kind, e.name, e.pts.length])), line: pack(live.flatMap((e) => e.pts.flat())), plots: homes(data.plots, 7, 4), houses: homes(data.houses, 6, 4), shops: homes(data.shops, 6, 5) };
+const out = { ...data, sites, decks: live.flatMap((e, i) => e.decks.map((d) => [i, ...d])), nodes: pack(used.flatMap((n) => nodes[n])), edges: pack(live.flatMap((e) => [nn.get(e.a), nn.get(e.b), e.kind, e.name, e.pts.length])), line: pack(live.flatMap((e) => e.pts.flat())), plots: homes(data.plots, 7, 4), houses: homes(data.houses, 6, 4), shops: homes(data.shops, 6, 5) };
 fs.writeFileSync(new URL('../../shared/world.data.js', import.meta.url), `// made by tools/world/make.mjs, do not edit\nexport default ${JSON.stringify(out)};\n`); console.log('roads', edges.length, 'now', live.length, 'junctions', used.length);
