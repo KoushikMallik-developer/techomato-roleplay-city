@@ -1,7 +1,7 @@
 import test, { after, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { city, enter, put, bad } from './helpers.js';
-import { PLACES, plotGate, nodePos } from '../shared/city.js';
+import { PLACES, plotGate, nearJunction } from '../shared/city.js';
 import { BLUEPRINTS } from '../shared/blueprints.js';
 
 let c; before(async () => { c = await city(); }); after(() => c.app.close());
@@ -13,7 +13,7 @@ const take = (k, id) => k.ask({ t: 'take', id }, (m) => m.t === 'me' && m.task =
 const holdDone = (k) => k.ask({ t: 'hold', on: true }, (m) => m.t === 'hold' && m.on === false, 9000);
 
 test('roads: a broken signal goes back to normal once repaired', async () => {
-  const a = await enter(c, 'fixer', 'Fi Xer'); await duty(a, 'roads'); c.game.broken.add('1,1'); const s = call('light', { x: nodePos(1) + 6, z: nodePos(1) + 6, node: '1,1' }); await take(a, s.id); const v = await workCar(a); v.x = s.x + 5; v.z = s.z; put(c, a, s.x + 1, s.z); await holdDone(a); assert.ok(!c.game.broken.has('1,1')); await a.close();
+  const a = await enter(c, 'fixer', 'Fi Xer'); await duty(a, 'roads'); const J = nearJunction(PLACES.roads.door.x, PLACES.roads.door.z), node = J.id; c.game.broken.add(node); const s = call('light', { x: J.x + 6, z: J.z + 6, node }); await take(a, s.id); const v = await workCar(a); v.x = s.x + 5; v.z = s.z; put(c, a, s.x + 1, s.z); await holdDone(a); assert.ok(!c.game.broken.has(node)); await a.close();
 });
 test('fire and courier: both task loops pay', async () => {
   const a = await enter(c, 'fireman', 'Fi Re'), b = await enter(c, 'courier', 'Cou Rier'); await duty(a, 'fire'); const f = call('blaze', { x: -60, z: -80 }); await take(a, f.id); const v = await workCar(a); v.x = -60; v.z = -60; put(c, a, -60, -70); await holdDone(a); assert.ok(!c.game.calls.has(f.id));

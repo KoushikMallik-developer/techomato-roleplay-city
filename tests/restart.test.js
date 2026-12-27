@@ -1,7 +1,7 @@
 // The city goes live again after every push, so it restarts while people play: nothing is lost, nothing is paid twice, and nobody is stuck in a room that is gone.
 import { test, after } from 'node:test'; import assert from 'node:assert/strict'; import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path';
 import { city, enter, put, until, Client } from './helpers.js'; import { openDb } from '../server/db.js'; import { MIGRATIONS } from '../server/migrations.js';
-import { PLACES } from '../shared/city.js'; import { SETS, flatIdx, flatDim, hallDim, dayMs } from '../shared/homes.js'; import { PARK } from '../shared/parking.js';
+import { PLACES } from '../shared/city.js'; import { SETS, flatIdx, flatDim, hallDim, dayMs } from '../shared/homes.js'; import { PARK, nearestPark } from '../shared/parking.js';
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tc-restart-')); let c; after(async () => { await c?.app.close(); fs.rmSync(dir, { recursive: true, force: true }); });
 const open = async () => { c = await city({ db: { memory: false, url: '', dir } }); return c; }, G = (id) => c.game.players.get(id), back = async (k) => { const n = new Client(c.base, k.cookie), h = n.wait('hello'), m = n.wait('calls'); await n.open; await h; await m; n.id = k.id; n.cookie = k.cookie; return n; };
 const sum = async () => Number((await c.db.q("SELECT (SELECT sum(money + savings) FROM citizens) + (SELECT treasury FROM city) + (SELECT coalesce(sum(bid), 0) FROM auctions WHERE state = 'open') AS n"))[0].n), cash = async (id) => Number((await c.db.q('SELECT money FROM citizens WHERE id = $1', [id]))[0].money), rich = async (id, n) => { await c.db.q('UPDATE citizens SET money = $2 WHERE id = $1', [id, n]); G(id).money = n; };
@@ -29,8 +29,8 @@ test('whoever is in the lift, in a flat or in a hotel room wakes up outside its 
 });
 test('a car that is out on the street at a restart is found at the nearest car park, once, in the shape it was in', async () => {
   a = await back(a); if (G(a.id).dim) c.game.leaveRoom(G(a.id)); await rich(a.id, 9000); put(c, a, PLACES.dealer.duty.x, PLACES.dealer.duty.z); await a.ask({ t: 'buyCar', type: 'hatch', color: 1 }, (m) => m.t === 'me' && m.cars.length === 1); const id = a.me.cars[0].id;
-  for (const [k, stop] of [['police', () => c.app.close()], ['gov', async () => { await c.game.saveAll(); await crash(); }]]) {
-    const v = [...c.game.cars.values()].find((q) => q.garage === id); v.x = PARK[k].x + 9; v.z = PARK[k].z; v.cond = 44; await stop(); await open(); a = await back(a); assert.equal([...c.game.cars.values()].filter((q) => q.garage === id).length, 0); const s = a.me.cars[0]; assert.deepEqual([s.place, s.out, s.cond], [k, false, 44]); put(c, a, PARK[k].x, PARK[k].z); a.send({ t: 'carOut', id }); await until(() => [...c.game.cars.values()].some((q) => q.garage === id));
+  for (const [k, stop] of [[nearestPark(PLACES.police.door).id, () => c.app.close()], [nearestPark(PLACES.gov.door).id, async () => { await c.game.saveAll(); await crash(); }]]) {
+    const v = [...c.game.cars.values()].find((q) => q.garage === id); v.x = PARK[k].x + 3; v.z = PARK[k].z; v.cond = 44; await stop(); await open(); a = await back(a); assert.equal([...c.game.cars.values()].filter((q) => q.garage === id).length, 0); const s = a.me.cars[0]; assert.deepEqual([s.place, s.out, s.cond], [k, false, 44]); put(c, a, PARK[k].x, PARK[k].z); a.send({ t: 'carOut', id }); await until(() => [...c.game.cars.values()].some((q) => q.garage === id));
   }
 });
 test('an update that breaks halfway leaves the old city as it was, and the next one goes through', async () => {

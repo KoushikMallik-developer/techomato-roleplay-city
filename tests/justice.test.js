@@ -1,7 +1,7 @@
 import test, { after, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { city, Client, enter, put, bad } from './helpers.js';
-import { PLACES, plotGate } from '../shared/city.js';
+import { PLACES, plotGate, nearestRoad } from '../shared/city.js';
 import { TILLS } from '../server/systems/justice.js';
 import { ILLS, CRIMES } from '../shared/jobs.js';
 
@@ -34,7 +34,7 @@ test('community work frees a citizen, and running away brings them back; leaving
 });
 test('towing: only cars left on the road, never one with someone in it; the owner pays to get it back', async () => {
   const cop = await enter(c, 'cop3', 'Co Pperthree'), o = await enter(c, 'olga', 'Olga Driver'); await duty(cop, 'police'); at(o, PLACES.dealer.duty); await o.ask({ t: 'buyCar', type: 'hatch', color: 2 }, (m) => m.t === 'me' && m.cars.length); const id = o.me.cars[0].id, v = [...c.game.cars.values()].find((q) => q.garage === id);
-  v.used -= 120000; at(cop, v); await cop.ask({ t: 'hold', on: true, k: 'tow', id: v.id }, bad); v.x = 48; v.z = 20; at(cop, { x: 48, z: 22 }); v.seats[0] = o.id; await cop.ask({ t: 'hold', on: true, k: 'tow', id: v.id }, bad); v.seats[0] = null; const n = o.wait('notice'); await hold(cop, { k: 'tow', id: v.id }); await n; assert.ok(!c.game.cars.has(v.id));
+  v.used -= 120000; at(cop, v); await cop.ask({ t: 'hold', on: true, k: 'tow', id: v.id }, bad); { const s = nearestRoad(PLACES.dealer.duty.x, PLACES.dealer.duty.z); v.x = s.x; v.z = s.z; v.y = s.y; at(cop, { x: s.x + Math.cos(s.h) * 2, z: s.z - Math.sin(s.h) * 2 }); } v.seats[0] = o.id; await cop.ask({ t: 'hold', on: true, k: 'tow', id: v.id }, bad); v.seats[0] = null; const n = o.wait('notice'); await hold(cop, { k: 'tow', id: v.id }); await n; assert.ok(!c.game.cars.has(v.id));
   await o.ask({ t: 'carOut', id }, bad); await o.ask({ t: 'impounded', id }, bad); at(o, PLACES.police.impound); const m0 = await cash(o); await o.ask({ t: 'impounded', id }, (m) => m.t === 'me' && !m.cars[0].impounded); assert.equal(await cash(o), m0 - 200); await cop.close(); await o.close();
 });
 test('hospital: a citizen asks for a doctor, a diagnosis has to be right, textbook cases pay, a courier brings more, and staff treat players', async () => {

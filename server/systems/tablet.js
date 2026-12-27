@@ -1,6 +1,6 @@
 // The tablet of everyone on duty: colleagues and where they are, citizens' files, case files, reports, and a log of who looked at whom.
 import { DEPTS, TASKS } from '../../shared/jobs.js';
-import { plotInfo, placeName } from '../../shared/city.js';
+import { placeName } from '../../shared/city.js'; import { homeInfo } from '../../shared/homes.js';
 import { APPS, mayApp, FILES, SEES, LOOKUPS, CASE, REPORT, HELP, CHARGES, CHARGE, plateOf, carOfPlate } from '../../shared/tablet.js';
 import { need, dist, line, para, whole } from './util.js';
 
@@ -36,7 +36,7 @@ const methods = {
   // the file of one citizen, with what this service and this rank may see. Never money, messages, email or passwords
   async file(p, id) {
     const d = p.dept, rank = rankOf(this, p); need(d, 'You are not on duty any more'); const [c] = await this.db.q('SELECT id, name, look, created FROM citizens WHERE id = $1 AND NOT closed', [id]); need(c, 'There is no citizen with that number'); const q = this.players.get(id), o = { id: c.id, name: c.name, look: c.look, on: !!q, since: t(c.created) };
-    const homes = () => this.db.q('SELECT idx, name FROM plots WHERE citizen_id = $1 ORDER BY idx', [id]).then((l) => l.map((h) => ({ address: plotInfo(h.idx).address, name: h.name })));
+    const homes = () => this.db.q('SELECT idx, name FROM plots WHERE citizen_id = $1 ORDER BY idx', [id]).then((l) => l.map((h) => ({ address: homeInfo(h.idx).address, name: h.name })));
     if (d === 'police') {
       const [w] = q ? [q] : await this.db.q('SELECT wanted FROM citizens WHERE id = $1', [id]); o.wanted = (Array.isArray(w?.wanted) ? w.wanted : []).map((x) => ({ what: x.what, fine: x.fine, jail: x.jail, at: x.at })); await this.hook('record', id, o); o.near = !!q && dist(p, q) < CHARGE.r;
       o.cars = (await this.db.q('SELECT id, type, color, impounded FROM cars WHERE citizen_id = $1 ORDER BY id LIMIT 20', [id])).map((x) => ({ plate: plateOf(x.id), type: x.type, color: x.color, towed: x.impounded }));

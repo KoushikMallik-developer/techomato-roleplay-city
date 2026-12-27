@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { still as city, run, enter, put, atPlot, bad, Client } from './helpers.js';
-import { plotInfo, plotAt, PLACES } from '../shared/city.js';
+import { plotInfo, plotAt, PLACES, LAND, toWorld } from '../shared/city.js';
 import { iceFor } from '../server/systems/voice.js';
 
 const pair = async (c, a, b) => { const asks = b.wait((m) => m.t === 'me' && m.asks === 1); a.send({ t: 'friend', id: b.id }); await asks; await b.ask({ t: 'friend', id: a.id }, (m) => m.t === 'phone' && m.friends[0]?.state === 'ok'); };
@@ -19,7 +19,7 @@ test('shared homes: a key opens a locked door, building needs the owner\'s word,
   const c = await city(), a = await enter(c, 'owner', 'Omar Own'), b = await enter(c, 'mate', 'Mina Mate'), x = await enter(c, 'stranger', 'Sven Strange'), pa = atPlot(c, a), i = plotInfo(pa.plot);
   await a.ask({ t: 'blueprint', id: 'cottage' }, 'pieces'); const seen = (k) => k.wait((m) => m.t === 'plotInfo' && m.lock); const w = [a, b, x].map(seen); a.send({ t: 'lock', on: true }); assert.deepEqual((await Promise.all(w)).map((m) => m.locked), [false, true, true], 'the owner still gets in');
   await b.ask({ t: 'plots', ids: [pa.plot] }, 'plot'); // walking through the closed door: local z 5 is the front wall, the door is at x -1
-  const f = i.rot === 2 ? -1 : 1, at = (u, v) => ({ x: i.x + f * u, z: i.z + f * v }), step = async (k, from, to) => { const p = c.game.players.get(k.id); Object.assign(p, from, { y: 0.27, budget: 9 }); k.send({ t: 'mv', ...to, y: 0.27, h: 0, a: 'walk', sp: 2 }); await new Promise((r) => setTimeout(r, 40)); return Math.hypot(p.x - to.x, p.z - to.z) < 0.01; };
+  const at = (u, v) => { const [x, z] = toWorld(i, u, v); return { x, z }; }, step = async (k, from, to) => { const p = c.game.players.get(k.id); const y = i.y + LAND + 0.15; Object.assign(p, from, { y, budget: 9 }); k.send({ t: 'mv', ...to, y, h: 0, a: 'walk', sp: 2 }); await new Promise((r) => setTimeout(r, 40)); return Math.hypot(p.x - to.x, p.z - to.z) < 0.01; };
   assert.equal(await step(b, at(-1, 5.6), at(-1, 4.4)), false, 'closed for a stranger'); assert.equal(await step(a, at(-1, 5.6), at(-1, 4.4)), true);
   assert.match((await a.ask({ t: 'homeKey', id: b.id, on: true }, bad)).text, /friends/); await pair(c, a, b); const key = b.wait((m) => m.t === 'me' && m.homes.length === 1); a.send({ t: 'homeKey', id: b.id, on: true }); await key; assert.equal(await step(b, at(-1, 5.6), at(-1, 4.4)), true);
   put(c, b, i.x, i.z); const plant = { t: 'place', plot: pa.plot, list: [{ t: 'plant_floor_02', x: -3, z: 9, l: 0, r: 0 }] }; await b.ask(plant, bad); const can = b.wait((m) => m.t === 'me' && m.homes[0]?.build); a.send({ t: 'homeKey', id: b.id, on: true, build: true }); await can; const cash = c.game.players.get(b.id).money, r = await b.ask(plant, 'pieces'); assert.equal(r.plot, pa.plot); assert.equal(c.game.players.get(b.id).money, cash - 70, 'who builds pays'); assert.match((await b.ask({ t: 'sell', plot: pa.plot, id: r.added[0].id }, bad)).text, /owner/);

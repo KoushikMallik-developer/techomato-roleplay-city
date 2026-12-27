@@ -5,6 +5,9 @@ import * as THREE from 'three';
 import { Materials } from '../client/src/engine/materials.js';
 import { fakeCanvas } from './visual/fakegl.js';
 
+// some surfaces paint their own picture on a canvas; what is on it does not matter here
+const paper = () => new Proxy({}, { get: (o, k) => (k in o ? o[k] : k === 'measureText' ? () => ({ width: 10 }) : k === 'getImageData' || k === 'createImageData' ? (a, b, w = a, h = b) => ({ data: new Uint8ClampedArray(w * h * 4), width: w, height: h }) : /^create/.test(k) ? () => ({ addColorStop() {} }) : () => {}), set: (o, k, v) => ((o[k] = v), true) });
+globalThis.document ??= { createElement: () => { const c = { width: 4, height: 4 }, x = paper(); c.getContext = () => x; return c; } };
 const picture = () => { const t = new THREE.DataTexture(new Uint8Array(4), 1, 1); t.needsUpdate = true; return t; };
 for (const plain of [false, true]) test(`every surface stays within 16 pictures, ${plain ? 'low' : 'medium and high'} quality, with every lamp on at night`, () => {
   const { canvas, context, count } = fakeCanvas(64, 64), r = new THREE.WebGLRenderer({ canvas, context }), scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(60, 1, 0.1, 100); cam.position.z = 5; r.shadowMap.enabled = !plain;

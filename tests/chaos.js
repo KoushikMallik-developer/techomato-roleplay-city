@@ -4,7 +4,7 @@ import { PARKINGS, parkInfo, placeOf } from '../shared/parking.js';
 import { city } from './helpers.js';
 import { books, mirror } from './books.js';
 import { ACTION_NAMES } from '../server/game.js';
-import { PLACES, STOPS, plotInfo, blockPlan } from '../shared/city.js';
+import { PLACES, STOPS, MARKET, plotInfo, landY } from '../shared/city.js';
 import { GOODS } from '../shared/goods.js';
 import { CARS, LOOKS, ITEM } from '../shared/catalog.js';
 import { DEPTS } from '../shared/jobs.js';
@@ -17,11 +17,11 @@ export class Mute { // a connection that only listens
   send(s) { this.n++; if (s.startsWith('{"t":"s"')) return; const m = JSON.parse(s); this.last[m.t] = m; if (m.t === 'toast' && m.kind === 'bad') this.no = m.text; }
   close(code) { this.readyState = 3; this.code = code; }
 }
-const TILLS = blockPlan(-1, -1).buildings.filter((b) => b.room === 'shop').map((b) => ({ x: b.x + b.inside.spots.duty[0], z: b.z + b.inside.spots.duty[1] }));
+const TILLS = MARKET.map((m) => m.front);
 const SPOTS = [...Object.values(PLACES).flatMap((p) => Object.values(p || {}).filter((q) => q && Number.isFinite(q.x) && Number.isFinite(q.z)).concat(Number.isFinite(p?.x) ? [p] : [])), ...TILLS, ...TILLS, HOTEL.door, HOTEL.desk, STOPS[0].wait, STOPS[9].wait];
 const JUNK = [undefined, null, 0, -1, 1, 2, 3, 0.5, 1e9, -1e9, 1e308, 2 ** 53, 2 ** 31, NaN, '', 'x', '1', '__proto__', 'constructor', 'toString', [], ['police'], [1, 2], {}, { length: 3 }, true, false, 'a'.repeat(5000), '\u0000', '\u202e\u200b', '💥', "'; DROP TABLE citizens; --", '%', '<img src=x onerror=1>'];
 
-const goTo0 = (p, q) => { if (!p || p.in || p.car || !q) return {}; p.x = q.x; p.z = q.z; p.y = 0; p.h = 0; p.sp = 0; return {}; };
+const goTo0 = (p, q) => { if (!p || p.in || p.car || !q) return {}; p.x = q.x; p.z = q.z; p.y = landY(q.x, q.z); p.h = 0; p.sp = 0; return {}; };
 export async function chaos({ seed = 1, players = 24, rounds = 400, silly = 0.25, say = () => {}, db } = {}) {
   const R = dice(seed), real = Math.random, clock = Date.now, pick = (a) => a[Math.floor(R() * a.length)], int = (a, b) => a + Math.floor(R() * (b - a + 1)), faults = []; let ahead = 0; Math.random = R; Date.now = () => clock() + ahead;
   const c = await city({ db, strict: true, game: { run: false }, log: (...a) => { faults.push(a.map((x) => (x instanceof Error ? x.stack.split('\n').slice(0, 4).join(' | ') : String(x))).join(' ')); } }), g = c.game, went = {}, why = {}; const act = g.act; g.act = async function (p, m) { try { await act.call(g, p, m); went[m.t] = (went[m.t] || 0) + 1; } catch (e) { const k = `${m.t}: ${String(e.message).slice(0, 60)}`; why[k] = (why[k] || 0) + 1; throw e; } };
@@ -34,7 +34,7 @@ export async function chaos({ seed = 1, players = 24, rounds = 400, silly = 0.25
     await g.setMayor(ids[3], Date.now() + 9e8, 'elected'); for (const [i, r] of ['mod', 'senior', 'chief', 'smod'].entries()) { await c.db.q('UPDATE citizens SET role = $2 WHERE id = $1', [ids[4 + i], r]); on(ids[4 + i]).role = r; } for (const [k, id] of ids.filter((i) => on(i).trade).slice(0, 4).entries()) { goTo0(on(id), TILLS[k]); await g.handle(on(id), { t: 'rent', id: k, days: 3, kind: ['food', 'clothes', 'repair', 'furniture'][k] }); }
     for (let k = 0; k < ids.length; k += 2) { const a = ids[k], b = ids[k + 1]; if (b) { await g.handle(on(a), { t: 'friend', id: b }); await g.handle(on(b), { t: 'friend', id: a }); } }
     const other = (p) => pick(ids.filter((i) => i !== p.id)), good = () => pick(Object.keys(GOODS)), home = (p) => (p.plots.size && R() < 0.8 ? pick([...p.plots]) : pick([0, 1, 5, FLAT0, FLAT0 + 1, FLAT0 + 5]));
-    const goTo = goTo0; void ((p, q) => { if (p.in || p.car || !q) return; p.x = q.x; p.z = q.z; p.y = 0; p.h = 0; p.sp = 0; });
+    const goTo = goTo0; void ((p, q) => { if (p.in || p.car || !q) return; p.x = q.x; p.z = q.z; p.y = landY(q.x, q.z); p.h = 0; p.sp = 0; });
     const piece = () => { const t = pick(Object.keys(ITEM)), i = ITEM[t]; return { t, x: int(-11, 11) + (R() < 0.3 ? 0.5 : 0), z: int(-16, 16) + (R() < 0.3 ? 0.5 : 0), l: R() < 0.8 ? 0 : 1, r: int(0, i.kind === 'wall' ? 1 : 3), c: int(0, 9), w: int(1, 4), d: int(1, 4) }; };
     // what a sensible message of each kind looks like. The rest is guessed from the names of the fields
     const good_ = {
