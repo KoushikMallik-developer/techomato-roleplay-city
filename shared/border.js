@@ -42,32 +42,36 @@ const OFF = 9.5, STEP = 6, H = 2.7, O = {};
 // a place beyond the fence where the net has been cut or a stream runs under it: near which post, how far along the track, its name
 const HOLES = [[306, 700, 'Dry Creek Gap'], [307, 420, 'Goat Path'], [308, 640, 'Fallen Pine'], [308, 1620, 'Eagle Rock'], [309, 1500, 'Fog Pass'], [309, 3300, 'Old Quarry Gap'], [310, 560, 'Fern Hollow'], [311, 1500, 'Last Ridge']];
 const COVES = [[-4230, 3238, 'Far West Cove'], [-2730, 3334, 'Runway Beach'], [-1530, 3298, 'Shell Cove'], [2718, 1402, 'Reed Landing'], [3486, 142, 'Swan Cove'], [3546, -1790, 'Cape Landing'], [3750, -2930, 'Lighthouse Rocks'], [4086, -3338, 'Far North Cove']];
-let F = null;
+let F = null; // heights are only looked up for what is near: the ground of a square takes a moment to work out
 function build() {
-  if (F) return F; F = { cells: new Map(), spots: [], landings: COVES.map(([x, z, name], i) => ({ id: `l${i + 1}`, name, kind: 'coast', x, z, y: groundAt(x, z), h: 0 })), signs: [] }; const track = ROADS.filter((r) => r.name === 'Border Track').sort((a, b) => a.id - b.id), first = track[0].id;
+  if (F) return F; F = { cells: new Map(), spots: [], landings: COVES.map(([x, z, name], i) => ({ id: `l${i + 1}`, name, kind: 'coast', x, z, h: 0 })), signs: [] }; const track = ROADS.filter((r) => r.name === 'Border Track').sort((a, b) => a.id - b.id), first = track[0].id;
   const put = (o) => { const k = `${Math.round(o.x / AREA)},${Math.round(o.z / AREA)}`; if (!F.cells.has(k)) F.cells.set(k, []); F.cells.get(k).push(o); };
   const posts = Object.values(SITES).filter((s) => POSTS[s.id]), holes = HOLES.map(([id, s, name]) => ({ id: id - 306 + first, s, name })); let far = 0, n = 0;
   for (const r of track) {
     const cnt = Math.round(r.len / STEP), pts = []; for (let i = 0; i <= cnt; i++) { along(r, (r.len * i) / cnt, O); pts.push([O.x + O.dz * OFF, O.z - O.dx * OFF, Math.atan2(O.dx, O.dz), (r.len * i) / cnt, O.x, O.z]); }
-    for (const g of posts) { let b = null; for (const p of pts) { const d = Math.hypot(p[4] - g.x, p[5] - g.z); if (d < 34 && (!b || d < b.d)) b = { d, p }; } if (b) { g.way = { x: b.p[0], z: b.p[1], y: groundAt(b.p[0], b.p[1]), h: b.p[2] - Math.PI / 2 }; } }
+    for (const g of posts) { let b = null; for (const p of pts) { const d = Math.hypot(p[4] - g.x, p[5] - g.z); if (d < 34 && (!b || d < b.d)) b = { d, p }; } if (b) { g.way = { x: b.p[0], z: b.p[1], h: b.p[2] - Math.PI / 2 }; } }
     for (let i = 0; i < cnt; i++) {
       const [ax, az, , s] = pts[i], [bx, bz] = pts[i + 1], x = (ax + bx) / 2, z = (az + bz) / 2, w = Math.hypot(bx - ax, bz - az); far += STEP; if (w < 1.2 || w > 14) continue;
       const own = (r) => r.name === 'Border Track', q = roadNear(x, z, 30, own), e = roadNear(x, z, 30, (r) => !own(r)); if ((q && q.d < OFF - 2.5) || (e && e.d < e.r.half + e.r.walk + w / 2 + 1)) continue; if (waterLevel(x, z) !== null || riverAt(x, z)?.d < 3) continue; if (posts.some((g) => g.way && Math.hypot(g.way.x - x, g.way.z - z) < 4.4)) continue;
-      const hole = holes.find((e) => e.id === r.id && Math.abs(e.s - s - STEP / 2) < STEP / 2); const y0 = groundAt(ax, az), y1 = groundAt(bx, bz); if (hole) { const h = Math.atan2(x - pts[i][4], z - pts[i][5]), X = x + Math.sin(h) * 26, Z = z + Math.cos(h) * 26; F.landings.push({ id: `l${F.landings.length + 1}`, name: hole.name, kind: 'hill', x: X, z: Z, y: groundAt(X, Z), h, gap: { x, z } }); continue; }
-      const o = { t: 'net', x, z, h: Math.atan2(-(bz - az), bx - ax), w, y0, y1, n }; if (n % 75 === 37) { o.id = `f${F.spots.length + 1}`; o.kind = 'fence'; } else if (n % 15 === 7) { o.t = 'lamp'; if (n % 90 === 67) { o.id = `f${F.spots.length + 1}`; o.kind = 'lamp'; } } else if (n % 15 === 0) o.sign = true; n++;
+      const hole = holes.find((e) => e.id === r.id && Math.abs(e.s - s - STEP / 2) < STEP / 2); if (hole) { const h = Math.atan2(x - pts[i][4], z - pts[i][5]), X = x + Math.sin(h) * 26, Z = z + Math.cos(h) * 26; F.landings.push({ id: `l${F.landings.length + 1}`, name: hole.name, kind: 'hill', x: X, z: Z, h, gap: { x, z } }); continue; }
+      const o = { t: 'net', x, z, h: Math.atan2(-(bz - az), bx - ax), w, n, ends: [ax, az, bx, bz] }; if (n % 75 === 37) { o.id = `f${F.spots.length + 1}`; o.kind = 'fence'; } else if (n % 15 === 7) { o.t = 'lamp'; if (n % 90 === 67) { o.id = `f${F.spots.length + 1}`; o.kind = 'lamp'; } } else if (n % 15 === 0) o.sign = true; n++;
       // where somebody stands to mend it: on the side of the track
-      if (o.id) { const h = Math.atan2(pts[i][4] - x, pts[i][5] - z), X = x + Math.sin(h) * 1.6, Z = z + Math.cos(h) * 1.6; F.spots.push(Object.assign(o, { at: { x: X, z: Z, y: groundAt(X, Z), h: h + Math.PI } })); } put(o);
+      if (o.id) { const h = Math.atan2(pts[i][4] - x, pts[i][5] - z), X = x + Math.sin(h) * 1.6, Z = z + Math.cos(h) * 1.6; F.spots.push(Object.assign(o, { at: { x: X, z: Z, h: h + Math.PI } })); } put(o);
     }
   }
   return F;
 }
-export const fenceIn = (i, j) => build().cells.get(`${i},${j}`) || [];
+const high = (o) => { o.y ??= groundAt(o.x, o.z); return o; };
+export function fenceIn(i, j) { const l = build().cells.get(`${i},${j}`) || []; for (const o of l) if (o.y0 === undefined) { o.y0 = groundAt(o.ends[0], o.ends[1]); o.y1 = groundAt(o.ends[2], o.ends[3]); } return l; }
 // places where a piece of the fence or a lamp can be broken and mended. broken goes through setFence()
-export const fenceSpots = () => build().spots.map((o) => ({ id: o.id, kind: o.kind, ...o.at, broken: !!o.broken }));
-export const landings = () => build().landings;
+export const fenceSpots = () => build().spots.map((o) => ({ id: o.id, kind: o.kind, ...high(o.at), broken: !!o.broken }));
+export const landings = () => build().landings.map(high);
+// the ones in one square, and the ways through the fence there
+export const landingsIn = (i, j) => build().landings.filter((p) => Math.round(p.x / AREA) === i && Math.round(p.z / AREA) === j).map(high);
+export const waysIn = (i, j) => borderPosts().filter((p) => p.way && Math.round(p.way.x / AREA) === i && Math.round(p.way.z / AREA) === j).map((p) => high(p.way));
 const told = new Set(); export const onFence = (f) => { told.add(f); return () => told.delete(f); };
 export function setFence(id, broken) { const o = build().spots.find((q) => q.id === id); if (!o || !!o.broken === !!broken) return !!o; o.broken = !!broken; if (o.box) o.box.gone = o.kind === 'fence' && o.broken; for (const f of told) f(Math.round(o.x / AREA), Math.round(o.z / AREA), o); return true; }
 // what stops people and cars. A box for each piece, a little longer than the piece so that no gap stays between two
 export const fenceSolid = (i, j) => fenceIn(i, j).map((o) => { const b = { x: o.x, z: o.z, h: o.h, W: o.w + 0.3, L: 0.16, y0: Math.min(o.y0, o.y1) - 1, y1: Math.max(o.y0, o.y1) + H }; if (o.id) { b.gone = o.kind === 'fence' && !!o.broken; o.box = b; } return b; });
-build.H = H; export const FENCE_H = H;
+export const FENCE_H = H;
 export function borderPosts() { build(); return Object.values(SITES).filter((s) => POSTS[s.id]); }

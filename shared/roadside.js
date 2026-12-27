@@ -3,6 +3,7 @@
 import { AREA, SITES, LAND, PLOTS, near, along, surface, hash2, toWorld, padAt, districtAt, groundAt, landUse, roadNear, riverAt } from './world.js';
 import { noise } from './terrain.js';
 import { lanesOf } from './lanes.js';
+import { FUEL } from './lots.js';
 import { feetIn, clearOf } from './gates.js';
 import { parkIn, parkAt } from './parks.js';
 
@@ -22,7 +23,7 @@ export function roadside(i, j) {
   const key = i * 4096 + j; let o = done.get(key); if (o) return o; if (done.size > 900) done.clear(); o = { trees: [], lamps: [], poles: [], signs: [], signals: [], things: [], solid: [] }; done.set(key, o); const at = near(i, j), post = (x, z, y, r, h, low) => o.solid.push({ x, z, h: 0, W: r * 2, L: r * 2, y0: y - 0.5, y1: y + h, low });
   // trees stand where two lots meet, close to the kerb, so gates and drives stay free
   for (const p of [...at.plots, ...at.houses, ...at.shops]) {
-    const shop = p.t === 'shop', r = hash2(Math.round(p.x), Math.round(p.z), 401); if (shop ? r > 0.72 : r > 0.8) continue; const xs = shop && p.w > 27 ? [-p.w / 2 + 0.4, 0.4 + p.w * 0.02 + 5.2] : [-p.w / 2 + 0.4];
+    if (FUEL.has(p.id) && p.t === 'shop') continue; const shop = p.t === 'shop', r = hash2(Math.round(p.x), Math.round(p.z), 401); if (shop ? r > 0.72 : r > 0.8) continue; const xs = shop && p.w > 27 ? [-p.w / 2 + 0.4, 0.4 + p.w * 0.02 + 5.2] : [-p.w / 2 + 0.4];
     for (const u of xs) for (const reach of [3.1, 2.25, 1.85, 1.5]) { const [x, z] = toWorld(p, u, p.d / 2 + reach), y = on(x, z, 'pave'); if (y === null) continue; const [fx, fz] = toWorld(p, u, p.d / 2 + reach + 1.15); if (on(fx, fz, 'road') === null && reach > 1.6) continue; const q = hash2(Math.round(x * 3), Math.round(z * 3), 402); o.trees.push({ x, y, z, s: shop ? 0.85 + q * 0.35 : 1 + q * 0.6, k: q < (shop ? 0.35 : 0.7) ? 0 : 1, pit: shop, road: p.road }); post(x, z, y, 0.2, 4); break; }
     if (!shop && r < 0.5 && p.t === 'house') { const u = r < 0.25 ? 1 : -1, [x, z] = toWorld(p, u * (p.w / 2 - 2.4), -p.d / 2 + 3 + r * 6); o.trees.push({ x, y: p.y + LAND, z, s: 1.1 + r * 1.2, k: r < 0.3 ? 0 : 1 }); post(x, z, p.y, 0.25, 4); }
   }
@@ -37,6 +38,8 @@ export function roadside(i, j) {
   // the trees and lamps of the parks
   const park = parkIn(i, j); for (const l of ['trees', 'lamps', 'solid']) o[l].push(...park[l]);
   // the gateways of the districts, and nothing right beside their feet
+  // no hydrant, bin or bench in the trunk of a tree or against a pole
+  const shut = new Set(o.things.filter((p) => [o.trees, o.lamps, o.poles].some((l) => l.some((q) => Math.hypot(q.x - p.x, q.z - p.z) < 1.4))).map((p) => `${p.x} ${p.z}`)); if (shut.size) for (const l of ['things', 'solid']) o[l] = o[l].filter((p) => !shut.has(`${p.x} ${p.z}`));
   const clear = clearOf(i, j); for (const l of ['trees', 'lamps', 'poles', 'things', 'solid']) o[l] = o[l].filter((p) => clear(p)); o.feet = feetIn(i, j); for (const f of o.feet) o.solid.push({ x: f.x, z: f.z, h: f.h, W: 1, L: 1, y0: f.y - 0.5, y1: f.y + 8 });
   return o;
 }

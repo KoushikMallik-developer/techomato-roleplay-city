@@ -4,7 +4,7 @@ import { lanesOf } from '../../../shared/lanes.js';
 import { near, along, surface, hash2, LAND, AREA } from '../../../shared/world.js';
 
 const CELL = { crack: 0, tar: 1, dark: 2, pale: 3, cover: 4, drain: 5, oil: 6, skid: 7, leaves: 8, drift: 9, gum: 10, foot: 11, wet: 12, plate: 13, litter: 14, worn: 15, bike: 16, ahead: 17, right: 18, left: 19, trench: 20, mend: 21, chalk: 22, slow: 23 }, S = {}, O = {};
-const uvOf = (n, turn = 0) => { const u = (n % 4) / 4 + 0.003, v = 1 - (Math.floor(n / 4) + 1) / 6 + 0.002, w = 0.244, t = 1 / 6 - 0.004, q = [[u, v], [u + w, v], [u + w, v + t], [u, v + t]]; return turn ? [...q.slice(turn), ...q.slice(0, turn)] : q; };
+export const uvOf = (n, turn = 0) => { const u = (n % 4) / 4 + 0.003, v = 1 - (Math.floor(n / 4) + 1) / 6 + 0.002, w = 0.244, t = 1 / 6 - 0.004, q = [[u, v], [u + w, v], [u + w, v + t], [u, v + t]]; return turn ? [...q.slice(turn), ...q.slice(0, turn)] : q; };
 const UV = Object.fromEntries(Object.entries(CELL).map(([k, n]) => [k, [0, 1, 2, 3].map((t) => uvOf(n, t))]));
 export function* decals(k, i, j, side, lite) {
   k.at(0, 0, 0); const at = near(i, j), half = AREA / 2, seen = new Set(); let n = 0;

@@ -22,6 +22,7 @@ Object.defineProperty(THREE.Texture.prototype,'isDataTexture',{get(){return !thi
 // the game's own loader (engine/load.js) asks for the bare picture
 THREE.ImageLoader.prototype.load=function(url,ok,_,err){const f=url.startsWith('/assets')?new URL('../../public'+url,import.meta.url).pathname:url;decode(fs.readFileSync(f)).then(ok,(e)=>err?err(e):console.error(e))};
 THREE.TextureLoader.prototype.load=function(url,ok,_,err){const t=new THREE.Texture();(async()=>{const d=await decode(fs.readFileSync(url));t.image=d;t.flipY=true;t.needsUpdate=true;ok?.(t)})().catch(e=>err?err(e):console.error(e));return t};
+import { Pictures } from '../../client/src/engine/load.js'; Pictures.prototype.load = THREE.TextureLoader.prototype.load;
 export {THREE,fs,sharp};
 
 // the picture without its ground, for the windows of the game. fit: as large as the frame allows, measured on the thing itself and not on its shadow

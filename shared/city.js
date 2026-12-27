@@ -8,6 +8,7 @@ import { GANGS, GARAGE } from './gangs.js';
 import { ROOMS, roomShape } from './rooms.js';
 import { roadside as bySide } from './roadside.js';
 import { avoid } from './gates.js';
+import { guardSolid } from './guards.js';
 import { POSTS, TOWER, borderPosts as postSites, fenceSolid } from './border.js';
 import { kindOf, houseOf, lotShape, carpark, pumps } from './lots.js';
 import { dress } from './dressing.js';
@@ -103,7 +104,7 @@ export const SPAWN = { ...at('hotel', -4, 27, Math.PI) };
 
 /* ---------- the border ---------- */
 // the posts of the army: where one stands on the tower, the way through the fence in front of it (null where there is none), and what is inside the hut
-PLACES.borderPosts = postSites().map(({ id, x, z, h, way }) => { const kind = POSTS[id][1], T = TOWER[kind], hut = spots(id, 'borderhut'), t = at(id, T.x, T.z, 0); return { id, name: SITE_NAMES[id], kind, ...at(id, 0, 6), site: id, tower: { ...t, y: t.y + T.top }, gate: way ? { ...way } : null, entry: at(id, 0, SITES[id].d / 2 - 0.6), ...hut, garage: [at(id, 6.4, kind === 'hill' ? 0.6 : 0.4, Math.PI / 2)] }; });
+PLACES.borderPosts = postSites().map(({ id, x, z, h, way }) => { const kind = POSTS[id][1], T = TOWER[kind], hut = spots(id, 'borderhut'), t = at(id, T.x, T.z, 0); return { id, name: SITE_NAMES[id], kind, ...at(id, 0, 6), site: id, tower: { ...t, y: t.y + T.top }, gate: way ? { ...way, get y() { return W.groundAt(way.x, way.z); } } : null, entry: at(id, 0, SITES[id].d / 2 - 0.6), ...hut, garage: [at(id, 6.4, kind === 'hill' ? 0.6 : 0.4, Math.PI / 2)] }; });
 export { fenceSpots, setFence, onFence, landings } from './border.js';
 
 /* ---------- cash machines: in the street beside car parks in every district, and inside some public places ---------- */
@@ -193,7 +194,7 @@ export function blockPlan(i, j) {
   const lot = (p, kind) => { for (const [x0, z0, x1, z1, top, low = 0, small] of lotShape(p, kind)) q.solid.push(boxAt(p, { x0, z0, x1, z1, y0: low ? LAND + low : -0.5, y1: LAND + top, low: !!small })); };
   for (const p of near.shops) lot(p, shopKind(p)); for (const p of near.houses) lot(p, houseKind(p));
   for (const p of near.plots) { if (W.hasHouse(p)) lot(p, houseKind(p)); else for (const b of FENCE) q.solid.push(boxAt(p, b)); }
-  for (const b of W.bridgeWalls(i, j)) q.solid.push(sized(b)); for (const b of fenceSolid(i, j)) q.solid.push(sized(b));
+  for (const b of W.bridgeWalls(i, j)) q.solid.push(sized(b)); for (const b of fenceSolid(i, j)) q.solid.push(sized(b)); for (const b of guardSolid(i, j)) q.solid.push(sized(b));
   // gardens, cafe tables, benches: what makes it look lived in
   const more = dress(i, j, roadside(i, j), landY, (p) => (p.t === 'shop' ? shopKind(p) : houseKind(p))); q.dress = more.put; for (const b of more.solid) q.solid.push(sized(b));
   plans.set(key, q); return q;

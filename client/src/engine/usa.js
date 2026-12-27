@@ -3,11 +3,12 @@
 // Every function draws one lot of p.w x p.d metres: x across, z towards the street, y = 0 on the lot. v(n) is a fixed random number of this lot.
 import * as THREE from 'three';
 import { LAND } from '../../../shared/world.js';
-import { pick, lotV, carpark, BAY, LANE, shopsBelow, pumps } from '../../../shared/lots.js';
+import { pick, lotV, carpark, BAY, LANE, shopsBelow } from '../../../shared/lots.js';
 import { shopsOf, TRADES } from '../../../shared/dressing.js';
 import { shopPane, DARK, CREAM, STONE, M4, strip, pane, frame, doors, cornice, parapet, awning, shopfront, roof, mast, wallLamp, downpipe, bush, balcony, roundLow } from './facade.js';
 import { FACADES, letters } from './materials.js';
 import { adorn } from './murals.js';
+import { fuel } from './fuel.js';
 
 export const LAWN = '#c3c9ab';
 const low = roundLow(), R = () => new THREE.Matrix4(), X = 1.5708;
@@ -31,6 +32,13 @@ function lobby(k, p, w, z, h, seed, { pier = 'ashlar', color = '#d9d2c2', fr = '
   for (let i = 0; i < n; i++) { const a = -w / 2 + i * st + pw / 2, c = a + st - pw, t = h - 0.95; if (i === dn) { doors(k, { x: p.x, z: p.z }, (a + c) / 2, z - 0.42, Math.min(2.6, c - a - 0.3), 2.7, fr); pane(k, a, c, 2.85, t, z - 0.45, 0.1, 0.9, 0.7, 1, 1); frame(k, a, c, 2.85, t, z - 0.4, fr, { bars: 1 }); const f = Math.min(2.6, c - a - 0.3) / 2, m = (a + c) / 2; pane(k, a, m - f - 0.1, 0, 2.85, z - 0.45, 0, 0.3, 0.05, 0.8, 1); pane(k, m + f + 0.1, c, 0, 2.85, z - 0.45, 0.7, 1, 0.05, 0.8, 1); if (canopy) { k.box('metal', m, 3, z + 0.9, c - a + 0.8, 0.22, 2.4, canopy); k.box('glow', m, 2.97, z + 0.9, c - a - 0.4, 0.04, 1.6, '#fff0d0', 't'); } }
     else { shopPane(k, a, c, 0.55, t, z - 0.45, a - 0.2, c - a + 0.4, h - 0.7, pick(LOBBY, ((seed * 0.137 + (i < dn ? 0 : 0.5)) % 1))); frame(k, a, c, 0.55, t, z - 0.4, fr, { bars: 2, rails: [0.72] }); k.box('wall_stone', (a + c) / 2, 0, z - 0.35, c - a, 0.55, 0.4, '#6d675e', 'nb'); } }
   if (name) sign(k, name, 0, h - 0.5, z + 0.13, Math.min(w * 0.5, name.length * 0.52), 0.55, '#c9a24a');
+}
+// tall windows between piers along the sides and the back of a street level, so that no block shows a blank wall at eye height
+function flanks(k, p, w, d, zm, h, seed, { pier = 'ashlar', color = '#d9d2c2', fr = '#2a2d31', sill = 0.75, back = true } = {}) {
+  for (const [q, len, off] of [[X, d, w / 2], [-X, d, w / 2], ...(back ? [[Math.PI, w, d / 2]] : [])]) { k.at(p.x, LAND, p.z + zm, q); const n = Math.max(2, Math.round((len - 1) / 4.4)), st = (len - 1) / n, t = h - 1.05, kind = pick(LOBBY, (seed * 0.31 + q + 4) % 1), night = k.lite ? 1 : 2;
+    for (let i = 0; i < n; i++) { const a = -(len - 1) / 2 + i * st + 0.5, c = a + st - 1; shopPane(k, a, c, sill, t, off + 0.02, a - 0.2, c - a + 0.4, h - 0.7, (i + seed) % 5 === 3 ? pick(LOBBY, ((seed + i) * 0.37) % 1) : kind); frame(k, a, c, sill, t, off + 0.05, fr, { bars: night, rails: [0.72] }); k.box('wall_stone', (a + c) / 2, sill - 0.16, off + 0.08, c - a + 0.2, 0.16, 0.2, '#8d867a', 'n'); }
+    if (!k.lite) for (let i = 0; i <= n; i++) k.box(pier, -(len - 1) / 2 + i * st, 0, off + 0.06, 0.62, h, 0.14, color, 'tbn'); }
+  k.at(p.x, LAND, p.z);
 }
 // raised letters in the plane z, w x h at most, their middle at (x, y). ry = Math.PI: to be read from behind
 function sign(k, text, x, y, z, w, h, fg = '#f5efe0', bg = null, ry = 0) { const l = letters(text), H = Math.min(h, w / l.ratio), W = H * l.ratio, f = ry ? -1 : 1; k.quad('letters', [x - (f * W) / 2, y - H / 2, z], [x + (f * W) / 2, y - H / 2, z], [x + (f * W) / 2, y + H / 2, z], [x - (f * W) / 2, y + H / 2, z], fg, [[l.u0, l.v0], [l.u1, l.v0], [l.u1, l.v1], [l.u0, l.v1]]); }
@@ -58,7 +66,7 @@ export const USA = {
   // an old stone or brick tower that gets narrower towards the top
   setback(k, p, v) {
     pave(k, p); const W = p.w - 0.3, D = p.d - 1.2, brick = v(1) < 0.4, mat = brick ? 'f_tan' : 'f_stone', c = pick(brick ? TINT.tan : TINT.stone, v(2)), fh = FACADES[mat].floor, seed = Math.floor(v(3) * 900), n1 = 5 + Math.floor(v(4) * 5), n2 = 3 + Math.floor(v(5) * 6), n3 = 2 + Math.floor(v(6) * 4), z = D / 2 - 0.1, S = brick ? '#e6dfcf' : c, m = brick ? 'ashlar' : 'ashlar';
-    const h0 = 5.4; k.box(m, 0, 0, -0.35, W, h0, D - 0.9, S, 'tb'); lobby(k, p, W, z, h0, seed, { color: S, canopy: v(7) < 0.6 ? '#3a3227' : null, name: pick(TOWERN, v(8)) }); k.box(m, 0, h0, 0, W + 0.5, 0.45, D + 0.3, S); let y = h0 + 0.45;
+    const h0 = 5.4; k.box(m, 0, 0, -0.35, W, h0, D - 0.9, S, 'tb'); lobby(k, p, W, z, h0, seed, { color: S, canopy: v(7) < 0.6 ? '#3a3227' : null, name: pick(TOWERN, v(8)) }); flanks(k, p, W, D - 0.9, -0.35, h0, seed, { color: S }); k.box(m, 0, h0, 0, W + 0.5, 0.45, D + 0.3, S); let y = h0 + 0.45;
     const f1 = walls(k, mat, 0, 0, W, D - 0.2, y, n1, c, seed); piers(k, W, D - 0.2, y, f1, c, mat, 4); k.box(m, 0, f1, 0, W + 0.5, 0.5, D + 0.3, S); top(k, p, 0, 0, W, D - 0.2, f1 + 0.5, v, { wall: m, color: S, busy: false });
     const w2 = W * 0.76, d2 = D * 0.74, f2 = walls(k, mat, 0, -D * 0.04, w2, d2, f1 + 0.5, n2, c, seed + 20); k.at(p.x, LAND, p.z - D * 0.04); piers(k, w2, d2, f1 + 0.5, f2, c, mat, 3); k.box(m, 0, f2, 0, w2 + 0.4, 0.45, d2 + 0.4, S); k.at(p.x, LAND, p.z); top(k, p, 0, -D * 0.04, w2, d2, f2 + 0.45, v, { wall: m, color: S, busy: false });
     const w3 = W * 0.5, d3 = D * 0.5, f3 = walls(k, mat, 0, -D * 0.04, w3, d3, f2 + 0.45, n3, c, seed + 40); k.at(p.x, LAND, p.z - D * 0.04); k.box(m, 0, f3, 0, w3 + 0.5, 0.6, d3 + 0.5, S); if (v(9) < 0.5) { k.geo('metal', new THREE.CylinderGeometry(0.4, Math.min(w3, d3) * 0.68, 5.5, 4, 1).rotateY(Math.PI / 4), '#6f8f80', M4(0, f3 + 3.3, 0)); mast(k, 0, f3 + 6, 0, 7); } else { k.box(mat === 'f_tan' ? 'wall_brick_white' : 'ashlar', 0, f3 + 0.6, 0, w3 * 0.7, 3.4, d3 * 0.7, c, 'b'); k.box(m, 0, f3 + 4, 0, w3 * 0.76, 0.4, d3 * 0.76, S); mast(k, w3 * 0.2, f3 + 4.4, 0, 5); } k.at(p.x, LAND, p.z); return f3 + 5;
@@ -75,13 +83,13 @@ export const USA = {
   },
   // an office block of the sixties: concrete grid or bands of windows
   office(k, p, v) {
-    pave(k, p); const mat = v(1) < 0.55 ? 'f_precast' : 'f_ribbon', c = pick(['#f0ebe0', '#d9d3c6', '#e8e6e0', '#cfc6b6'], v(2)), W = p.w - 1, D = p.d - 2, n = 6 + Math.floor(v(4) * 8), h0 = 5, seed = Math.floor(v(3) * 900), z = D / 2; k.box('wall_concrete', 0, 0, -0.4, W - 1, h0, D - 1.2, c, 'tb'); lobby(k, p, W - 0.8, z - 0.1, h0, seed, { pier: 'wall_concrete', color: c, canopy: '#4a4f53', name: pick(TOWERN, v(8)) });
+    pave(k, p); const mat = v(1) < 0.55 ? 'f_precast' : 'f_ribbon', c = pick(['#f0ebe0', '#d9d3c6', '#e8e6e0', '#cfc6b6'], v(2)), W = p.w - 1, D = p.d - 2, n = 6 + Math.floor(v(4) * 8), h0 = 5, seed = Math.floor(v(3) * 900), z = D / 2; k.box('wall_concrete', 0, 0, -0.4, W - 1, h0, D - 1.2, c, 'tb'); lobby(k, p, W - 0.8, z - 0.1, h0, seed, { pier: 'wall_concrete', color: c, canopy: '#4a4f53', name: pick(TOWERN, v(8)) }); flanks(k, p, W - 1, D - 1.2, -0.4, h0 - 0.3, seed, { pier: 'wall_concrete', color: c });
     const y = walls(k, mat, 0, 0, W, D, h0, n, c, seed); k.box('wall_concrete', 0, h0 - 0.35, 0, W + 0.3, 0.35, D + 0.3, c); if (mat === 'f_precast' && !k.lite) { const m = Math.round(W / 1.9); for (let i = 0; i <= m; i += 2) k.box('wall_concrete', -W / 2 + (W * i) / m, h0, z + 0.12, 0.22, y - h0, 0.26, c, 'tbn'); } k.box('wall_concrete', 0, y, 0, W + 0.25, 1.1, D + 0.25, c, 'tb'); top(k, p, 0, 0, W, D, y, v, { color: c }); return y + 3;
   },
   // a brick loft: big windows, shops below, a fire escape in front
   loft(k, p, v) {
     pave(k, p); const W = p.w - 0.1, D = p.d - 1.4, z = D / 2, red = v(1) < 0.55, mat = red ? 'f_loft' : 'f_brick', c = pick(red ? TINT.dark : TINT.red, v(2)), F = FACADES[mat], n = 3 + Math.floor(v(4) * 4), h0 = 4.4, seed = Math.floor(v(3) * 900), T = pick(['#4a5a50', '#6d3a2c', '#33404a', '#d9cdb4', '#5b4636'], v(5));
-    k.box(F.map, 0, 0, -0.5, W, h0, D - 1, c, 'tb'); row(k, p, W, z, h0, v, seed, T, F.map, c); const y = walls(k, mat, 0, 0, W, D, h0, n, c, seed, { sides: v(6) < 0.4 ? 'sn' : 'senw' }); crown(k, W, y, z, T, 0.9); top(k, p, 0, 0, W, D, y, v, { wall: F.map, color: c, h: 0.75, tank: v(7) < 0.45 });
+    k.box(F.map, 0, 0, -0.5, W, h0, D - 1, c, 'tb'); row(k, p, W, z, h0, v, seed, T, F.map, c); const y = walls(k, mat, 0, 0, W, D, h0, n, c, seed, { sides: v(6) < 0.18 ? 'sn' : 'senw' }); if (v(6) >= 0.18) flanks(k, p, W, D - 1, -0.5, h0, seed, { pier: F.map, color: c, fr: T, sill: 1.1, back: false }); crown(k, W, y, z, T, 0.9); top(k, p, 0, 0, W, D, y, v, { wall: F.map, color: c, h: 0.75, tank: v(7) < 0.45 });
     if (v(9) < 0.6) fireEscape(k, (v(10) < 0.5 ? -1 : 1) * W * 0.2, z + 0.03, Math.min(5.2, W * 0.34), n, F.floor, h0 + F.floor * F.win[1], '#262424'); if (v(11) < 0.3) { k.at(p.x, LAND, p.z, X); sign(k, nameOf(v, 3).toUpperCase(), 0, y - 3, W / 2 + 0.03, D * 0.8, 2.2, '#efe6d2'); k.at(p.x, LAND, p.z); } return y + 2;
   },
   // two or three storeys of small brick shops, each a little different
@@ -133,18 +141,7 @@ export const USA = {
     // the sign by the street
     { const x = -5.2, z = b - 0.85; k.cyl('metal', x, 0, z, 0.09, 0.08, 2.6, D, 10); k.soft('gloss', x, 2.55, z, 1.5, 1.8, 0.12, 0.04, blue); for (const s of [-1, 1]) { sign(k, 'P', x, 3.72, z + s * 0.066, 1.1, 0.95, '#ffffff', null, s < 0 ? 1 : 0); sign(k, 'PARKING', x, 2.83, z + s * 0.066, 1.2, 0.26, '#ffffff', null, s < 0 ? 1 : 0); } }
   },
-  petrol(k, p, v) {
-    lot(k, p); const c = pick(['#1f5fa8', '#1f7a4a', '#b9552d'], v(1)), w = p.w - 7, zs = -p.d / 2 + 4.2; k.box('wall_plaster_white', 0, 0, zs, w * 0.75, 3.6, 6, '#ece9e1', 'b'); k.box('gloss', 0, 3.1, zs, w * 0.75 + 0.2, 0.9, 6.2, c, 'b'); pane(k, -w * 0.33, w * 0.33, 0.6, 2.7, zs + 3.02, 0, 4, 0.1, 0.9, 1); frame(k, -w * 0.33, w * 0.33, 0.6, 2.7, zs + 3.06, '#33393d', { bars: 5 }); doors(k, { x: p.x, z: p.z }, 0, zs + 3.02, 1.8, 2.4, '#33393d'); sign(k, 'FOOD MART', 0, 3.55, zs + 3.12, 4.6, 0.6, '#ffffff');
-    const zc = p.d / 2 - 7; for (const x of [-w * 0.3, w * 0.3]) for (const s of [-1.6, 1.6]) k.box('metal', x, 0, zc + s, 0.35, 5, 0.35, '#e6e7e6', 'tb'); k.box('gloss', 0, 5, zc, w, 0.95, 8.4, '#f2f1ec', 't'); k.box('gloss', 0, 5.25, zc, w + 0.08, 0.36, 8.48, c, 'tb'); k.quad('floor_concrete', [-w / 2, 5.95, zc + 4.2], [w / 2, 5.95, zc + 4.2], [w / 2, 5.95, zc - 4.2], [-w / 2, 5.95, zc - 4.2], '#c9c6be'); for (const x of [-w * 0.3, 0, w * 0.3]) for (const s of [-2, 2]) k.box('glow', x, 4.95, zc + s, 1.2, 0.06, 0.6, '#ffffff', 't');
-    for (const x of [-w * 0.3, w * 0.3]) { k.box('wall_concrete', x, 0, zc, 1.3, 0.18, 6.2, '#d5d1c6', 'b'); for (const s of [-1.2, 1.2]) { k.soft('gloss', x, 0.18, zc + s, 0.72, 1.75, 0.5, 0.05, '#eceae4'); k.box('gloss', x, 1.62, zc + s, 0.75, 0.32, 0.53, c); for (const q of [-1, 1]) { k.box('screen', x + q * 0.37, 1.2, zc + s, 0.01, 0.3, 0.32, '#ffffff'); k.box('paint', x + q * 0.38, 0.7, zc + s - 0.1, 0.05, 0.4, 0.12, '#22252a'); } } } poleSign(k, -p.w / 2 + 2, p.d / 2 - 1.2, 5.4, 2.7, 2.6, c, 'Surya Fuel');
-    // prices, a charging post with its bay, air and water, numbers on the pumps, lanes on the ground
-    const q = pumps(p); k.box('gloss', -p.w / 2 + 2, 3.2, p.d / 2 - 1.2, 2.7, 1.9, 0.3, '#f4f3ee'); for (const s of [-1, 1]) ['PETROL', 'DIESEL', 'CHARGE'].forEach((t, i) => sign(k, t, -p.w / 2 + 2, 4.78 - i * 0.56, p.d / 2 - 1.2 + s * 0.16, 2.2, 0.36, i === 2 ? '#2f8a57' : c, null, s < 0 ? 1 : 0));
-    { const { x, z, post: [a, b] } = q.charge, L = (x0, z0, x1, z1, t = '#f0eee8') => flat(k, 'line', x0, z0, x1, z1, 0.02, t); L(x - 2.75, z - 1.4, x + 2.75, z + 1.4, '#2f8a57'); for (const s of [-1, 1]) L(x - 2.75, z + s * 1.4 - 0.05, x + 2.75, z + s * 1.4 + 0.05); k.soft('gloss', a, 0, b, 0.36, 1.6, 0.5, 0.05, '#f2f4f3'); k.box('screen', a - 0.182, 1.1, b, 0.01, 0.26, 0.3, '#bfffd8'); k.box('paint', a - 0.183, 0.76, b, 0.01, 0.18, 0.36, '#2f8a57'); k.box('glow', a, 1.6, b, 0.3, 0.05, 0.44, '#8affc0'); }
-    { const [a, b] = q.air; k.soft('gloss', a, 0, b, 0.44, 1.45, 0.5, 0.05, '#1f5fa8'); sign(k, 'AIR', a, 1.24, b + 0.256, 0.4, 0.2, '#ffffff'); k.geo('metal', new THREE.TorusGeometry(0.16, 0.025, 6, 16), '#17191c', R().setPosition(a, 0.85, b + 0.27)); k.box('metal', a, 0.35, b + 0.26, 0.24, 0.24, 0.06, '#aeb5ba'); }
-    q.bays.forEach((b, i) => { for (const s of [-1, 1]) flat(k, 'line', b.x + s * 1.35 - 0.05, b.z - 2.9, b.x + s * 1.35 + 0.05, b.z + 2.9, 0.02, '#f0c53a'); sign(k, String(i + 1), b.pump[0], 2.12, b.pump[1] + 1.46, 0.4, 0.34, '#ffffff'); }); for (const x of [-w * 0.3, w * 0.3]) for (const s of [-1, 1]) { k.cyl('paint', x, 0, zc + s * 3.4, 0.09, 0.09, 0.95, '#d9a520', 10); for (const y of [0.3, 0.62]) k.cyl('paint', x, y, zc + s * 3.4, 0.095, 0.095, 0.14, '#22252a', 10); k.box('gloss', x + 0.05, 1.45, zc + s * 1.6, 0.5, 0.5, 0.42, '#d8322a'); }
-    k.quad('pool', [-w * 0.62, 0.05, zc + 7.5], [w * 0.62, 0.05, zc + 7.5], [w * 0.62, 0.05, zc - 7.5], [-w * 0.62, 0.05, zc - 7.5], '#fff6e4', [[0, 1], [1, 1], [1, 0], [0, 0]]);
-    if (!k.lite) for (let i = 0; i < 6; i++) k.soft('gloss', -w * 0.33 + 0.4 + i * 0.32, 0, zs + 3.5, 0.28, 0.5 + (i % 2) * 0.3, 0.28, 0.05, ['#c8381f', '#3d6a9a', '#e8e4da'][i % 3]); return 6;
-  },
+  petrol: fuel,
   // a row of shops behind a car park
   strip(k, p, v) {
     lot(k, p); const w = p.w - 1, d = 9.5, z = -p.d / 2 + d / 2 + 0.6, n = Math.max(2, Math.round(w / 6.5)), u = w / n, f = z + d / 2, c = pick(['#e7d8bd', '#dcd3c4', '#e9dfd2', '#d3c6ae'], v(1)); k.box('wall_plaster_clay', 0, 0, z, w, 4.6, d, c, 'b'); for (let i = 0; i < n; i++) { const V = (q) => v(q + i * 7 + 300), x = -w / 2 + u * (i + 0.5), T = pick(['#b8281f', '#1f5fa8', '#1f7a4a', '#c9861f', '#5a2f7a', '#22252a'], V(1)); const S = shopsOf(p, 'strip')[i]; shopPane(k, x - u / 2 + 0.5, x + u / 2 - 0.5, 0.3, 2.9, f + 0.02, x - u / 2 + 0.3, u - 0.6, 3.1, S.trade); frame(k, x - u / 2 + 0.5, x + u / 2 - 0.5, 0.3, 2.9, f + 0.06, '#6a7074', { bars: 3, mat: 'metal' }); neon(k, 'OPEN', x - u * 0.3, 2.45, f + 0.08, 0.8, 0.3, pick(GLOWS, V(3))); doors(k, { x: p.x, z: p.z }, x + u * 0.22, f + 0.05, 1.1, 2.4, '#4a4f53'); k.box('gloss', x, 3.55, f + 1.66, u - 1, 0.85, 0.12, T, 'n'); if (V(4) < 0.5) neon(k, S.name, x, 3.98, f + 1.74, u - 1.6, 0.62, '#fff4d8', 'bold'); else words(k, S.name, x, 3.98, f + 1.74, u - 1.6, 0.62, '#ffffff', 'heavy'); k.box('wall_plaster_white', x - u / 2 + 0.18, 0, f + 1.5, 0.36, 3.3, 0.36, '#f4f0e6', 'tb'); }

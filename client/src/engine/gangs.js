@@ -1,4 +1,5 @@
 // The looks of the five gang areas: their buildings, yards and the painted walls. Where they stand is in shared/gangs.js. Every design and name is our own.
+import { uvOf } from './decals.js';
 import * as THREE from 'three';
 import { hash2 } from '../../../shared/city.js';
 import { DARK, STONE, M4, eachSide, pane, frame, grid, shell, band, fronts, doors, cornice, parapet, roof, wallLamp, openings, awning, balcony } from './facade.js';
@@ -100,7 +101,7 @@ const leafy = (k, x, y, z, s, i) => { for (let n = 0; n < 3; n++) k.geo('grass',
 const ropes = (k, r, y, c) => { for (const s of [-1, 1]) for (const q of [-1, 1]) { k.cyl('metal', s * r, y, q * r, 0.07, 0.07, 1.4, '#d5d8da', 10); k.soft('fabric_leather', s * (r - 0.12), y + 0.4, q * (r - 0.12), 0.22, 0.95, 0.22, 0.05, s * q > 0 ? c : '#c8381f', Math.PI / 4); } ['#c8381f', W, c].forEach((col, i) => { for (const s of [-1, 1]) { bar(k, 'gloss', [-r, y + 0.45 + i * 0.4, s * r], [r, y + 0.45 + i * 0.4, s * r], 0.03, col, 6); bar(k, 'gloss', [s * r, y + 0.45 + i * 0.4, -r], [s * r, y + 0.45 + i * 0.4, r], 0.03, col, 6); } }); };
 
 // what years leave on a yard: cracks, oil, tyre marks, leaves (pictures as in decals.js)
-GANG.worn = (k, p) => { const R = (i) => hash2(p.v * 17 + i, Math.round(p.w), 41), cell = (n, x, z, w, d, a) => { const u = (n % 4) / 4 + 0.003, v = 1 - (Math.floor(n / 4) + 1) / 4 + 0.003, q = 0.244, C = Math.cos(a), N = Math.sin(a), P = (i, j) => [x + i * C + j * N, 0.03, z - i * N + j * C]; k.quad('decal', P(-w / 2, d / 2), P(w / 2, d / 2), P(w / 2, -d / 2), P(-w / 2, -d / 2), '#ffffff', [[u, v], [u + q, v], [u + q, v + q], [u, v + q]]); }; for (let i = 0; i < p.n; i++) { const x = (R(i) - 0.5) * p.w, z = (R(i + 90) - 0.5) * p.d, g = R(i + 180), a = R(i + 270) * 6; if (g < 0.25) cell(0, x, z, 4.4, 4.4, a); else if (g < 0.4) cell(6, x, z, 1.6, 1.6, a); else if (g < 0.55) cell(7, x, z, 7, 3.4, a); else if (g < 0.7) cell(2, x, z, 5, 3, a); else if (g < 0.85) cell(8, x, z, 4, 4, a); else cell(14, x, z, 2, 2, a); } };
+GANG.worn = (k, p) => { const R = (i) => hash2(p.v * 17 + i, Math.round(p.w), 41), cell = (n, x, z, w, d, a) => { const C = Math.cos(a), N = Math.sin(a), P = (i, j) => [x + i * C + j * N, 0.03, z - i * N + j * C]; k.quad('decal', P(-w / 2, d / 2), P(w / 2, d / 2), P(w / 2, -d / 2), P(-w / 2, -d / 2), '#ffffff', uvOf(n)); }; for (let i = 0; i < p.n; i++) { const x = (R(i) - 0.5) * p.w, z = (R(i + 90) - 0.5) * p.d, g = R(i + 180), a = R(i + 270) * 6; if (g < 0.25) cell(0, x, z, 4.4, 4.4, a); else if (g < 0.4) cell(6, x, z, 1.6, 1.6, a); else if (g < 0.55) cell(7, x, z, 7, 3.4, a); else if (g < 0.7) cell(2, x, z, 5, 3, a); else if (g < 0.85) cell(8, x, z, 4, 4, a); else cell(14, x, z, 2, 2, a); } };
 
 /* ---------- in the rooms. c: which gang ---------- */
 export const GANG_FIT = {
