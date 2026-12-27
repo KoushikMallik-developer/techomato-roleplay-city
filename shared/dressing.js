@@ -5,6 +5,7 @@
 import { hash2, near, along, roadNear, toWorld, hasHouse, ROADS, LAND, AREA, districtAt, surface } from './world.js';
 import { pick, lotV, shopsBelow } from './lots.js';
 import { lanesOf } from './lanes.js';
+import { parkIn } from './parks.js';
 
 /* ---------- shops ---------- */
 // what a shop sells decides its window, its sign and what stands outside. Invented names, see docs/DESIGN.md
@@ -149,6 +150,7 @@ export function dress(i, j, side, ground, kindOf) {
     const bz0 = -F + 1.2, bz1 = Y.back - 0.8, L = bz1 - bz0; if (L > 3) { const spots = [[-W * 0.62, bz0 + L * 0.42], [W * 0.05, bz0 + L * 0.5], [W * 0.66, bz0 + L * 0.42]], things = [['trampoline', 3.2, 3.2, 2.4], ['pool', 2.7, 2.7, 0.7], ['patio', 2.1, 2.1, 0.95], ['swing', 3, 1.4, 2.2], ['veg', 2.5, 1.3, 0.6], ['laundry', 3.9, 0.3, 0], ['shed', 2.3, 1.9, 2.5], ['slide', 1.2, 3, 2], ['patio', 2.1, 2.1, 0.95], ['shed', 2.3, 1.9, 2.5]]; const f0 = Math.floor(V(21) * 10); for (const [q, [x, w]] of spots.entries()) { if (V(22 + q) > 0.72) continue; const [m, A, B, top] = things[(f0 + q * 3) % 10]; if (Y.drive[1] < Y.back + 3 && x + A / 2 > d0 - 0.4 && x - A / 2 < d1 + 0.4) continue; if (B > L) continue; const b0 = m === 'shed' ? bz0 + 0.4 : w; th(m, x, b0, m === 'patio' ? q : 0, m === 'shed' ? pick([0x9a7a58, 0x8fa39a, 0xb0563a, 0xd9cdb8], V(25)) : pick(BRIGHT, V(26 + q))); if (top) box(x, b0, A * 0.92, B * 0.92, top); if (m === 'patio' && V(27) < 0.7) { th('grill', x + 1.9, b0 - 0.4, 0.6, pick(BRIGHT, V(28))); box(x + 2, b0 - 0.4, 0.9, 0.6, 1); th('parasol', x, b0, 0, pick(BRIGHT, V(29)), 1.05, 1); } } for (let q = 0; q < 7; q++) { const x = -W + 1 + ((q + 0.5) * (p.w - 2)) / 7; th(V(30 + q) < 0.3 ? 'rose' : 'bush', x + V(40 + q) - 0.5, bz0 - 0.45, q, 0xffffff, 1.1 + V(50 + q) * 0.8, 1 + V(60 + q) * 0.3); } if (V(70) < 0.25) { th('logs', -W + 1.7, bz0 - 0.2); } }
     if (V(71) < 0.07) { const x = Y.door > 0 ? W - 1.4 : -W + 1.4, w = F - 2.6; if (x < d0 - 0.8 || x > d1 + 0.8) { th('homeflag', x, w, -0.3); box(x, w, 0.5, 0.5, 2.6); } }
   }
+  for (const [n, l] of Object.entries(parkIn(i, j).put)) { const q = (o.put[n] ||= []); for (const v of l) q.push(v); }
   for (const k of Object.keys(o.put)) o.put[k] = Float32Array.from(o.put[k]); return o;
 }
 // does a thing this long reach over the kerb of some street?
