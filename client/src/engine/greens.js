@@ -8,11 +8,12 @@ const pick = (l, f) => l[Math.min(l.length - 1, Math.floor(f * l.length))];
 const LEAF = [0xffffff, 0xf2f6e0, 0xe4efd0, 0xfaf6dc, 0xdcebd2], FALL = [0xffc890, 0xffb070, 0xffdc80], GRASS = [0xffffff, 0xe8f0c8, 0xd8e8b8, 0xf4f0d0], OLD = ['oak', 'neem', 'maple'];
 // every street has its own kind of tree, so that streets look different from each other
 export function kindOf(t) {
+  if (t.grows) return t.grows === 'gulmohar' ? 'bloom' : t.grows;
   const r = hash2(Math.round(t.x * 2), Math.round(t.z * 2), 601), sea = toSea(t.x, t.z); if (t.road === undefined) return sea < 150 && r < 0.6 ? 'palm' : pick(['oak', 'maple', 'neem', 'oak', 'bloom', 'maple'], r);
   if (sea < 330) return r < 0.88 ? 'palm' : 'bloom'; const s = hash2(t.road, 1, 602), d = districtAt(t.x, t.z); if (d === 'Rajpath' || d === 'Lotus Bank') return s < 0.6 ? 'maple' : 'oak'; const own = pick(['oak', 'maple', 'neem', 'oak', 'maple', 'neem', 'bloom', 'oak', 'maple', 'neem'], s); return r < 0.86 ? own : pick(OLD, r * 7 % 1);
 }
 const SIZE = { oak: 1, maple: 1, neem: 0.98, pine: 1, palm: 1.15, bloom: 1.12 };
-export function tree(o, t, n = kindOf(t)) { const r = hash2(Math.round(t.x * 5), Math.round(t.z * 5), 603), c = n === 'maple' && r < 0.12 ? pick(FALL, r * 8) : n === 'bloom' ? pick([0xffffff, 0xfff0f4, 0xffffff, 0xffffff], r) : pick(LEAF, r); (o[n] ||= []).push(t.x, t.y, t.z, r * 6.28, t.s * SIZE[n] * 0.92, 0.92 + ((r * 13) % 1) * 0.2, c, 0); if (n !== 'palm' && n !== 'pine') (o.fall ||= []).push(t.x, t.y, t.z, 0, t.s * SIZE[n], 1, n === 'bloom' ? 0xffc8d8 : pick([0x8a7a2e, 0xb9772e, 0x7a8a34, 0xc99a3a], (r * 23) % 1), r); }
+export function tree(o, t, n = kindOf(t)) { const r = hash2(Math.round(t.x * 5), Math.round(t.z * 5), 603), c = t.grows === 'gulmohar' ? pick([0xff9a48, 0xffa858, 0xf98a3c], r) : n === 'maple' && r < 0.12 ? pick(FALL, r * 8) : n === 'bloom' ? pick([0xffffff, 0xfff0f4, 0xffffff, 0xffffff], r) : pick(LEAF, r); (o[n] ||= []).push(t.x, t.y, t.z, r * 6.28, t.s * SIZE[n] * 0.92, 0.92 + ((r * 13) % 1) * 0.2, c, 0); if (n !== 'palm' && n !== 'pine') (o.fall ||= []).push(t.x, t.y, t.z, 0, t.s * SIZE[n], 1, n === 'bloom' ? 0xffc8d8 : pick([0x8a7a2e, 0xb9772e, 0x7a8a34, 0xc99a3a], (r * 23) % 1), r); }
 // Short grass right before the eye. Lawns are far too large to fill them with tufts, so only the ground around the player has any: patches of 6 metres that
 // are filled one by one as somebody comes near
 const PATCH = 6, S = {};

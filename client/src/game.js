@@ -235,7 +235,7 @@ export class Game {
     for (const m of off) m.frustumCulled = true; this.nights.visible = was; g.removeFromParent(); tri.dispose();
   }
   /* ---------- every frame ---------- */
-  resize(w, h) { this.w = w; this.h = h; this.renderer.setPixelRatio(Math.min(globalThis.devicePixelRatio || 1, this.q.ratio) * (this.ratio / this.q.ratio)); this.renderer.setSize(w, h, false); this.cam.aspect = w / h; this.cam.updateProjectionMatrix(); }
+  resize(w, h) { this.w = w; this.h = h; this.renderer.setPixelRatio(Math.min(globalThis.devicePixelRatio || 1, this.q.ratio) * (this.ratio / this.q.ratio)); this.renderer.setSize(w, h, false); this.cam.aspect = w / h; this.cam.updateProjectionMatrix(); if (this.city) this.city.tall = h * this.renderer.getPixelRatio(); }
   start() { let last = performance.now(), n = 0, at = last; const loop = (now) => { this.raf = requestAnimationFrame(loop); if (this.pace.frame(now - last) && this.ready) { this.usePace(); const p = { ...state.pace, [this.quality]: this.pace.step }; set({ pace: p, step: this.pace.step }); try { localStorage.setItem('tc_pace', JSON.stringify(p)); } catch { /* private window */ } } const dt = Math.min(0.1, (now - last) / 1000); last = now; n++; if (now - at > 1000) { if (Math.abs(state.fps - n) > 3 || state.readout) set({ fps: n, slowest: Math.round(this.pace.worst), work: this.work && { ...this.work }, step: this.pace.step }); this.work = { game: 0, draw: 0 }; n = 0; at = now; } try { this.frame(dt); } catch (e) { oops('picture', e); } }; this.raf = requestAnimationFrame(loop); }
   stop() { cancelAnimationFrame(this.raf); this.people3.dispose(); this.voice.off(); this.net?.close(); this.sound.c?.close(); this.renderer.dispose(); }
   frame(dt) {

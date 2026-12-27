@@ -3,8 +3,9 @@
 import * as THREE from 'three';
 import { AREA, LAND, STEP, N, BULB, KINDS, netSlowly, near, along, groundAt, waterAt, waterLevel, riverAt, lakeAt, toSea, landUse, padAt, hash2, roadNear, PILLAR, pillarsOf, pillarGap, rails } from '../../../shared/world.js';
 import { noise } from '../../../shared/terrain.js';
+import { lanesOf, MEDIAN } from '../../../shared/lanes.js';
 
-const KERB = '#c9c5bb', WALK = '#ffffff', YELLOW = '#e3b23a', WHITE = '#eceae2', CONC = '#c3bfb5', HWAY = '#dcd8ce';
+const KERB = '#c9c5bb', WALK = '#ffffff', YELLOW = '#e3b23a', WHITE = '#eceae2', CONC = '#c3bfb5', HWAY = '#dcd8ce', TAR = '#b4b6bd';
 const ease = (a, b, v) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
 
 /* ---------- what the ground looks like ---------- */
@@ -54,7 +55,7 @@ const isDeck = (r, s) => r.decks.some((d) => s >= d[0] - 0.01 && s <= d[1] + 0.0
 function section(k, r, a, b, deck, lite) {
   const h = r.half, w = h + r.walk, city = r.walk > 0 && r.kind !== 'road' && r.kind !== 'dirt', strip = (m, o1, o2, y1, y2, c) => { const p = up(a(o1), y1), q = up(b(o1), y1), t = up(b(o2), y2), u = up(a(o2), y2); k.quad(m, u, p, q, t, c); }; // o1 lies to the right of o2
   if (r.kind === 'dirt') { strip('wall_plaster_clay', -h, h, 0.02, 0.02, '#c2a47c'); for (const s of [-1, 1]) s > 0 ? strip('wall_plaster_clay', h, h + 1.2, 0.02, -0.5, '#b09670') : strip('wall_plaster_clay', -h - 1.2, -h, -0.5, 0.02, '#b09670'); return; }
-  strip('road', -h, h, 0, 0, r.kind === 'highway' ? '#e6e6ea' : '#ffffff');
+  strip('road', -h, h, 0, 0, r.kind === 'highway' ? '#d2d3d8' : TAR);
   for (const s of [1, -1]) {
     const S = (m, near, far, yn, yf, c) => (s > 0 ? strip(m, near, far, yn, yf, c) : strip(m, -far, -near, yf, yn, c));
     if (city) { S('wall_concrete', h, h + 0.001, 0, LAND, KERB); S('wall_concrete', h, h + 0.17, LAND, LAND, KERB); if (r.walk > 0.4) S(r.kind === 'avenue' ? 'pave_slab' : 'paving', h + 0.17, w, LAND, LAND, WALK); if (!deck) { S('wall_concrete', w, w + 0.02, LAND, LAND - 1.6, '#b5b0a5'); if (!lite) a.town ? S('paving', w, w + 4, LAND - 0.012, LAND - 0.1, '#d8d4ca') : S('grass', w, w + 1.5, LAND - 0.01, -0.45, '#c3c9ab'); } }
@@ -64,8 +65,20 @@ function section(k, r, a, b, deck, lite) {
 // marks on the road between s0 and s1 of its length
 function* paint(k, r, s0, s1, lite) {
   if (r.kind === 'dirt') return; if (['avenue', 'street'].includes(r.kind) && r.len >= (r.t0 || 0) + (r.t1 || 0) + 14) { if (r.a?.arms?.length > 2) s0 = Math.max(s0, (r.t0 || 0) + 4.8); if (r.b?.arms?.length > 2) s1 = Math.min(s1, r.len - (r.t1 || 0) - 4.8); } // the lines end before the zebra crossing
-  const q = (a, b, o, w, c) => { if (b - a > 0.15) k.quad('line', cross(r, a, o + w / 2), cross(r, a, o - w / 2), cross(r, b, o - w / 2), cross(r, b, o + w / 2), c); }, dash = (len, gap, o, w, c) => { const T = len + gap; for (let n = Math.floor(s0 / T); n * T < s1; n++) q(Math.max(s0, n * T), Math.min(s1, n * T + len), o, w, c); }, line = (o, w, c) => { for (let s = Math.floor(s0 / 6) * 6; s < s1; s += 6) q(Math.max(s0, s), Math.min(s1, s + 6), o, w, c); };
+  const { median, zebra, bike } = lanesOf(r), stops = zebra.map((s) => [s - 2.9, s + 2.9]), strips = [...stops, ...median.map(([a, b]) => [a - 1.5, b + 1.5])];
+  const q = (a, b, o, w, c, no = Math.abs(o) < 0.3 ? strips : stops) => { for (const [m, n] of no) if (a < n && b > m) { if (m - a > 0.15) q(a, m, o, w, c, no); a = n; } if (b - a > 0.15) k.quad('line', cross(r, a, o + w / 2), cross(r, a, o - w / 2), cross(r, b, o - w / 2), cross(r, b, o + w / 2), c); }, dash = (len, gap, o, w, c) => { const T = len + gap; for (let n = Math.floor(s0 / T); n * T < s1; n++) q(Math.max(s0, n * T), Math.min(s1, n * T + len), o, w, c); }, line = (o, w, c) => { for (let s = Math.floor(s0 / 6) * 6; s < s1; s += 6) q(Math.max(s0, s), Math.min(s1, s + 6), o, w, c); };
   const h = r.half, L = r.lanes || 1; if (r.kind === 'highway' || r.kind === 'avenue') { if (!r.oneway) { line(0.16, 0.12, YELLOW); line(-0.16, 0.12, YELLOW); } const n = r.kind === 'highway' ? Math.max(2, L) : L; for (let i = 1; i < n; i++) for (const s of [-1, 1]) dash(3, 9, (s * i * h) / n, 0.12, WHITE); if (r.kind === 'highway') { line(h - 0.35, 0.14, WHITE); line(0.35 - h, 0.14, WHITE); } } else if (r.kind === 'street') dash(3, 7, 0, 0.12, YELLOW); else if (r.kind === 'road') { line(0.14, 0.1, YELLOW); line(-0.14, 0.1, YELLOW); if (!lite) { line(h - 0.25, 0.1, WHITE); line(0.25 - h, 0.1, WHITE); } }
+  // crossings between two junctions, with the line where cars stop, and the green of the bicycle lanes
+  for (const s of zebra) if (s >= s0 && s < s1) { for (let o = -h + 0.5; o < h - 0.6; o += 1.15) k.quad('line', cross(r, s - 1.5, o + 0.58), cross(r, s - 1.5, o), cross(r, s + 1.5, o), cross(r, s + 1.5, o + 0.58), WHITE); for (const w of [1, -1]) q(s - w * 2.6 - 0.2, s - w * 2.6 + 0.2, (w * h) / 2, h - 0.6, WHITE, []); }
+  if (bike) { for (let s = Math.floor(s0 / 6) * 6; s < s1; s += 6) for (const w of [1, -1]) q(Math.max(s0, s), Math.min(s1, s + 6), w * (h - 0.74), 1.24, GREENWAY[Math.floor(hash2(r.id, s, 733 + w) * 3)]); line(h - 1.48, 0.13, WHITE); line(1.48 - h, 0.13, WHITE); }
+  for (const [a, b] of median) if (b > s0 && a < s1) strip(k, r, Math.max(a, s0), Math.min(b, s1), a >= s0, b <= s1, lite);
+}
+const GREENWAY = ['#3c6e4c', '#386848', '#407351'], HM = 0.13;
+// a green strip in the middle of a boulevard: a low kerb, earth and grass, round at both ends
+function strip(k, r, a, b, first, last, lite) {
+  const w = MEDIAN / 2, i = w - 0.17, top = (p, y = HM) => up(p, y), piece = (s, e) => { const A = (o) => cross(r, s, o), B = (o) => cross(r, e, o); for (const g of [1, -1]) { const Q = (o1, y1, o2, y2, m, c) => (g > 0 ? k.quad(m, top(B(o1), y1), top(A(o1), y1), top(A(o2), y2), top(B(o2), y2), c) : k.quad(m, top(A(-o1), y1), top(B(-o1), y1), top(B(-o2), y2), top(A(-o2), y2), c)); Q(w, 0, w, HM, 'wall_concrete', KERB); Q(w, HM, i, HM, 'wall_concrete', KERB); } k.quad('grass', top(B(i), HM + 0.02), top(A(i), HM + 0.02), top(A(-i), HM + 0.02), top(B(-i), HM + 0.02), '#a9b58a'); };
+  for (let s = a; s < b - 0.01; s += 6) piece(s, Math.min(b, s + 6));
+  for (const [on, s, g] of [[first, a, -1], [last, b, 1]]) if (on) { const m = lite ? 4 : 8, at = (t, R, y) => up(cross(r, s + g * Math.cos(t) * R, Math.sin(t) * R), y), c = up(cross(r, s, 0), HM + 0.02); for (let q = 0; q < m; q++) { const t = -Math.PI / 2 + (Math.PI * q) / m, u = -Math.PI / 2 + (Math.PI * (q + 1)) / m, Q = (R1, y1, R2, y2, mat, col) => { const p = [at(t, R1, y1), at(u, R1, y1), at(u, R2, y2), at(t, R2, y2)]; k.quad(mat, ...(g > 0 ? p.reverse() : p), col); }; Q(w, 0, w, HM, 'wall_concrete', KERB); Q(w, HM, i, HM, 'wall_concrete', KERB); const A = at(t, i, HM + 0.02), B = at(u, i, HM + 0.02); g > 0 ? k.tri('grass', c, B, A, '#a9b58a') : k.tri('grass', c, A, B, '#a9b58a'); } }
 }
 // everything of the streets whose middle lies in this square
 export function* streets(k, i, j, lite) {
@@ -95,7 +108,7 @@ function pillar(k, r, s, D, W, c, lite) {
 }
 // where streets meet: the middle, the round corners with their pavement, and the lines in front of it
 function crossing(k, n, lite) {
-  const arms = n.arms; if (!arms.length || (arms.length === 2 && !n.corners.some(Boolean)) || arms[0].r.air) return; const c = [n.x, n.y, n.z], dirt = arms.every((a) => a.r.kind === 'dirt'), M = dirt ? 'wall_plaster_clay' : 'road', C = dirt ? '#c2a47c' : '#ffffff', y0 = dirt ? 0.02 : 0;
+  const arms = n.arms; if (!arms.length || (arms.length === 2 && !n.corners.some(Boolean)) || arms[0].r.air) return; const c = [n.x, n.y, n.z], dirt = arms.every((a) => a.r.kind === 'dirt'), M = dirt ? 'wall_plaster_clay' : 'road', C = dirt ? '#c2a47c' : TAR, y0 = dirt ? 0.02 : 0;
   const tri = (a, b) => k.tri(M, up(c, y0), up(b, y0), up(a, y0), C); // round the middle, anticlockwise from above
   if (n.bulb) { const w = arms[0].r.walk, m = lite ? 14 : 28, A = arms[0], gap = Math.asin(Math.min(0.95, A.r.half / BULB)), g2 = Math.asin(Math.min(0.95, (A.r.half + w) / (BULB + w))), at = (t, R, y, u) => [n.x + Math.cos(t) * R, n.y + y, n.z + Math.sin(t) * R]; const end = cross(A.r, A.out > 0 ? A.T : A.r.len - A.T, A.r.half * A.out), end2 = cross(A.r, A.out > 0 ? A.T : A.r.len - A.T, -A.r.half * A.out); // the disc
     const a0 = A.a + gap, a1 = A.a + Math.PI * 2 - gap; for (let i = 0; i < m; i++) { const t = a0 + ((a1 - a0) * i) / m, u = a0 + ((a1 - a0) * (i + 1)) / m; tri(at(t, BULB, 0), at(u, BULB, 0)); }
