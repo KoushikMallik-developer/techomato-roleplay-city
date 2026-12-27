@@ -63,7 +63,8 @@ function section(k, r, a, b, deck, lite) {
 }
 // marks on the road between s0 and s1 of its length
 function* paint(k, r, s0, s1, lite) {
-  if (r.kind === 'dirt') return; const q = (a, b, o, w, c) => { if (b - a > 0.15) k.quad('line', cross(r, a, o + w / 2), cross(r, a, o - w / 2), cross(r, b, o - w / 2), cross(r, b, o + w / 2), c); }, dash = (len, gap, o, w, c) => { const T = len + gap; for (let n = Math.floor(s0 / T); n * T < s1; n++) q(Math.max(s0, n * T), Math.min(s1, n * T + len), o, w, c); }, line = (o, w, c) => { for (let s = Math.floor(s0 / 6) * 6; s < s1; s += 6) q(Math.max(s0, s), Math.min(s1, s + 6), o, w, c); };
+  if (r.kind === 'dirt') return; if (['avenue', 'street'].includes(r.kind) && r.len >= (r.t0 || 0) + (r.t1 || 0) + 14) { if (r.a?.arms?.length > 2) s0 = Math.max(s0, (r.t0 || 0) + 4.8); if (r.b?.arms?.length > 2) s1 = Math.min(s1, r.len - (r.t1 || 0) - 4.8); } // the lines end before the zebra crossing
+  const q = (a, b, o, w, c) => { if (b - a > 0.15) k.quad('line', cross(r, a, o + w / 2), cross(r, a, o - w / 2), cross(r, b, o - w / 2), cross(r, b, o + w / 2), c); }, dash = (len, gap, o, w, c) => { const T = len + gap; for (let n = Math.floor(s0 / T); n * T < s1; n++) q(Math.max(s0, n * T), Math.min(s1, n * T + len), o, w, c); }, line = (o, w, c) => { for (let s = Math.floor(s0 / 6) * 6; s < s1; s += 6) q(Math.max(s0, s), Math.min(s1, s + 6), o, w, c); };
   const h = r.half, L = r.lanes || 1; if (r.kind === 'highway' || r.kind === 'avenue') { if (!r.oneway) { line(0.16, 0.12, YELLOW); line(-0.16, 0.12, YELLOW); } const n = r.kind === 'highway' ? Math.max(2, L) : L; for (let i = 1; i < n; i++) for (const s of [-1, 1]) dash(3, 9, (s * i * h) / n, 0.12, WHITE); if (r.kind === 'highway') { line(h - 0.35, 0.14, WHITE); line(0.35 - h, 0.14, WHITE); } } else if (r.kind === 'street') dash(3, 7, 0, 0.12, YELLOW); else if (r.kind === 'road') { line(0.14, 0.1, YELLOW); line(-0.14, 0.1, YELLOW); if (!lite) { line(h - 0.25, 0.1, WHITE); line(0.25 - h, 0.1, WHITE); } }
 }
 // everything of the streets whose middle lies in this square
@@ -79,10 +80,10 @@ export function* streets(k, i, j, lite) {
 // the edges of a bridge: a beam or, near the ground, a wall; a parapet on both sides; pillars
 function bridge(k, r, a, b, fa, fb, lite) {
   const w = r.half + r.walk, top = r.walk ? LAND : 0, m = along(r, (a + b) / 2, Q), g = groundAt(m.x, m.z), high = m.y - g, wet = waterLevel(m.x, m.z) !== null, wall = high < 4 && !wet, D = wall ? high + 1.2 : r.air ? 1.5 : 1.1, c = r.air ? HWAY : CONC, W = w + 0.4;
-  const q = (o1, y1, o2, y2, col = c, mat = 'wall_concrete') => k.quad(mat, up(fa(o1), y1), up(fb(o1), y1), up(fb(o2), y2), up(fa(o2), y2), col);
+  const q = (o1, y1, o2, y2, col = c, mat = 'floor_concrete') => k.quad(mat, up(fa(o1), y1), up(fb(o1), y1), up(fb(o2), y2), up(fa(o2), y2), col);
   for (const s of [1, -1]) for (const [ra, rb] of rails(r, a, b, s)) {
-    const whole = ra === a && rb === b, ga = whole ? fa : cross(r, ra, 0, true), gb = whole ? fb : cross(r, rb, 0, true), f = (o1, y1, o2, y2, col) => { const [p1, h1, p2, h2] = s > 0 ? [o1, y1, o2, y2] : [-o2, y2, -o1, y1]; k.quad('wall_concrete', up(ga(p1), h1), up(gb(p1), h1), up(gb(p2), h2), up(ga(p2), h2), col); };
-    f(w, top + 0.95, w, top, c); f(W, top + 0.95, w, top + 0.95, '#d6d2c8'); f(W, 0, W, top + 0.95, c); if (!whole) for (const [g, e] of [[ga, -1], [gb, 1]]) { const q1 = up(g(w * s), top), q2 = up(g(W * s), top), q3 = up(g(W * s), top + 0.95), q4 = up(g(w * s), top + 0.95); if (e * s > 0) k.quad('wall_concrete', q1, q2, q3, q4, c); else k.quad('wall_concrete', q2, q1, q4, q3, c); }
+    const whole = ra === a && rb === b, ga = ra === a ? fa : (o) => cross(r, ra, o), gb = rb === b ? fb : (o) => cross(r, rb, o), f = (o1, y1, o2, y2, col) => { const [p1, h1, p2, h2] = s > 0 ? [o1, y1, o2, y2] : [-o2, y2, -o1, y1]; k.quad('floor_concrete', up(ga(p1), h1), up(gb(p1), h1), up(gb(p2), h2), up(ga(p2), h2), col); };
+    f(w, top + 0.95, w, top, c); f(W, top + 0.95, w, top + 0.95, '#d6d2c8'); f(W, 0, W, top + 0.95, c); if (!whole) for (const [g, e] of [[ga, -1], [gb, 1]]) { const q1 = up(g(w * s), top), q2 = up(g(W * s), top), q3 = up(g(W * s), top + 0.95), q4 = up(g(w * s), top + 0.95); if (e * s > 0) k.quad('floor_concrete', q1, q2, q3, q4, c); else k.quad('floor_concrete', q2, q1, q4, q3, c); }
   }
   for (const s of [1, -1]) { const f = (o1, y1, o2, y2, col, mat) => (s > 0 ? q(o1, y1, o2, y2, col, mat) : q(-o2, y2, -o1, y1, col, mat)); f(W, -D, W, 0, c); if (!lite) f(W + 0.03, -0.35, W + 0.03, -0.12, r.air ? '#c8381f' : '#8f8a80'); }
   if (!wall) q(W - 0.6, -D, -W + 0.6, -D, '#a7a399'), q(W, -D * 0.45, W - 0.6, -D, '#b3afa5'), q(-W + 0.6, -D, -W, -D * 0.45, '#b3afa5');

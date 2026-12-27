@@ -21,7 +21,7 @@ export class Sky {
       void main(){ vec3 v=normalize(d); float y=max(v.y,0.); vec3 c=mix(low,top,pow(y,.48)); float s=max(dot(v,sunDir),0.);
         c+=sunCol*(pow(s,900.)*6.+pow(s,24.)*.16)*(1.-night*.6);
         if(v.y>.02){ vec2 p=v.xz/(v.y+.12)*1.5+time*.004; float k=smoothstep(.5,.82,fbm(p))*smoothstep(.02,.22,v.y); vec3 cl=mix(mix(low,vec3(1.),.65),low*.62,smoothstep(.55,.95,fbm(p*1.3+3.))); c=mix(c,cl*mix(1.,.1,night),k*mix(.85,.5,night)); }
-        if(night>.2){ vec2 q=floor(v.xz/(abs(v.y)+.3)*190.); float st=step(.9972,h(q))*smoothstep(.05,.3,v.y); c+=st*night*.8; }
+        if(night>.2){ vec2 g=v.xz/(abs(v.y)+.3)*190., q=floor(g), o=vec2(h(q+3.1),h(q+7.7))*.5+.25; float st=step(.9972,h(q))*smoothstep(.05,.3,v.y)*(1.-smoothstep(.04,.2+.12*h(q+1.3),length(g-q-o))); c+=st*night*.8; }
         gl_FragColor=vec4(c,1.); #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`.replace(/; #include/g, ';\n#include') }));
@@ -33,7 +33,7 @@ export class Sky {
     let i = 0; while (KEYS[i + 1][0] < hour) i++; const a = KEYS[i], b = KEYS[i + 1], f = (hour - a[0]) / (b[0] - a[0]);
     const top = C(a[1]).lerp(C(b[1]), f), low = C(a[2]).lerp(C(b[2]), f), sc = C(a[3]).lerp(C(b[3]), f), si = lerp(a[4], b[4], f), am = lerp(a[5], b[5], f);
     const day = hour > 5.6 && hour < 19.2, k = day ? (hour - 5.6) / 13.6 : ((hour + 24 - 19.2) % 24) / 10.4, el = Math.sin(k * Math.PI) * (day ? 1.05 : 0.9) + 0.12, az = -1.9 + k * 3.4; const dir = this.u.sunDir.value.set(Math.cos(az + 1.57) * Math.cos(el), Math.sin(el), Math.sin(az + 1.57) * Math.cos(el) * 0.75 + 0.25).normalize();
-    this.night = THREE.MathUtils.clamp(1 - (si - 0.3) / 1.3, 0, 1) * (hour < 7 || hour > 17.5 ? 1 : 0); this.u.top.value.copy(top); this.u.low.value.copy(low); this.u.sunCol.value.copy(sc); this.u.night.value = this.night; this.u.time.value = t; this.scene.fog.color.copy(low).lerp(top, 0.12); if (this.renderer.toneMapping === THREE.ACESFilmicToneMapping) film(this.scene.fog.color, this.renderer.toneMappingExposure); this.scene.fog.near = lerp(140, 90, this.night); this.scene.fog.far = 640;
+    this.night = THREE.MathUtils.clamp(1 - (si - 0.3) / 1.3, 0, 1) * (hour < 7 || hour > 17.5 ? 1 : 0); this.u.top.value.copy(top); this.u.low.value.copy(low); this.u.sunCol.value.copy(sc); this.u.night.value = this.night; this.u.time.value = t; this.scene.fog.color.copy(low).lerp(top, 0.12); if (this.renderer.toneMapping === THREE.ACESFilmicToneMapping) film(this.scene.fog.color, this.renderer.toneMappingExposure); this.scene.fog.near = lerp(180, 90, this.night); this.scene.fog.far = lerp(6800, 5200, this.night);
     this.sun.color.copy(sc); this.sun.intensity = si; this.fill.intensity = am * lerp(0.6, 0.4, this.night); this.fill.color.copy(top).lerp(C('#ffffff'), 0.45); this.scene.environmentIntensity = am * lerp(0.76, 0.62, this.night);
     // the shadow map moves in whole texels so edges do not shimmer
     const s = (this.reach * 2) / this.sun.shadow.mapSize.x; const fx = Math.round(focus.x / s) * s, fz = Math.round(focus.z / s) * s; const fy = Math.round((focus.y || 0) / 2) * 2; this.sun.target.position.set(fx, fy, fz); this.sun.position.set(fx, fy, fz).addScaledVector(dir, 200); this.dome.position.set(focus.x, focus.y || 0, focus.z);

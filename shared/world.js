@@ -160,12 +160,17 @@ export const PILLAR = { r: 0.95 }, pillarGap = (r) => (r.air ? 30 : 24);
 export function pillarsOf(r, s) { const o = along(r, s, {}), w = r.half + r.walk, list = r.half > 6 ? [-0.55, 0.55] : [0]; return list.map((f) => { const x = o.x + o.dz * w * f, z = o.z - o.dx * w * f; return { x, z, y: o.y }; }).filter((p) => { const q = roadNear(p.x, p.z, 30, (e) => e !== r && !e.air); return !q || q.d > q.r.half + 1.4 || isDeckAt(q.r, q.s); }); }
 // where a bridge has a parapet between s0 and s1 on one side: not where another road joins it, and not where a flyover still lies level with the street
 export function rails(r, s0, s1, side) {
-  const out = [], n = Math.max(1, Math.round((s1 - s0) / 2.5)), w = r.half + r.walk; let from = null;
+  const key = `${s0},${s1},${side}`, had = (r.rl ||= new Map()).get(key); if (had) return had; const out = [], n = Math.max(1, Math.round((s1 - s0) / 2.5)), w = r.half + r.walk; let from = null;
   for (let i = 0; i <= n; i++) { const a = s0 + ((s1 - s0) * i) / n, o = along(r, s0 + ((s1 - s0) * Math.min(n - 0.5, i + 0.5)) / n, {}), x = o.x + o.dz * w * side, z = o.z - o.dx * w * side, free = i === n || AIR.some((q) => { if (q === r) return false; const e = nearOn(q, x, z); return e.d < q.half + 0.9 && Math.abs(e.y - o.y) < 1.5; }) || !!beside(r, x, z, o.y) || (r.air && o.y - groundAt(x, z) < 0.3 && !!roadNear(x, z, 12, (q) => !q.air)); if (free) { if (from !== null) out.push([from, a]); from = null; } else if (from === null) from = a; }
-  return out;
+  if (r.rl.size > 400) r.rl.clear(); r.rl.set(key, out); return out;
 }
 const beside = (r, x, z, y) => { const q = roadNear(x, z, 12, (e) => e !== r && !e.air); return q && q.d < q.r.half + 0.9 && Math.abs(along(q.r, q.s, {}).y - y) < 1.2; };
 function nearOn(r, x, z) { let d = Infinity, y = 0; for (let i = 0; i + 1 < r.p.length; i++) { const a = r.p[i], b = r.p[i + 1], dx = b[0] - a[0], dz = b[1] - a[1], t = clamp(((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz || 1), 0, 1), e = Math.hypot(x - a[0] - dx * t, z - a[1] - dz * t); if (e < d) { d = e; y = a[2] + (b[2] - a[2]) * t; } } return { d, y }; }
+// works out ahead, in small steps, what blockPlan(i, j) is going to need
+export function* readySlowly(i, j) {
+  for (const { r, i: v } of near(i, j).segs) { const s0 = Math.max(r.L[v], r.t0 || 0), s1 = Math.min(r.L[v + 1], r.len - (r.t1 || 0)); if (s1 - s0 < 0.05 || !(r.air || isDeckAt(r, (s0 + s1) / 2))) continue; for (const e of [1, -1]) { rails(r, s0, s1, e); yield; } }
+  for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) if (a || b) yield* netSlowly(i + a, j + b);
+}
 // parapets and pillars whose middle lies in square (i, j), as turned boxes
 export function bridgeWalls(i, j) {
   const out = []; for (const { r, i: v } of near(i, j).segs) {

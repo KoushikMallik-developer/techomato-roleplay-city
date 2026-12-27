@@ -2,7 +2,7 @@
 // Where everything stands is in shared/; this file only puts it on the screen.
 import * as THREE from 'three';
 import { P, LAND, PLOT, BOUNDS, CELLS, LOOSE, SITES, ROADS, toWorld, roadNear, landY, blockPlan, plotInfo, roadside, shopKind, houseKind, onOpened } from '../../../shared/city.js';
-import { near, hasHouse } from '../../../shared/world.js';
+import { near, hasHouse, toSea, readySlowly } from '../../../shared/world.js';
 import { carpark, LANE } from '../../../shared/lots.js';
 import { wild } from '../../../shared/roadside.js';
 import { CAR_COLORS } from '../../../shared/catalog.js';
@@ -13,6 +13,7 @@ import { STREET, footShade, wildPlots } from './street.js';
 import { Trees } from './nature.js';
 import { Jobs, bytesOf } from './jobs.js';
 import { furniture, Signals } from './roadside.js';
+import { Far } from './far.js';
 import { ground, streets, water, waterMaterial } from './land.js';
 import { signTexture } from './materials.js';
 
@@ -75,10 +76,10 @@ function flagTexture() {
 }
 
 export class CityView {
-  constructor({ scene, mats, cars = null, radius = 2, lite = false }) {
+  constructor({ scene, mats, cars = null, radius = 2, lite = false, base = null, loadFar = null }) {
     this.lite = lite; // fewer flowers, bikes and lights on strings, for phones and slow computers
     Object.assign(this, { scene, mats, cars, radius, blocks: new Map(), jobs: new Jobs(), at: { x: 0, z: 0 }, clock: { value: 0 } }); this.out = new Set(); this.shops = []; this.trees = new Trees(mats, lite); this.root = new THREE.Group(); scene.add(this.root); this.broken = new Set(); this.signals = new Signals(this.root);
-    this.sea = waterMaterial(this.clock); const m = new THREE.Mesh(new THREE.PlaneGeometry(24000, 24000).rotateX(-Math.PI / 2), this.sea); m.name = 'sea'; this.root.add(m);
+    this.sea = waterMaterial(this.clock); this.tide = new THREE.PlaneGeometry(P, P).rotateX(-Math.PI / 2); this.far = base === null ? null : new Far({ base, scene, small: lite, load: loadFar });
     this.off = onOpened((a, b) => { const again = new Set(); for (let n = a; n < b; n++) { const p = plotInfo(n); if (p && this.blocks.has(`${p.i},${p.j}`)) again.add(`${p.i},${p.j}`); } for (const k of again) this.again(k); });
   }
   // keeps the squares near (x, z). New ones become jobs, the nearest first; run them with jobs.run(). go: [x, z], where the player will be soon.
@@ -98,10 +99,10 @@ export class CityView {
   again(k) { const [i, j] = k.split(',').map(Number); this.jobs.add(k, this.making(i, j), () => Math.hypot(i * P - this.at.x, j * P - this.at.z)); }
   // one square, in small steps: shapes first, then mesh by mesh into the scene
   *making(i, j) {
-    const cell = j === CELLS.j, plan = blockPlan(i, j), { mats, lite } = this, g = new THREE.Group(), k = Object.assign(new Kit(), { lite }), parts = [], woods = [], late = [], flags = [], jets = [], here = near(i, j); let done = false, wildOnes = null, side = null; yield;
+    const cell = j === CELLS.j; if (!cell) yield* readySlowly(i, j); const plan = blockPlan(i, j), { mats, lite } = this, g = new THREE.Group(), k = Object.assign(new Kit(), { lite }), parts = [], woods = [], late = [], flags = [], jets = [], here = near(i, j); let done = false, wildOnes = null, side = null; yield;
     try {
       if (!cell) {
-        parts.push(yield* ground(mats, i, j, lite)); yield; const w = water(i, j); if (w) { const m = new THREE.Mesh(w, this.sea); m.name = 'water'; parts.push(m); } yield;
+        parts.push(yield* ground(mats, i, j, lite)); yield; const w = water(i, j); if (w) { const m = new THREE.Mesh(w, this.sea); m.name = 'water'; parts.push(m); } if (toSea(i * P, j * P) < 150) { const m = new THREE.Mesh(this.tide, this.sea); m.position.set(i * P, 0, j * P); m.name = 'sea'; m.userData.shared = true; late.push(m); } yield;
         yield* streets(k, i, j, lite); yield; side = roadside(i, j); yield* furniture(k, side); yield;
         if (side.trees.length) woods.push(this.trees.plant(side.trees, true)); const far = wild(i, j); yield; if (far.length) late.push(this.trees.plant(far, true, true)); yield;
         const cars = [...here.shops, ...here.houses].filter((p) => p.carpark).flatMap((p) => carpark(p).trees.map((t) => { const [x, z] = toWorld(p, t.x, t.z); return { ...t, x, z, y: p.y + LAND }; })); if (cars.length) woods.push(this.trees.plant(cars, true));
@@ -114,7 +115,7 @@ export class CityView {
       }
       yield; for (const m of k.pieces(mats, { noCast: NOCAST })) { parts.push(m); yield; }
       const old = this.blocks.get(`${i},${j}`); parts.sort((a, b) => b.geometry.attributes.position.count - a.geometry.attributes.position.count); if (old) g.visible = false; this.root.add(g); for (const m of parts) { g.add(m); yield bytesOf(m); } for (const m of [...woods.filter((w) => !w.parent), ...late]) { g.add(m); yield bytesOf(m); }
-      const b = { i, j, g, woods, plan, flags, jets, wild: wildOnes, lamps: side ? side.lamps : [], signals: side ? side.signals : [] }; done = true; if (old) { this.clear(old.g); g.visible = true; } this.blocks.set(`${i},${j}`, b); if (b.signals.length || old) this.relight(); this.dress(b); this.onBlock?.(i, j, true);
+      const b = { i, j, g, woods, plan, flags, jets, wild: wildOnes, lamps: side ? side.lamps : [], signals: side ? side.signals : [] }; done = true; if (old) { this.clear(old.g); g.visible = true; } this.blocks.set(`${i},${j}`, b); if (b.signals.length || old) this.relight(); this.dress(b); this.far?.square(i, j, true); this.onBlock?.(i, j, true);
     } finally { if (!done) { k.parts.clear(); this.clear(g); } } // given up halfway
   }
   // a public place: its paving, furniture and buildings, drawn in its own metres and then turned to where it stands
@@ -143,7 +144,7 @@ export class CityView {
     b.g.traverse((m) => { const u = m.userData, s = u.shop !== undefined && this.shops.find((q) => q.id === u.shop), text = s && s.name ? s.name.toUpperCase() : u.own; if (u.shop === undefined || u.shows === text) return; u.shows = text; const { t, ratio } = signTexture(text, u.look); m.material.map = m.material.emissiveMap = t; m.material.needsUpdate = true; m.scale.set(ratio / u.ratio, 1, 1); });
   }
   clear(g) { g.removeFromParent(); g.traverse((o) => { if (o.isInstancedMesh) o.dispose(); else if (o.isMesh && !o.userData.shared) o.geometry.dispose(); }); }
-  remove(k) { const b = this.blocks.get(k); this.clear(b.g); this.blocks.delete(k); if (b.signals.length) this.relight(); this.onBlock?.(b.i, b.j, false); }
+  remove(k) { const b = this.blocks.get(k); this.clear(b.g); this.blocks.delete(k); this.far?.square(b.i, b.j, false); if (b.signals.length) this.relight(); this.onBlock?.(b.i, b.j, false); }
   animate(t) {
     this.clock.value = t % 3600; this.signals.show(t, this.broken);
     for (const b of this.blocks.values()) {
