@@ -19,7 +19,7 @@ import { DEFAULTS } from '../shared/safety.js';
 import { inside } from './systems/roads.js';
 import { handling } from '../shared/vehicles.js';
 import { heightAt } from '../shared/ground.js';
-import { RUN, footing, heightFor, mayStep } from './systems/steps.js';
+import { RUN, footing, heightFor, mayStep, walled } from './systems/steps.js';
 
 const { Refused } = bank;
 const BREATH = { most: 60, each: 15 }; // messages of one player: so many at once, so many a second
@@ -173,7 +173,7 @@ export class Game {
     if (d > p.budget + 0.5 || Math.hypot(m.x - ex, m.z - ez) > 0.6) { this.send(p, { t: 'fix', x: p.x, y: p.y, z: p.z, h: p.h }); p.fixes = (p.fixes || 0) + 1; this.odd(p, 'far'); return; }
     // the way there has to be free, and nobody hangs in the air
     let y = 0; if (p.in) y = num(m.y) ? Math.max(-1, Math.min(4, m.y)) : 0; else if (driving) y = num(m.y) ? Math.max(-60, Math.min(heightAt(m.x, m.z, Math.min(m.y, (p.y || 0) + 9)) + 12, m.y)) : 0; else { if (p.fresh) { p.y = num(m.y) ? Math.min(m.y, footing(this, m.x, m.z, m.y + 0.3)) : 0; p.air = p.base = null; } y = heightFor(this, p, m, now); }
-    if (!p.in && d > 0.01 && (!mayStep(this, p, m, y, driving ? d * 1.3 + 2 : Math.max(d * 1.2 + 0.4, FOOT * dt + 0.8), !!driving) || (!driving && !this.mayPass(p, m)))) { this.send(p, { t: 'fix', x: p.x, y: p.y, z: p.z, h: p.h }); this.odd(p, 'wall'); return; } p.fresh = false;
+    if (!p.in && d > 0.01 && (!mayStep(this, p, m, y, driving ? d * 1.3 + 2 : Math.max(d * 1.2 + 0.4, FOOT * dt + 0.8), !!driving) || !this.mayPass(p, m))) { this.send(p, { t: 'fix', x: p.x, y: p.y, z: p.z, h: p.h }); this.odd(p, 'wall'); return; } p.fresh = false;
     p.budget -= d; if (driving) this.wearDown(v, d * WEARS); p.x = m.x; p.z = m.z; p.h = m.h; p.y = y;
     p.sp = num(m.sp) ? (driving ? Math.max(-15, Math.min(60, m.sp)) : Math.max(0, Math.min(RUN + 0.4, m.sp))) : 0;
     p.a = typeof m.a === 'string' && /^[a-z]{1,9}$/i.test(m.a) && m.a !== 'down' ? m.a : 'idle';
@@ -193,10 +193,15 @@ export class Game {
   /* ---------- cars ---------- */
   addCar(o) { const v = { id: this.nextId++, v: 0, st: 0, siren: false, seats: Array(SEATS[o.type] || 2).fill(null), used: Date.now(), color: 0, ...o }; v.y ??= heightAt(v.x, v.z); this.cars.set(v.id, v); if (v.garage) (this.outs ||= new Map()).set(v.garage, v); return v; }
   emptyCar(v) { for (const id of v.seats) { const p = id && this.players.get(id); if (p) this.getOut(p); } }
+  // where somebody stands after getting out: beside their own door, or wherever there is room, and never on the other side of a wall
+  besideCar(p, v, side) {
+    const [w = 1.9, l = 4.4] = CAR_SIZE[v.type] || [], s = w / 2 + 0.7, e = l / 2 + 0.7, c = Math.cos(v.h), n = Math.sin(v.h), y = v.y || 0, at = { x: v.x, z: v.z, y }; Object.assign(p, at);
+    for (const [a, b] of [[side * s, 0], [-side * s, 0], [0, -e], [0, e]]) { const x = v.x + c * a + n * b, z = v.z - n * a + c * b, m = { x, z, y }; if (!walled(this, x, z, y) && mayStep(this, at, m, y, Math.hypot(a, b) + 0.01) && this.mayPass(p, m)) return [x, z]; } return [v.x, v.z];
+  }
   getOut(p) {
     const v = this.cars.get(p.car); const seat = p.seat;
     p.car = null; p.seat = 0; p.a = 'idle';
-    if (v) { if (v.seats[seat] === p.id) v.seats[seat] = null; if (seat === 0) { this.rollOn(v); if (!v.free) v.v = 0; v.hand = 0; v.lim = v.was = v.top = v.odo = v.lies = undefined; v.siren = false; } const s = (CAR_SIZE[v.type]?.[0] || 1.9) / 2 + 0.7, k = seat ? -1 : 1; p.x = v.x + Math.cos(v.h) * s * k; p.z = v.z - Math.sin(v.h) * s * k; p.h = v.h; }
+    if (v) { if (v.seats[seat] === p.id) v.seats[seat] = null; if (seat === 0) { this.rollOn(v); if (!v.free) v.v = 0; v.hand = 0; v.lim = v.was = v.top = v.odo = v.lies = undefined; v.siren = false; } [p.x, p.z] = this.besideCar(p, v, seat ? -1 : 1); p.h = v.h; }
     p.budget = 8; p.fast = 0; p.fresh = true;
     this.send(p, { t: 'out', x: p.x, z: p.z, h: p.h });
   }
