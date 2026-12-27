@@ -10,7 +10,7 @@ export function Down({ g, d }) {
   return <div className={`knock ${d.by ? 'helped' : ''} ${left <= 10 && !d.by ? 'last' : ''}`} role="alertdialog" aria-label="You are knocked out"><button className="gear" aria-label="Settings and sign out" onClick={() => set({ panel: 'settings', target: null })}><Icon name="gear" size={20} /></button><section>
     <h2>You are knocked out</h2><p className="why">{d.why}</p>
     <div className="count" role="timer" aria-live="off">{clock(left)}</div><i className="run"><b style={{ width: `${Math.min(100, (left / d.all) * 100)}%` }} /></i>
-    <p className="help">{d.medic || d.by ? <Icon name="heart" size={18} /> : null}{help}</p>
+    <p className="help">{(d.medic || d.by) && <Icon name="heart" size={18} />}{help}</p>
     <div className="rowbtns"><button className="btn big" disabled={d.called} onClick={() => g.net.send({ t: 'callMedic' })}>{d.called ? <><Icon name="check" /> Medics called</> : <><Icon name="phone" /> Call the medical staff <Key k="E" /></>}</button></div>
     <small>When the time is over you wake up in City Hospital{d.bill > 0 && <>. The treatment costs up to <Money n={d.bill} size={13} /></>}.</small></section></div>;
 }

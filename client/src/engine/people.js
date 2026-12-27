@@ -51,7 +51,7 @@ export class Person {
   dispose() { this.gone = true; this.root.removeFromParent(); this.mixer?.stopAllAction(); this.body?.traverse((o) => { if (o.isSkinnedMesh) o.skeleton.dispose(); }); }
 }
 export function nameTag(name, id, color = '#ffffff') {
-  const c = document.createElement('canvas'), f = '700 40px "Instrument Sans", Arial, sans-serif', x = c.getContext('2d'); x.font = f; const a = x.measureText(name).width, t = id === '' ? '' : `#${id}`, b = x.measureText(t).width; c.width = Math.ceil(a + b) + (t ? 62 : 48); c.height = 64; const y = c.getContext('2d'); y.font = f; y.textBaseline = 'middle';
+  const c = document.createElement('canvas'), f = '700 40px "Barlow Condensed", Arial, sans-serif', x = c.getContext('2d'); x.font = f; const a = x.measureText(name).width, t = id === '' ? '' : `#${id}`, b = x.measureText(t).width; c.width = Math.ceil(a + b) + (t ? 62 : 48); c.height = 64; const y = c.getContext('2d'); y.font = f; y.textBaseline = 'middle';
   y.fillStyle = 'rgba(18,19,23,.72)'; y.beginPath(); y.roundRect(0, 2, c.width, 60, 30); y.fill(); y.fillStyle = color; y.fillText(t, 22, 34); y.fillStyle = '#ffffff'; y.fillText(name, (t ? 36 : 24) + b, 34);
   const m = new THREE.CanvasTexture(c); m.colorSpace = THREE.SRGBColorSpace; const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: m, transparent: true, depthWrite: false, toneMapped: false })); const h = 0.19; s.scale.set((h * c.width) / 64, h, 1); s.position.y = 2.04; s.renderOrder = 5; return s;
 }

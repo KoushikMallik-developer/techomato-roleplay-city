@@ -1,8 +1,11 @@
 // What a thumb needs on a phone or tablet: a stick, a few round buttons, and one menu in place of the column of keys.
 import React, { useEffect, useRef, useState } from 'react';
 import { CAR_SPEC, ITEM } from '../../../shared/catalog.js';
-import { state, set, useStore } from '../store.js';
-import { Icon, Panel } from './parts.jsx';
+import { set, useStore } from '../store.js';
+import { DEPTS } from '../../../shared/jobs.js';
+import { titleOf } from '../../../shared/orgs.js';
+import { Icon, Panel, Money, thumb } from './parts.jsx';
+import { openCalls } from './Hud.jsx';
 
 const R = 52, grab = (e) => { try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* the finger is already gone */ } };
 function Stick({ g }) {
@@ -35,10 +38,16 @@ export default function Touch({ g }) {
 }
 // two buttons for a piece that waits where you tapped
 export function PlaceBar({ g }) { const how = useStore((s) => s.how), b = useStore((s) => s.build); if (how !== 'touch' || !b || !(b.moving || (b.tool && ['prop', 'stairs'].includes(ITEM[b.tool].kind)))) return null; return <div className="placebar">{b.pinned ? <button className="btn" disabled={!!b.why} onClick={() => { g.build.update(g.cam); g.build.commit(); }}><Icon name="check" /> Place here</button> : <span>Tap where it should stand</span>}<button className="btn ghost" onClick={() => g.build.key('KeyR')}><Icon name="turn" /> Turn</button><button className="btn ghost" onClick={() => g.build.key('Escape')} aria-label="Cancel"><Icon name="close" /></button></div>; }
-const ALL = [['jobs', 'briefcase', 'Jobs'], ['map', 'map', 'Map and taxi'], ['build', 'home', 'Build'], ['wallet', 'coin', 'Wallet'], ['bag', 'bag', 'Bag'], ['phone', 'phone', 'Phone'], ['garage', 'car', 'Cars'], ['city', 'flag', 'City'], ['people', 'users', 'Citizens'], ['emotes', 'smile', 'Emotes'], ['chat', 'chat', 'Chat'], ['help', 'help', 'Help'], ['settings', 'gear', 'Settings']];
+const ALL = [['You', [['bag', 'bag', 'Inventory', 'I'], ['phone', 'phone', 'Phone', 'L'], ['wallet', 'coin', 'Wallet', 'K'], ['garage', 'car', 'Cars', 'V'], ['build', 'home', 'Homes', 'B'], ['emotes', 'smile', 'Emotes', 'X']]], ['The city', [['jobs', 'briefcase', 'Work', 'J'], ['map', 'map', 'Map', 'M'], ['city', 'flag', 'City Hall', 'C'], ['people', 'users', 'Citizens', 'P'], ['chat', 'chat', 'Chat', 'Enter']]], ['The game', [['help', 'help', 'Help', 'H'], ['settings', 'gear', 'Settings'], ['rules', 'shield', 'City rules']]]];
 export function Menu({ g, onClose }) {
-  const role = useStore((s) => s.me.role), fresh = useStore((s) => (s.me.unread || 0) + (s.me.asks || 0)), n = useStore((s) => s.me.reports), how = useStore((s) => s.how), full = document.documentElement.requestFullscreen && !document.fullscreenElement && how === 'touch';
-  const go = (id) => { if (id === 'build') { set({ panel: null }); g.openBuild(); } else if (id === 'chat') set({ panel: null, typing: true }); else set({ panel: id, target: null }); };
-  return <Panel title="Menu" onClose={onClose}><div className="menu">{ALL.map(([id, i, t]) => <button key={id} onClick={() => go(id)}><Icon name={i} size={24} /><span>{id === 'jobs' && state.me?.dept ? 'Tablet' : t}</span>{id === 'phone' && fresh > 0 && <kbd className="hot">{fresh}</kbd>}</button>)}{role && role !== 'citizen' && <button onClick={() => go('mod')}><Icon name="shield" size={24} /><span>Admin</span>{n > 0 && <kbd className="hot">{n}</kbd>}</button>}{full && <button onClick={() => { document.documentElement.requestFullscreen({ navigationUI: 'hide' }).catch(() => {}); onClose(); }}><Icon name="move" size={24} /><span>Full screen</span></button>}</div></Panel>;
+  const me = useStore((s) => s.me), you = useStore((s) => s.you), role = me.role, how = useStore((s) => s.how), full = document.documentElement.requestFullscreen && !document.fullscreenElement && how === 'touch', count = { phone: (me.unread || 0) + (me.asks || 0), mod: me.reports };
+  const go = (id) => { if (id === 'build') { set({ panel: null }); g.openBuild(); } else if (id === 'chat') set({ panel: null, typing: true }); else if (id === 'full') { document.documentElement.requestFullscreen({ navigationUI: 'hide' }).catch(() => {}); onClose(); } else set({ panel: id, target: null }); };
+  const work = me.dept ? `${titleOf(me.dept, me.rank, me.org?.lead && me.org.id === me.dept)}, ${DEPTS[me.dept].name}, on duty` : me.mayor ? 'Mayor of the city' : me.org ? `${titleOf(me.org.id, me.org.rank, me.org.lead)}, ${DEPTS[me.org.id].name}` : 'No work yet';
+  return <Panel wide title="Menu" onClose={onClose}><div className="mehead"><img src={thumb(`look_${you.look}`)} alt="" /><div><h3>{you.name} <s>#{you.id}</s></h3><small>{work}</small></div><dl><div><dt>Cash</dt><dd><Money n={me.money} /></dd></div><div><dt>Bank</dt><dd><Money n={me.savings} /></dd></div></dl></div>
+    {ALL.map(([t, l]) => <React.Fragment key={t}><h3>{t}</h3><div className="menu">{[...l, ...(t === 'The game' ? [...(role && role !== 'citizen' ? [['mod', 'shield', 'Admin']] : []), ...(full ? [['full', 'move', 'Full screen']] : [])] : [])].map(([id, i, n, k]) => <button key={id} onClick={() => go(id)}><Icon name={i} size={24} /><span>{id === 'jobs' && me.dept ? 'Tablet' : n}</span>{count[id] > 0 && <em className="count">{count[id]}</em>}{k && how === 'keys' && <kbd>{k}</kbd>}</button>)}</div></React.Fragment>)}</Panel>;
 }
-export const MenuButton = () => { const how = useStore((s) => s.how), panel = useStore((s) => s.panel), fresh = useStore((s) => (s.me.unread || 0) + (s.me.asks || 0) + (s.me.reports || 0)), build = useStore((s) => s.build); if (how === 'keys' || build || panel) return null; return <button className="menubtn" aria-label="Menu" onClick={() => set({ panel: state.panel === 'menu' ? null : 'menu', target: null })}><Icon name="menu" size={24} />{fresh > 0 && <kbd className="hot">{fresh}</kbd>}</button>; };
+// top right on a phone: the four things you open all the time. A controller has a button for the menu
+export function MenuButton() {
+  const slim = useStore((s) => s.slim), panel = useStore((s) => s.panel), news = useStore((s) => (s.me.unread || 0) + (s.me.asks || 0)), reports = useStore((s) => (s.me.role && s.me.role !== 'citizen' ? s.me.reports : 0)), work = useStore((s) => s.me.dept), calls = useStore(openCalls), build = useStore((s) => s.build), typing = useStore((s) => s.typing), down = useStore((s) => !!s.me.downed); if (!slim || build || panel || typing || down) return null; const open = (p) => () => set({ panel: p, target: null });
+  return <nav className="quick" aria-label="Menus">{[...(work ? [['briefcase', 'Tablet', open('jobs'), calls]] : []), ['phone', 'Phone', open('phone'), news], ['bag', 'Inventory', open('bag')], ['chat', 'Chat', () => set({ typing: true })], ['menu', 'Menu', open('menu'), reports]].map(([i, t, go, n]) => <button key={t} aria-label={t} onClick={go}><Icon name={i} size={22} />{n > 0 && <em className="count">{n}</em>}</button>)}</nav>;
+}

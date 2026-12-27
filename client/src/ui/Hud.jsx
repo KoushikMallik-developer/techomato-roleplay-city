@@ -1,10 +1,9 @@
-// Everything on screen while you play.
+// Everything on screen while you play. Bottom left: map, body, place, money, time. Top left: chat and work. Top right: who you are and the keys. Bottom right: news and the car.
 import React, { useEffect, useRef, useState } from 'react';
 import { DEPTS, TASKS } from '../../../shared/jobs.js';
-import { titleOf } from '../../../shared/orgs.js';
 import { CAR_SPEC } from '../../../shared/catalog.js';
+import { avenueName, streetName, nearNode } from '../../../shared/city.js';
 import { safely } from './Safe.jsx';
-import { CoordsLine } from './Coords.jsx';
 import { state, set, useStore } from '../store.js';
 import { MiniMap } from './Map.jsx';
 import { Bound } from './Services.jsx';
@@ -12,34 +11,87 @@ import { TestCard } from './Government.jsx';
 import { Deal } from './Business.jsx';
 import { LessonCard, PlayCards } from './Life.jsx';
 import Touch, { MenuButton } from './Touch.jsx';
-import { Shift } from './Orgs.jsx';
-import { Icon, Money, Key, money, thumb } from './parts.jsx';
+import { Icon, Money, Key, Mark, money } from './parts.jsx';
+import { Glyph } from './glyphs.jsx';
+import { Vitals } from './Vitals.jsx';
 
 const clock = (h) => { const m = Math.floor((h % 1) * 60 / 5) * 5, H = Math.floor(h) % 24; return `${H % 12 || 12}:${String(m).padStart(2, '0')} ${H < 12 ? 'AM' : 'PM'}`; };
-export default function Hud({ g }) { const build = useStore((s) => s.build), me = useStore((s) => s.me); if (!me) return null; return <div className={`hud ${build ? 'building' : ''}`}>{safely([['citizen', <Citizen />], ['readout', <Readout />], ['coordinates', <CoordsLine g={g} />], ...(build ? [] : [['place', <Where />], ['dock', <Dock g={g} />], ['small map', <MiniMap g={g} />], ['speed', <Speed />], ['task', <Task g={g} />], ['bound', <Bound g={g} />], ['driving test', <TestCard g={g} />], ['lesson', <LessonCard g={g} />], ['match', <PlayCards g={g} />], ['taxi', <Cab />], ['microphone', <Mic />], ['prompt', <Prompt />], ['chat', <Chat g={g} />], ['hold', <Hold />], ['touch', <Touch g={g} />], ['hit', <Hit />]]), ['menu', <MenuButton />], ['paid', <Paid />], ['toasts', <Toasts />], ['trade', <Deal g={g} />]])}</div>; }
+// short news stands at the bottom right, above the car. On a small screen, beside an open window or while building it comes to the top, where nothing hides it
+export const newsLow = (s) => !s.slim && !s.panel && !s.build && !s.deal?.live;
+// every part stands in a fence of its own (Safe.jsx): when one breaks, the others stay
+export default function Hud({ g }) {
+  const build = useStore((s) => s.build), me = useStore((s) => s.me), car = useStore((s) => !!s.car), low = useStore(newsLow), says = useStore((s) => s.typing); if (!me) return null;
+  return <div className={`hud ${build ? 'building' : ''} ${car ? 'riding' : ''} ${says ? 'talking' : ''}`}>{safely([['readout', <Readout />]])}{!build && <><i className="shade top" /><i className="shade left" /><i className="shade low" />
+    <div className="corner tl">{safely([['chat', <Chat g={g} />], ['task', <Task g={g} />], ['bound', <Bound g={g} />], ['driving test', <TestCard g={g} />]])}</div>
+    <div className="corner tr">{safely([['city', <Who />], ['keys', <Keys g={g} />], ['lesson', <LessonCard g={g} />]])}</div>
+    <div className="corner bl"><div className="mapcol">{safely([['small map', <MiniMap g={g} />], ['health', <Vitals />]])}</div>{safely([['place and money', <Self g={g} />]])}</div>
+    <div className="corner br">{safely([...(low ? [['toasts', <Toasts />]] : []), ['speed', <Speed g={g} />]])}</div>
+    {safely([['match', <PlayCards g={g} />], ['prompt', <Prompt />], ['hold', <Hold />], ['touch', <Touch g={g} />], ['hit', <Hit />]])}</>}
+    {safely([...(build ? [['purse', <Purse />]] : []), ['menu', <MenuButton g={g} />], ['paid', <Paid />], ['trade', <Deal g={g} />]])}</div>;
+}
 // frame rate and the slowest frame of the last ten seconds, for whoever wants to send us real numbers
 function Readout() { const on = useStore((s) => s.readout), fps = useStore((s) => s.fps), worst = useStore((s) => s.slowest), work = useStore((s) => s.work), q = useStore((s) => s.quality), step = useStore((s) => s.step); if (!on) return null; return <div className="readout">{fps} frames a second, slowest {worst} ms{work ? ` (game ${Math.round(work.game)}, drawing ${Math.round(work.draw)})` : ''}, {q}{step ? ` minus ${step}` : ''}</div>; }
-function Citizen() { const me = useStore((s) => s.me), you = useStore((s) => s.you), up = useStore((s) => s.moneyUp); return <div className="card citizen"><span className="me"><img src={thumb(`look_${you.look}`)} alt="" /><span className="num">#{you.id}</span></span><div><b>{you.name}</b><small>{me.dept ? me.org?.lead && me.org.id === me.dept ? titleOf(me.dept, me.rank, true) : `${titleOf(me.dept, me.rank)}, ${DEPTS[me.dept].name}` : me.mayor ? 'Mayor' : me.org ? `${DEPTS[me.org.id].name}, off duty` : 'Off duty'}</small></div><div className="purse"><Money n={me.money} />{up && <em key={up.k} className={up.v > 0 ? 'plus' : 'minus'}>{up.v > 0 ? '+' : ''}{money(up.v)}</em>}</div><div className="hp" title={`Health ${me.hp}`}><i style={{ width: `${me.hp}%`, background: me.hp < 35 ? '#ff6a55' : '#6fce8b' }} /></div><div className="needs">{[['Food', me.food], ['Drink', me.drink]].map(([t, v]) => <span key={t} title={`${t} ${v}`}>{t}<i><b className={v <= 15 ? 'low' : ''} style={{ width: `${v}%` }} /></i></span>)}</div>{me.wanted.length > 0 && <div className="wanted"><Icon name="alert" size={14} /> {me.wanted.at(-1).what}: police may {me.wanted.some((w) => w.jail) ? 'arrest' : 'fine'} you</div>}</div>; }
-function Cab() { const c = useStore((s) => s.me.cab), car = useStore((s) => s.car); if (!c || car?.type === 'taxi') return null; return <button className="card cabcard" onClick={() => set({ panel: 'phone', target: { tab: 'taxi' } })}><Icon name="car" size={16} /> {c.driver ? `${c.driver} is on the way with your taxi` : 'Looking for a taxi driver'}</button>; }
-function Mic() { const v = useStore((s) => s.voice); if (!v.on) return null; const n = v.talkers.length; return <div className={`mic ${v.live ? 'live' : ''}`} title={v.open ? 'Your microphone is open' : 'Hold T to talk'}><Icon name="mic" size={17} />{v.open ? '' : <Key k="T" />}<span>{n ? `${n} near you` : 'Nobody near'}</span></div>; }
-function Where() { const p = useStore((s) => s.place), h = useStore((s) => s.hour), c = useStore((s) => s.city), n = useStore((s) => Object.keys(s.people).length); return <div className="where"><b>{p}</b><span>{clock(h)}</span><span><i className="dot" />{n} online</span>{c && <span>{money(c.pop)} {c.pop === 1 ? 'citizen' : 'citizens'}</span>}</div>; }
-const DOCK = [['jobs', 'briefcase', 'Jobs', 'J'], ['map', 'map', 'Map', 'M'], ['build', 'home', 'Build', 'B'], ['wallet', 'coin', 'Wallet', 'K'], ['bag', 'bag', 'Bag', 'I'], ['phone', 'phone', 'Phone', 'L'], ['garage', 'car', 'Cars', 'V'], ['city', 'flag', 'City', 'C'], ['people', 'users', 'Citizens', 'P'], ['emotes', 'smile', 'Emotes', 'X'], ['help', 'help', 'Help', 'H'], ['settings', 'gear', 'Settings', '']];
-function Dock({ g }) { const role = useStore((s) => s.me.role), n = useStore((s) => s.me.reports), fresh = useStore((s) => (s.me.unread || 0) + (s.me.asks || 0)), work = useStore((s) => s.me.dept); return <nav className="dock" aria-label="Menus">{DOCK.map(([id, i, t, k]) => <button key={id} className={`d-${id}`} onClick={() => (id === 'build' ? g.openBuild() : set({ panel: id, target: null }))}><Icon name={i} size={20} /><span>{id === 'jobs' && work ? 'Tablet' : t}</span>{id === 'phone' && fresh > 0 ? <kbd className="hot">{fresh}</kbd> : k && <kbd>{k}</kbd>}</button>)}{role && role !== 'citizen' && <button onClick={() => set({ panel: 'mod', target: null })}><Icon name="shield" size={20} /><span>Admin</span>{n > 0 && <kbd className="hot">{n}</kbd>}</button>}</nav>; }
-function Speed() { const limit = useStore((s) => s.city?.policy.limit) || 70, v = useStore((s) => s.kmh), car = useStore((s) => s.car); if (v === null || v === undefined || !car) return null; return <div className={`speed ${v > limit + 3 ? 'over' : ''}`}><b>{v}</b><small>km/h</small><span>Limit {limit}{car.cond < 100 && `, car ${car.cond}%`}</span></div>; }
-function Task({ g }) {
-  const me = useStore((s) => s.me), calls = useStore((s) => s.calls); const c = calls[me.task], [d, setD] = useState(0); useEffect(() => { if (!c) return; const f = () => { const q = g.callSpot(c), w = g.drive || g.walk; setD(Math.round(Math.hypot(q.x - w.x, q.z - w.z))); }; f(); const t = setInterval(f, 400); return () => clearInterval(t); }, [c]);
-  if (!me.dept || me.escort) return null; if (!c && me.dept === 'school') return <div className="card task"><small className="warm">On duty: School</small><b>Teach or check answers</b><p>Lessons start at the blackboard in Room 1, the answer book is on the desk in Room 2.</p><Shift /></div>; if (!c) { const n = Object.values(calls).filter((q) => q.dept === me.dept && !q.taken && (!TASKS[q.kind].post || TASKS[q.kind].post === me.post)).length; return <div className="card task"><small style={{ color: '#ffb49f' }}>On duty: {DEPTS[me.dept].name}</small><b>{n ? `${n} open ${n === 1 ? 'call' : 'calls'}` : 'All quiet right now'}</b><button className="btn small" onClick={() => set({ panel: 'jobs' })}>{n ? 'Choose a call' : 'Open the tablet'} <Key k="J" /></button><Shift /></div>; }
-  const T = TASKS[c.kind], s = T.steps[c.step]; return <div className="card task"><small style={{ color: '#ffb49f' }}>{T.title}, {c.place}</small><b>{s.act}</b><p>{c.note}</p><div className="row"><span><Icon name="arrow" size={14} /> {d} m</span><span>{c.legs && !c.step ? `Stop ${c.leg + 1} of ${c.legs}` : `${c.step + 1} of ${T.steps.length}`}</span></div></div>;
+
+/* ---------- top right ---------- */
+function Who() { const you = useStore((s) => s.you), n = useStore((s) => Object.keys(s.people).length); return <div className="whoami"><div className="city"><b>Techomato Citizens</b><Mark size={30} /></div><div className="ids"><span className="idtag">ID {you.id}</span><span className="online"><i className="dot" />{money(n)} online</span></div></div>; }
+// calls that wait for someone of your service
+export const openCalls = (s) => (s.me.dept && !s.me.task ? Object.values(s.calls).filter((q) => q.dept === s.me.dept && !q.taken && (!TASKS[q.kind].post || TASKS[q.kind].post === s.me.post)).length : 0);
+function Keys({ g }) {
+  const on = useStore((s) => s.keysShown), how = useStore((s) => s.how), fresh = useStore((s) => (s.me.unread || 0) + (s.me.asks || 0)), work = useStore((s) => s.me.dept), car = useStore((s) => s.car), open0 = useStore(openCalls), reports = useStore((s) => (s.me.role && s.me.role !== 'citizen' ? s.me.reports : 0)); if (!on) return null;
+  const open = (panel) => () => set({ panel, target: null }), siren = car?.seat === 0 && (CAR_SPEC[car.type].siren || CAR_SPEC[car.type].beacon);
+  const pad = how === 'pad', list = [...(car ? [['F', 'Get out', () => g.use('F')]] : []), ...(siren ? [['G', car.siren ? 'Lights off' : 'Lights on', () => { g.key('KeyG', true); g.key('KeyG', false); }]] : []), ['J', work ? 'Tablet' : 'Jobs', open('jobs'), open0], ['L', 'Phone', open('phone'), fresh], ['I', 'Inventory', open('bag')], ['M', 'Map', open('map')], ['Tab', 'Menu', open('menu'), reports]];
+  return <nav className="keysline" aria-label="Menus">{list.filter(([k]) => !pad || k !== 'L').map(([k, t, go, n]) => <button key={t} onClick={go}>{n > 0 && <em className="count">{n}</em>}<span>{t}</span><Key k={k} /></button>)}</nav>;
 }
-function Prompt() { const n = useStore((s) => s.near), h = useStore((s) => s.hold), car = useStore((s) => s.car); if (h) return null; const l = []; if (n?.e) l.push(['E', `${n.e.hold ? 'Hold: ' : ''}${n.e.label}`]); if (n?.car) l.push(['F', n.car.label]); if (car && !n?.e) { l.push(['F', 'Get out']); if (car.seat === 0 && (CAR_SPEC[car.type].siren || CAR_SPEC[car.type].beacon)) l.push(['G', car.siren ? 'Lights off' : 'Lights on']); } return l.length ? <div className="prompt">{l.map(([k, t]) => <span key={k}><Key k={k} />{t}</span>)}</div> : null; }
-function Hold() { const h = useStore((s) => s.hold); if (!h) return null; return <div className="hold" key={h.t}><span>{h.act}</span><i><b style={{ animationDuration: `${h.s}s` }} /></i><small>Keep holding <Key k="E" /></small></div>; }
-function Paid() { const p = useStore((s) => s.paid), [on, setOn] = useState(false); useEffect(() => { if (!p) return; setOn(true); const t = setTimeout(() => setOn(false), 3800); return () => clearTimeout(t); }, [p]); return on ? <div className="paid" key={p.k}><small>{p.title}</small><b>+{money(p.net)}</b><span>{money(p.tax)} tax paid to the city{p.cut && `. The treasury is low, so wages are at ${p.cut * 100}%`}</span></div> : null; }
-function Toasts() { const l = useStore((s) => s.toasts); return <div className="toasts" role="status">{l.map((t) => <div key={t.id} className={t.kind}><Icon name={{ good: 'check', bad: 'alert', call: 'briefcase' }[t.kind] || 'chat'} size={16} />{t.text}</div>)}</div>; }
-function Hit() { const h = useStore((s) => s.hitAt); return h ? <div className="hit" key={h} /> : null; }
+
+/* ---------- bottom left ---------- */
+function Self({ g }) {
+  const me = useStore((s) => s.me), p = useStore((s) => s.place), h = useStore((s) => s.hour), dim = useStore((s) => s.dim), up = useStore((s) => s.moneyUp), w = g.drive || g.walk;
+  const a = w && avenueName(nearNode(w.x)), b = w && streetName(nearNode(w.z)), near = dim ? 'Ground floor to street' : p === a ? b : p === b ? a : a, wanted = me.wanted?.at(-1);
+  return <div className="self"><div className="place"><b>{p}</b>{near && !dim && <small>{near}</small>}</div>
+    <div className="purses"><span className="purse"><Glyph name="wallet" /><span>₹{money(me.money)}</span>{up && <em key={up.k} className={up.v > 0 ? 'plus' : 'minus'}>{up.v > 0 ? '+' : '−'}₹{money(Math.abs(up.v))}</em>}</span><span className="purse"><Glyph name="bank" /><span>₹{money(me.savings)}</span></span></div>
+    <div className="when"><span><Glyph name={h > 6 && h < 19 ? 'sun' : 'moon'} /><b>{clock(h)}</b></span>{wanted ? <em className="tab red"><Glyph name="alert" />Wanted</em> : me.dept ? <em className="duty" style={{ '--c': DEPTS[me.dept].color }} title={`On duty: ${DEPTS[me.dept].name}`}><Glyph name="shield" /></em> : dim ? <em className="tab green"><Glyph name="shield" />Private room</em> : null}<Voice /><Cab /></div>
+    {wanted && <small className="whywant">{wanted.what}: police may {me.wanted.some((x) => x.jail) ? 'arrest' : 'fine'} you</small>}</div>;
+}
+function Voice() { const v = useStore((s) => s.voice); if (!v.on) return null; return <span className={`mic0 ${v.live ? 'live' : ''}`} title={v.open ? 'Your microphone is open' : 'Hold T to talk'}><Glyph name="mic" /><b>{v.live ? 'On air' : v.talkers.length ? `${v.talkers.length} near` : ''}</b></span>; }
+function Cab() { const c = useStore((s) => s.me.cab), car = useStore((s) => s.car); if (!c || car?.type === 'taxi') return null; return <button className="cab0" title={c.driver ? `${c.driver} is on the way with your taxi` : 'Looking for a taxi driver'} onClick={() => set({ panel: 'phone', target: { tab: 'taxi' } })}><Glyph name="car" />{c.driver ? 'Taxi is coming' : 'Finding a taxi'}</button>; }
+// while building only the money stays
+function Purse() { const me = useStore((s) => s.me); return <div className="buildpurse"><Money n={me.money} /></div>; }
+
+/* ---------- top left ---------- */
+export function Task({ g }) {
+  const me = useStore((s) => s.me), calls = useStore((s) => s.calls); const c = calls[me.task], [d, setD] = useState(0); useEffect(() => { if (!c) return; const f = () => { const q = g.callSpot(c), w = g.drive || g.walk; setD(Math.round(Math.hypot(q.x - w.x, q.z - w.z))); }; f(); const t = setInterval(f, 400); return () => clearInterval(t); }, [c]);
+  if (!me.dept || me.escort) return null; const D = DEPTS[me.dept], tag = (t) => <span className="tab" style={{ '--c': D.color }}>{t}</span>;
+  if (!c) return null;
+  const T = TASKS[c.kind], s = T.steps[c.step], of = c.legs && !c.step ? [c.leg + 1, c.legs, 'Stop'] : [c.step + 1, T.steps.length, 'Step']; return <div className="task">{tag(T.title)}<b>{s.act}</b>{c.place && <p>{c.place}</p>}<div className="taskrow"><span className="dist"><Icon name="arrow" size={16} />{d >= 1000 ? `${(d / 1000).toFixed(1)} km` : `${d} m`}</span>{of[1] > 1 && <span>{of[2]} {of[0]} of {of[1]}</span>}{c.pay > 0 && <span>₹{money(c.pay)}</span>}</div></div>;
+}
 const CH = { near: 'Near', city: 'City', dept: 'Team' };
-export function Line({ m }) { return <p className={m.ch}>{m.me ? <i>{m.name} {m.text}</i> : <><b style={m.dept ? { color: '#ffb49f' } : undefined}>{m.ch !== 'near' && <em>{CH[m.ch]}</em>}{m.name} <s>#{m.id}</s></b> {m.text}</>}</p>; }
+export function Line({ m }) { return <p className={m.ch}>{m.ch !== 'near' && <em>{CH[m.ch]}</em>}{m.me ? <i>{m.name} {m.text}</i> : <><b>{m.name}</b> <s>{m.id}</s> {m.text}</>}</p>; }
 function Chat({ g }) {
   const list = useStore((s) => s.chat), dept = useStore((s) => s.me.dept), down = useStore((s) => !!s.me.downed), open = useStore((s) => s.typing) && !down, [ch, setCh] = useState('near'), [t, setT] = useState(''), box = useRef(null), log = useRef(null), chans = dept ? ['near', 'city', 'dept'] : ['near', 'city'], cur = chans.includes(ch) ? ch : 'near';
-  useEffect(() => { if (open) box.current?.focus(); }, [open]); useEffect(() => { if (log.current) log.current.scrollTop = 1e6; }, [list, open]); const shut = () => { setT(''); set({ typing: false }); };
-  return <div className={`chat ${open ? 'open' : ''}`}><div className="log" ref={log}>{list.slice(open ? -40 : -6).map((m) => <Line key={m.k} m={m} />)}</div>{open ? <form onSubmit={(e) => { e.preventDefault(); if (t.trim()) g.net.send({ t: 'chat', ch: cur, text: t.trim() }); shut(); }}><button type="button" onClick={() => setCh(chans[(chans.indexOf(cur) + 1) % chans.length])} title="Tab changes who hears you">{CH[cur]}</button><input ref={box} value={t} maxLength={200} onChange={(e) => setT(e.target.value)} onBlur={() => setTimeout(() => document.activeElement?.closest?.('.chat') || shut(), 0)} onKeyDown={(e) => { if (e.key === 'Escape') shut(); if (e.key === 'Tab') { e.preventDefault(); setCh(chans[(chans.indexOf(cur) + 1) % chans.length]); } }} placeholder="Say something. /me waves shows an action" aria-label="Chat message" /></form> : down ? null : <button className="say" onClick={() => set({ typing: true })}><Key k="Enter" /><Icon name="chat" size={16} /> Chat</button>}</div>;
+  useEffect(() => { if (open) box.current?.focus(); }, [open]); useEffect(() => { if (log.current) log.current.scrollTop = 1e6; }, [list, open]); const shut = () => { setT(''); set({ typing: false }); }, next = () => setCh(chans[(chans.indexOf(cur) + 1) % chans.length]);
+  return <div className={`chat ${open ? 'open' : ''}`}><div className="log" ref={log} onClick={() => state.slim && !state.typing && set({ typing: true })}>{list.slice(open ? -40 : -6).map((m) => <Line key={m.k} m={m} />)}</div>
+    {open && <form onSubmit={(e) => { e.preventDefault(); if (t.trim()) g.net.send({ t: 'chat', ch: cur, text: t.trim() }); shut(); }}><input ref={box} value={t} maxLength={200} onChange={(e) => setT(e.target.value)} onBlur={() => setTimeout(() => document.activeElement?.closest?.('.chat') || shut(), 0)} onKeyDown={(e) => { if (e.key === 'Escape') shut(); if (e.key === 'Tab') { e.preventDefault(); next(); } }} placeholder="Say something. /me waves shows an action" aria-label="Chat message" /><button aria-label="Send"><Icon name="arrow" /></button></form>}
+    {!down && <div className="chans">{chans.map((c) => <button type="button" key={c} aria-pressed={c === cur} onMouseDown={(e) => open && e.preventDefault()} onClick={() => { setCh(c); if (!open) set({ typing: true }); }}>{CH[c]}</button>)}<span>{open ? <Key k="Tab" /> : <Key k="Enter" />}</span></div>}</div>;
 }
+
+/* ---------- bottom right ---------- */
+export function Toasts() { const l = useStore((s) => s.toasts); return <div className="toasts" role="status">{l.map((t) => <div key={t.id} className={t.kind}><i><Glyph name={{ good: 'check', bad: 'alert', call: 'work' }[t.kind] || 'bell'} /></i><span>{t.text}</span></div>)}</div>; }
+// the dial: 240 degrees, white up to the speed limit and red above it
+const R = 84, polar = (a, r = R) => { const q = ((a - 210) * Math.PI) / 180; return [100 + Math.cos(q) * r, 100 + Math.sin(q) * r].map((v) => +v.toFixed(2)); }, arc = (a, b, r = R) => { const [x, y] = polar(a, r), [u, v] = polar(b, r); return `M${x} ${y}A${r} ${r} 0 ${b - a > 180 ? 1 : 0} 1 ${u} ${v}`; };
+// how the car is: a slim bar like your own. On a small screen only when it matters, or just after a hit
+function Body({ car }) {
+  const slim = useStore((s) => s.slim), c = Math.round(car.cond ?? 100), was = useRef(c), [hit, setHit] = useState(false); useEffect(() => { const less = c < was.current; was.current = c; if (!less) return; setHit(true); const t = setTimeout(() => setHit(false), 6000); return () => clearTimeout(t); }, [c]);
+  if (slim && c >= 70 && !hit) return null; return <span className={`tank ${c < 40 ? 'bad' : c < 70 ? 'warn' : ''}`} title={`Condition of the car: ${c}%`}><Glyph name={c < 40 ? 'alert' : 'car'} /><i><u style={{ width: `${c}%` }} /></i>{c < 40 && <b>{c}%</b>}</span>;
+}
+function Speed({ g }) {
+  const limit = useStore((s) => s.city?.policy.limit) || 70, v = useStore((s) => s.kmh), car = useStore((s) => s.car); if (v === null || v === undefined || !car) return null;
+  const top = Math.ceil((CAR_SPEC[car.type].vmax * 3.6 * 1.05) / 20) * 20, at = (k) => (Math.min(k, top) / top) * 240, over = v > limit + 3, d = g.drive, gear = !d ? '' : d.vl < -0.5 ? 'R' : v < 1 ? 'N' : d.gear;
+  return <div className={`speed ${over ? 'over' : ''}`} role="img" aria-label={`${v} kilometres an hour, limit ${limit}`}><svg viewBox="0 0 200 152"><path className="rail" d={arc(0, 240)} />{Array.from({ length: top / 20 + 1 }, (_, i) => { const a = at(i * 20), [x, y] = polar(a, 73), [u, w] = polar(a, 67); return <path key={i} className="tick" d={`M${x} ${y}L${u} ${w}`} />; })}{v > 0 && <path className="run" d={arc(0, Math.max(0.5, at(Math.min(v, limit))))} />}{v > limit && <path className="run hot" d={arc(at(limit), at(v))} />}<path className="limit" d={`M${polar(at(limit), 94).join(' ')}L${polar(at(limit), 74).join(' ')}`} /></svg>
+    <div className="digits"><b>{v}</b><small>km/h</small></div><div className="lamps"><span className="limitsign" title="Speed limit">{limit}</span><span className="gear" title="Gear">{gear}</span><Body car={car} />{car.fuel !== undefined && <span className={`tank ${car.fuel < 15 ? 'bad' : ''}`} title={`${CAR_SPEC[car.type].fuel === 'electric' ? 'Battery' : 'Fuel'}: ${Math.round(car.fuel)}%`}><Glyph name={car.fuel < 15 ? 'alert' : CAR_SPEC[car.type].fuel === 'electric' ? 'slow' : 'fuel'} /><i><u style={{ width: `${car.fuel}%` }} /></i></span>}{car.siren && <span className="lit" title="Siren and lights"><Glyph name="siren" /></span>}</div></div>;
+}
+
+/* ---------- middle ---------- */
+function Prompt() { const n = useStore((s) => s.near), h = useStore((s) => s.hold), car = useStore((s) => s.car); if (h) return null; const l = []; if (n?.e) l.push(['E', n.e.label, n.e.hold]); if (n?.car && !car) l.push(['F', n.car.label]); return l.length ? <div className="prompt">{l.map(([k, t, hold]) => <span key={k}><Key k={k} />{t}{hold && <small>Hold</small>}</span>)}</div> : null; }
+function Hold() { const h = useStore((s) => s.hold); if (!h) return null; return <div className="hold" key={h.t}><span className="ring"><svg viewBox="0 0 64 64"><circle cx="32" cy="32" r="28" /><circle className="go" cx="32" cy="32" r="28" pathLength="100" style={{ animationDuration: `${h.s}s` }} /></svg><Key k="E" /></span><b>{h.act}</b><small>Keep holding</small></div>; }
+function Paid() { const p = useStore((s) => s.paid), [on, setOn] = useState(false); useEffect(() => { if (!p) return; setOn(true); const t = setTimeout(() => setOn(false), 3800); return () => clearTimeout(t); }, [p]); return on ? <div className="paid" key={p.k}><small>{p.title}</small><b>+₹{money(p.net)}</b><span>₹{money(p.tax)} tax paid to the city{p.cut && `. The treasury is low, so wages are at ${p.cut * 100}%`}</span></div> : null; }
+function Hit() { const h = useStore((s) => s.hitAt); return h ? <div className="hit" key={h} /> : null; }
