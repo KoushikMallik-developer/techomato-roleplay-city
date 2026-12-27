@@ -7,7 +7,7 @@ export const OLIVE = '#5a6145', SAND = '#cbbd9d', DARKO = '#3c4331';
 export function armyPlan({ B, T, Pv, Pr, Lawn, Bed, Many, S, site }) {
   const W = site.w / 2 - 4, D = site.d / 2 - 4, G = 9; // the wall, and half the width of the gate
   // a wall along the whole edge, in pieces that belong to the ground they stand on
-  const wall = (x0, z0, x1, z1) => { const l = Math.hypot(x1 - x0, z1 - z0), n = Math.ceil(l / 21), v = x0 === x1; for (let i = 0; i < n; i++) { const w = l / n, t = (i + 0.5) / n, x = x0 + (x1 - x0) * t, z = z0 + (z1 - z0) * t; Pr('bwall', x, z, v ? 1 : 0, { w }); S(x - (v ? 0.2 : w / 2), z - (v ? w / 2 : 0.2), x + (v ? 0.2 : w / 2), z + (v ? w / 2 : 0.2), 3.6); } };
+  const wall = (x0, z0, x1, z1) => { const l = Math.hypot(x1 - x0, z1 - z0), n = Math.ceil(l / 21), v = x0 === x1; for (let i = 0; i < n; i++) { const w = l / n, t = (i + 0.5) / n, x = x0 + (x1 - x0) * t, z = z0 + (z1 - z0) * t; Pr('bwall', x, z, v ? 1 : 0, { w }); S(x - (v ? 0.2 : w / 2 + 0.2), z - (v ? w / 2 + 0.2 : 0.2), x + (v ? 0.2 : w / 2 + 0.2), z + (v ? w / 2 + 0.2 : 0.2), 3.6); } };
   wall(-W, D, -G - 4, D); wall(G + 4, D, W, D); wall(-W, -D, W, -D); wall(-W, -D, -W, D); wall(W, -D, W, D);
   // a track for patrols runs along the inside of the wall
   const RW = 5, road = (x, z, w, d) => Pv(x, z, w, d, 'road'); road(0, -D + 8.5, 2 * W - 12, RW); road(-W + 8.5, 0, RW, 2 * D - 12); road(W - 8.5, 0, RW, 2 * D - 12); road(0, D - 8.5, 2 * W - 12, RW);

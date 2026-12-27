@@ -1,6 +1,7 @@
 // The first day of a new citizen: every counter can be walked to, and somebody impatient who clicks everything twice gets everything once.
 import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
+import { PRISON } from '../shared/prison.js';
 import { city, enter, put, still, until } from './helpers.js';
 import { books, mirror } from './books.js';
 import { settle } from './chaos.js';
@@ -11,7 +12,7 @@ import { HOTEL } from '../shared/homes.js';
 
 test('every door, desk and counter can be reached on foot from the nearest street, and the streets are one net from where newcomers arrive', async () => {
   const c = await still(), g = c.game, S = 0.25, spots = [], walk = (o, name) => { if (!o || typeof o !== 'object') return; if (Number.isFinite(o.x) && Number.isFinite(o.z)) spots.push({ name, x: o.x, z: o.z }); for (const [k, v] of Object.entries(o)) walk(v, `${name}.${k}`); };
-  const { parkings, ...rest } = PLACES; walk(rest, 'place'); walk(SHOPS, 'shop'); walk(HOTEL, 'hotel'); walk(STOPS.map((s) => s.wait), 'stop'); const open = spots.filter((s) => !/\.cells\.|\.flats\.hall\.|\.targets\./.test(s.name) && Math.abs(s.x) < 4300 && Math.abs(s.z) < 4200); assert.ok(open.length > 100); // cells are locked, nobody walks to the targets of a shooting range, and the hall upstairs is reached by lift
+  const { parkings, ...rest } = PLACES; walk(rest, 'place'); walk(SHOPS, 'shop'); walk(HOTEL, 'hotel'); walk(STOPS.map((s) => s.wait), 'stop'); const open = spots.filter((s) => !/\.cells\.|\.flats\.hall\.|\.targets\./.test(s.name) && !(s.name.startsWith('place.prison.') && PRISON.closed.includes(s.name.split('.')[2])) && Math.abs(s.x) < 4300 && Math.abs(s.z) < 4200); assert.ok(open.length > 100); // cells are locked, nobody walks to the targets of a shooting range, and the hall upstairs is reached by lift
   // from each one outwards, step by step, until a street is under the feet. What was reached once from a place that has a way out has one too
   const good = new Set(), shut = []; after(() => c.app.close()); for (const s of open) {
     const k0 = [Math.round(s.x / S), Math.round(s.z / S)], seen = new Set(), been = [], key = (a, b) => `${a},${b}`; let edge = [], out = false; for (let a = -6; a <= 6; a += 2) for (let b = -6; b <= 6; b += 2) { const x = (k0[0] + a) * S, z = (k0[1] + b) * S; if (!walled(g, x, z, standY(x, z))) { const n = key(k0[0] + a, k0[1] + b); edge.push([k0[0] + a, k0[1] + b]); seen.add(n); been.push(n); } }
