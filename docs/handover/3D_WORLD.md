@@ -145,7 +145,7 @@ Map, roads, bridges, flyover, border, prison, army base, five gang yards, police
 
 ## Open, with the plan
 
-1. **First street outside the hotel.** It is the first thing a new citizen sees, and it shows blank side walls. Lots 88, 89, 115, 116, 118, 119, 128 to 131, 231 and 232: windows, murals or shop fronts on walls that face a street or the hotel's car park.
+1. **First street outside the hotel.** The blank walls have shop windows now (`flanks` in `usa.js`, on all stone towers, offices and lofts). Still open: the rows of small shops behind it show plain backs, and the bare ground between the lots needs paving.
 2. **Airport**, site 620 x 1220 m at (-3180, 2740), y 10.2, heading 1.57. Terminal with glass front, runway, taxiways, parked planes with invented airlines, tower, fence. All scenery and cheap to draw. At its side the helicopter area: 10 to 12 numbered pads with lights, hangar, small building with a counter, gate and road, free approach from two sides. A `parkings` entry with `for: 'air'` and an air fuel point.
 3. **Pads at the bases:** hospital roof, police, FBI. The army has one. `PLACES.helipads`: `{ x, z, y, h, name }`.
 4. **Harbour**, site 74 x 50 m at (1489, 2895), y 4.6, heading 2.9; it needs more room towards the water. About 14 short berths and 4 to 6 long ones on numbered jetties, apart from the cargo ships and the ferry. Counter, slipway, car park, boat fuel. `PLACES.harbour { door, desk, berths }` and a `parkings` entry with `for: 'boat'` and `stand { x, z, y, h }` for each berth. Then jetties on the lake and rivers and two ferry landings.

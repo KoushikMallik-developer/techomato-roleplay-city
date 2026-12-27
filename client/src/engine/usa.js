@@ -33,6 +33,13 @@ function lobby(k, p, w, z, h, seed, { pier = 'ashlar', color = '#d9d2c2', fr = '
     else { shopPane(k, a, c, 0.55, t, z - 0.45, a - 0.2, c - a + 0.4, h - 0.7, pick(LOBBY, ((seed * 0.137 + (i < dn ? 0 : 0.5)) % 1))); frame(k, a, c, 0.55, t, z - 0.4, fr, { bars: 2, rails: [0.72] }); k.box('wall_stone', (a + c) / 2, 0, z - 0.35, c - a, 0.55, 0.4, '#6d675e', 'nb'); } }
   if (name) sign(k, name, 0, h - 0.5, z + 0.13, Math.min(w * 0.5, name.length * 0.52), 0.55, '#c9a24a');
 }
+// tall windows between piers along the sides and the back of a street level, so that no block shows a blank wall at eye height
+function flanks(k, p, w, d, zm, h, seed, { pier = 'ashlar', color = '#d9d2c2', fr = '#2a2d31', sill = 0.75, back = true } = {}) {
+  for (const [q, len, off] of [[X, d, w / 2], [-X, d, w / 2], ...(back ? [[Math.PI, w, d / 2]] : [])]) { k.at(p.x, LAND, p.z + zm, q); const n = Math.max(2, Math.round((len - 1) / 4.4)), st = (len - 1) / n, t = h - 1.05, kind = pick(LOBBY, (seed * 0.31 + q + 4) % 1), night = k.lite ? 1 : 2;
+    for (let i = 0; i < n; i++) { const a = -(len - 1) / 2 + i * st + 0.5, c = a + st - 1; shopPane(k, a, c, sill, t, off + 0.02, a - 0.2, c - a + 0.4, h - 0.7, (i + seed) % 5 === 3 ? pick(LOBBY, ((seed + i) * 0.37) % 1) : kind); frame(k, a, c, sill, t, off + 0.05, fr, { bars: night, rails: [0.72] }); k.box('wall_stone', (a + c) / 2, sill - 0.16, off + 0.08, c - a + 0.2, 0.16, 0.2, '#8d867a', 'n'); }
+    if (!k.lite) for (let i = 0; i <= n; i++) k.box(pier, -(len - 1) / 2 + i * st, 0, off + 0.06, 0.62, h, 0.14, color, 'tbn'); }
+  k.at(p.x, LAND, p.z);
+}
 // raised letters in the plane z, w x h at most, their middle at (x, y). ry = Math.PI: to be read from behind
 function sign(k, text, x, y, z, w, h, fg = '#f5efe0', bg = null, ry = 0) { const l = letters(text), H = Math.min(h, w / l.ratio), W = H * l.ratio, f = ry ? -1 : 1; k.quad('letters', [x - (f * W) / 2, y - H / 2, z], [x + (f * W) / 2, y - H / 2, z], [x + (f * W) / 2, y + H / 2, z], [x - (f * W) / 2, y + H / 2, z], fg, [[l.u0, l.v0], [l.u1, l.v0], [l.u1, l.v1], [l.u0, l.v1]]); }
 export function fireEscape(k, x, z, w, floors, fh, y0, c = '#2c2a2a') { // iron platforms with ladders on a wall that faces +z
@@ -59,7 +66,7 @@ export const USA = {
   // an old stone or brick tower that gets narrower towards the top
   setback(k, p, v) {
     pave(k, p); const W = p.w - 0.3, D = p.d - 1.2, brick = v(1) < 0.4, mat = brick ? 'f_tan' : 'f_stone', c = pick(brick ? TINT.tan : TINT.stone, v(2)), fh = FACADES[mat].floor, seed = Math.floor(v(3) * 900), n1 = 5 + Math.floor(v(4) * 5), n2 = 3 + Math.floor(v(5) * 6), n3 = 2 + Math.floor(v(6) * 4), z = D / 2 - 0.1, S = brick ? '#e6dfcf' : c, m = brick ? 'ashlar' : 'ashlar';
-    const h0 = 5.4; k.box(m, 0, 0, -0.35, W, h0, D - 0.9, S, 'tb'); lobby(k, p, W, z, h0, seed, { color: S, canopy: v(7) < 0.6 ? '#3a3227' : null, name: pick(TOWERN, v(8)) }); k.box(m, 0, h0, 0, W + 0.5, 0.45, D + 0.3, S); let y = h0 + 0.45;
+    const h0 = 5.4; k.box(m, 0, 0, -0.35, W, h0, D - 0.9, S, 'tb'); lobby(k, p, W, z, h0, seed, { color: S, canopy: v(7) < 0.6 ? '#3a3227' : null, name: pick(TOWERN, v(8)) }); flanks(k, p, W, D - 0.9, -0.35, h0, seed, { color: S }); k.box(m, 0, h0, 0, W + 0.5, 0.45, D + 0.3, S); let y = h0 + 0.45;
     const f1 = walls(k, mat, 0, 0, W, D - 0.2, y, n1, c, seed); piers(k, W, D - 0.2, y, f1, c, mat, 4); k.box(m, 0, f1, 0, W + 0.5, 0.5, D + 0.3, S); top(k, p, 0, 0, W, D - 0.2, f1 + 0.5, v, { wall: m, color: S, busy: false });
     const w2 = W * 0.76, d2 = D * 0.74, f2 = walls(k, mat, 0, -D * 0.04, w2, d2, f1 + 0.5, n2, c, seed + 20); k.at(p.x, LAND, p.z - D * 0.04); piers(k, w2, d2, f1 + 0.5, f2, c, mat, 3); k.box(m, 0, f2, 0, w2 + 0.4, 0.45, d2 + 0.4, S); k.at(p.x, LAND, p.z); top(k, p, 0, -D * 0.04, w2, d2, f2 + 0.45, v, { wall: m, color: S, busy: false });
     const w3 = W * 0.5, d3 = D * 0.5, f3 = walls(k, mat, 0, -D * 0.04, w3, d3, f2 + 0.45, n3, c, seed + 40); k.at(p.x, LAND, p.z - D * 0.04); k.box(m, 0, f3, 0, w3 + 0.5, 0.6, d3 + 0.5, S); if (v(9) < 0.5) { k.geo('metal', new THREE.CylinderGeometry(0.4, Math.min(w3, d3) * 0.68, 5.5, 4, 1).rotateY(Math.PI / 4), '#6f8f80', M4(0, f3 + 3.3, 0)); mast(k, 0, f3 + 6, 0, 7); } else { k.box(mat === 'f_tan' ? 'wall_brick_white' : 'ashlar', 0, f3 + 0.6, 0, w3 * 0.7, 3.4, d3 * 0.7, c, 'b'); k.box(m, 0, f3 + 4, 0, w3 * 0.76, 0.4, d3 * 0.76, S); mast(k, w3 * 0.2, f3 + 4.4, 0, 5); } k.at(p.x, LAND, p.z); return f3 + 5;
@@ -76,13 +83,13 @@ export const USA = {
   },
   // an office block of the sixties: concrete grid or bands of windows
   office(k, p, v) {
-    pave(k, p); const mat = v(1) < 0.55 ? 'f_precast' : 'f_ribbon', c = pick(['#f0ebe0', '#d9d3c6', '#e8e6e0', '#cfc6b6'], v(2)), W = p.w - 1, D = p.d - 2, n = 6 + Math.floor(v(4) * 8), h0 = 5, seed = Math.floor(v(3) * 900), z = D / 2; k.box('wall_concrete', 0, 0, -0.4, W - 1, h0, D - 1.2, c, 'tb'); lobby(k, p, W - 0.8, z - 0.1, h0, seed, { pier: 'wall_concrete', color: c, canopy: '#4a4f53', name: pick(TOWERN, v(8)) });
+    pave(k, p); const mat = v(1) < 0.55 ? 'f_precast' : 'f_ribbon', c = pick(['#f0ebe0', '#d9d3c6', '#e8e6e0', '#cfc6b6'], v(2)), W = p.w - 1, D = p.d - 2, n = 6 + Math.floor(v(4) * 8), h0 = 5, seed = Math.floor(v(3) * 900), z = D / 2; k.box('wall_concrete', 0, 0, -0.4, W - 1, h0, D - 1.2, c, 'tb'); lobby(k, p, W - 0.8, z - 0.1, h0, seed, { pier: 'wall_concrete', color: c, canopy: '#4a4f53', name: pick(TOWERN, v(8)) }); flanks(k, p, W - 1, D - 1.2, -0.4, h0 - 0.3, seed, { pier: 'wall_concrete', color: c });
     const y = walls(k, mat, 0, 0, W, D, h0, n, c, seed); k.box('wall_concrete', 0, h0 - 0.35, 0, W + 0.3, 0.35, D + 0.3, c); if (mat === 'f_precast' && !k.lite) { const m = Math.round(W / 1.9); for (let i = 0; i <= m; i += 2) k.box('wall_concrete', -W / 2 + (W * i) / m, h0, z + 0.12, 0.22, y - h0, 0.26, c, 'tbn'); } k.box('wall_concrete', 0, y, 0, W + 0.25, 1.1, D + 0.25, c, 'tb'); top(k, p, 0, 0, W, D, y, v, { color: c }); return y + 3;
   },
   // a brick loft: big windows, shops below, a fire escape in front
   loft(k, p, v) {
     pave(k, p); const W = p.w - 0.1, D = p.d - 1.4, z = D / 2, red = v(1) < 0.55, mat = red ? 'f_loft' : 'f_brick', c = pick(red ? TINT.dark : TINT.red, v(2)), F = FACADES[mat], n = 3 + Math.floor(v(4) * 4), h0 = 4.4, seed = Math.floor(v(3) * 900), T = pick(['#4a5a50', '#6d3a2c', '#33404a', '#d9cdb4', '#5b4636'], v(5));
-    k.box(F.map, 0, 0, -0.5, W, h0, D - 1, c, 'tb'); row(k, p, W, z, h0, v, seed, T, F.map, c); const y = walls(k, mat, 0, 0, W, D, h0, n, c, seed, { sides: v(6) < 0.4 ? 'sn' : 'senw' }); crown(k, W, y, z, T, 0.9); top(k, p, 0, 0, W, D, y, v, { wall: F.map, color: c, h: 0.75, tank: v(7) < 0.45 });
+    k.box(F.map, 0, 0, -0.5, W, h0, D - 1, c, 'tb'); row(k, p, W, z, h0, v, seed, T, F.map, c); const y = walls(k, mat, 0, 0, W, D, h0, n, c, seed, { sides: v(6) < 0.18 ? 'sn' : 'senw' }); if (v(6) >= 0.18) flanks(k, p, W, D - 1, -0.5, h0, seed, { pier: F.map, color: c, fr: T, sill: 1.1, back: false }); crown(k, W, y, z, T, 0.9); top(k, p, 0, 0, W, D, y, v, { wall: F.map, color: c, h: 0.75, tank: v(7) < 0.45 });
     if (v(9) < 0.6) fireEscape(k, (v(10) < 0.5 ? -1 : 1) * W * 0.2, z + 0.03, Math.min(5.2, W * 0.34), n, F.floor, h0 + F.floor * F.win[1], '#262424'); if (v(11) < 0.3) { k.at(p.x, LAND, p.z, X); sign(k, nameOf(v, 3).toUpperCase(), 0, y - 3, W / 2 + 0.03, D * 0.8, 2.2, '#efe6d2'); k.at(p.x, LAND, p.z); } return y + 2;
   },
   // two or three storeys of small brick shops, each a little different
