@@ -3,7 +3,7 @@
 import { $, click, type, key, until, wait, photo, errors, finger } from './screen.js';
 const out = process.argv[5] || 's', only = process.argv[6], M = new URL('../../shared/', import.meta.url).href, bad = [];
 const srv = (code) => new Promise((r) => { process.once('message', (m) => { if (m.r?.failed) bad.push(`server: ${m.r.failed}`); r(m.r); }); process.send({ do: `const C = await import('${M}city.js'); const H = await import('${M}homes.js'); const L = await import('${M}life.js'); const p = G.players.get(1); ${code}` }); });
-const snap = async (n) => { if (!only || n.includes(only)) await photo(`${out}_${n}`); }, open = async (panel, target = null) => { SET({ panel: null, target: null }); await wait(0.06); SET({ panel, target }); await wait(0.45); };
+const snap = async (n) => { if (!only || only.split(',').some((q) => n.includes(q))) await photo(`${out}_${n}`); }, open = async (panel, target = null) => { SET({ panel: null, target: null }); await wait(0.06); SET({ panel, target }); await wait(0.45); };
 // one screen: name, how to get there. A step that fails is told, and the rest goes on
 const see = async (n, f) => { try { if (f) await f(); if (process.env.CLEAN) { SET({ toasts: [], announce: null }); await wait(0.1); } await snap(n); } catch (e) { bad.push(`${n}: ${e.message.slice(0, 160)}`); } }, tab = (t) => click('.tabs button', t), app = async (t) => { if (!$('.thome')) { await click('.tbar button', 'Home'); await wait(0.15); } await click('.tapps button', t); await wait(0.45); };
 try {
