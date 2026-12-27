@@ -108,7 +108,7 @@ export class Game {
   // life after work
   on_pose(m) { this.emote = m.a; }
   on_phone(m) { set({ phone: m }); }
-  on_dm(m) { const other = m.m.from === this.you.id ? m.m.to : m.m.from; set((s) => ({ dms: s.dms?.id === other ? { ...s.dms, list: [...s.dms.list, m.m] } : s.dms })); if (m.m.from !== this.you.id) { this.sound.ring(); if (state.panel === 'phone' && state.dms?.id === other) this.net.send({ t: 'dmOpen', id: other }); else toast(`${m.name}: ${m.m.text}`, 'call'); } if (state.panel === 'phone') this.net.send({ t: 'phone' }); }
+  on_dm(m) { const other = m.m.from === this.you.id ? m.m.to : m.m.from; set((s) => ({ dms: s.dms?.id === other ? { ...s.dms, list: [...s.dms.list, m.m] } : s.dms })); if (m.m.from !== this.you.id) { this.sound.ring(); if (state.panel === 'phone' && state.dms?.id === other) this.net.send({ t: 'dmOpen', id: other }); else if (state.panel !== 'phone') toast(`${m.name}: ${m.m.text}`, 'call'); } if (state.panel === 'phone') this.net.send({ t: 'phone' }); }
   on_dms(m) { set({ dms: m }); }
   on_lesson(m) { const was = state.lesson; set({ lesson: m.l }); if (m.l && (m.l.in || m.l.by === this.you.id) && (m.l.state !== was?.state || m.l.k !== was?.k)) document.exitPointerLock?.(); if (!m.l && this.emote === 'sit') this.emote = null; }
   on_study(m) { set({ study: m, studyDone: null, panel: 'school' }); }

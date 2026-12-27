@@ -20,8 +20,8 @@ const clock = (h) => { const m = Math.floor((h % 1) * 60 / 5) * 5, H = Math.floo
 export const newsLow = (s) => !s.slim && !s.panel && !s.build && !s.deal?.live;
 // every part stands in a fence of its own (Safe.jsx): when one breaks, the others stay
 export default function Hud({ g }) {
-  const build = useStore((s) => s.build), me = useStore((s) => s.me), car = useStore((s) => !!s.car), low = useStore(newsLow), says = useStore((s) => s.typing); if (!me) return null;
-  return <div className={`hud ${build ? 'building' : ''} ${car ? 'riding' : ''} ${says ? 'talking' : ''}`}>{safely([['readout', <Readout />]])}{!build && <><i className="shade top" /><i className="shade left" /><i className="shade low" />
+  const build = useStore((s) => s.build), me = useStore((s) => s.me), car = useStore((s) => !!s.car), low = useStore(newsLow), says = useStore((s) => s.typing), words = useStore((s) => s.chat.length > 0 || !!s.me?.task); if (!me) return null;
+  return <div className={`hud ${build ? 'building' : ''} ${car ? 'riding' : ''} ${says ? 'talking' : ''}`}>{safely([['readout', <Readout />]])}{!build && <><i className="shade top" />{words && <i className="shade left" />}<i className="shade low" />
     <div className="corner tl">{safely([['chat', <Chat g={g} />], ['task', <Task g={g} />], ['bound', <Bound g={g} />], ['driving test', <TestCard g={g} />]])}</div>
     <div className="corner tr">{safely([['city', <Who />], ['keys', <Keys g={g} />], ['lesson', <LessonCard g={g} />]])}</div>
     <div className="corner bl"><div className="mapcol">{safely([['small map', <MiniMap g={g} />], ['health', <Vitals />]])}</div>{safely([['place and money', <Self g={g} />]])}</div>
@@ -37,7 +37,7 @@ function Who() { const you = useStore((s) => s.you), n = useStore((s) => Object.
 // calls that wait for someone of your service
 export const openCalls = (s) => (s.me.dept && !s.me.task ? Object.values(s.calls).filter((q) => q.dept === s.me.dept && !q.taken && (!TASKS[q.kind].post || TASKS[q.kind].post === s.me.post)).length : 0);
 function Keys({ g }) {
-  const on = useStore((s) => s.keysShown), how = useStore((s) => s.how), fresh = useStore((s) => (s.me.unread || 0) + (s.me.asks || 0)), work = useStore((s) => s.me.dept), car = useStore((s) => s.car), open0 = useStore(openCalls), reports = useStore((s) => (s.me.role && s.me.role !== 'citizen' ? s.me.reports : 0)); if (!on) return null;
+  const on = useStore((s) => s.keysShown && s.panel !== 'phone'), how = useStore((s) => s.how), fresh = useStore((s) => (s.me.unread || 0) + (s.me.asks || 0)), work = useStore((s) => s.me.dept), car = useStore((s) => s.car), open0 = useStore(openCalls), reports = useStore((s) => (s.me.role && s.me.role !== 'citizen' ? s.me.reports : 0)); if (!on) return null;
   const open = (panel) => () => set({ panel, target: null }), siren = car?.seat === 0 && (CAR_SPEC[car.type].siren || CAR_SPEC[car.type].beacon);
   const pad = how === 'pad', list = [...(car ? [['F', 'Get out', () => g.use('F')]] : []), ...(siren ? [['G', car.siren ? 'Lights off' : 'Lights on', () => { g.key('KeyG', true); g.key('KeyG', false); }]] : []), ['J', work ? 'Tablet' : 'Jobs', open('jobs'), open0], ['L', 'Phone', open('phone'), fresh], ['I', 'Inventory', open('bag')], ['M', 'Map', open('map')], ['Tab', 'Menu', open('menu'), reports]];
   return <nav className="keysline" aria-label="Menus">{list.filter(([k]) => !pad || k !== 'L').map(([k, t, go, n]) => <button key={t} onClick={go}>{n > 0 && <em className="count">{n}</em>}<span>{t}</span><Key k={k} /></button>)}</nav>;

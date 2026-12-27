@@ -49,7 +49,9 @@ def check(html, w, h, mode, size=1, safe=None):
     def front(chain): return top is None or any(top in cls(q) for q in chain)
     for x, y, tw, th, t, ids, chain, clip in out['text']:
         if not front(chain): continue
-        if 'hint' in cls(chain[-1]) or any(q.style['text_overflow'] == 'ellipsis' for q in chain[-4:]): continue # ends in three dots, on purpose
+        dots = next((q for q in chain[-4:] if q.style['text_overflow'] == 'ellipsis'), None)
+        if dots is not None and any(rect(dots)[0] + rect(dots)[2] > c[0] + c[2] + 1.5 for c in clip if c[5] is not dots) and not side_ok(chain): bad.append(f'the box for “{t[:40]}” is wider than its window')
+        if 'hint' in cls(chain[-1]) or dots is not None: continue # ends in three dots, on purpose
         y, th = y + th * .14, th * .72 # the letters themselves, without the air above and below
         if (x < -1 or x + tw > w + 1) and not side_ok(chain): bad.append(f'off the side: “{t[:40]}” in {name(chain[-1], chain[:-1])[:80]}')
         elif not clip and not long_page and (y < -1 or y + th > h + 1): bad.append(f'off the screen: “{t[:40]}”')
