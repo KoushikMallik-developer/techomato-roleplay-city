@@ -1,4 +1,5 @@
 // Homes: the plots up for auction, the homes you have, the hotel for everyone who has none yet, and your room there.
+import { MirrorButton } from './Mirror.jsx';
 import React, { useEffect, useState } from 'react';
 import { PLOT, PLACES, plotInfo } from '../../../shared/city.js';
 import { HOTEL, LOT, LET, nextBid, isFlat, homeGate } from '../../../shared/homes.js';
@@ -66,5 +67,5 @@ export function Room({ g }) {
   const me = useStore((s) => s.me), ph = useStore((s) => s.phone), r = me.room; useEffect(() => { g.net.send({ t: 'phone' }); }, []); if (!r) return null; const friends = (ph?.friends || []).filter((f) => f.state === 'ok' && f.on && !r.people.some((q) => q.id === f.id));
   return <Panel title={r.name} sub={r.mine ? 'Nobody comes in here unless you ask them.' : 'You are a guest here.'} onClose={close} foot={<><button className="btn ghost" onClick={() => { g.play('sit'); close(); }}>Sit down</button>{r.mine && !me.plots?.length && <button className="btn" onClick={() => set({ panel: 'homes', target: 'lots' })}>Plots up for auction</button>}</>}>
     {r.people.length > 0 && <><h3>Here with you</h3><ul className="calls">{r.people.map((q) => <li key={q.id}><div><b>{q.name}</b><small>#{q.id}</small></div>{r.mine && <button className="btn small ghost" onClick={() => g.net.send({ t: 'roomKick', id: q.id })}>Ask to leave</button>}</li>)}</ul></>}
-    {r.mine && <><h3>Invite a friend</h3><ul className="calls">{friends.map((f) => <li key={f.id}><div><b>{f.name}</b><small>#{f.id}</small></div><button className="btn small" onClick={() => g.net.send({ t: 'roomAsk', id: f.id })}>Invite</button></li>)}{!friends.length && <li className="empty">None of your friends are in the city right now.</li>}</ul></>}</Panel>;
+    {r.mine && <><h3>Invite a friend</h3><ul className="calls">{friends.map((f) => <li key={f.id}><div><b>{f.name}</b><small>#{f.id}</small></div><button className="btn small" onClick={() => g.net.send({ t: 'roomAsk', id: f.id })}>Invite</button></li>)}{!friends.length && <li className="empty">None of your friends are in the city right now.</li>}</ul><MirrorButton /></>}</Panel>;
 }

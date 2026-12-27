@@ -1,10 +1,9 @@
 // Phone, school, sports, events, buses and shared homes.
 import React, { useEffect, useRef, useState } from 'react';
-import { COURSES, LESSON, MARK, TEAMS, EVENTS, EVENT, SPOTS, HOME, NEW_LOOK, whereOf } from '../../../shared/life.js';
+import { COURSES, LESSON, MARK, TEAMS, EVENTS, EVENT, SPOTS, HOME, whereOf } from '../../../shared/life.js';
 import { STOPS, LINES, PLACES } from '../../../shared/city.js';
 import { HOTEL, homeGate, homeInfo } from '../../../shared/homes.js';
 import { BUS_FARE, cabFare, DEPTS } from '../../../shared/jobs.js';
-import { LOOKS } from '../../../shared/catalog.js';
 import { state, set, useStore } from '../store.js';
 import { Panel, Icon, Money, thumb } from './parts.jsx';
 
@@ -109,5 +108,4 @@ export function Household({ g, idx }) {
   const h = useStore((s) => s.plots[idx]), ph = useStore((s) => s.phone), ppl = useStore((s) => s.people); useEffect(() => { g.net.send({ t: 'phone' }); }, []); const mates = h?.mates || [], friends = (ph?.friends || []).filter((f) => f.state === 'ok' && !mates.some((m) => m.id === f.id));
   return <><h3>People with a key</h3><ul className="calls">{mates.map((m) => <li key={m.id}><div><b>{m.name} <s>#{m.id}</s></b><small>{m.build ? 'Can come in and build' : 'Can come in'}</small></div><button className="btn small ghost" onClick={() => g.net.send({ t: 'homeKey', plot: idx, id: m.id, on: true, build: !m.build })}>{m.build ? 'Stop building' : 'Let them build'}</button><button className="btn small ghost" onClick={() => g.net.send({ t: 'homeKey', plot: idx, id: m.id, on: false })}>Take the key back</button></li>)}{!mates.length && <li className="empty">Nobody yet. Up to {HOME.mates} friends can share your home.</li>}</ul>{mates.length < HOME.mates && friends.length > 0 && <div className="chips">{friends.slice(0, 12).map((f) => <button key={f.id} className="btn small ghost" onClick={() => g.net.send({ t: 'homeKey', plot: idx, id: f.id, on: true })}>Give {f.name} a key</button>)}</div>}{h?.guests?.length > 0 && <><h3>Guests</h3><ul className="calls">{h.guests.map((id) => <li key={id}><div><b>{ppl[id]?.name || `#${id}`}</b></div><button className="btn small ghost" onClick={() => g.net.send({ t: 'homeOut', plot: idx, id })}>Ask to leave</button></li>)}</ul></>}</>;
 }
-export function LookPicker({ g }) { const you = useStore((s) => s.you), cash = useStore((s) => s.me.funds), [l, setL] = useState(you.look); return <div className="lookpick"><h3>A new look</h3><div className="looks">{LOOKS.map((k, i) => <button type="button" key={k} aria-pressed={l === k} aria-label={`Look ${i + 1}`} onClick={() => setL(k)}><img src={thumb(`look_${k}`)} alt="" loading="lazy" /></button>)}</div><button className="btn small" disabled={l === you.look || cash < NEW_LOOK} onClick={() => g.net.send({ t: 'newLook', look: l })}>Look like this <Money n={NEW_LOOK} size={13} /></button></div>; }
 

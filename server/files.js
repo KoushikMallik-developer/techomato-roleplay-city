@@ -23,7 +23,7 @@ export function file(req, res, url) {
   let f = path.join(dir, path.normalize(rel));
   if (f !== dir && !f.startsWith(dir + path.sep)) { res.writeHead(403, HEADERS); return res.end(); }
   let st = look(f);
-  if (!st?.isFile()) { if (path.extname(rel)) { res.writeHead(404, HEADERS); return res.end('Not found'); } f = path.join(ROOT, 'dist', 'index.html'); st = look(f); if (!st) { res.writeHead(503, HEADERS); return res.end('The game is not built yet: run npm run build'); } }
+  if (!st?.isFile()) { if (path.extname(rel)) { res.writeHead(404, HEADERS); return res.end('Not found'); } f = path.join(ROOT, 'dist', 'index.html'); st = look(f); if (!st) { res.writeHead(503, { ...HEADERS, ...more }); return res.end('The game is not built yet: run npm run build'); } }
   const tag = `"${st.size.toString(36)}-${st.mtimeMs.toString(36)}"`;
   const cache = f.endsWith('.html') ? 'no-cache' : rel.startsWith('/js/') ? 'public, max-age=31536000, immutable' : 'public, max-age=3600';
   if (req.headers['if-none-match'] === tag) { res.writeHead(304, { ...HEADERS, ...more, ETag: tag, 'Cache-Control': cache }); return res.end(); }

@@ -1,7 +1,9 @@
 // Techomato brand pieces and small shared parts.
-import React, { createContext, useContext, useEffect, useRef } from 'react';
+import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { useStore } from '../store.js';
+import { faces, faceOf, hasFile } from '../faces.js';
 const ICONS = {
+  turn: 'M20 11.5a8 8 0 1 0-2.4 6M20 5v6.5h-6.500', dice: 'M5 4h14a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zM8.500 8.500h.01M15.500 8.500h.01M12 12h.01M8.500 15.500h.01M15.500 15.500h.01', target: 'M12 20a8 8 0 1 0 0-16 8 8 0 0 0 0 16M12 2v5M12 17v5M2 12h5M17 12h5',
   clock: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l3.5 2', search: 'M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM16 16l5 5', back: 'M15 5l-7 7 7 7',
   gauge: 'M4 18a9 9 0 1 1 16 0M12 15l4-5M12 16.5a1.2 1.2 0 1 0 0-2.4 1.2 1.2 0 0 0 0 2.4z', list: 'M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01',
   menu: 'M4 7h16M4 12h16M4 17h16', up: 'M12 20V5M6 11l6-6 6 6',
@@ -21,7 +23,7 @@ export const Money = ({ n }) => <span className="money"><i>₹</i>{money(n)}</sp
 const PAD = { Tab: 'Start', E: 'A', F: 'X', G: 'LB', T: 'LB', Esc: 'B', R: 'X', M: 'Y', B: 'Back', Enter: 'Menu' };
 export const Key = ({ k }) => { const how = useStore((s) => s.how); return how === 'touch' ? null : <kbd>{how === 'pad' ? PAD[k] || 'Menu' : k}</kbd>; };
 // every window belongs to a place in the city or to a thing you carry: a picture or a colour with its sign
-const FACE = { store: ['bag', '#a3271f'], reception: ['user', '#24476b'], trunk: ['bag', '#7a2430'], search: ['search', '#24476b'], map: ['map', '#2f6f8f'], wallet: ['coin', '#8a6a1f'], garage: ['car', '#7a2430'], people: ['users', '#1b6a7a'], person: ['users', '#1b6a7a'], emotes: ['smile', '#8a5608'], help: ['help', '#c8381f'], settings: ['gear', '#4a4f5c'], home: ['home', '#2f5d3a'], homes: ['home', '#2f5d3a'], hotel: ['home', '#7a4a9c'], room: ['home', '#7a4a9c'], agency: ['home', '#1f6f6a'], lift: ['up', '#2f5d6a'], report: ['flag', '#a3271f'], mod: ['shield', '#1f4fa8'], rules: ['shield', '#4a4f5c'], bag: ['bag', '#6b2d4e'], phone: ['phone', '#1f4fa8'], menu: ['menu', '#4a4f5c'], jobs: ['briefcase', '#c8381f'] };
+const FACE = { store: ['bag', '#a3271f'], reception: ['user', '#24476b'], trunk: ['bag', '#7a2430'], mirror: ['user', '#6b2d4e'], armyboard: ['star', '#5f6b3c'], drill: ['star', '#5f6b3c'], search: ['search', '#24476b'], map: ['map', '#2f6f8f'], wallet: ['coin', '#8a6a1f'], garage: ['car', '#7a2430'], people: ['users', '#1b6a7a'], person: ['users', '#1b6a7a'], emotes: ['smile', '#8a5608'], help: ['help', '#c8381f'], settings: ['gear', '#4a4f5c'], home: ['home', '#2f5d3a'], homes: ['home', '#2f5d3a'], hotel: ['home', '#7a4a9c'], room: ['home', '#7a4a9c'], agency: ['home', '#1f6f6a'], lift: ['up', '#2f5d6a'], report: ['flag', '#a3271f'], mod: ['shield', '#1f4fa8'], rules: ['shield', '#4a4f5c'], bag: ['bag', '#6b2d4e'], phone: ['phone', '#1f4fa8'], menu: ['menu', '#4a4f5c'], jobs: ['briefcase', '#c8381f'] };
 const SCENE = { dealer: ['dealer', 'car'], desk: ['gov', 'flag'], city: ['gov', 'flag'], licences: ['gov', 'flag'], clinic: ['medical', 'heart'], case: ['medical', 'heart'], custody: ['police', 'shield'], towed: ['police', 'car'], computer: ['police', 'shield'], shop: ['courier', 'bag'], bank: ['bank', 'coin'], atm: ['bank', 'coin'], school: ['school', 'star'], lesson: ['school', 'star'], marking: ['school', 'star'], driving: ['school', 'car'], sports: ['sports', 'flag'], bus: ['transport', 'car'], hotel: ['hotel', 'home'], room: ['hotel', 'home'], agency: ['agency', 'home'], lift: ['flats', 'up'], garage: ['dealer', 'car'] };
 export const scene = (d) => `/assets/ui/place/${d}.webp`;
 // inside the tablet a window is a page of it, without a frame of its own
@@ -37,4 +39,7 @@ export const Tabs = ({ list, value, onChange }) => <div className="tabs" role="t
 export const Wait = ({ children = 'One moment.' }) => <p className="nothing" role="status"><i className="spin" />{children}</p>;
 export const Nothing = ({ icon = 'search', title, children }) => <div className="nothing"><Icon name={icon} size={34} />{title && <h3>{title}</h3>}<p>{children}</p></div>;
 export const thumb = (n) => `/assets/ui/thumbs/${n}.webp`;
+// the face of a citizen: a file for the ready-made looks, drawn here for everybody else. Until then, a plain outline
+const NOBODY = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 21 28'%3E%3Cpath fill='%238a909b' d='M10.500 6a4.300 4.600 0 0 1 0 9.200 4.300 4.600 0 0 1 0-9.200zM1 28c0-7 4-10.500 9.500-10.500S20 21 20 28z'/%3E%3C/svg%3E";
+export function Portrait({ look, className }) { const file = hasFile(look), [got, setGot] = useState(null); useEffect(() => { if (file || faces.own.has(look)) return undefined; let on = true; faceOf(look).then((src) => on && src && setGot({ look, src }), () => {}); return () => { on = false; }; }, [look, file]); return <img className={className} src={file ? thumb(`look_${look}`) : faces.own.get(look) || (got?.look === look && got.src) || NOBODY} alt="" />; }
 export const carPic = (type, color) => thumb(Number.isInteger(color) ? `car_${type}_${color}` : `car_${type}`); // a car in its own paint
