@@ -29,14 +29,14 @@ export default {
   start(g) { g.tills = TILLS.map(() => 0); },
   join(g, p, c) { p.jail = c.jail; p.labour = c.labour; p.cuffed = null; p.escort = null; p.pen = null; p.litter = null; p.robAt = 0; p.loot = null; },
   entered(g, p) { if (p.jail > 0) g.lockUp(p, p.jail); else if (p.labour > 0) { g.nextLitter(p); g.toast(p, `Community work: ${p.labour} spots to go`); } },
-  leave(g, p) { if (p.cuffed) { const c = g.players.get(p.cuffed); p.jail = Math.max(60, jailTime(p) || 60); p.wanted = p.wanted.filter((w) => !w.jail); if (c) { c.escort = null; g.toast(c, `${p.name} left while in handcuffs and will wake up in a cell`, 'good'); g.me(c); } } if (p.escort) g.release(p); },
+  leave(g, p) { if (p.cuffed && !(g.stopping && !jailTime(p))) { const c = g.players.get(p.cuffed); p.jail = Math.max(60, jailTime(p) || 60); p.wanted = p.wanted.filter((w) => !w.jail); if (c) { c.escort = null; g.toast(c, `${p.name} left while in handcuffs and will wake up in a cell`, 'good'); g.me(c); } } if (p.escort) g.release(p); },
   offDuty(g, p) { if (p.escort) g.release(p); },
   me(g, p, m) { m.jail = p.jail > 0 ? { left: Math.ceil(p.jail), bail: bailFor(p.jail), spots: Math.ceil(p.jail / LABOUR) } : null; m.labour = p.labour > 0 ? { left: p.labour, at: p.litter } : null; m.cuffed = p.cuffed; m.escort = p.escort; },
   card(g, p, c) { if (p.labour > 0) c.vest = 1; if (jailTime(p)) c.wanted = 1; },
   before(g, p, m) {
     if (p.cuffed) need(['chat', 'plots', 'report', 'block', 'dm', 'dmOpen', 'phone', 'friend', 'dmFriends', 'voice', 'vsig', 'hold', 'ledger'].includes(m.t) && !(m.t === 'hold' && m.on), 'You are in handcuffs');
     if (p.jail > 0) need(['chat', 'plots', 'report', 'block', 'ledger', 'bail', 'labour', 'emote'].includes(m.t) || m.t.startsWith('mod') || m.t.startsWith('adm'), 'You are in custody');
-    if (p.labour > 0) need(!['taxi', 'duty', 'enter', 'callCar', 'busTo', 'homeVisit', 'eventGo', 'joinMatch', 'lap', 'callTaxi'].includes(m.t), 'Finish your community work first');
+    if (p.labour > 0) need(!['taxi', 'duty', 'enter', 'carOut', 'carIn', 'carMove', 'busTo', 'homeVisit', 'eventGo', 'joinMatch', 'lap', 'callTaxi'].includes(m.t), 'Finish your community work first');
   },
   tick(g, now, dt) {
     for (const p of g.players.values()) {
@@ -84,7 +84,7 @@ export default {
     async bail(p) { need(p.jail > 0, 'You are not in custody'); const cost = bailFor(p.jail); p.money = await bank.fee(this.db, p.id, cost, 'Bail', 'fines'); this.setFree(p, `Bail paid: ${cost}`); },
     labour(p) { need(p.jail > 0, 'You are not in custody'); const n = Math.ceil(p.jail / LABOUR); this.setFree(p, `Clean ${n} spots in the streets around Police Headquarters. Go further away and you are back in a cell.`); p.labour = n; this.nextLitter(p); this.all({ t: 'who', who: this.card(p) }); },
     async release(p, m) { cop(p); need(p.escort, 'You have nobody with you'); this.release(p); this.me(p); },
-    async impounded(p, m) { need(dist(p, impound) < 6, 'Go to the desk in Police Headquarters'); const g = p.garage.find((c) => c.id === m.id && c.impounded); need(g, 'That car is not here'); p.money = await bank.fee(this.db, p.id, FEES.impound, 'Towed car', 'fines'); await this.db.q('UPDATE cars SET impounded = false WHERE id = $1', [g.id]); g.impounded = false; const s = this.freeSpot(PLACES.police.garage); if (s) { for (const [k, v] of this.cars) if (v.garage === g.id) this.cars.delete(k); this.addCar({ type: g.type, color: g.color, ...s, owner: p.id, garage: g.id, cond: g.cond ?? 100 }); } this.me(p); this.toast(p, s ? 'Your car is outside' : 'Your car is back. Call it from Your cars.', 'good'); },
+    async impounded(p, m) { need(dist(p, impound) < 6, 'Go to the desk in Police Headquarters'); const g = p.garage.find((c) => c.id === m.id && c.impounded); need(g, 'That car is not here'); p.money = await bank.fee(this.db, p.id, FEES.impound, 'Towed car', 'fines'); await this.db.q('UPDATE cars SET impounded = false, place = NULL WHERE id = $1', [g.id]); g.impounded = false; const s = await this.bringOut(p, g, PLACES.police.garage); this.me(p); this.toast(p, s ? 'Your car is outside' : 'Your car is back. It stands in the car park of Police Headquarters.', 'good'); },
   },
 };
 

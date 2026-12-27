@@ -1,8 +1,9 @@
 // The city around the player: squares of 96 metres that come and go as you move. Each one is built in small steps, so the picture never stops for it.
 // Where everything stands is in shared/; this file only puts it on the screen.
 import * as THREE from 'three';
-import { P, LAND, PLOT, BOUNDS, CELLS, LOOSE, SITES, blockPlan, plotInfo, roadside, shopKind, houseKind, onOpened } from '../../../shared/city.js';
+import { P, LAND, PLOT, BOUNDS, CELLS, LOOSE, SITES, ROADS, toWorld, roadNear, landY, blockPlan, plotInfo, roadside, shopKind, houseKind, onOpened } from '../../../shared/city.js';
 import { near, hasHouse } from '../../../shared/world.js';
+import { carpark, LANE } from '../../../shared/lots.js';
 import { wild } from '../../../shared/roadside.js';
 import { CAR_COLORS } from '../../../shared/catalog.js';
 import { Kit } from './kit.js';
@@ -55,6 +56,8 @@ function pad(k, p, top = null, tone = null) { k.turn(p); k.at(p.x, LAND, p.z); c
 // a piece of land larger than a square is laid in slabs, each by the square it lies in
 const SLAB = 10, BIG = (p) => p.w > P || p.d > P;
 function slabs(k, p, i, j, mat, tone) { const nx = Math.ceil(p.w / SLAB), nz = Math.ceil(p.d / SLAB), c = Math.cos(p.h), s = Math.sin(p.h); k.turn(p); k.at(p.x, LAND, p.z); for (let a = 0; a < nx; a++) for (let b = 0; b < nz; b++) { const x0 = -p.w / 2 + a * SLAB, z0 = -p.d / 2 + b * SLAB, x1 = Math.min(p.w / 2, x0 + SLAB), z1 = Math.min(p.d / 2, z0 + SLAB), u = (x0 + x1) / 2, v = (z0 + z1) / 2, X = p.x + u * c + v * s, Z = p.z - u * s + v * c; if (Math.round(X / P) !== i || Math.round(Z / P) !== j) continue; k.quad(mat, [x0, 0, z1], [x1, 0, z1], [x1, 0, z0], [x0, 0, z0], tone); const W = (q, r) => k.quad('wall_concrete', [q[0], -3, q[1]], [r[0], -3, r[1]], [r[0], 0, r[1]], [q[0], 0, q[1]], '#b9b3a6'); if (b === 0) W([x1, z0], [x0, z0]); if (b === nz - 1) W([x0, z1], [x1, z1]); if (a === 0) W([x0, z0], [x0, z1]); if (a === nx - 1) W([x1, z1], [x1, z0]); } k.turn(null); }
+// the way from a lot over the pavement to the street, as wide as x0..x1, lying on the ground
+function apron(k, p, x0, x1, mat, tone) { const r = ROADS[p.road], [mx, mz] = toWorld(p, (x0 + x1) / 2, p.d / 2), o = roadNear(mx, mz, 60, (q) => q === r); if (!o) return; const far = Math.max(0.5, Math.min(14, o.d - r.half - 0.1)), n = Math.ceil(far / 1.2), row = []; for (let i = 0; i <= n; i++) row.push([x0, (x0 + x1) / 2, x1].map((x) => { const wide = 1 + (i / n) * 0.18, [X, Z] = toWorld(p, x * wide, p.d / 2 + (far * i) / n - 0.02); return [X, landY(X, Z, p.y + 1.5) + (i ? 0.02 : 0), Z]; })); row[0].forEach((v) => { v[1] = Math.max(v[1], p.y + LAND + 0.012); }); k.at(0, 0, 0); for (let i = 0; i < n; i++) for (const a of [0, 1]) k.quad(mat, row[i + 1][a], row[i + 1][a + 1], row[i][a + 1], row[i][a], tone); }
 // low walls and a gate around a plot, so a citizen sees where their land ends
 function fence(k, p) {
   k.turn(p); k.at(p.x, LAND, p.z); const w = PLOT.w / 2, d = PLOT.d / 2, c = '#ded9cf', wall = (x, z, a, b) => { k.box('wall_concrete', x, -0.4, z, a, 0.82, b, c, 'b'); k.box('wall_stone', x, 0.42, z, a + 0.08, 0.06, b + 0.08, '#efeae0', 'b'); };
@@ -101,8 +104,9 @@ export class CityView {
         parts.push(yield* ground(mats, i, j, lite)); yield; const w = water(i, j); if (w) { const m = new THREE.Mesh(w, this.sea); m.name = 'water'; parts.push(m); } yield;
         yield* streets(k, i, j, lite); yield; side = roadside(i, j); yield* furniture(k, side); yield;
         if (side.trees.length) woods.push(this.trees.plant(side.trees, true)); const far = wild(i, j); yield; if (far.length) late.push(this.trees.plant(far, true, true)); yield;
-        for (const p of here.shops) { pad(k, p); draw(k, p, shopKind(p)); yield; }
-        for (const p of [...here.houses, ...here.plots]) { if (!hasHouse(p)) { pad(k, p, 'grass'); fence(k, p); continue; } pad(k, p); draw(k, p, houseKind(p)); yield; }
+        const cars = [...here.shops, ...here.houses].filter((p) => p.carpark).flatMap((p) => carpark(p).trees.map((t) => { const [x, z] = toWorld(p, t.x, t.z); return { ...t, x, z, y: p.y + LAND }; })); if (cars.length) woods.push(this.trees.plant(cars, true));
+        for (const p of here.shops) { pad(k, p); draw(k, p, shopKind(p)); if (p.carpark) apron(k, p, -LANE, LANE, 'asphalt', '#8d8e92'); yield; }
+        for (const p of [...here.houses, ...here.plots]) { if (!hasHouse(p)) { pad(k, p, 'grass'); fence(k, p); continue; } pad(k, p); draw(k, p, houseKind(p)); if (p.carpark) apron(k, p, -LANE, LANE, 'asphalt', '#8d8e92'); yield; }
         for (const p of this.wide ||= Object.values(SITES).filter(BIG)) if (Math.abs(p.x - i * P) < p.w + p.d && Math.abs(p.z - j * P) < p.w + p.d) slabs(k, p, i, j, 'grass', LAWN); yield;
         const empty = here.plots.filter((p) => !hasHouse(p)); if (empty.length) { wildOnes = wildPlots(mats, empty.map((p) => plotInfo(p.idx)), PLOT.w, PLOT.d, lite); for (const p of empty) if (this.built?.has(p.idx)) wildOnes.userData.show(p.idx, false); late.push(wildOnes); yield; }
         for (const p of plan.props) if (!p.site) { k.at(p.x, p.y + 0.03, p.z, p.h); PROPS[p.t]?.(k); if (p.sign) stopSign(g, p); } k.at(0, 0, 0);

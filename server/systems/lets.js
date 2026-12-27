@@ -17,7 +17,7 @@ const date = (t) => new Date(t).toLocaleDateString('en-GB', { day: 'numeric', mo
 const n2 = (n) => n.toLocaleString('en-IN');
 const atAgency = (p) => !p.in && (dist(p, A.desk) < 7 || dist(p, A.board) < 7 || dist(p, A.door) < 5);
 // a citizen's homes and leading bids, counted in the database while their row is locked
-async function room(t, g, id, but = -1) {
+export async function room(t, g, id, but = -1) {
   await t.q('SELECT id FROM citizens WHERE id = $1 FOR UPDATE', [id]); const [n] = await t.q("SELECT (SELECT count(*) FROM plots WHERE citizen_id = $1) + (SELECT count(*) FROM leases WHERE tenant = $1 AND state = 'open' AND plot <> $2) + (SELECT count(*) FROM auctions WHERE bidder = $1 AND state = 'open') AS n", [id, but]); return Number(n.n) < g.conf.homes;
 }
 const methods = {

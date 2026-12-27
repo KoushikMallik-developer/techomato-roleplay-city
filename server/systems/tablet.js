@@ -28,13 +28,14 @@ const methods = {
   async tabShow(p, k) { app(this, p, k); this.send(p, { t: 'tab', app: k, data: LISTS[k] ? await LISTS[k](this, p) : {} }); },
   // every file somebody opens is written down, and nobody can leaf through the whole city
   async lookedUp(p, about, what) {
+    need(p.dept, 'You are not on duty any more');
     const now = Date.now(); p.looks = (p.looks || []).filter((x) => now - x < LOOKUPS.minutes * 60000); need(p.looks.length < LOOKUPS.n, 'That is a lot of files. Wait a few minutes.'); p.looks.push(now);
     await this.db.q('INSERT INTO lookups (org, citizen_id, about, what) VALUES ($1, $2, $3, $4)', [p.dept, p.id, about, what]);
   },
   treated(id, by, what) { return this.db.q('INSERT INTO treatments (citizen_id, by_id, what) VALUES ($1, $2, $3)', [id, by, what]); },
   // the file of one citizen, with what this service and this rank may see. Never money, messages, email or passwords
   async file(p, id) {
-    const d = p.dept, rank = rankOf(this, p), [c] = await this.db.q('SELECT id, name, look, created FROM citizens WHERE id = $1 AND NOT closed', [id]); need(c, 'There is no citizen with that number'); const q = this.players.get(id), o = { id: c.id, name: c.name, look: c.look, on: !!q, since: t(c.created) };
+    const d = p.dept, rank = rankOf(this, p); need(d, 'You are not on duty any more'); const [c] = await this.db.q('SELECT id, name, look, created FROM citizens WHERE id = $1 AND NOT closed', [id]); need(c, 'There is no citizen with that number'); const q = this.players.get(id), o = { id: c.id, name: c.name, look: c.look, on: !!q, since: t(c.created) };
     const homes = () => this.db.q('SELECT idx, name FROM plots WHERE citizen_id = $1 ORDER BY idx', [id]).then((l) => l.map((h) => ({ address: plotInfo(h.idx).address, name: h.name })));
     if (d === 'police') {
       const [w] = q ? [q] : await this.db.q('SELECT wanted FROM citizens WHERE id = $1', [id]); o.wanted = (Array.isArray(w?.wanted) ? w.wanted : []).map((x) => ({ what: x.what, fine: x.fine, jail: x.jail, at: x.at })); await this.hook('record', id, o); o.near = !!q && dist(p, q) < CHARGE.r;
@@ -63,7 +64,7 @@ export default {
     tabHold(p, m) { if (m.on) on(p); this.hold2(p, m.on && !p.downed && !p.cuffed ? 'tablet' : null); },
     async tab(p, m) { need(typeof m.app === 'string', 'No such app'); await this.tabShow(p, m.app); },
     async tabFind(p, m) {
-      on(p); app(this, p, FILES[p.dept]); const q = line(m.q, 24).replace(/^#/, ''); need(/^\d{1,9}$/.test(q) || q.length > 1, 'Type a number, or at least two letters'); const now = Date.now(); need(!(now - (p.findAt || 0) < 400), 'Slow down a little'); p.findAt = now;
+      on(p); app(this, p, FILES[p.dept]); const q = line(m.q, 24).replace(/^#/, ''); need(/^\d{1,9}$/.test(q) || (q.length > 1 && !/^\d+$/.test(q)), 'Type a number, or at least two letters'); const now = Date.now(); need(!(now - (p.findAt || 0) < 400), 'Slow down a little'); p.findAt = now;
       const list = /^\d+$/.test(q) ? await this.db.q('SELECT id, name, look FROM citizens WHERE id = $1 AND NOT closed', [Number(q)]) : await this.db.q("SELECT id, name, look FROM citizens WHERE NOT closed AND (name ILIKE $1 OR name ILIKE $2) ORDER BY seen DESC LIMIT 8", [`${S(q)}%`, `% ${S(q)}%`]);
       this.send(p, { t: 'tab', app: 'found', data: { q, list: list.map((c) => ({ ...c, on: this.players.has(c.id) })) } });
     },
@@ -85,11 +86,11 @@ export default {
     async tabCharge(p, m) {
       need(p.dept === 'police', 'Only police can do that'); need(rankOf(this, p) >= CHARGE.rank, `You need the rank of ${DEPTS.police.ranks[CHARGE.rank]} for that`); need(Object.hasOwn(CHARGES, m.k), 'Choose what happened'); const q = this.players.get(m.id), c = CHARGES[m.k]; need(q && q !== p && dist(p, q) < CHARGE.r, 'They have to be near you'); need(!q.dept, 'They are on duty. Write a report instead.');
       const k = `${p.id} ${q.id}`, now = Date.now(); this.charged ||= new Map(); need(!(now - (this.charged.get(k) || 0) < CHARGE.wait * 1000), `You wrote ${q.name} up a moment ago`); this.charged.set(k, now); if (this.charged.size > 2000) this.charged.clear();
-      this.offence(q, c.what, c.fine); await this.db.q('INSERT INTO lookups (org, citizen_id, about, what) VALUES ($1, $2, $3, $4)', [p.dept, p.id, q.id, `Wrote up: ${c.what}`]); this.toast(q, `Officer ${p.name} wrote you up: ${c.what}`, 'bad'); this.toast(p, `Written up. You can fine ${q.name} now.`, 'good'); this.send(p, { t: 'tab', app: 'file', data: await this.file(p, q.id) });
+      this.offence(q, c.what, c.fine); await this.db.q('INSERT INTO lookups (org, citizen_id, about, what) VALUES ($1, $2, $3, $4)', ['police', p.id, q.id, `Wrote up: ${c.what}`]); this.toast(q, `Officer ${p.name} wrote you up: ${c.what}`, 'bad'); this.toast(p, `Written up. You can fine ${q.name} now.`, 'good'); this.send(p, { t: 'tab', app: 'file', data: await this.file(p, q.id) });
     },
     async tabStrike(p, m) {
       need(p.dept === 'police', 'Only police can do that'); need(rankOf(this, p) >= CHARGE.strike, `You need the rank of ${DEPTS.police.ranks[CHARGE.strike]} for that`); const q = this.players.get(m.id); need(q && q !== p, 'They are not in the city'); const w = q.wanted.find((x) => x.at === m.at); need(w, 'That is gone already'); need(!w.jail, 'A robbery cannot be struck out'); q.wanted = q.wanted.filter((x) => x !== w); this.me(q); this.all({ t: 'who', who: this.card(q) });
-      await this.db.q('INSERT INTO lookups (org, citizen_id, about, what) VALUES ($1, $2, $3, $4)', [p.dept, p.id, q.id, `Struck out: ${w.what}`]); this.toast(q, `Officer ${p.name} struck out: ${w.what}`, 'good'); this.send(p, { t: 'tab', app: 'file', data: await this.file(p, q.id) });
+      await this.db.q('INSERT INTO lookups (org, citizen_id, about, what) VALUES ($1, $2, $3, $4)', ['police', p.id, q.id, `Struck out: ${w.what}`]); this.toast(q, `Officer ${p.name} struck out: ${w.what}`, 'good'); this.send(p, { t: 'tab', app: 'file', data: await this.file(p, q.id) });
     },
     tabHelp(p) {
       on(p); need(!p.dim, 'Go outside first'); const now = Date.now(); need(!(now - (p.helpAt || 0) < HELP * 1000), 'Your colleagues know already'); p.helpAt = now; const l = this.onDuty(p.dept).filter((q) => q !== p); need(l.length, 'No colleague is on duty right now');

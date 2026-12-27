@@ -18,7 +18,8 @@ const DUMMY = await hashPass(crypto.randomBytes(9).toString('hex'));
 
 export const NAME_RE = /^[\p{L}\p{M}][\p{L}\p{M}' .-]{1,22}[\p{L}\p{M}.]$/u;
 // Who runs the city: the username in OWNER when it is set, otherwise citizen number 1.
-export const roleOf = (c) => { const o = String(process.env.OWNER || '').trim().toLowerCase(); return (o ? c.username_key === o : c.id === 1) ? 'owner' : Object.hasOwn(ROLES, c.role) && c.role !== 'owner' ? c.role : 'citizen'; };
+export const ownerKey = () => String(process.env.OWNER || '').trim().toLowerCase();
+export const roleOf = (c) => { const o = ownerKey(); return (o ? c.username_key === o : c.id === 1) ? 'owner' : Object.hasOwn(ROLES, c.role) && c.role !== 'owner' ? c.role : 'citizen'; };
 const emailOf = (v) => { const e = String(v ?? '').trim(); if (!e) return null; if (e.length > 200 || !EMAIL_RE.test(e)) throw new Refused('That email address does not look right'); return e; };
 const strong = (p) => { if (p.length < 8 || p.length > 200) throw new Refused('Passwords need at least 8 characters'); return p; };
 const banText = (c) => `You were removed from the city${new Date(c.banned_until).getFullYear() > 9000 ? '' : ` until ${new Date(c.banned_until).toUTCString().slice(5, 22)} UTC`}: ${c.ban_reason}`;
@@ -30,6 +31,8 @@ export async function register(db, b, conf = DEFAULTS) {
   if (!LOOKS.includes(b?.look)) throw new Refused('Choose how your citizen looks');
   if (conf.words.some((w) => w.length > 1 && `${name} ${username}`.toLowerCase().includes(w))) throw new Refused('Please choose another name');
   if (b?.agree !== true) throw new Refused(`You need to be ${conf.minAge} or older and accept the city rules`);
+  // the username of the city owner is not for whoever comes first: in a city with citizens it has to exist before OWNER names it
+  if (ownerKey() === username.toLowerCase() && (await db.q('SELECT 1 AS x FROM citizens LIMIT 1')).length) throw new Refused('That username is taken');
   return enrol(db, { username, pass: await hashPass(password), name, look: b.look, email });
 }
 export async function login(db, b) {
@@ -78,11 +81,11 @@ export const verify = (db, b) => db.tx(async (t) => {
 });
 // changes a signed-in citizen makes to their own account; each needs the password again
 export async function account(db, mail, id, keep, b) {
-  const [c] = await db.q('SELECT pass, name FROM citizens WHERE id = $1', [id]); if (!(await checkPass(String(b?.password ?? '').slice(0, 200), c.pass))) throw new Refused('That is not your password');
+  const [c] = await db.q('SELECT id, pass, name, role, username_key FROM citizens WHERE id = $1', [id]); if (!(await checkPass(String(b?.password ?? '').slice(0, 200), c.pass))) throw new Refused('That is not your password');
   if (b.what === 'password') { const pass = await hashPass(strong(String(b.next ?? ''))); await db.tx(async (t) => { await t.q('UPDATE citizens SET pass = $2 WHERE id = $1', [id, pass]); await t.q('DELETE FROM sessions WHERE citizen_id = $1 AND token_hash <> $2', [id, keep]); await t.q("DELETE FROM tokens WHERE citizen_id = $1 AND kind = 'reset'", [id]); }); return { text: 'Your password is changed. Other devices were signed out.' }; }
   if (b.what === 'email') { const email = emailOf(b.email); await db.tx(async (t) => { await t.q('UPDATE citizens SET email = $2, email_ok = false WHERE id = $1', [id, email]); await t.q('DELETE FROM tokens WHERE citizen_id = $1', [id]); }); if (email) await askConfirm(db, mail, id, c.name, email); return { email, text: !email ? 'Your email is removed' : mail.on ? 'Open the link in the mail we sent you to confirm it' : 'Saved' }; }
   if (b.what === 'close') {
-    if (id === 1 && !process.env.OWNER) throw new Refused('The city owner cannot leave the city'); const [lot] = await db.q("SELECT 1 AS x FROM auctions WHERE state = 'open' AND (bidder = $1 OR seller = $1)", [id]); if (lot) throw new Refused('You are in an auction. Wait until it is over, then close your account.');
+    if (roleOf(c) === 'owner') throw new Refused('The city owner cannot leave the city'); const [lot] = await db.q("SELECT 1 AS x FROM auctions WHERE state = 'open' AND (bidder = $1 OR seller = $1)", [id]); if (lot) throw new Refused('You are in an auction. Wait until it is over, then close your account.');
     await db.tx(async (t) => { await t.q("UPDATE citizens SET closed = true, name = 'Former citizen', username = 'closed ' || id, username_key = 'closed ' || id, pass = $2, email = NULL, email_ok = false, role = 'citizen' WHERE id = $1", [id, await hashPass(crypto.randomBytes(24).toString('hex'))]); await t.q('UPDATE plots SET name = NULL WHERE citizen_id = $1', [id]); await t.q('UPDATE orgs SET lead = NULL WHERE lead = $1', [id]); for (const q of ['sessions', 'tokens', 'notices', 'blocks', 'members', 'applications', 'treatments']) await t.q(`DELETE FROM ${q} WHERE citizen_id = $1`, [id]); }); return { closed: true, text: 'Your account is closed' };
   }
   throw new Refused('Nothing to change');

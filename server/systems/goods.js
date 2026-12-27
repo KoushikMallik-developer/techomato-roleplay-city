@@ -42,7 +42,7 @@ const methods = {
     for (const [k, c] of this.calls) if (c.kind === 'freight' && c.shop === id) this.endCall(c, 'The shop closed'); const p = this.players.get(s.owner); if (p && back.money !== null) { p.money = back.money; this.me(p); } await this.tell(s.owner, `${s.name} is closed`, `${why} You got ${back.sum} for the till and half of what your stock cost.`); await this.shopsChanged();
   },
   strong(p) { return p.food > 15 && p.drink > 15; }, // only then wounds heal by themselves
-  saveCar(v) { if (v.garage && v.cond !== undefined) return this.db.q('UPDATE cars SET cond = $2 WHERE id = $1', [v.garage, Math.max(0, v.cond)]); return null; },
+  saveCar(v) { if (v.garage && v.cond !== undefined) return this.db.q('UPDATE cars SET cond = $2, x = $3, z = $4 WHERE id = $1 AND place IS NULL', [v.garage, Math.max(0, v.cond), v.x, v.z]); return null; },
   wearDown(v, n) { if (v.cond === undefined || !(n > 0)) return; const a = v.cond; v.cond = Math.max(0, a - n); if (Math.floor(a / 5) !== Math.floor(v.cond / 5)) { for (const id of v.seats) { const q = id && this.players.get(id); if (q) this.send(q, { t: 'cond', v: v.id, c: Math.round(v.cond) }); } const o = this.players.get(v.owner), g = o?.garage.find((x) => x.id === v.garage); if (g) { g.cond = v.cond; if (a >= 30 && v.cond < 30) this.toast(o, 'Your car needs a repair. It is getting slow.', 'bad'); } } },
 };
 const atShop = (p, id) => { need(whole(id, 0, 5), 'No such shop'); const r = roomAt(p.x, p.z); need((r && r.shop === id) || dist(p, SHOPS[id].front) < 6, 'Go into the shop'); };
@@ -53,7 +53,7 @@ export default {
   async start(g) { await g.loadShops(); },
   hello(g, p, o) { o.shops = g.shopList(); o.bag = p.bag; },
   async join(g, p, c) { p.food = c.food; p.drink = c.drink; p.wear = Object.fromEntries(Object.entries(c.wear || {}).filter(([k, v]) => WEAR[k] && isGood(v))); p.bag = await bagOf(g.db, p.id); for (const x of await g.db.q('SELECT id, cond FROM cars WHERE citizen_id = $1', [p.id])) { const v = p.garage.find((q) => q.id === x.id); if (v) v.cond = x.cond; } },
-  me(g, p, m) { m.food = Math.round(p.food); m.drink = Math.round(p.drink); m.shop = g.shops.find((s) => s.owner === p.id)?.id ?? null; m.cars = p.garage.map((c) => ({ ...c, cond: Math.round(c.cond ?? 100) })); },
+  me(g, p, m) { m.food = Math.round(p.food); m.drink = Math.round(p.drink); m.shop = g.shops.find((s) => s.owner === p.id)?.id ?? null; },
   card(g, p, c) { if (Object.keys(p.wear || {}).length) c.wear = p.wear; },
   holdCheck(g, p, c) { if (c.kind === 'freight' && c.step === 1) need(g.shops[c.shop].owner, 'That shop has closed'); },
   async stepDone(g, p, c) { if (c.kind === 'freight') { if (c.step === 0) g.toast(p, `Loaded. ${g.shops[c.shop].name} on Market Row is waiting.`, 'good'); else await g.stockUp(c.shop); } if (c.kind === 'breakdown') { const v = g.cars.get(c.car); if (v) { v.cond = Math.max(v.cond, 60); const o = g.players.get(v.owner), k = o?.garage.find((x) => x.id === v.garage); if (k) { k.cond = v.cond; g.me(o); g.toast(o, `${p.name} got your car going again`, 'good'); } await g.saveCar(v); } } },
@@ -70,7 +70,7 @@ export default {
     })().catch((e) => g.log('shops failed', e)).finally(() => { g.shopBusy = null; });
   },
   async stop(g) { await g.shopBusy; for (const v of g.cars.values()) await g.saveCar(v); },
-  async leave(g, p) { for (const c of p.garage) if (c.cond !== undefined) g.db.q('UPDATE cars SET cond = $2 WHERE id = $1', [c.id, c.cond]).catch(() => {}); },
+  async left(g, p) { for (const c of p.garage) if (c.cond !== undefined && !g.outCar(c.id)) await g.db.q('UPDATE cars SET cond = $2 WHERE id = $1 AND citizen_id = $3', [c.id, c.cond, p.id]); },
   holds: {
     repair(p, m) { const v = this.cars.get(m.id); need(v?.garage && v.cond !== undefined, 'That car does not need you'); need(v.cond < 95, 'This car is in good shape'); need(p.bag.repairkit > 0, 'You need a repair kit. Shops sell them.'); return { act: 'Repairing the car', s: 6, r: 4.5, spot: () => (this.cars.has(v.id) ? v : null), done: async () => { await this.db.tx((t) => take(t, p.id, 'repairkit', 1)); v.cond = 100; await this.saveCar(v); const o = this.players.get(v.owner), g = o?.garage.find((x) => x.id === v.garage); if (g) { g.cond = 100; this.me(o); if (o !== p) this.toast(o, `${p.name} repaired your car`, 'good'); } await this.reloadBag(p); this.toast(p, 'As good as new', 'good'); } }; },
   },

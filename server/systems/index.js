@@ -1,4 +1,4 @@
-// The parts of the city, in the order they are asked. Each may offer: start, stop, join, entered, leave, hello, me, card, before, tick, boarded, legDone, newDay, actions.
+// The parts of the city, in the order they are asked. Each may offer: start, stop, join, entered, leave (at once), left (afterwards, waited for), hello, me, card, before, tick, boarded, legDone, newDay, actions.
 import safety from './safety.js';
 import admin from './admin.js';
 import justice from './justice.js';
@@ -22,5 +22,6 @@ import events from './events.js';
 import voice from './voice.js';
 import roads from './roads.js';
 import lets from './lets.js';
+import parking from './parking.js';
 
-export const SYSTEMS = [safety, admin, justice, health, orgs, down, tablet, government, licences, goods, homes, lets, rooms, money, utility, trade, transport, school, social, sport, events, voice, roads];
+export const SYSTEMS = [safety, admin, justice, health, orgs, down, tablet, government, licences, goods, homes, lets, parking, rooms, money, utility, trade, transport, school, social, sport, events, voice, roads];

@@ -90,8 +90,7 @@ for (const kind of URL_ ? ['embedded', 'postgres'] : ['embedded']) describe(kind
     const v = [...c.game.cars.values()].find((q) => q.owner === a.id); put(c, a, v.x + 1, v.z); put(c, b, v.x - 1, v.z);
     await a.ask({ t: 'enter', v: v.id }, 'in'); await b.ask({ t: 'enter', v: v.id }, (m) => m.t === 'in' && m.seat === 1); v.used = 0;
     await new Promise((r) => setTimeout(r, 300)); await a.ask({ t: 'mv', v: 1, x: v.x, z: v.z + 5, h: 0, sp: 10 }, 's'); await new Promise((r) => setTimeout(r, 150)); assert.ok(Math.abs(v.z - c.game.players.get(a.id).z) < 0.01);
-    await b.ask({ t: 'exit' }, 'out'); await a.ask({ t: 'callCar', id: a.me.cars[0].id }, bad); await a.ask({ t: 'exit' }, 'out'); await a.ask({ t: 'callCar', id: a.me.cars[0].id }, (m) => m.t === 'toast' && m.kind === 'good');
-    await a.close(); assert.ok(![...c.game.cars.values()].some((q) => q.owner === a.id)); await b.close();
+    await b.ask({ t: 'exit' }, 'out'); await a.ask({ t: 'carOut', id: a.me.cars[0].id }, bad); await a.ask({ t: 'exit' }, 'out'); await a.ask({ t: 'carOut', id: a.me.cars[0].id }, bad); await a.close(); await b.close();
   });
 });
 test('every plot is found again from its middle, for the first 2000 citizens', () => { for (let k = 0; k < 2000; k++) { const p = plotInfo(k); assert.equal(plotAt(p.x, p.z), k); } });

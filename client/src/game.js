@@ -1,6 +1,7 @@
 // The game in the browser: draws the city, moves you, and shows what the server says about everyone else.
 import * as THREE from 'three';
 import { P, PLACES, LAND, SPAWN, plotInfo, plotsOfBlock, openPlots, plotAt, placeName, landY, standY, toLocal, toWorld, roomAt } from '../../shared/city.js';
+import { parkAt } from '../../shared/parking.js';
 import { CAR_SPEC, CAR_SIZE, CAR_COLORS } from '../../shared/catalog.js';
 import { DEPTS, TASKS, dayTime, carOf } from '../../shared/jobs.js';
 import { WEAK_PACE } from '../../shared/care.js';
@@ -165,12 +166,13 @@ export class Game {
   on_lots(m) { set({ lots: m.list }); }
   on_homes(m) { set({ homes: m }); }
   on_agency(m) { set({ agency: m }); }
+  on_way(m) { set({ waypoint: { x: m.x, z: m.z } }); toast(`The way to ${m.text === 'Your car' ? 'your car' : m.text} is on the map`); }
   on_mark(m) { this.pin = { ...m, until: performance.now() + 90000 }; }
   on_s(m) {
     const seen = new Set(); this.taskAt = m.g;
     for (const [id, x, y, z, h, a, car, seat] of m.p) { seen.add(id); let p = this.people.get(id); if (!p) { const w = this.who.get(id); if (!w) continue; p = { o: new Person(this.people3, uniformFor(w)), k: new Track() }; p.o.wear(wearFor(w)); this.tag(p, w); this.scene.add(p.o.root); this.people.set(id, p); } p.k.add(m.now, x, y, z, h); p.a = a; p.car = car; p.seat = seat; }
     for (const [id, p] of this.people) if (!seen.has(id)) { p.o.dispose(); this.people.delete(id); }
-    seen.clear(); for (const [id, type, color, x, z, h, v, st, siren, d, r, owner, cond, dents, y, garage] of m.v) { seen.add(id); let c = this.cars.get(id); if (!c) { c = { o: this.cars3.make(CAR_SPEC[type].style, LIVERY[type] || CAR_COLORS[color], { text: garage ? plateOf(garage) : `TC ${String(1 + (id % 9)).padStart(2, '0')} G ${String(id % 10000).padStart(4, '0')}`, yellow: PAID.has(type) }), type }; this.scene.add(c.o.root); this.cars.set(id, c); } this.traffic.row(c, m.now, x, z, h, v, st, siren, d, dents, y); c.d = d; c.o.driven = !!d; c.r = r; c.owner = owner; c.cond = cond; }
+    seen.clear(); for (const [id, type, color, x, z, h, v, st, siren, d, r, owner, cond, dents, y, garage] of m.v) { seen.add(id); let c = this.cars.get(id); if (!c) { c = { o: this.cars3.make(CAR_SPEC[type].style, LIVERY[type] || CAR_COLORS[color], { text: garage ? plateOf(garage) : `TC ${String(1 + (id % 9)).padStart(2, '0')} G ${String(id % 10000).padStart(4, '0')}`, yellow: PAID.has(type) }), type }; this.scene.add(c.o.root); this.cars.set(id, c); } this.traffic.row(c, m.now, x, z, h, v, st, siren, d, dents, y); c.d = d; c.o.driven = !!d; c.r = r; c.owner = owner; c.cond = cond; c.garage = garage; }
     for (const [id, c] of this.cars) if (!seen.has(id)) { c.o.dispose(); this.cars.delete(id); }
   }
   tag(p, w) { p.tag?.removeFromParent(); p.tag = nameTag(`${w.mayor ? 'Mayor ' : ''}${w.name}${p.talking ? '  \u25CF' : ''}`, w.id, p.talking ? '#7fe0a0' : w.mayor ? '#ffd35a' : w.team ? { red: '#ff8d73', blue: '#8dbcff' }[w.team] : w.dept ? deptColor(w.dept) : '#ffffff'); p.o.root.add(p.tag); }
@@ -278,6 +280,7 @@ export class Game {
     if (this.inside && !this.down) e = this.inside.offer(me); else if (state.hall && !this.down) e = hallOffer(me, state);
     else if (!this.down && !this.build && s) {
       const st = c && TASKS[c.kind].steps[c.step]; const g = c && this.callSpot(c); if (st && !st.auto && near(g, st.r) && (!this.ride || st.car)) e = { label: st.act, hold: true };
+      if (!e && this.drive && Math.abs(this.drive.v) < 1.5) { const v = this.cars.get(this.ride), k = v?.garage && v.owner === this.you.id && parkAt(this.drive, (s.plots || []).map((q) => q.idx)); if (k) e = { label: `Park here: ${k.name}`, send: { t: 'carIn' } }; }
       if (!e && !this.ride) {
         if (s.dept === 'gov' && near(PLACES.gov.desk, 3.6)) e = { label: 'Take the next paper', send: { t: 'deskNext' } };
         if (!e && s.team && state.match?.state === 'play' && near(this.ball.to, 1.9)) e = { label: 'Kick the ball', kick: true };

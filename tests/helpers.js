@@ -9,6 +9,7 @@ export async function city(o = {}) {
   if (!o.db && process.env.TEST_ALL_POSTGRES) o = { ...o, db: { url: URL_ } }; // every test against a real PostgreSQL: run them one at a time
   if (o.db?.url) { const pg = (await import('pg')).default, k = new pg.Client(o.db.url); await k.connect(); await k.query('DROP SCHEMA public CASCADE; CREATE SCHEMA public'); await k.end(); } // the test database starts empty
   const app = await startApp({ port: 0, host: '127.0.0.1', db: { memory: true, ...o.db }, log: o.log || ((...a) => { if (/fail/.test(String(a[0]))) console.error(...a); }), limits: { signUps: 1e6, tries: 1e6, mails: 1e6, ...o.limits }, game: o.game, mail: o.mail, link: o.link });
+  app.game.purses.open_ = !o.strict; // a test may hand out money by hand: k.money = n
   const base = `http://127.0.0.1:${app.port}`;
   const post = async (p, body, h = {}) => { const r = await fetch(base + p, { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: base, ...h }, body: JSON.stringify(body) }); return { status: r.status, body: await r.json(), cookie: r.headers.getSetCookie()[0]?.split(';')[0], raw: r.headers.getSetCookie()[0] }; };
   const signUp = (u, name = 'Test Citizen', more = {}) => post('/api/register', { username: u, password: 'correct horse', name, look: 'citizen_m1', agree: true, ...more });

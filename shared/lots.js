@@ -8,6 +8,7 @@ const ROWS = new Set(['Ashoka Park', 'Kamal Nagar', 'Chandni Garden', 'Lakeside'
 // a fixed random number of this lot: v(1), v(2) ...
 export const lotV = (p) => { const s = p.t === 'house' || p.t === 'plot' ? Math.round(p.x * 5 + p.z * 11) : p.id; return (n) => hash2(s, n, 311); };
 export function kindOf(p, district, avenue) {
+  if (p.carpark) return 'carpark';
   const r = hash2(p.id, 5, 301), big = p.w >= 28; if (hash2(p.id, 3, 302) < 0.045) return 'parking';
   if (district === 'Rajpath' || district === 'Lotus Bank') { const m = Math.hypot(p.x + 170, p.z - 620) / 520; if (big && r > 0.93) return 'garage'; if (m < 0.75) return big ? pick(['setback', 'glass', 'glass', 'office', 'setback'], r / 0.93) : pick(['loft', 'setback', 'office', 'loft'], r); return big ? pick(['loft', 'office', 'loft', 'setback'], r / 0.93) : pick(['loft', 'main'], r); }
   if (OLD.has(district)) return avenue ? pick(big ? ['apartments', 'main', 'brownstone', 'main', 'strip', 'petrol'] : ['main', 'brownstone', 'main'], r) : pick(['brownstone', 'apartments', 'brownstone'], r);
@@ -16,6 +17,7 @@ export function kindOf(p, district, avenue) {
   return pick(big ? ['strip', 'main', 'diner', 'petrol', 'motel', 'apartments', 'strip'] : ['main', 'main', 'apartments'], r);
 }
 export function houseOf(p, district) {
+  if (p.carpark) return 'carpark';
   const r = hash2(Math.round(p.x * 3), Math.round(p.z * 3), 303); if (ROWS.has(district) && hash2(p.road, 9, 304) < 0.5) return 'brownstone';
   if (toSea(p.x, p.z) < 190) return pick(['beach', 'cape', 'beach', 'ranch', 'colonial'], r); // on posts only where the sea is
   if (OLD.has(district) || COAST.has(district)) return pick(['craftsman', 'victorian', 'colonial', 'craftsman', 'cape'], r); return pick(['ranch', 'colonial', 'craftsman', 'cape', 'ranch', 'colonial', 'victorian'], r);
@@ -36,6 +38,11 @@ const SHAPES = {
   },
   apartments: (p) => { const W = (p.w - 0.6) / 2, D = (p.d - 4.4) / 2, zf = p.d / 2 - 0.3; return [[-W, -1.6 - D, W, -1.6 + D, 20], [2.2, zf - 0.04, W, zf + 0.04, 1.1, 0, 1], [-W, zf - 0.04, -2.2, zf + 0.04, 1.1, 0, 1]]; },
   diner: (p) => { const w = Math.min(17, p.w - 5) / 2, z = -p.d / 2 + 5.7; return [[-w, z - 3.2, w, z + 3.2, 3.6], [-1.6, z + 3.2, 1.6, z + 5.4, 3.1], ...post(p.w / 2 - 3.6, p.d / 2 - 1.2), ...post(p.w / 2 - 1.6, p.d / 2 - 1.2)]; },
+  carpark(p) {
+    const c = carpark(p), a = p.w / 2, b = p.d / 2, o = [[-a + 0.25, -b + 0.25, -a + 0.95, b - 1.2, 0.95, 0, 1], [a - 0.95, -b + 0.25, a - 0.25, b - 1.2, 0.95, 0, 1], [-a + 0.95, -b + 0.25, a - 0.95, -b + 0.95, 0.95, 0, 1], [-a + 0.95, b - 1.9, -4.6, b - 1.2, 0.95, 0, 1], [7.4, b - 1.9, a - 0.95, b - 1.2, 0.95, 0, 1]];
+    o.push([4.5, b - 4.5, 6.9, b - 2.3, 2.6], [c.machine.x - 0.25, c.machine.z - 0.25, c.machine.x + 0.25, c.machine.z + 0.25, 1.6], [-5.3, b - 0.95, -5.1, b - 0.75, 4.4]); for (const s of [-1, 1]) o.push([s * 3.45 - 0.17, b - 3.57, s * 3.45 + 0.17, b - 3.23, 1.1]);
+    for (const [x, z] of c.lamps) o.push([x - 0.12, z - 0.12, x + 0.12, z + 0.12, 6]); for (const q of c.bays) if (q.charge) { const x = q.x + Math.sign(q.x) * (q.len / 2 + 0.35); o.push([x - 0.2, q.z - 0.25, x + 0.2, q.z + 0.25, 1.6]); } return o;
+  },
   petrol(p) { const w = p.w - 7, zs = -p.d / 2 + 4.2, zc = p.d / 2 - 7, o = [[-w * 0.375, zs - 3, w * 0.375, zs + 3, 3.9], [-w / 2, zc - 4.2, w / 2, zc + 4.2, 5.95, 5], ...post(-p.w / 2 + 2, p.d / 2 - 1.2)]; for (const x of [-w * 0.3, w * 0.3]) for (const s of [-1, 1]) o.push([x - 0.18, zc + s * 1.6 - 0.18, x + 0.18, zc + s * 1.6 + 0.18, 5], [x - 0.36, zc + s * 1.2 - 0.25, x + 0.36, zc + s * 1.2 + 0.25, 1.95]); return o; },
   strip(p) { const w = (p.w - 1) / 2, z = -p.d / 2 + 5.35, f = z + 4.75, n = Math.max(2, Math.round((w * 2) / 6.5)), o = [[-w, z - 4.75, w, f, 5], [-w, f, w, f + 1.65, 5, 3.3]]; for (let i = 0; i <= n; i++) { const x = Math.min(w - 0.18, -w + 0.18 + ((w * 2) * i) / n); o.push([x - 0.18, f + 1.32, x + 0.18, f + 1.68, 3.3]); } return o; },
   motel(p) { const w = (p.w - 1.5) / 2, z = -p.d / 2 + 4.55, f = z + 3.75, n = Math.round((w * 2) / 4.2), o = [[-w, z - 3.75, w, f, 6], [-w, f, w, f + 1.6, 3.05, 2.85], ...post(-p.w / 2 + 1.1, p.d / 2 - 1.2), ...post(-p.w / 2 + 3.3, p.d / 2 - 1.2)]; for (let i = 0; i <= n; i++) { const x = -w + 0.06 + ((w * 2 - 0.12) * i) / n; o.push([x - 0.05, f + 1.45, x + 0.05, f + 1.55, 2.85]); } for (let i = 0; i < 7; i++) o.push([w - 5, f + 1.65, w - 0.8 - i * 0.6, f + 2.85, 0.15 + (2.9 * (i + 1)) / 7, 0, 1]); return o; },
@@ -55,4 +62,18 @@ const steps = (x, z, w, d) => [[x - w / 2, z, x + w / 2, z + d, 0.42, 0, 1], [x 
 // the fence of a back garden, up to z = to on both sides
 function yard(W, z0, to) { const o = [[-W, z0 - 0.04, W, z0 + 0.04, 1.7]]; if (to !== null) o.push([-W - 0.04, z0, -W + 0.04, to, 1.7], [W - 0.04, z0, W + 0.04, to, 1.7]); return o; }
 export const lotShape = (p, kind) => (SHAPES[kind] ? SHAPES[kind](p, lotV(p)) : []);
+// A car park on a lot, in the lot's own metres: a lane in the middle, bays on both sides, in on the left and out on the right.
+// bays: { n, x, z, h, len, wid }, and charge (electric cars), wheel (wheelchair users) or moto (two motorcycles in the width of one car)
+export const LANE = 3.1, BAY = { wid: 2.8, len: 5.5 };
+const lotsMade = new WeakMap();
+export function carpark(p) {
+  let c = lotsMade.get(p); if (c) return c; const a = p.w / 2, b = p.d / 2, z0 = -b + 1.3, rows = Math.floor((b - 5.4 - z0) / BAY.wid), deep = a - LANE - 1.4, bays = []; let n = 1;
+  for (const s of [-1, 1]) for (let i = 0; i < rows; i++) { // from the entrance to the back, on the left first
+    const k = rows - 1 - i, z = z0 + (k + 0.5) * BAY.wid, h = (-s * Math.PI) / 2, wheel = s > 0 && i < (rows > 7 ? 2 : 1), moto = s < 0 && i === 0, long = s < 0 && deep >= 8.2 && k < 2, len = long ? 8 : BAY.len, charge = s > 0 && k < 2;
+    if (moto) for (const e of [1, -1]) bays.push({ n: n++, x: s * (LANE + 1.3), z: z + e * 0.7, h, len: 2.5, wid: 1.4, moto }); else bays.push({ n: n++, x: s * (LANE + len / 2), z, h, len, wid: BAY.wid, ...(wheel && { wheel }), ...(charge && { charge }), ...(long && { long }), row: k });
+  }
+  const side = LANE + BAY.len; c = { bays, rows, z0, z1: z0 + rows * BAY.wid, side, lamps: [[-Math.min(a - 1.3, side + 3.4), z0 + rows * 1.4], [side + 0.75, z0 + rows * 1.4]], machine: { x: 4.1, z: b - 5, h: -Math.PI / 2 }, entry: { x: -1.55, z: b - 1.5, h: Math.PI }, exit: { x: 1.55, z: b - 1.5, h: 0 }, barriers: [{ x: -3.45, z: b - 3.4, h: 0 }, { x: 3.45, z: b - 3.4, h: Math.PI }], trees: [] };
+  for (const [x, z] of [[-side + 1.2, c.z1 + 1.4], [side - 0.7, c.z1 + 1.5]]) if (Math.abs(x) > 4.6 || x < 0) c.trees.push({ x, z, s: 0.62, k: 1 }); if (a - side > 3) for (const s of [-1, 1]) for (let z = -b + 4; z < b - 4; z += 8.5) if (!(s < 0 && deep >= 8.2 && z < z0 + 7) && c.lamps.every((l) => Math.hypot(l[0] - s * (a - 1.7), l[1] - z) > 2)) c.trees.push({ x: s * (a - 1.7), z, s: 0.7 + (Math.abs(z * 7) % 1) * 0.2, k: 0 });
+  lotsMade.set(p, c); return c;
+}
 export const LOT_KINDS = Object.keys(SHAPES);

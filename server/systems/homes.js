@@ -3,6 +3,7 @@ import { ringOfPlot } from '../../shared/city.js';
 import { LOT, PLOTS_MAX, HOTEL, startPrice, nextBid, isFlat, homeInfo, homeGate } from '../../shared/homes.js';
 import * as bank from '../bank.js';
 import { need, dist, whole } from './util.js';
+import { room } from './lets.js';
 
 const view = (g, a) => ({ id: a.id, plot: a.plot, address: a.address, ring: a.ring, start: a.start, bid: a.bid, bidder: a.bidder, bidderName: a.bidderName, bids: a.bids, ends: a.ends, seller: a.seller, sellerName: a.sellerName, pieces: a.pieces, next: nextBid(a), flat: isFlat(a.plot), let: g.leaseOn(a.plot)?.rent || null });
 const SQL = 'SELECT a.*, s.name AS seller_name, b.name AS bidder_name, (SELECT count(*)::int FROM pieces x WHERE x.plot = a.plot) AS pieces FROM auctions a LEFT JOIN citizens s ON s.id = a.seller LEFT JOIN citizens b ON b.id = a.bidder';
@@ -37,8 +38,8 @@ const methods = {
     for (const id of people) { const q = id && this.players.get(id); if (!q) continue; await this.ownHomes(q); this.me(q); this.all({ t: 'who', who: this.card(q) }); this.setDark(q); await this.hook('homeChanged', q); } const d = await this.plotData(idx); if (d) { this.clearFlat(d, 'The home has changed hands'); this.tellPlot(d); if (!isFlat(idx)) for (const q of this.players.values()) if (dist(q, homeInfo(idx)) < 260) this.send(q, { t: 'plot', d: this.plotFor(q, d) }); }
   },
   // gives the next free plot without an auction. For the staff
-  async givePlot(id) {
-    const idx = await this.db.tx(async (t) => { const [c] = await t.q('SELECT next_plot FROM city WHERE id = 1 FOR UPDATE'); need(c.next_plot < PLOTS_MAX, 'The city has no room for another plot'); await t.q('UPDATE city SET next_plot = next_plot + 1 WHERE id = 1'); await t.q('INSERT INTO plots (idx, citizen_id) VALUES ($1, $2)', [c.next_plot, id]); await t.q('UPDATE citizens SET home = coalesce(home, $2) WHERE id = $1', [id, c.next_plot]); return c.next_plot; });
+  async givePlot(id, limit = false) {
+    const idx = await this.db.tx(async (t) => { if (limit) need(await room(t, this, id), `A citizen can have ${this.conf.homes} homes, rented ones and leading bids counted`); const [c] = await t.q('SELECT next_plot FROM city WHERE id = 1 FOR UPDATE'); need(c.next_plot < PLOTS_MAX, 'The city has no room for another plot'); await t.q('UPDATE city SET next_plot = next_plot + 1 WHERE id = 1'); await t.q('INSERT INTO plots (idx, citizen_id) VALUES ($1, $2)', [c.next_plot, id]); await t.q('UPDATE citizens SET home = coalesce(home, $2) WHERE id = $1', [id, c.next_plot]); return c.next_plot; });
     await this.countCity(); await this.handed(idx, id); return idx;
   },
   async myHome(p, m = {}) { const idx = Number.isInteger(m.plot) ? m.plot : p.plot; need(idx !== null && p.lives.has(idx), p.plots.has(idx) ? 'Someone rents this home from you' : p.lives.size ? 'That is not your home' : 'You have no home yet'); return this.plotData(idx); },
@@ -79,6 +80,7 @@ export default {
       // the bid is paid now and kept by the city. Whoever led before gets every coin back in the same moment
       const r = await this.db.tx(async (t) => {
         const [x] = await t.q("SELECT bid, bidder, ends FROM auctions WHERE id = $1 AND state = 'open' FOR UPDATE", [a.id]), now = Date.now(); need(x && (!x.ends || +new Date(x.ends) > now), 'That auction is over'); const was = x.bid === null ? 0 : Number(x.bid); need(!was || m.amount >= nextBid({ start: a.start, bid: was }), 'Someone was faster. Look at the new bid.'); need((x.bidder === p.id) === mine, 'Someone was faster. Look at the new bid.');
+        await t.q('SELECT id FROM citizens WHERE id = ANY($1::int[]) ORDER BY id FOR UPDATE', [[p.id, x.bidder || p.id]]); need(mine || (await room(t, this, p.id, a.plot)), `A citizen can have ${this.conf.homes} homes, rented ones and leading bids counted`);
         const why = `Bid for ${a.address}`; let money, back = null; const charge = async () => { money = await bank.change(t, p.id, -(m.amount - (mine ? was : 0)), why); }, refund = async () => { back = await bank.change(t, x.bidder, was, `Outbid at ${a.address}`); };
         if (!x.bidder || mine) await charge(); else for (const f of x.bidder < p.id ? [refund, charge] : [charge, refund]) await f(); // always the lower citizen number first, so two bids cannot wait on each other
         const ends = Math.max(x.ends ? +new Date(x.ends) : now + this.conf.lotMins * 60000, now + LOT.late * 1000); await t.q('UPDATE auctions SET bid = $2, bidder = $3, bids = bids + 1, ends = $4 WHERE id = $1', [a.id, m.amount, p.id, new Date(ends)]); await t.q('INSERT INTO bids (auction, citizen_id, amount) VALUES ($1, $2, $3)', [a.id, p.id, m.amount]); return { money, back, ends, out: mine ? null : x.bidder, was };

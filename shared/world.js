@@ -1,5 +1,6 @@
 // The city as it stands: roads, bridges, plots and the shape of the ground, read from world.data.js.
 // The server and the browser use the same numbers, so a kerb, a bridge or a garden wall is in the same place for everyone.
+import parks from './parks.data.js';
 import data from './world.data.js';
 import { terrain, waterAt, toSea, toHills, riverAt, lakeAt, hash2, clamp, ease, noise, BOUNDS } from './terrain.js';
 export { terrain, waterAt, riverAt, lakeAt, toSea, toHills, hash2, BOUNDS };
@@ -62,6 +63,7 @@ export const PLOTS = [], HOUSES = [], SHOPS = [];
 { const p = nums(data.plots); for (let i = 0; i < p.length; i += 7) PLOTS.push({ idx: i / 7, x: X(p[i]), z: X(p[i + 1]), y: Y(p[i + 2]), h: H(p[i + 3]), w: PLOT.w, d: PLOT.d, road: p[i + 4], no: p[i + 5], zone: p[i + 6] });
   const q = nums(data.houses); for (let i = 0; i < q.length; i += 6) HOUSES.push({ x: X(q[i]), z: X(q[i + 1]), y: Y(q[i + 2]), h: H(q[i + 3]), w: PLOT.w, d: PLOT.d, road: q[i + 4], no: q[i + 5] });
   const s = nums(data.shops); for (let i = 0; i < s.length; i += 6) SHOPS.push({ id: i / 6, x: X(s[i]), z: X(s[i + 1]), y: Y(s[i + 2]), h: H(s[i + 3]), w: Math.floor(s[i + 4] / 100), d: s[i + 4] % 100, road: s[i + 5] }); }
+for (const k of parks.split(' ')) (k[0] === 's' ? SHOPS : HOUSES)[+k.slice(1)].carpark = k; // these lots are car parks
 export const PLOTS_MAX = PLOTS.length;
 export const DISTRICTS = DISTRICT_NAMES.map((name, id) => ({ id, name, first: PLOTS.findIndex((p) => p.zone === id), count: PLOTS.filter((p) => p.zone === id).length })).filter((d) => d.count);
 export const toWorld = (p, x, z) => { const c = Math.cos(p.h), s = Math.sin(p.h); return [p.x + x * c + z * s, p.z - x * s + z * c]; };

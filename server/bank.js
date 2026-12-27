@@ -11,7 +11,8 @@ export async function change(t, id, delta, reason) {
   whole(delta);
   const [r] = await t.q('UPDATE citizens SET money = money + $1 WHERE id = $2 AND money + $1 >= 0 RETURNING money', [delta, id]);
   if (!r) throw new Refused('You do not have enough money');
-  await t.q('INSERT INTO ledger (citizen_id, delta, balance, reason) VALUES ($1, $2, $3, $4)', [id, delta, r.money, reason]);
+  const [l] = await t.q('INSERT INTO ledger (citizen_id, delta, balance, reason) VALUES ($1, $2, $3, $4) RETURNING id', [id, delta, r.money, reason]);
+  t.moved?.push({ id, money: r.money, at: Number(l.id) }); // once this is all decided, the running city hears about it: see Purses
   return r.money;
 }
 // The treasury is what the city really has. It never goes below zero: the state pays what is missing. Every change is counted by day and kind, for all citizens to read.
@@ -19,6 +20,16 @@ export async function treasury(t, delta, kind = 'other') {
   const [r] = await t.q('UPDATE city SET treasury = GREATEST(0, treasury + $1), grants = grants + GREATEST(0, -(treasury + $1)) WHERE id = 1 RETURNING treasury', [whole(delta)]);
   if (delta) await t.q('INSERT INTO cityledger (day, kind, amount) VALUES (current_date, $1, $2) ON CONFLICT (day, kind) DO UPDATE SET amount = cityledger.amount + $2', [kind, delta]);
   return r.treasury;
+}
+
+// What the running city knows about everyone's money. It is told by the records themselves, the moment a change is final, and never goes back to an
+// older amount, however many payments of one citizen are on their way at once.
+export class Purses {
+  constructor(db) { this.m = new Map(); db.onMoved = (l) => { for (const c of l) this.set(c.id, c.money, c.at); }; }
+  set(id, money, at) { const p = this.m.get(id); if (p && at >= p.at) { p.at = at; p.money = money; } }
+  async open(db, id) { if (!this.m.has(id)) this.m.set(id, { at: -1, money: 0 }); const [c] = await db.q('SELECT money, (SELECT coalesce(max(id), 0) FROM ledger WHERE citizen_id = $1) AS at FROM citizens WHERE id = $1', [id]); if (c) this.set(id, Number(c.money), Number(c.at)); }
+  of(id) { return this.m.get(id)?.money ?? 0; }
+  close(id) { this.m.delete(id); }
 }
 
 // A new citizen: number and money in one step. A plot is bought later, at auction. The city row is locked, so numbers are handed out one by one, with no gaps.
@@ -101,7 +112,7 @@ export const sellPieces = (db, id, plot, ids, reason) => db.tx(async (t) => {
 export const buyCar = (db, id, type, color) => db.tx(async (t) => {
   const c = Object.hasOwn(CARS, type) && CARS[type];
   if (!c || !Number.isInteger(color) || !CAR_COLORS[color]) throw new Refused('That car is not for sale');
-  const [n] = await t.q('SELECT count(*)::int AS n FROM cars WHERE citizen_id = $1', [id]);
+  await t.q('SELECT id FROM citizens WHERE id = $1 FOR UPDATE', [id]); const [n] = await t.q('SELECT count(*)::int AS n FROM cars WHERE citizen_id = $1', [id]);
   if (n.n >= 5) throw new Refused('Your garage is full: five cars at most');
   const money = await change(t, id, -c.price, `Bought a ${c.name}`); await treasury(t, c.price, 'build');
   const [r] = await t.q('INSERT INTO cars (citizen_id, type, color) VALUES ($1, $2, $3) RETURNING id, type, color, impounded', [id, type, color]);

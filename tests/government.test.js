@@ -14,7 +14,7 @@ const H = 3600e3, gov = (k) => k.ask({ t: 'cityhall' }, 'gov');
 test('an election: standing, a secret vote once each, a winner, and what a mayor may and may not decide', async () => {
   const owner = await enter(c, 'owner', 'Ow Ner'), a = await enter(c, 'anna', 'Anna Able'), b = await enter(c, 'ben', 'Ben Bold'), v = await enter(c, 'vik', 'Vik Voter');
   await c.game.runGov(); assert.equal(c.game.election, null, 'too few voters'); for (const [k, n] of [[owner, 5], [a, STAND_JOBS], [b, STAND_JOBS + 5], [v, 3]]) await worked(k, n);
-  await c.game.runGov(); assert.ok(c.game.election); await b.ask({ t: 'electionNow' }, bad); await assert.rejects(c.game.startElection(), 'only one at a time');
+  await c.game.runGov(); assert.ok(c.game.election); await b.ask({ t: 'electionNow' }, bad); await Promise.all([c.game.startElection(), c.game.startElection()]); assert.equal((await c.db.q('SELECT count(*)::int AS n FROM elections'))[0].n, 1, 'only one at a time');
   at(a, PLACES.gov.ballot); at(b, PLACES.gov.ballot); at(v, PLACES.gov.ballot); await v.ask({ t: 'stand', text: 'I want to be mayor' }, bad); await a.ask({ t: 'vote', id: a.id }, bad);
   await a.ask({ t: 'stand', text: 'Better pay for medics' }, 'gov'); await a.ask({ t: 'stand', text: 'Even better pay for medics' }, 'gov'); assert.equal(await cash(a), 5000 - STAND_FEE, 'paid once'); await b.ask({ t: 'stand', text: 'Lower taxes for all' }, 'gov');
   const shift = (h) => c.db.q('UPDATE elections SET vote_from = vote_from - $1 * interval \'1 hour\', ends = ends - $1 * interval \'1 hour\' WHERE state = \'open\'', [h]).then(() => c.game.loadGov()); await shift(13);

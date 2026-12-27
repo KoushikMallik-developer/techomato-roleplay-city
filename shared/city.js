@@ -5,7 +5,7 @@ import * as W from './world.js';
 import { groundPlan } from './plans.js';
 import { ROOMS, roomShape } from './rooms.js';
 import { roadside as bySide } from './roadside.js';
-import { kindOf, houseOf, lotShape } from './lots.js';
+import { kindOf, houseOf, lotShape, carpark } from './lots.js';
 
 export { LAND, PLOT, hash2, PLOTS_MAX, SITES, PARKS, ROADS, JUNCTIONS, DISTRICTS, BOUNDS, plotInfo, plotGate, plotsOfBlock, toWorld, toLocal, along, lane, roadNear, roadAt, nearJunction, routeTo, districtAt, landUse, openPlots, groundAt, toSea, toHills } from './world.js';
 export { solidOf, LOOSE } from './plans.js';
@@ -72,6 +72,16 @@ export const PLACES = {
 export const MARKET = ground.market.plan.buildings.filter((b) => b.room === 'shop').sort((a, b) => a.shop - b.shop).map((b) => { const f = ([x, z, r = 0]) => at('market', b.x + x, b.z + z, (r * Math.PI) / 2, b.inside.base || 0); return { shop: b.shop, till: f(b.inside.spots.till), front: f(b.inside.spots.duty) }; });
 export const SPAWN = { ...at('hotel', -4, 27, Math.PI) };
 
+/* ---------- car parks: open lots with marked bays, one near every home, shop and public place ---------- */
+{
+  const names = new Map(), of = (p, q) => { const [x, z] = toWorld(p, q.x, q.z); return { x, z, y: p.y + LAND, h: p.h + q.h }; };
+  PLACES.parkings = [...W.SHOPS, ...W.HOUSES].filter((p) => p.carpark).map((p) => {
+    const c = carpark(p), street = W.ROADS[p.road].name, n = (names.get(street) || 0) + 1, bays = c.bays.map((b) => ({ n: b.n, len: b.len, wid: b.wid, ...(b.charge && { charge: true }), ...(b.wheel && { wheel: true }), ...(b.moto && { moto: true }), ...of(p, b) })); names.set(street, n);
+    // spots: where a car that is fetched may appear, never two next to each other
+    return { id: p.carpark, kind: 'public', name: n > 1 ? `${street} ${n}` : street, ...of(p, { x: c.machine.x - 1, z: c.machine.z, h: 0 }), entry: of(p, c.entry), exit: of(p, c.exit), machine: of(p, c.machine), barriers: c.barriers.map((b) => of(p, b)), bays, spots: c.bays.filter((b) => !b.moto && !b.wheel && !b.charge && (b.row + (b.x > 0 ? 1 : 0)) % 2 === 0).map((b) => of(p, b)), size: bays.length, busy: W.landUse(p.x, p.z) === 'city' };
+  });
+}
+
 /* ---------- bus lines: loops through the city that keep their stops on the left ---------- */
 export const LINES = [
   { name: 'Centre', color: '#1b6a7a', stops: ['hotel', 'bank', 'agency', 'cityhall', 'store', 'hospital', 'station'] },
@@ -96,14 +106,14 @@ export { lightAt, hasLights } from './roadside.js';
 // trees, lamps and signs beside the streets, without the ones that would stand in a bus stop or in front of a public place
 const sides = new Map();
 export function roadside(i, j) {
-  const key = i * 4096 + j; let o = sides.get(key); if (o) return o; if (sides.size > 900) sides.clear(); const a = bySide(i, j), x = i * P, z = j * P, stops = STOPS.filter((s) => Math.abs(s.x - x) < P && Math.abs(s.z - z) < P), gates = GROUNDS.map((g) => at(g.id, 0, g.site.d / 2 + 1)).filter((g) => Math.abs(g.x - x) < P && Math.abs(g.z - z) < P);
+  const key = i * 4096 + j; let o = sides.get(key); if (o) return o; if (sides.size > 900) sides.clear(); const a = bySide(i, j), x = i * P, z = j * P, stops = STOPS.filter((s) => Math.abs(s.x - x) < P && Math.abs(s.z - z) < P), gates = [...GROUNDS.map((g) => at(g.id, 0, g.site.d / 2 + 1)), ...PLACES.parkings.map((p) => ({ x: (p.entry.x + p.exit.x) / 2 + Math.sin(p.exit.h) * 4, z: (p.entry.z + p.exit.z) / 2 + Math.cos(p.exit.h) * 4 }))].filter((g) => Math.abs(g.x - x) < P && Math.abs(g.z - z) < P);
   if (!stops.length && !gates.length) o = a; else { const free = (p) => stops.every((s) => Math.hypot(s.shelter.x - p.x, s.shelter.z - p.z) > 4.2) && gates.every((g) => Math.hypot(g.x - p.x, g.z - p.z) > 6); o = { ...a, trees: a.trees.filter(free), lamps: a.lamps.filter(free), poles: a.poles.filter(free), things: a.things.filter(free), solid: a.solid.filter(free) }; }
   sides.set(key, o); return o;
 }
 export const shopKind = (p) => (p.kind ??= kindOf(p, W.districtAt(p.x, p.z), W.ROADS[p.road].kind === 'avenue'));
 export const houseKind = (p) => (p.kind ??= houseOf(p, W.districtAt(p.x, p.z)));
 // the pavement in front of every shop and office
-export const SHOPFRONTS = W.SHOPS.map((p) => { const [x, z] = toWorld(p, 0, p.d / 2 + 0.6); return { x, z, y: p.y + LAND, h: p.h }; });
+export const SHOPFRONTS = W.SHOPS.filter((p) => !p.carpark).map((p) => { const [x, z] = toWorld(p, 0, p.d / 2 + 0.6); return { x, z, y: p.y + LAND, h: p.h }; });
 // the pillars and walls of bridges, and the walls around plots
 const FENCE = [[-W.PLOT.w / 2 - 0.09, -W.PLOT.d / 2, -W.PLOT.w / 2 + 0.09, W.PLOT.d / 2], [W.PLOT.w / 2 - 0.09, -W.PLOT.d / 2, W.PLOT.w / 2 + 0.09, W.PLOT.d / 2], [-W.PLOT.w / 2, W.PLOT.d / 2 - 0.1, -1.6, W.PLOT.d / 2 + 0.1], [1.6, W.PLOT.d / 2 - 0.1, W.PLOT.w / 2, W.PLOT.d / 2 + 0.1]].map(([x0, z0, x1, z1]) => ({ x0, z0, x1, z1, y0: -0.5, y1: LAND + 0.48, low: true }));
 const plans = new Map();

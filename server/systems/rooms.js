@@ -26,7 +26,7 @@ const methods = {
   async roomPaid(p) { const cost = this.conf.hotelPrice, day = today(); if (!cost || p.roomDay === day) return; p.money = await this.db.tx(async (t) => { const c = await bank.change(t, p.id, -cost, 'Hotel room for a day'); await bank.treasury(t, cost, 'hotel'); await t.q('UPDATE citizens SET room_day = $2 WHERE id = $1', [p.id, day]); return c; }); p.roomDay = day; this.me(p); },
   hotelRoom(p, owner = p) { this.intoRoom(p, { dim: roomDim(owner.id), set: 'room', name: owner === p ? 'Your hotel room' : `${owner.name}'s hotel room`, owner: owner.id, back: HOTEL.door }); },
 };
-const OUTSIDE = ['callCar', 'help', 'callTaxi', 'lap', 'joinMatch', 'take', 'workCar', 'rob'];
+const OUTSIDE = ['carOut', 'carIn', 'help', 'callTaxi', 'lap', 'joinMatch', 'take', 'workCar', 'rob'];
 export default {
   methods,
   join(g, p, c) { p.roomDay = c.room_day ? new Date(c.room_day).toISOString().slice(0, 10) : null; p.roomAsks = new Map(); },

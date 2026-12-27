@@ -3,7 +3,7 @@ import { DEPTS, RANKS, rankOf } from '../../shared/jobs.js';
 import { ORGS, isOrg, openWork, TOP, AUTO, SENIOR, LEAD_RANK, SHIFT, salaryOf, OPEN_SALARY, AWAY, GONE, ANSWER, BAR, PITCH, NOTICE, TEAM_MAX, MODES } from '../../shared/orgs.js';
 import * as bank from '../bank.js';
 import { need, line, whole } from './util.js';
-import { staff, log } from './staff.js';
+import { act, log, targetOf } from './staff.js';
 
 const DAY = 86400e3, HOUR = 3600e3;
 const names = (d) => DEPTS[d].name;
@@ -137,9 +137,14 @@ export default {
     // the mayor names the head of a service, and can replace them; the city owner can repair a team that is stuck
     async orgName(p, m) {
       need(isOrg(m.org), 'No such organisation'); need(m.id === null || whole(m.id, 1, 2147483647), 'Choose a citizen');
-      if (this.mayor?.id !== p.id) { need(p.role !== 'citizen', 'Only the mayor can do that'); await staff(this, p, 'lead'); await log(this, p, m.id, m.id === null ? 'city: noLead' : 'lead', DEPTS[m.org].full); }
-      if (m.id === null) { need(this.orgs[m.org].lead, 'Nobody leads it'); await this.setLead(m.org, null, `${p.name} ended the lead of ${this.orgs[m.org].lead.name}`, p.id); await this.showOrg(p, m.org); return; }
-      const q = await member(this, m.org, m.id); need(this.orgs[m.org].lead?.id !== m.id, 'They lead it already'); await this.setLead(m.org, m.id, `${p.name} named ${q.name} as head`, p.id); await this.tell(m.id, `You lead ${DEPTS[m.org].full}`, `${this.mayor?.id === p.id ? 'Mayor ' : ''}${p.name} named you. Applications, ranks and the team notice are yours now.`); await this.cityLog(`Named ${q.name} (#${m.id}) as head of ${DEPTS[m.org].full}`, p.id); await this.showOrg(p, m.org);
+      if (this.mayor?.id === p.id) await this.nameLead(p, m);
+      else { need(p.role !== 'citizen', 'Only the mayor can do that'); await act(this, p, 'lead', async () => { if (m.id !== null && !(m.id === p.id && p.role === 'owner')) await targetOf(this, p, m.id); await this.nameLead(p, m); await log(this, p, m.id, m.id === null ? 'city: noLead' : 'lead', DEPTS[m.org].full); }); }
+      await this.showOrg(p, m.org);
     },
   },
+};
+// names or removes a head, once it is clear that this person may
+methods.nameLead = async function nameLead(p, m) {
+  if (m.id === null) { need(this.orgs[m.org].lead, 'Nobody leads it'); await this.setLead(m.org, null, `${p.name} ended the lead of ${this.orgs[m.org].lead.name}`, p.id); return; }
+  const q = await member(this, m.org, m.id); need(this.orgs[m.org].lead?.id !== m.id, 'They lead it already'); await this.setLead(m.org, m.id, `${p.name} named ${q.name} as head`, p.id); await this.tell(m.id, `You lead ${DEPTS[m.org].full}`, `${this.mayor?.id === p.id ? 'Mayor ' : ''}${p.name} named you. Applications, ranks and the team notice are yours now.`); await this.cityLog(`Named ${q.name} (#${m.id}) as head of ${DEPTS[m.org].full}`, p.id);
 };
