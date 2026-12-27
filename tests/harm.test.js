@@ -75,3 +75,13 @@ test('harm: the vehicles of the services have doors and lockers of their own, wi
   assert.equal(doorOf('bus', 0), 0); assert.equal(doorOf('bus', 17), 2); assert.equal(doorOf('ambulance', 2), 2); assert.ok(!swings('bus', 0) && swings('ambulance', 2) && !swings('firetruck', 4)); assert.equal(placesOf(4, CAR_SIZE.firetruck, 'firetruck').length, 8);
   const h = withPart(withPart(0, 'doorRL', 2), 'headL', 1); assert.equal(partOf(fitTo('coupe', h), 'doorRL'), 0); assert.equal(partOf(fitTo('coupe', h), 'headL'), 1); assert.equal(partOf(fitTo('sedan', h), 'doorRL'), 2);
 });
+
+test('dents: they stay where the car was hit and never show more than the health that is gone', async () => {
+  const { dentParts, lossOf } = await import('../shared/harm.js'), at = (d, i) => (d >> (i * 2)) & 3, sum = (d) => [0, 1, 2, 3, 4, 5, 6, 7].reduce((n, i) => n + at(d, i), 0), hit = (o, kmh, place) => { const f = kmh / 3.6; o.cond = Math.max(0, o.cond - lossOf(f)); o.d = dentParts(o.d, f, place, o.cond); return o; }, fresh = () => ({ cond: 100, d: 0 });
+  let o = hit(fresh(), 10, 0); assert.equal(o.d, 0, 'a bump leaves nothing'); o = hit(fresh(), 30, 0); assert.equal(at(o.d, 0), 1); assert.equal(sum(o.d), 1); o = hit(fresh(), 60, 2); assert.equal(at(o.d, 2), 2); assert.equal(sum(o.d), 2, 'only that side');
+  o = hit(fresh(), 110, 0); assert.equal(at(o.d, 0), 3); assert.ok(at(o.d, 1) <= 1 && at(o.d, 7) <= 1); for (const i of [2, 3, 4, 5, 6]) assert.equal(at(o.d, i), 0, `place ${i} was not hit`);
+  o = fresh(); for (const p of [0, 2, 4, 6]) hit(o, 60, p); assert.ok(sum(o.d) <= 12 && sum(o.d) >= 4, `four crashes, ${o.cond.toFixed(0)}% left: ${sum(o.d)}`); o = fresh(); for (let i = 0; i < 30; i++) hit(o, 30, i % 8); assert.ok(sum(o.d) <= Math.ceil(((100 - o.cond) / 100) * 22) + 1); for (let d = 0; d < 65536; d += 977) for (const p of [0, 3, 7]) { const n = dentParts(d, 30, p, 50); for (let i = 0; i < 8; i++) assert.ok(at(n, i) >= at(d, i), 'a crash repairs nothing'); }
+});
+test('dents: several reports of one crash bend the car once', async () => {
+  const c = await city(), a = await enter(c, 'bent', 'Ben Tee'), g = c.game; try { const v = g.addCar({ type: 'sedan', x: A.x, z: A.z, h: 0, owner: a.id, cond: 100 }); for (const f of [5, 7, 9, 10, 10.5]) g.crashed(v, f, 0); assert.equal(v.dents & 3, 1, 'one dent'); assert.equal(v.dents >> 2, 0); } finally { await c.app.close(); }
+});

@@ -37,6 +37,14 @@ export const isOpen = (open, i) => ((open || 0) >> i) & 1, loadOf = (open) => ((
 // what a blow of f m/s takes off a vehicle that is `tough` (1 = a car)
 export const lossOf = (f, tough = 1, hard = 1, T = CRASH) => (f < T.least ? 0 : Math.min(T.most, T.scale * f * f * hard * tough));
 export const crewLoss = (f, belt = false, T = CRASH) => (f < T.crewLeast ? 0 : Math.min(T.crewMost, T.crew * (f * f - T.crewLeast * T.crewLeast)) * (belt ? T.belt : 1));
+// how bent a place is after a blow of f m/s: 1 a dent, 2 folded, 3 crushed. The eight places are two bits each in one number, 0 in front, then round over the left.
+// What one sees goes with the health that is gone: all places together never show more than that, so a few crashes don't leave a car crushed all round
+export const bentBy = (f) => (f > 21 ? 3 : f > 11 ? 2 : f > 3.6 ? 1 : 0);
+export function dentParts(dents, f, place, cond = 0) {
+  let d = dents || 0; const l = bentBy(f); if (!l || place === 8) return d; const of = (i) => (d >> (i * 2)) & 3, put = (i, n) => { d = (d & ~(3 << (i * 2))) | (n << (i * 2)); }; let room = Math.ceil(((100 - cond) / 100) * 22) + 1; for (let i = 0; i < 8; i++) room -= of(i);
+  const give = (i, n) => { const was = of(i), k = Math.min(3, n, was + Math.max(0, room)); if (k > was) { room -= k - was; put(i, k); } }, was = of(place);
+  give(place, Math.max(l, was + (f > 7 && (was < 2 || f > 14) ? 1 : 0))); if (l === 3) { give((place + 1) % 8, 1); give((place + 7) % 8, 1); } return d;
+}
 // how strong the engine still is, 0 to 1. Nothing changes down to T.weak percent
 export const strength = (cond, T = CRASH) => (cond === undefined || cond === null || cond >= T.weak ? 1 : cond <= T.dead ? 0 : 0.45 + 0.55 * ((cond - T.dead) / (T.weak - T.dead)));
 // where it was hit: 0 front, then every 45 degrees over the left side round to 7, or 8 from below. dents: how bent that place was before, 0 to 3
