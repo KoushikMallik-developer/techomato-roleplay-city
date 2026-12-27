@@ -74,5 +74,7 @@ const top = (s) => Math.max(...s.cab.roof.map((r) => r[1])) + (s.cab.crown || 0)
 const first = more({ HATCH, SEDAN, SUV });
 export const SHAPES = { hatch: HATCH, sedan: SEDAN, suv: norvik(SUV), super: SUPER, ...first, ...tough({ SUV, big: first.big }) };
 import { kits } from './kits.js';
+import { engine1 } from './trucks.js';
 export const BUILD = Object.fromEntries(Object.entries(SHAPES).map(([n, s]) => [n, four(s)]));
+Object.assign(BUILD, { firetruck: engine1 });
 Object.assign(BUILD, kits(BUILD));
