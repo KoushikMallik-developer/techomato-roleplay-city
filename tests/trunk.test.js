@@ -1,5 +1,5 @@
 // The trunk: any thing goes in and out, stays with the car, never doubles and never vanishes, and only those who may reach into it do.
-import './lots.js'; import { test, after } from 'node:test'; import assert from 'node:assert/strict';
+import './lots.js'; import { isOpen, loadOf } from '../shared/harm.js'; import { test, after } from 'node:test'; import assert from 'node:assert/strict';
 import { city, enter, put, until } from './helpers.js'; import { books } from './books.js'; import { CARS, WORK_CARS } from '../shared/catalog.js'; import { homeGate, SETS } from '../shared/homes.js'; import { PARK } from '../shared/parking.js'; import { SPACE, ORG_SPACE, rearOf, spaceOf } from '../shared/trunk.js';
 const c = await city(); after(() => c.app.close()); const g = c.game, G = (k) => g.players.get(k.id), db = c.db;
 const act = async (k, m) => { try { await g.act(G(k), m); return null; } catch (e) { return e.message; } }, bag = async (k, o) => { for (const [i, n] of Object.entries(o)) await db.q('INSERT INTO items VALUES ($1, $2, $3) ON CONFLICT (citizen_id, item) DO UPDATE SET qty = $3', [k.id, i, n]); await g.reloadBag(G(k)); };
@@ -55,4 +55,8 @@ test('the police look into a trunk only with a reason, take nothing, and the own
   for (const to of ['in', 'out']) assert.match(await act(p, mv(id, 'bread', 1, to)), /only look/); await until(() => a.log.some((x) => /looked into the trunk/.test(x.title || x.n?.title || JSON.stringify(x)))); assert.equal((await db.q('SELECT count(*)::int AS n FROM lookups WHERE about = $1 AND citizen_id = $2', [a.id, p.id]))[0].n, 1); G(p).trunk.until = 0; await until(() => !G(p).trunk);
   // a wanted driver is reason enough, and so is the order of a senior officer
   G(a).wanted = [{ what: 'Robbery', jail: 60, at: Date.now() }]; assert.equal(await act(p, { t: 'trunkSearch', v: v.id }), null); assert.equal(G(p).trunk.search, 'wanted'); G(a).wanted = []; G(p).org.rank = 3; assert.equal(await act(p, { t: 'trunkSearch', v: v.id, order: true }), null); assert.equal(G(p).trunk.search, 'order'); G(p).downed = { until: Date.now() + 1e5 }; await until(() => !G(p).trunk); await sums();
+});
+test('the lid opens with the window of the trunk, for everyone to see, and falls shut after it', async () => {
+  const a = await enter(c, 'lid', 'Lid Lifter'); await bag(a, { bread: 9 }); const id = await car(a, 'suv'), v = out(a, id, 200, 300); behind(a, v); assert.equal(isOpen(v.open, 5), 0); assert.equal(await act(a, { t: 'trunk', v: v.id }), null); await until(() => isOpen(v.open, 5), 'the lid to open'); assert.equal(loadOf(v.open), 0);
+  assert.equal(await act(a, mv(id, 'bread', 2, 'in')), null); await until(() => loadOf(v.open) === 1, 'something to lie in there'); assert.equal(await act(a, { t: 'trunkEnd' }), null); await until(() => !isOpen(v.open, 5), 'the lid to fall shut'); assert.equal(loadOf(v.open), 1); await a.close();
 });

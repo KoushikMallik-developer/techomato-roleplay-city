@@ -1,0 +1,57 @@
+// What a crash does to a vehicle. One table of numbers, one list of parts, used by the server (which decides) and by the browser (which shows it).
+// The health of a vehicle is v.cond, 0 to 100. Its parts are kept in one whole number, two bits or one for each.
+export const CRASH = {
+  scale: 0.045, // percent for every (m/s)^2 of speed lost: 30 km/h costs about 3, 60 about 12, 100 about 35
+  least: 1.6, // m/s: below that nothing happens at all
+  most: 40, // no single crash takes more
+  crew: 0.1, // health of the people inside for every (m/s)^2 lost
+  crewLeast: 6, // m/s they feel nothing below
+  crewMost: 60, // the worst for somebody without belt or helmet, so that nobody dies in one crash
+  belt: 0.45, // what is left of it with a belt or a helmet
+  weak: 40, // percent of health below which the engine loses strength
+  dead: 3, // percent below which it stops
+};
+// what was hit: how much of the blow goes into the vehicle
+export const HARD = { wall: 1, car: 0.85, pole: 0.75, tree: 0.85, soft: 0.25, loose: 0.12 };
+const L = (id, name, ...states) => ({ id, name, states: ['Fine', ...states], bits: states.length > 1 ? 2 : 1 }), pane = (id, name) => L(id, name, 'Broken'), lamp = pane, door = (id, name) => L(id, name, 'Jammed', 'Torn off'), tyre = (id, name) => L(id, name, 'Flat');
+export const PARTS = [L('screen', 'Windscreen', 'Cracked', 'Broken'), pane('back', 'Rear window'), pane('paneFL', 'Window front left'), pane('paneFR', 'Window front right'), pane('paneRL', 'Window rear left'), pane('paneRR', 'Window rear right'), lamp('headL', 'Headlamp left'), lamp('headR', 'Headlamp right'), lamp('tailL', 'Tail lamp left'), lamp('tailR', 'Tail lamp right'), L('bumperF', 'Front bumper', 'Loose', 'Lost'), L('bumperR', 'Rear bumper', 'Loose', 'Lost'), L('mirrorL', 'Mirror left', 'Lost'), L('mirrorR', 'Mirror right', 'Lost'), door('doorFL', 'Door front left'), door('doorFR', 'Door front right'), door('doorRL', 'Door rear left'), door('doorRR', 'Door rear right'), tyre('tyreFL', 'Tyre front left'), tyre('tyreFR', 'Tyre front right'), tyre('tyreRL', 'Tyre rear left'), tyre('tyreRR', 'Tyre rear right')];
+let at = 0; const AT = {}; for (const p of PARTS) { AT[p.id] = [at, (1 << p.bits) - 1, p.states.length - 1]; at += p.bits; }
+export const partOf = (harm, id) => (AT[id] ? ((harm || 0) >>> AT[id][0]) & AT[id][1] : 0);
+export const withPart = (harm, id, state) => { const [b, m, top] = AT[id]; return (((harm || 0) & ~(m << b)) | (Math.min(state, top) << b)) >>> 0; };
+// for the mechanic: every part that is not whole
+export const broken = (harm) => PARTS.filter((p) => partOf(harm, p.id)).map((p) => ({ id: p.id, name: p.name, state: partOf(harm, p.id), text: p.states[partOf(harm, p.id)] }));
+// the doors and lids that open, as bits of v.open. The two bits above them say how full the boot is, 0 to 3
+export const OPENS = ['doorFL', 'doorFR', 'doorRL', 'doorRR', 'bonnet', 'boot'];
+export const isOpen = (open, i) => ((open || 0) >> i) & 1, loadOf = (open) => ((open || 0) >> 6) & 3;
+// what a blow of f m/s takes off a vehicle that is `tough` (1 = a car)
+export const lossOf = (f, tough = 1, hard = 1, T = CRASH) => (f < T.least ? 0 : Math.min(T.most, T.scale * f * f * hard * tough));
+export const crewLoss = (f, belt = false, T = CRASH) => (f < T.crewLeast ? 0 : Math.min(T.crewMost, T.crew * (f * f - T.crewLeast * T.crewLeast)) * (belt ? T.belt : 1));
+// how strong the engine still is, 0 to 1. Nothing changes down to T.weak percent
+export const strength = (cond, T = CRASH) => (cond === undefined || cond === null || cond >= T.weak ? 1 : cond <= T.dead ? 0 : 0.45 + 0.55 * ((cond - T.dead) / (T.weak - T.dead)));
+// where it was hit: 0 front, then every 45 degrees over the left side round to 7, or 8 from below. dents: how bent that place was before, 0 to 3
+export function breakParts(harm, f, place, dents = 0, rnd = Math.random) {
+  if (place === 8) return [['bumperF', 10], ['bumperR', 13], [rnd() < 0.5 ? 'tyreFL' : 'tyreFR', 17]].reduce((h, [id, n]) => (f > n && !partOf(h, id) ? withPart(h, id, 1) : h), harm || 0); // came down hard on its wheels
+  let h = harm || 0; const up = (id, n = 1) => { h = withPart(h, id, Math.max(partOf(h, id), n)); }, one = (a, b) => (rnd() < 0.5 ? a : b), front = place === 0 || place === 1 || place === 7, rear = place >= 3 && place <= 5, left = place >= 1 && place <= 3, right = place >= 5;
+  if (front || rear) { const [bump, l, r] = front ? ['bumperF', 'headL', 'headR'] : ['bumperR', 'tailL', 'tailR'], was = partOf(h, bump); if (f > 5.5) up(left ? l : right ? r : one(l, r)); if (f > 15) { up(l); up(r); } if ((f > 9 && dents > 1) || f > 14) up(bump); if ((was && f > 8) || f > 23) up(bump, 2); if (f > 13) up(front ? 'screen' : 'back'); if (front && ((partOf(harm, 'screen') && f > 13) || f > 24)) up('screen', 2); }
+  if (left || right) { const s = left ? 'L' : 'R', mid = place === 2 || place === 6; if ((place === 1 || place === 7 || mid) && f > 4) up(`mirror${s}`); if (mid && f > 7) up(`pane${one('F', 'R')}${s}`); if (mid && f > 12) { up(`paneF${s}`); up(`paneR${s}`); } if (mid && (f > 13 || (f > 8 && dents > 1))) up(`door${one('F', 'R')}${s}`); if (!mid && f > 22 && rnd() < 0.35) up(`tyre${front ? 'F' : 'R'}${s}`); }
+  return h;
+}
+// the same for the pictures: which parts are gone, hang, are cracked or dark, by the numbers in client/src/vehicles/openings.js
+export function lookOf(harm) {
+  const p = (id) => partOf(harm, id); if (!harm) return { any: false }; const door = [p('doorFL'), p('doorFR'), p('doorRL'), p('doorRR')], pane = [p('paneFL'), p('paneFR'), p('paneRL'), p('paneRR')], bump = [p('bumperF'), p('bumperR')];
+  return { any: true, gone: [0, ...door.map((d) => (d > 1 ? 1 : 0)), 0, 0, ...bump.map((b) => (b > 1 ? 1 : 0)), p('mirrorL') || (door[0] > 1 ? 1 : 0), p('mirrorR') || (door[1] > 1 ? 1 : 0)], hang: [0, 0, 0, 0, 0, 0, 0, bump[0] === 1 ? 1 : 0, bump[1] === 1 ? -1 : 0], glass: [0, ...pane.map((g) => g * 2), 0, p('back') * 2, 0, 0, 0, 0, p('screen'), p('back') * 2], lamps: [p('headL'), p('headR'), p('tailL'), p('tailR')], flat: [p('tyreFL'), p('tyreFR'), p('tyreRL'), p('tyreRR')] };
+}
+/* ---------- doors, bonnet and boot ---------- */
+// vehicles that have no parts of their own yet
+const PLAIN = new Set(['ambulance', 'firetruck', 'service', 'utility', 'bus', 'muscle', 'hyper']);
+const TWO = new Set(['coupe', 'super', 'offroad']); // one door on each side
+export const canOpen = (type) => !PLAIN.has(type);
+export const doorsOf = (type) => (PLAIN.has(type) ? [] : TWO.has(type) ? [0, 1, 4, 5] : [0, 1, 2, 3, 4, 5]);
+// the door beside a seat. Seat 0 is the driver's, on the right-hand side
+export const doorOf = (type, seat) => { const right = seat === 0 || seat === 3 || seat === 5; return seat < 2 || TWO.has(type) ? (right ? 1 : 0) : right ? 3 : 2; };
+// where the middle of a part is, seen from the middle of the car: [to the left, forwards], and where somebody stands to open it. size: [width, length]
+export const partAt = (i, [w, l]) => (i === 4 ? [0, l / 2 - 0.15] : i === 5 ? [0, -l / 2 + 0.15] : [(i % 2 ? -1 : 1) * (w / 2 - 0.05), l * (i < 2 ? 0.085 : -0.126)]);
+export const standAt = (i, [w, l]) => (i === 4 ? [0, l / 2 + 0.6] : i === 5 ? [0, -l / 2 - 0.6] : [(i % 2 ? -1 : 1) * (w / 2 + 0.55), l * (i < 2 ? 0.02 : -0.2)]);
+export const inWorld = (v, [a, b]) => { const c = Math.cos(v.h), s = Math.sin(v.h); return { x: v.x + c * a + s * b, z: v.z - s * a + c * b }; };
+export const SETTINGS = { crashLoss: [10, 300], crashMost: [5, 100], crashCrew: [0, 300], carWeak: [5, 80] };
+export const crashOf = (conf) => ({ ...CRASH, scale: (CRASH.scale * conf.crashLoss) / 100, most: conf.crashMost, crew: (CRASH.crew * conf.crashCrew) / 100, weak: conf.carWeak });

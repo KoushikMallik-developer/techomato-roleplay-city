@@ -18,7 +18,7 @@ export function touch(a, b) {
   for (let k = 0; k < 4; k++) {
     const ux = k === 0 ? sa : k === 1 ? ca : k === 2 ? sb : cb, uz = k === 0 ? ca : k === 1 ? -sa : k === 2 ? cb : -sb;
     const ra = (Math.abs(sa * ux + ca * uz) * a.L + Math.abs(ca * ux - sa * uz) * a.W) / 2, rb = (Math.abs(sb * ux + cb * uz) * b.L + Math.abs(cb * ux - sb * uz) * b.W) / 2, d = dx * ux + dz * uz, o = ra + rb - Math.abs(d);
-    if (o <= 0) return null; if (o < best - 1e-9) { best = o; const g = d < 0 ? -1 : 1; nx = ux * g; nz = uz * g; }
+    if (o <= 0) return null; if (k === 3 && b.low && o < 0.75 && best < o) best = Infinity; /* along a parapet of many pieces: the end of the next piece is no wall across the road */ if (o < best - 1e-9) { best = o; const g = d < 0 ? -1 : 1; nx = ux * g; nz = uz * g; }
   }
   // the middle of the corners that stick into the other box
   corners(a, sa, ca, A1); corners(b, sb, cb, B1); let n = 0, px = 0, pz = 0;
@@ -41,7 +41,7 @@ export function push(o, jx, jz, px, pz) { o.vx += jx / o.m; o.vz += jz / o.m; o.
 const S1 = { x: 0, z: 0, h: 0, W: 0, L: 0 };
 // solid things come as x0..x1, z0..z1, or turned: x, z, h, W, L
 export const asBox = (s) => { if (s.W !== undefined) return s; S1.x = (s.x0 + s.x1) / 2; S1.z = (s.z0 + s.z1) / 2; S1.W = s.x1 - s.x0; S1.L = s.z1 - s.z0; return S1; };
-export const blocks = (s, g = 0) => s.y1 > g + HULL[0] && s.y0 < g + HULL[1];
+export const blocks = (s, g = 0, up = 0) => s.y1 > g + HULL[0] + (s.roof || s.under ? up : 0) && s.y0 < g + HULL[1];
 
 /* ---------- a car with nobody at the wheel, sliding after a push or rolling to a stop ---------- */
 // o: { x, z, h, vx, vz, w, m, I, W, L }, and y, vy with a landscape. roll: it is out of gear, so it goes on forwards more easily. surface: from ground.js, for hills and drops. Returns false once it stands still
@@ -50,7 +50,7 @@ export function slide(o, dt, solids, roll = false, surface = null) {
   const n = Math.max(1, Math.ceil(dt / 0.025)), q = dt / n;
   for (let i = 0; i < n; i++) {
     const s = Math.sin(o.h), c = Math.cos(o.h); let f = o.vx * s + o.vz * c, l = o.vx * c - o.vz * s; const v = Math.hypot(f, l), k = v > 0.01 ? Math.max(0, 1 - (6.6 * q) / v) : 0; if (roll) { f -= Math.sign(f) * Math.min(Math.abs(f), 3.2 * q); l -= Math.sign(l) * Math.min(Math.abs(l), 7 * q); } else { f *= k; l *= k; }
-    if (surface) { if (o.y === undefined) o.y = surface(o.x, o.z, Infinity, S2).y; else surface(o.x, o.z, o.y, S2); o.vy = (o.vy || 0) - G * q; o.y += o.vy * q; if (o.y <= S2.y + 0.02) { o.y = S2.y; o.vy = 0; } o.fall = o.y - S2.y; if (o.fall > 0.3) { f = o.vx * s + o.vz * c; l = o.vx * c - o.vz * s; } else if (v > 0.3 || roll) { const a = G * q * S2.ny; f += (S2.nx * s + S2.nz * c) * a; l += (S2.nx * c - S2.nz * s) * a; } }
+    if (surface) { if (o.y === undefined) o.y = surface(o.x, o.z, Infinity, S2).y; else surface(o.x, o.z, o.y, S2); o.vy = (o.vy || 0) - G * q; o.y += o.vy * q; if (o.y <= S2.y + 0.02) { if (o.vy < -6) o.hard = Math.max(o.hard || 0, -o.vy); o.y = S2.y; o.vy = 0; } o.fall = o.y - S2.y; if (o.fall > 0.3) { f = o.vx * s + o.vz * c; l = o.vx * c - o.vz * s; } else if (v > 0.3 || roll) { const a = G * q * S2.ny; f += (S2.nx * s + S2.nz * c) * a; l += (S2.nx * c - S2.nz * s) * a; } }
     o.vx = f * s + l * c; o.vz = f * c - l * s; o.w -= Math.sign(o.w) * Math.min(Math.abs(o.w), 4.2 * q); o.x += o.vx * q; o.z += o.vz * q; o.h += o.w * q;
     for (const w of solids) { const hit = touch(o, asBox(w)); if (hit) { o.x += hit.nx * hit.depth; o.z += hit.nz * hit.depth; strike(o, null, hit, 0.1); } }
   }
@@ -58,6 +58,8 @@ export function slide(o, dt, solids, roll = false, surface = null) {
 }
 
 /* ---------- a car with a driver ---------- */
+// how hard a landing at v m/s, measured against the ground, is for the car: the springs take the first part
+export const landing = (v) => Math.max(0, (v - 3) * 1.25);
 const torque = (x) => (x > 1 ? Math.max(0, 0.89 - (x - 1) * 7) : 1 - 0.55 * (x - 0.55) ** 2); // how strongly the engine pulls, x = share of its highest speed
 const tyre = (a) => Math.sin(1.35 * Math.atan(10 * a)); // sideways grip by slip angle: most at about eight degrees, a little less when it slides
 export class Vehicle {
@@ -68,7 +70,8 @@ export class Vehicle {
     const hz = 1.75 / Math.sqrt(t.soft); this.k = (hz * 2 * Math.PI) ** 2 / G; this.c = (2 * 0.38 * hz * 2 * Math.PI) / G; this.Ip = (t.m * t.L * t.L) / 12; this.Ir = t.m * Math.max(0.3, (t.W * t.W) / 7); this.tune(spec);
   }
   // top speed from the catalogue, less for a worn car
-  tune({ vmax }) { const t = this.t; this.vmax = vmax; const n = t.gears, lo = vmax * 1.06 * t.low, hi = vmax * 1.06; this.tops = Array.from({ length: n }, (_, i) => (n === 1 ? hi : lo * (hi / lo) ** (i / (n - 1)))); this.gear = Math.min(this.gear, n); this.lo = lo; this.rest = 0.13; const x = vmax / hi; this.drag = Math.max(0.0002, ((t.pull * lo) / hi * torque(x) - this.rest) / (vmax * vmax)); }
+  // power: what is left of the engine, 0 to 1. hold: of the grip of the tyres
+  tune({ vmax, power = 1, hold = 1 }) { const t = this.t; this.vmax = vmax; this.power = power; this.hold = hold; const n = t.gears, lo = vmax * 1.06 * t.low, hi = vmax * 1.06; this.tops = Array.from({ length: n }, (_, i) => (n === 1 ? hi : lo * (hi / lo) ** (i / (n - 1)))); this.gear = Math.min(this.gear, n); this.lo = lo; this.rest = 0.13; const x = vmax / hi; this.drag = Math.max(0.0002, ((t.pull * lo) / hi * torque(x) - this.rest) / (vmax * vmax)); }
   get speed() { return Math.hypot(this.vx, this.vz); }
   // gas, turn: -1..1. hand: handbrake. pitch and roll are slopes: metres up for each metre along. world: { surface(x, z, y, out), solids: [boxes], others: [cars] }. Calls hit(kind, blow, contact, other) for every crash
   step(dt, gas, turn, hand, world, hit) {
@@ -85,7 +88,7 @@ export class Vehicle {
     // engine and gears
     const back = vf < 0.5 && gas < 0, top = this.tops[this.gear - 1]; if (this.shift > 0) this.shift -= dt; else if (!back) { const x = vf / top; if (x > (this.gas > 0.6 ? 0.96 : 0.72) && this.gear < t.gears && t.pull * (this.lo / this.tops[this.gear]) > G * this.slope + 0.15) { this.gear++; this.shift = 0.16; } else if (this.gear > 1 && vf < this.tops[this.gear - 2] * (this.gas > 0.6 ? 0.8 : 0.5)) { this.gear--; this.shift = 0.08; } }
     const x = back ? Math.min(1, -vf / 7.5) : vf / this.tops[this.gear - 1], rev = clamp(Math.max(x, 0.16 + Math.abs(this.gas) * (x < 0.3 ? 0.2 : 0)), 0, 1.05); this.rpm += (rev - this.rpm) * Math.min(1, 14 * dt);
-    let pull = 0; if (this.shift <= 0 || t.gears === 1) pull = back ? this.gas * t.pull * 0.72 * Math.max(0, 1 + vf / 7.5) : this.gas * t.pull * (this.lo / this.tops[this.gear - 1]) * torque(Math.max(0, x)); if (!back && !go && av > 1.2 && this.shift <= 0) pull -= Math.sign(vf) * 0.35 * (this.lo / this.tops[this.gear - 1]) * 2;
+    let pull = 0; if (this.shift <= 0 || t.gears === 1) pull = this.power * (back ? this.gas * t.pull * 0.72 * Math.max(0, 1 + vf / 7.5) : this.gas * t.pull * (this.lo / this.tops[this.gear - 1]) * torque(Math.max(0, x))) * (this.pitch * (back ? -1 : 1) > 0.05 ? Math.max(1, 1 + (4.4 / t.pull - 1) * Math.min(1, Math.abs(this.pitch) * 5) * Math.min(1, Math.max(0, 2 - av / 5))) : 1); /* a crawler gear, so that a loaded bus gets up a mountain road */ if (!back && !go && av > 1.2 && this.shift <= 0) pull -= Math.sign(vf) * 0.35 * (this.lo / this.tops[this.gear - 1]) * 2;
     // springs and tyres
     let fx = 0, fz = 0, tq = 0, up = -t.m * G, tp = 0, tr = 0, skid = 0, touching = 0, off = 0, wet = 0, gl = 0, gr = 0, sx = 0, sz = 0, low = -Infinity, rise = 0; const mass = t.m; 
     for (const o of this.wheels) {
@@ -93,7 +96,7 @@ export class Vehicle {
       o.n = Math.max(0, Math.min(o.n0 * 3.4, o.n0 * (1 + sink * this.k - dn * this.c))); o.up = clamp(g - at, -0.12, 0.14); up += o.n; tp += o.a * o.n; tr += o.b * o.n; if (o.b > 0) gl += g; else gr += g; o.kind = o.floor >= S.y ? 'pave' : S.kind;
       if (o.n <= 0) { o.slip = 0; continue; } touching++; off += (HEAVY[o.kind] || 0) * t.rough; const X0 = (o.n * S.nx) / S.ny, Z0 = (o.n * S.nz) / S.ny; fx += X0; fz += Z0; sx += X0; sz += Z0; tq += X0 * (pz - this.z) - Z0 * (px - this.x);
       const cs = o.front ? Math.cos(steer) : 1, sn = o.front ? Math.sin(steer) : 0, wx = s * cs + c * sn, wz = c * cs - s * sn, kx = c * cs - s * sn, kz = -s * cs - c * sn; // rolling direction, and left of it
-      const a = ux * wx + uz * wz, b = ux * kx + uz * kz, sp = Math.hypot(a, b), grip = t.grip * 1.02 * Math.max(0.3, 1 - (1 - (GRIP[o.kind] || 1)) * t.rough) * (world.grip || 1) * o.n, own = o.n0 / G;
+      const a = ux * wx + uz * wz, b = ux * kx + uz * kz, sp = Math.hypot(a, b), grip = t.grip * this.hold * 1.02 * Math.max(0.3, 1 - (1 - (GRIP[o.kind] || 1)) * t.rough) * (world.grip || 1) * o.n, own = o.n0 / G;
       let F, Q;
       if (hand && !o.front && sp > 1e-4 && !two) { const f = Math.min(grip * 0.82, (own * sp) / dt); F = (-f * a) / sp; Q = (-f * b) / sp; o.slip = sp > 2 ? 1 : 0; } else {
         Q = -grip * tyre(Math.atan2(b, Math.max(Math.abs(a), 0.6))); const cap = (own * Math.abs(b) * 0.55) / dt; Q = clamp(Q, -cap, cap);
@@ -112,7 +115,7 @@ export class Vehicle {
     // the body on its springs: it dives under braking and leans in a bend
     const ff = (fx - sx) * s + (fz - sz) * c, fl = (fx - sx) * c - (fz - sz) * s; this.vy += (up / mass) * dt; this.y += this.vy * dt; tp += ff * t.cg * 0.75; this.vp += (tp / this.Ip) * dt; this.pitch += this.vp * dt;
     if (two) { const lean = -Math.atan((vf * this.w) / G) * clamp(av / 3, 0, 1), k = 1 - Math.exp(-9 * dt); this.vr = 0; this.roll += (clamp(lean, -0.85, 0.85) - this.roll) * k; } else { const flat = touching ? (gl - gr) / (t.track * (t.wheels === 3 ? 1 : 2)) : this.roll; tr += fl * t.cg * 0.75 - (this.roll - flat) * mass * G * 0.55; this.vr += (tr / this.Ir) * dt; this.roll += this.vr * dt; if (Math.abs(this.roll - flat) > 0.16) { this.roll = clamp(this.roll, flat - 0.16, flat + 0.16); this.vr *= 0.3; } }
-    if (Math.abs(this.pitch) > 0.8) { this.pitch = clamp(this.pitch, -0.8, 0.8); this.vp *= 0.3; } if (!touching) { this.vp += ((this.vy / Math.max(6, v)) * 0.8 - this.pitch) * 3 * dt; this.vp *= Math.exp(-1.6 * dt); this.vr *= Math.exp(-2 * dt); } if (this.y < low - 0.2) { const v = rise - this.vy; this.y = low - 0.2; if (v > 0) { this.vy = rise; this.vp *= 0.6; if (v > 6) { if (v > this.bump) this.bump = v; hit?.('land', v * 0.7, { px: this.x, pz: this.z, nx: 0, nz: 0 }, null, OUT); } } }
+    if (Math.abs(this.pitch) > 0.8) { this.pitch = clamp(this.pitch, -0.8, 0.8); this.vp *= 0.3; } if (!touching) { this.vp += ((this.vy / Math.max(6, v)) * 0.8 - this.pitch) * 3 * dt; this.vp *= Math.exp(-1.6 * dt); this.vr *= Math.exp(-2 * dt); } if (this.y < low - 0.2) { const v = rise - this.vy; this.y = low - 0.2; if (v > 0) { this.vy = rise; this.vp *= 0.6; if (v > 6) { if (v > this.bump) this.bump = v; hit?.('land', landing(v), { px: this.x, pz: this.z, nx: 0, nz: 0 }, null, OUT); } } }
     // water: it holds the car back and lets it sink slowly
     if (wet > 0) { const k = Math.min(1, wet); this.wet += dt * (wet > 0.7 ? 1 : 0.2); const f = Math.exp(-2.6 * k * dt); this.vx *= f; this.vz *= f; this.w *= f; this.vy += (Math.min(1.05, wet) * G * 0.9 - this.vy * 2.4 * k) * dt; } else this.wet = 0;
     this.h += this.w * dt; this.x += this.vx * dt; this.z += this.vz * dt;

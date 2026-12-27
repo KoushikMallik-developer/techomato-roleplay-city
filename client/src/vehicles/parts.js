@@ -31,6 +31,8 @@ export function wheel(k, { R, tw = 0.19, rim = 0.64, style = 'five', cap = '#b9b
 export function wheelhouse(k, at, y, z, r, deep, foot) {
   const n = k.q ? 12 : k.lite ? 16 : 40, low = Math.asin(clamp((foot - y) / r, -0.95, 0.95)), a = arc(z, y, r, low, Math.PI - low, n), lip = a.map(([c, b]) => at(c, b) - 0.004), x = Math.min(...lip) - 0.02, in1 = arc(z, y, r + 0.012, low, Math.PI - low, n);
   k.net([a.map(([c, b], i) => [lip[i], b, c]), in1.map(([c, b]) => [x, b, c]), in1.map(([c, b]) => [x - deep, b, c])], M.dark); k.net([in1.map(([c, b]) => [x - deep, b, c]), in1.map(([c]) => [x - deep, foot, c])], M.dark);
+  // the same from above and from inside, for open doors and bonnets
+  if (!k.q) k.hide(() => { const up = arc(z, y, r + 0.02, low, Math.PI - low, k.lite ? 8 : 16), m = tint(M.carpet, '#212327'); k.net([up.map(([c, b]) => [x + 0.012, b, c]), up.map(([c, b]) => [x - deep - 0.008, b, c])], m, { flip: true }); k.net([up.map(([c, b]) => [x - deep - 0.008, b, c]), up.map(([c]) => [x - deep - 0.008, foot, c])], m, { flip: true }); });
 }
 
 /* ---------- inside ---------- */
@@ -73,7 +75,7 @@ export function roofWing(k, up, body, long = 0.15, wide = 0.97) {
   const m = row[n / 2]; k.box(0, m.b0[1] + 0.007, m.b0[2] - 0.0035, 0.34, 0.009, 0.006, M.brake);
 }
 // where a number plate goes. The plate itself is added in the game, because every car has its own
-export function plateSpot(k, x, y, z, tilt = 0, back = false, w = 0.5, h = 0.12) { k.plates ||= []; k.plates.push({ x, y, z, tilt, back, w, h }); if (k.q < 2) k.at(x, y, z, () => k.box(0, 0, 0, w + 0.016, h + 0.016, 0.012, M.black, 0.003), back ? Math.PI : 0, -tilt); else k.at(x, y, z, () => k.quad([-w / 2, -h / 2, 0.006], [w / 2, -h / 2, 0.006], [w / 2, h / 2, 0.006], [-w / 2, h / 2, 0.006], tint(M.black, '#dcdcd6')), back ? Math.PI : 0, -tilt); }
+export function plateSpot(k, x, y, z, tilt = 0, back = false, w = 0.5, h = 0.12) { k.plates ||= []; k.plates.push({ x, y, z, tilt, back, w, h, part: k.zone ? k.zone(...k.spot([x, y, z])) : k.tag }); if (k.q < 2) k.at(x, y, z, () => k.box(0, 0, 0, w + 0.016, h + 0.016, 0.012, M.black, 0.003), back ? Math.PI : 0, -tilt); else k.at(x, y, z, () => k.quad([-w / 2, -h / 2, 0.006], [w / 2, -h / 2, 0.006], [w / 2, h / 2, 0.006], [-w / 2, h / 2, 0.006], tint(M.black, '#dcdcd6')), back ? Math.PI : 0, -tilt); }
 
 /* ---------- lamps and grilles lie on the skin ---------- */
 // x, y -> u, v is the caller's: `on` = [shell, map]. A lamp is a dark tray, what shines inside, and a clear cover
