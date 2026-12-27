@@ -4,7 +4,7 @@
 .hud .glyph, .hud svg { flex: none; }
 .shade { position: absolute; left: 0; right: 0; pointer-events: none; }
 .shade.top { top: 0; height: 34%; background: linear-gradient(180deg, rgba(8,9,12,.55), rgba(8,9,12,0)); }
-.shade.left { left: 0; right: auto; top: 0; width: 44rem; height: 36rem; background: radial-gradient(ellipse at 0% 12%, rgba(8,9,12,.72), rgba(8,9,12,0) 68%); }
+.shade.left { top: 0; bottom: 0; right: auto; width: 34rem; background: linear-gradient(90deg, rgba(8,9,12,.42), rgba(8,9,12,0)); }
 .shade.low { bottom: 0; height: 38%; background: linear-gradient(0deg, rgba(8,9,12,.66), rgba(8,9,12,0)); }
 .corner { position: absolute; display: flex; }
 .corner.tl { left: calc(1.75rem + var(--safe-l)); top: calc(1.5rem + var(--safe-t)); width: 29rem; flex-direction: column; gap: 1.5rem; align-items: flex-start; }
