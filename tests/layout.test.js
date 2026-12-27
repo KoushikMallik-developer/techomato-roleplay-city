@@ -1,5 +1,6 @@
 // The city's places are laid out by hand, so this walks them: nothing solid may stand on a spot the game uses, and every door and desk must be reachable on foot.
 import { test } from 'node:test'; import assert from 'node:assert';
+import { PRISON } from '../shared/prison.js';
 import * as C from '../shared/city.js'; import { SPOTS } from '../shared/life.js'; import { isFree, sizeOf } from '../shared/fittings.js';
 const { P, LAND } = C, rooms = C.GROUNDS.flatMap((g) => g.plan.buildings.filter((b) => b.inside).map((b) => ({ g, S: g.site, b })));
 const hit = (x, z, r, y = C.landY(x, z)) => C.solidsNear(x, z, r).filter((s) => !s.carOnly && !s.loose && s.y0 < y + 1.2 && s.y1 > y + 0.5 && C.inBox(s, x, z, r));
@@ -12,10 +13,10 @@ test('nothing stands where the game puts people, cars and events', () => {
   assert.equal(hit(C.SPAWN.x, C.SPAWN.z, 0.5).length, 0);
 });
 test('every public building can be reached from the street', () => {
-  for (const { S, b, g } of rooms) { if (b.inside.shut) continue; const o = C.roadNear(S.x, S.z, 500, (r) => !r.air && r.kind !== 'dirt'), at = flood(S, -S.w / 2, -S.d / 2, S.w, S.d + 0.5, 0.5, [0, S.d / 2 - 0.5]); assert.ok(o, g.id); assert.ok(at(b.x + b.inside.door.x, b.z + b.d / 2 - 2, 1.5), `${g.id} ${b.room} ${b.shop ?? ''}`); }
+  for (const { S, b, g } of rooms) { if (b.inside.shut || PRISON.inner.includes(b.room)) continue; const o = C.roadNear(S.x, S.z, 500, (r) => !r.air && r.kind !== 'dirt'), at = flood(S, -S.w / 2, -S.d / 2, S.w, S.d + 0.5, 0.5, [0, S.d / 2 - 0.5]); assert.ok(o, g.id); assert.ok(at(b.x + b.inside.door.x, b.z + b.d / 2 - 2, 1.5), `${g.id} ${b.room} ${b.shop ?? ''}`); }
 });
 test('every desk, bed and counter can be reached from the door', () => {
-  assert.ok(rooms.length >= 18); for (const { S, b } of rooms) { const r = b.inside, y = S.y + LAND + (r.base || 0), at = flood(S, b.x - b.w / 2, b.z - b.d / 2, b.w, b.d, 0.25, [b.x + r.door.x, b.z + b.d / 2 - 1.4], y); for (const [k, v] of Object.entries(r.spots)) if (k !== 'cells') for (const s of Array.isArray(v[0]) ? v : [v]) assert.ok(at(b.x + s[0], b.z + s[1], /bed|exam/.test(k) ? 1.6 : 0.3), `${b.room} ${k} ${s}`); }
+  assert.ok(rooms.length >= 18); for (const { S, b } of rooms) { const r = b.inside, y = S.y + LAND + (r.base || 0), at = flood(S, b.x - b.w / 2, b.z - b.d / 2, b.w, b.d, 0.25, [b.x + r.door.x, b.z + b.d / 2 - 1.4], y); for (const [k, v] of Object.entries(r.spots)) if (k !== 'cells' && k !== 'prisoner') for (const s of Array.isArray(v[0]) ? v : [v]) assert.ok(at(b.x + s[0], b.z + s[1], /bed|exam/.test(k) ? 1.6 : 0.3), `${b.room} ${k} ${s}`); }
 });
 test('furniture stands inside the walls and not inside other furniture', () => {
   const seen = new Set(), size = (q) => { const [w, d] = sizeOf(q.t); return q.r % 2 ? [d, w] : [w, d]; };
