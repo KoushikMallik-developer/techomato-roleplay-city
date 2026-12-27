@@ -1,7 +1,7 @@
 // What makes the evening: strings of lamps over the shopping streets, porch lights at the homes, cinemas with running lights, a soft glow around every lamp.
 // Nothing here is a real light: bright shapes and soft patches cost nothing, and no shader has to be built anew.
 import * as THREE from 'three';
-import { hash2, SHOPS, ROADS, districtAt } from '../../../shared/world.js';
+import { hash2, SHOPS, ROADS, districtAt, near, along, AREA, LAND } from '../../../shared/world.js';
 import { shopKind } from '../../../shared/city.js';
 import { letters } from './materials.js';
 import { picture, POSTER } from './murals.js';
@@ -14,6 +14,14 @@ export function string(k, a, b, sag, colours = null, gap = 0.75) { const L = Mat
 // between two lamps that stand across from each other, where there are shops on the avenue
 export function festoons(k, side, shops) {
   k.at(0, 0, 0); const l = side.lamps.filter((p) => p.big); for (let i = 0; i < l.length; i++) for (let j = i + 1; j < Math.min(l.length, i + 3); j++) { const p = l[i], q = l[j], d = Math.hypot(p.x - q.x, p.z - q.z); if (d < 12 || d > 18.5 || Math.cos(p.h) * Math.cos(q.h) + Math.sin(p.h) * Math.sin(q.h) > -0.9) continue; const n = shops.filter((s) => Math.hypot(s.x - p.x, s.z - p.z) < 34).length; if (n < 2) continue; const D = districtAt(p.x, p.z), gay = /Chandni|Kamal|Old Harbour|Palm|Marina|Mango/.test(D), a = [p.x, p.y + 7.2, p.z], b = [q.x, q.y + 7.2, q.z]; string(k, a, b, 0.9, gay ? PARTY : null); if (!k.lite && gay) { string(k, [a[0], a[1] - 0.8, a[2]], b, 1.5, PARTY); } }
+}
+// the light of the street lamps along a whole road, brighter under each pair and never quite gone between them
+export function* ribbon(k, i, j, lite) {
+  k.at(0, 0, 0); let n = 0; const seen = new Set(), half = AREA / 2, O = {}; for (const { r } of near(i, j).segs) {
+    if (seen.has(r) || !['avenue', 'street', 'highway'].includes(r.kind)) continue; seen.add(r); const a = (r.t0 || 0) + 5, b = r.len - (r.t1 || 0) - 5, big = r.kind !== 'street', m = b > a ? Math.floor((b - a) / (big ? 34 : 38)) + 1 : 1, gap = Math.max(12, (b - a) / m), c = big ? '#cfa577' : '#8f7450', W = r.half + (r.walk > 1.5 ? r.walk : 1), part = lite ? 2 : 4;
+    const at = (s, o, up) => { along(r, s, O); return [O.x + O.dz * o, O.y + up, O.z - O.dx * o]; }, v = (o) => 0.5 + (o / W) * 0.46, u = (s) => { const f = (s - a) / gap - 0.5; return 0.5 + Math.abs(f - Math.round(f)) * 0.62; }, strips = r.walk > 1.5 ? [[-W, -r.half, LAND + 0.03], [-r.half, r.half, 0.045], [r.half, W, LAND + 0.03]] : [[-r.half, r.half, 0.045]];
+    for (let q = Math.floor(-a / gap * part); ; q++) { const s = Math.max(0, a + (q / part) * gap), e = Math.min(r.len, a + ((q + 1) / part) * gap); if (s >= r.len) break; if (e <= s) continue; along(r, (s + e) / 2, O); if (Math.abs(O.x - i * AREA) > half || Math.abs(O.z - j * AREA) > half) continue; const us = u(s), ue = u(e); for (const [o1, o2, up] of strips) k.quad('pool', at(s, o2, up), at(s, o1, up), at(e, o1, up), at(e, o2, up), c, [[us, v(o2)], [us, v(o1)], [ue, v(o1)], [ue, v(o2)]]); if (++n % 8 === 0) yield; }
+  }
 }
 // lamp beside the door, a warm patch on the porch and on the wall, light over the garage
 export function porch(k, p, Y) {
