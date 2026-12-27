@@ -87,6 +87,7 @@ All in `tests/visual`, run with Node. They need no browser. Pictures land in `/t
 | `node doors.js` | Two players: doors, boot, damage (`TYPE=van`) |
 | `node riders.js`, `node twoup.js` | Riding, leaning, falling, and every two-wheeler with a passenger |
 | `node ground.js` | Tyres and shoes on eight kinds of ground |
+| `node offroad.js` | Along a dirt track; `QUICK=1` only the pictures at speed, `WET=1` where it is muddy |
 | `node lamps.js` | Lamps at night, plates after a crash, roofs, wheels on the road |
 | `node drive.js`, `node crash.js` | Drives real roads and crashes, and says whether the server pulled anybody back |
 | `node lot.js` | A full car park, `node frames.js` measures the time for one picture |
@@ -123,9 +124,11 @@ In `physics.js`: `tyre()` is the grip by slip angle (most at about ten degrees, 
 
 The camera (`Chase` in `play.js`): `yaw` looks where the vehicle is heading, `reach` sets back when it pulls away, `feel` does the wider view at speed (57 to 78 degrees), leaning in bends, looking ahead, and shaking by speed, rough ground, slides and crashes. A controller vibrates with `Pad.feel` and `Pad.thud` in `client/src/input.js`.
 
-**Off the road:** `uneven()` in `shared/ground.js` adds bumps of up to 3 cm on grass, dirt, gravel and sand; the real ruts of a track come from `surface()`. On that ground (`LOOSE`) a tyre follows the curve `loose` instead of `tyre`: it lets go sooner and goes on holding while it slides, and driven rear wheels may dig. `stroke` is how far a wheel can go up: 16 cm, up to 25 cm for low `rough`. Dust, clods and tyre tracks come from `Effects.dust` and `Effects.mark`, the thuds of the springs from `Sound.thump`.
+**Off the road:** `uneven()` in `shared/ground.js` adds bumps of up to 3 cm on grass, dirt, gravel and sand; the real ruts of a track come from `surface()`. On that ground (`LOOSE`) a tyre follows the curve `loose` instead of `tyre`: it lets go sooner and goes on holding while it slides, and driven rear wheels may dig. `stroke` is how far a wheel can go up: 16 cm, up to 25 cm for low `rough`. Dust, clods, mud and tyre tracks come from `Effects.dust`, `Effects.splash` (where `ruts.mud` of `shared/world.js` says a track is wet) and `Effects.mark`, the thuds of the springs from `Sound.thump`.
 
 **How others are shown:** every position carries the moment it was measured (`ts` in the message `mv`), and the server passes on its age. `Trail` shows people and cars a little in the past, between two known positions; how long (130 to 650 ms) follows from how late messages really arrive. Only when you drive yourself are cars within about 90 metres carried on to this very moment, because you could bump into them. `tests/smooth.test.js` plays this over good, ordinary and poor connections. Never show a position by the time a message arrived: that was the reason for teleporting. Whoever rides along is moved with the car on the server and in the picture.
+
+**Light on the road:** `lay()` in `show.js` lays the sheet of light over the real ground, so that kerbs and crests don't cut it; `garage.height` tells it how high the ground is.
 
 **Lamps:** the glow is made in `halos()` in `show.js`, at the middle of all points of a lamp. It always faces the viewer and fades when one no longer looks into the lamp. Wheels are drawn after the light that street lamps paint on the road, or that light would cover the foot of the tyres.
 
@@ -152,7 +155,7 @@ The names of the last three makers and their models are a proposal the owner may
 ## Open, in a sensible order
 
 1. **Driving feel, next round.** Speeds, grip, camera, smoothness and off-road were done after the owner's first try. Try it again with a keyboard, a controller and a phone in a real browser, which was not possible so far. Then: engines of other people's vehicles nearby, a sound for each kind (diesel, electric, motorcycle), water under the tyres, a view from the driver's seat, a horn.
-2. **Van:** the lower front and the sides are plain. **Super car:** lining for the front boot, edges of the rear lid.
+2. **Super car:** lining for the front boot, edges of the rear lid.
 3. **Different outlines within one brand:** height, bonnet length and roof line are still too much alike from the front.
 4. **Helmet** on the head of riders, a side bag or top case that opens, seat box of the scooter.
 5. **Fuel.** The column `cars.tank` (0 to 100) exists. Plan: the server counts down by distance, about an hour of real driving on one tank, warning in time, an empty vehicle can be pushed or filled from a can, organisation vehicles fill up free at their base, cycles use nothing, electric cars charge. `BUILD[type].cap` is the place of the fuel cap [z, y] on the left side. A switch and a factor in Admin. The stations are `PLACES.stations`.

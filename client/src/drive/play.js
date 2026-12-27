@@ -1,7 +1,7 @@
 // Everything on wheels in the running game: your car, the cars around you, what happens when they meet, and what the server has to know about it.
 import { surface, heightAt, LOOSE } from '../../../shared/ground.js';
 import { CAR_SIZE, CAR_SPEC } from '../../../shared/catalog.js';
-import { paved } from '../../../shared/city.js';
+import { paved } from '../../../shared/city.js'; import { roadNear, ruts } from '../../../shared/world.js';
 import { slowOf } from '../../../shared/goods.js';
 import { CRASH, OPENS, doorsOf, inWorld, isOpen, loadOf, lookOf, nameOf, partOf as part, placesOf, strength } from '../../../shared/harm.js';
 import { partOf, push } from '../../../shared/physics.js';
@@ -16,7 +16,7 @@ export const specOf = (type, cond, harm = 0, weak = CRASH.weak) => { const n = f
 const TALL = { city: 1.57, hatch: 1.53, evhatch: 1.56, compact: 1.52, sedan: 1.5, eighties: 1.48, family: 1.48, coupe: 1.35, taxi: 1.52, school: 1.57, micro: 1.68, grand: 1.84, offroad: 1.86, pickup: 1.86, suv: 1.74, big: 1.88, seven: 1.75, mini: 1.68, evsuv: 1.7, tall: 1.67, police: 1.9, classic: 1.62, van: 2.05, courier: 2.05, ambulance: 2.8, firetruck: 3.1, service: 2.2, utility: 2.2, bus: 3.2, auto: 1.75, lorry: 3, army_truck: 3, minitruck: 1.85, army_jeep: 1.95, army_carrier: 2.2, cycle: 1.05, scooter: 1.12, bike: 1.1, cruiser: 1.15, sport: 1.1 };
 const GROUND = {};
 export class Traffic {
-  constructor(game) { this.g = game; this.fx = new Effects(game.scene); this.loose = new Loose({ scene: game.scene, mats: game.mats, amber: game.cars3.mat.amber }); this.met = new Map(); this.send = 0; this.blow = null; this.shove = new Map(); this.shake = 0; this.list = []; }
+  constructor(game) { this.g = game; this.fx = new Effects(game.scene); game.cars3.garage.height = heightAt; this.loose = new Loose({ scene: game.scene, mats: game.mats, amber: game.cars3.mat.amber }); this.met = new Map(); this.send = 0; this.blow = null; this.shove = new Map(); this.shake = 0; this.list = []; }
   // a row about a car from the server
   row(c, now, x, z, h, v, st, flags, driver, dents, y, open = 0, harm = 0, age = 0, here = now) { c.m ||= new Motion(c.type, CAR_SIZE[c.type]); c.m.H = TALL[c.type] || 1.45; c.m.add(now, age, here, { x, y, z, h, v, st, driven: !!driver }); c.siren = !!(flags & 1); c.slides = !!(flags & 2); c.o.lying = !!(flags & 4) && !driver; c.o.dent?.(dents || 0); if (open !== (c.open || 0) || harm !== (c.harm || 0) || c.stated === undefined) { const g = this.g, shut = (c.open || 0) & ~open & 63, opened = open & ~(c.open || 0) & 63; if (c.stated && (shut || opened)) { const p = g.cam.position; g.sound.door?.(!!shut, Math.hypot(p.x - x, p.z - z)); } if (g.ride !== undefined && c === g.cars.get(g.ride) && g.drive && flats(harm) !== flats(c.harm)) g.drive.tune(specOf(c.type, c.health ?? 100, harm, this.g.carWeak)); c.open = open; c.harm = harm; c.o.state?.(open & 63, lookOf(harm), loadOf(open), c.stated === undefined); c.stated = true; } }
   // the door or lid somebody on foot stands at
@@ -53,14 +53,15 @@ export class Traffic {
       if (far < 90) { const bad = c.slides || (!m.driven && Math.hypot(m.vx, m.vz) > 1.5), fast = Math.hypot(m.vx, m.vz); if (fast > 1.5 && g.t - (c.asked || -9) > 0.25) { c.asked = g.t; c.loose = !!LOOSE[surface(m.x, m.z, c.y + 0.3, GROUND).kind]; } if (bad || c.marked || (c.loose && fast > 1.5)) { const sn = Math.sin(m.h), cs = Math.cos(m.h), t = m.t || m; this.marks(id, m, c.o.wheels.map((w) => [m.x + sn * w.position.z + cs * w.position.x, c.y, m.z + cs * w.position.z - sn * w.position.x, bad ? 0.7 : 0]), t); c.marked = bad || (c.loose && fast > 1.5); } }
     }
     const me = g.drive || g.walk; this.loose.look(me.x, me.z, Math.min(2, g.q.radius)); this.loose.step(dt, me, this.list, g.ride ? null : g.walk, (c, m, into, o) => { if (c === g.drive) { c.vx *= 1 - Math.min(0.2, m / c.m); c.vz *= 1 - Math.min(0.2, m / c.m); if (into > 2) { g.sound.knock?.(into); this.shake = Math.min(1, this.shake + 0.05); } } if (into > 6 && o.kind !== 'cone') this.fx.puff(o.x, o.y + 0.4, o.z, 0, 0, 0.7, [0.6, 0.58, 0.55], 0.25, 0.7); });
-    if (!g.drive) g.sound.skid?.(0); this.fx.update(dt); this.shake *= Math.exp(-5 * dt); return Math.max(0, siren);
+    if (!g.drive) g.sound.skid?.(0); this.fx.light.value = 1 - 0.9 * (g.sky?.night || 0); this.fx.update(dt); this.shake *= Math.exp(-5 * dt); return Math.max(0, siren);
   }
   // black lines and smoke where tyres slide, dust on grass
-  marks(id, d, wheels, t) { const wide = (t.wheels || 4) < 4 ? 0.11 : d.W > 2.2 ? 0.3 : 0.2; wheels.forEach(([x, y, z, k], i) => { const kind = surface(x, z, (y ?? 0) + 0.2, GROUND).kind, road = kind === 'road' || kind === 'deck'; const v = Math.hypot(d.vx, d.vz), soil = LOOSE[kind], high = d.air && y !== undefined; this.fx.mark(`${id}:${i}`, x, y ?? GROUND.y, z, d.h, wide, road ? k : soil && v > 1 && !high ? 0.3 + 0.3 * k : 0); if (soil && !high && v > 3) { if (Math.random() < this.dt * Math.min(18, v * 0.75) * (1 + k * 1.5) * (i > 1 || wheels.length < 4 ? 1 : 0.35)) this.fx.dust(kind, x, y ?? GROUND.y, z, d.vx, d.vz, v, 1 + k * 0.5); return; } if (k > 0.55 && Math.random() < 0.3) this.fx.puff(x, (y || 0) + 0.15, z, d.vx * 0.15, d.vz * 0.15, road ? 0.75 : 0.95, road ? [0.82, 0.82, 0.84] : [0.62, 0.55, 0.42], road ? 0.2 * k : 0.16, 1.2); }); }
+  marks(id, d, wheels, t) { const wide = (t.wheels || 4) < 4 ? 0.11 : d.W > 2.2 ? 0.3 : 0.2; wheels.forEach(([x, y, z, k], i) => { const kind = surface(x, z, (y ?? 0) + 0.2, GROUND).kind, road = kind === 'road' || kind === 'deck'; const v = Math.hypot(d.vx, d.vz), soil = LOOSE[kind], high = d.air && y !== undefined; this.fx.mark(`${id}:${i}`, x, y ?? GROUND.y, z, d.h, wide, road ? k : soil && v > 1 && !high ? 0.3 + 0.3 * k : 0); if (soil && !high && v > 3) { if (Math.random() < this.dt * Math.min(18, v * 0.75) * (1 + k * 1.5) * (i > 1 || wheels.length < 4 ? 1 : 0.35)) { const n = kind === 'dirt' && roadNear(x, z, 5, TRACK), wet = n ? ruts.mud(n.r, n.s) : 0; if (wet > 0.4) { this.fx.splash(x, y ?? GROUND.y, z, d.vx, d.vz, v, wet); if (id === 'me' && this.g.t - (this.wet || -9) > 0.16) { this.wet = this.g.t; this.g.sound.splash?.(Math.min(1, v / 18) * wet); } } else this.fx.dust(kind, x, y ?? GROUND.y, z, d.vx, d.vz, v, 1 + k * 0.5); } return; } if (k > 0.55 && Math.random() < 0.3) this.fx.puff(x, (y || 0) + 0.15, z, d.vx * 0.15, d.vz * 0.15, road ? 0.75 : 0.95, road ? [0.82, 0.82, 0.84] : [0.62, 0.55, 0.42], road ? 0.2 * k : 0.16, 1.2); }); }
   // cars as boxes for someone on foot, only the close ones
   boxes(w) { const out = []; for (const [id, c] of this.g.cars) { const m = c.m; if (!m || id === this.g.ride || Math.abs(m.x - w.x) > m.L || Math.abs(m.z - w.z) > m.L) continue; out.push(m); } return out; }
 }
 
+const TRACK = (r) => r.kind === 'dirt';
 /* ---------- the camera behind a car ---------- */
 const turnTo = (d) => ((((d + Math.PI) % 6.283185) + 6.283185) % 6.283185) - Math.PI;
 export class Chase {
