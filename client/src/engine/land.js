@@ -10,39 +10,39 @@ const KERB = '#c9c5bb', WALK = '#ffffff', YELLOW = '#e3b23a', WHITE = '#eceae2',
 const ease = (a, b, v) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
 
 /* ---------- what the ground looks like ---------- */
-// one material for all open land: grass, dry earth, sand and rock, mixed by the numbers in `mixes`
+// one material for all open land: grass, dry earth, sand, rock and the paving of the town, mixed by the numbers in `mixes`
 export function landMaterial(mats) {
   if (mats.land) return mats.land; const m = (mats.land = new THREE.MeshStandardMaterial({ map: mats.texture('grass_c.webp', 1, true), normalMap: mats.plain ? null : mats.texture('grass_n.webp', 1), vertexColors: true, roughness: 1 })); m.normalScale?.setScalar(0.6);
-  const earth = mats.texture('wall_plaster_clay_c.webp', 3, true);
+  const earth = mats.texture('wall_plaster_clay_c.webp', 3, true), slabs = mats.texture('paving_c.webp', 2.4, true);
   m.onBeforeCompile = (s) => {
-    s.uniforms.tEarth = { value: earth }; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 mixes; varying vec3 vMix; varying vec3 vLand;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvMix = mixes; vLand = (modelMatrix * vec4(position, 1.0)).xyz;');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D tEarth; varying vec3 vMix; varying vec3 vLand;').replace('#include <map_fragment>', `
+    s.uniforms.tEarth = { value: earth }; s.uniforms.tPave = { value: slabs }; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 mixes; varying vec4 vMix; varying vec3 vLand;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvMix = mixes; vLand = (modelMatrix * vec4(position, 1.0)).xyz;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D tEarth, tPave; varying vec4 vMix; varying vec3 vLand;').replace('#include <map_fragment>', `
       vec2 at = vLand.xz * vec2(1.0, -1.0); float away = length(vLand - cameraPosition), wide = smoothstep(12.0, 90.0, away);
       vec3 g1 = texture2D(map, at * 0.21).rgb, g2 = texture2D(map, at * 0.037 + 0.3).rgb; float patchy = dot(texture2D(tEarth, at * 0.011).rgb, vec3(0.333));
       vec3 land = mix(g1, g2, 0.35 + 0.4 * wide) * (0.78 + 0.5 * patchy); vec3 e = texture2D(tEarth, at * 0.23).rgb * mix(vec3(1.0), texture2D(tEarth, at * 0.031).rgb * 1.6, 0.5);
       vec2 rq = mat2(0.8, 0.6, -0.6, 0.8) * vec2(vLand.x + vLand.z * 0.7, vLand.y * 1.3 + vLand.z * 0.25); float r1 = texture2D(tEarth, rq * 0.013).g, r2 = texture2D(tEarth, rq.yx * 0.061 + 0.4).g, r3 = texture2D(tEarth, rq * 0.31).g, bed = texture2D(tEarth, vec2(vLand.y * 0.045 + r1 * 0.5, 0.37)).g;
       vec3 rockC = mix(vec3(0.13, 0.12, 0.11), vec3(0.42, 0.39, 0.35), clamp((r1 * 0.9 + r2 * 0.8 + bed * 0.7 + r3 * 0.5) * 1.5 - 1.05, 0.0, 1.0));
       land = mix(land, e * vec3(1.05, 0.98, 0.84), vMix.x); land = mix(land, e * vec3(1.5, 1.42, 1.22), vMix.y); land = mix(land, rockC, vMix.z);
-      land = mix(vec3(dot(land, vec3(0.3, 0.59, 0.11))), land, 0.8) * vec3(1.18, 1.1, 1.1); diffuseColor.rgb *= land;`).replace('#include <normal_fragment_maps>', THREE.ShaderChunk.normal_fragment_maps.replace(/vNormalMapUv/g, '(vLand.xz * 0.21)'));
+      land = mix(vec3(dot(land, vec3(0.3, 0.59, 0.11))), land, 0.8) * vec3(1.18, 1.1, 1.1); land = mix(land, texture2D(tPave, at * 0.41667).rgb * (0.82 + 0.3 * patchy), vMix.w); diffuseColor.rgb *= land;`).replace('#include <normal_fragment_maps>', THREE.ShaderChunk.normal_fragment_maps.replace(/vNormalMapUv/g, '(vLand.xz * 0.21)').replace('mapN.xy *= normalScale;', 'mapN.xy *= normalScale * (1.0 - vMix.w);'));
   }; m.customProgramCacheKey = () => 'land'; m.defines = { ...m.defines }; return m;
 }
 const GREEN = [new THREE.Color('#c3da93'), new THREE.Color('#b0ca80'), new THREE.Color('#d5e2a4')], WOOD = new THREE.Color('#92a672'), FIELD = [new THREE.Color('#d6cd92'), new THREE.Color('#b4c97e'), new THREE.Color('#c6c08a'), new THREE.Color('#9fb96c')], HEDGE = new THREE.Color('#7f9a5a'), t1 = new THREE.Color(), PALE = new THREE.Color('#ffffff'), SNOW = new THREE.Color('#ffffff'), t0 = new THREE.Color();
-// colour and mixture of a place: c gets the tint, o gets [earth, sand, rock]
+// colour and mixture of a place: c gets the tint, o gets [earth, sand, rock, paving]
 export function lookOf(x, z, y, steep, c, o) {
-  const park = parkAt(x, z), use = park ? 'meadow' : landUse(x, z), a = noise(x / 70, z / 70, 90) * 0.5 + 0.5; o[0] = 0.08 * a; o[1] = 0; o[2] = 0; c.copy(GREEN[0]).lerp(a < 0.5 ? GREEN[1] : GREEN[2], Math.abs(a - 0.5) * 1.4);
+  const park = parkAt(x, z), use = park ? 'meadow' : landUse(x, z), a = noise(x / 70, z / 70, 90) * 0.5 + 0.5; o[0] = 0.08 * a; o[1] = 0; o[2] = 0; o[3] = 0; c.copy(GREEN[0]).lerp(a < 0.5 ? GREEN[1] : GREEN[2], Math.abs(a - 0.5) * 1.4);
   if (!park && (use === 'forest' || use === 'meadow')) { const hill = toHills(x, z), w = hill > 30 ? 1 : hill > -330 ? (use === 'forest' ? 1 : 0) : ease(0, 0.24, noise(x / 90, z / 90, 52)); c.lerp(WOOD, 0.75 * w); o[0] += (0.08 + 0.12 * a - o[0]) * w; } else if (use === 'field') { const w = noise(x / 55, z / 55, 93) * 7, u = x * 0.94 + z * 0.34 + w, v = z * 0.94 - x * 0.34 + w, k = Math.floor(hash2(Math.floor(u / 130), Math.floor(v / 90), 92) * 4), eu = u - Math.floor(u / 130) * 130, ev = v - Math.floor(v / 90) * 90, e = 1 - ease(3, 10, Math.min(eu, 130 - eu, ev, 90 - ev)), m = toHills(x, z), q = ease(-0.05, 0.03, noise(x / 260, z / 260, 51)) * ease(-330, -285, m) * (1 - ease(-15, 30, m)); t1.copy(FIELD[k]).lerp(HEDGE, e * 0.85); c.lerp(t1, q); o[0] += ([0.24, 0.08, 0.3, 0.06][k] * (1 - e * 0.8) - o[0]) * q; } // fields with a green strip between them, which fade into the meadows around
-  else if (use === 'city') { c.setRGB(2.1, 2.1, 2.15); o[0] = 0; o[2] = 1; return c; }
+  else if (use === 'city') { c.setRGB(1, 1, 1); o[0] = 0; o[3] = 1; return c; }
   const r = ease(0.55, 1.05, steep + (a - 0.5) * 0.2) * 0.95, hi = ease(330, 430, y + (a - 0.5) * 60); o[2] = Math.max(r, hi * 0.9); c.lerp(PALE, o[2] * 0.6); if (y > 440) { const s = ease(440, 520, y + (a - 0.5) * 50) * (1 - ease(0.9, 1.5, steep)); if (s > 0) { o[1] = s * 0.2; o[2] *= 1 - s; o[0] = 0; c.lerp(SNOW, s); c.multiplyScalar(1 + s * 2.2); } }
   if (y < 6) { const s = toSea(x, z), k = (1 - ease(46, 74, s + (a - 0.5) * 14)) * (1 - ease(3.4, 5.5, y)); if (k > 0) { o[1] = Math.max(o[1], k); o[0] *= 1 - k; o[2] *= 1 - k; c.lerp(PALE, k); } }
   if (steep < 0.5 || y < 40) { const w = riverAt(x, z); if (w && w.d < 14) { const k = 1 - ease(2, 14, w.d); o[0] = Math.max(o[0], k * 0.8); c.lerp(PALE, k * 0.5); } } return c;
 }
 // the open land of one square
 export function* ground(mats, i, j, lite) {
-  const n = yield* netSlowly(i, j), W = N + 1, st = lite ? 2 : 1, M = N / st + 1, x0 = (i - 0.5) * AREA, z0 = (j - 0.5) * AREA, pos = new Float32Array(M * M * 3), nor = new Float32Array(M * M * 3), col = new Float32Array(M * M * 3), mix = new Float32Array(M * M * 3), uv = new Float32Array(M * M * 2), o = [0, 0, 0];
+  const n = yield* netSlowly(i, j), W = N + 1, st = lite ? 2 : 1, M = N / st + 1, x0 = (i - 0.5) * AREA, z0 = (j - 0.5) * AREA, pos = new Float32Array(M * M * 3), nor = new Float32Array(M * M * 3), col = new Float32Array(M * M * 3), mix = new Float32Array(M * M * 4), uv = new Float32Array(M * M * 2), o = [0, 0, 0, 0];
   const at = (a, b) => n[Math.max(0, Math.min(N, b)) * W + Math.max(0, Math.min(N, a))];
-  for (let b = 0; b < M; b++) { for (let a = 0; a < M; a++) { const A = a * st, B = b * st, k = b * M + a, x = x0 + A * STEP, z = z0 + B * STEP, y = at(A, B), gx = (at(A + 1, B) - at(A - 1, B)) / (A > 0 && A < N ? 2 * STEP : STEP), gz = (at(A, B + 1) - at(A, B - 1)) / (B > 0 && B < N ? 2 * STEP : STEP), l = 1 / Math.hypot(gx, gz, 1); lookOf(x, z, y, Math.hypot(gx, gz), t0, o); pos.set([x, y, z], k * 3); nor.set([-gx * l, l, -gz * l], k * 3); col.set([t0.r, t0.g, t0.b], k * 3); mix.set(o, k * 3); uv.set([x, -z], k * 2); } if (b % 4 === 3) yield; }
+  for (let b = 0; b < M; b++) { for (let a = 0; a < M; a++) { const A = a * st, B = b * st, k = b * M + a, x = x0 + A * STEP, z = z0 + B * STEP, y = at(A, B), gx = (at(A + 1, B) - at(A - 1, B)) / (A > 0 && A < N ? 2 * STEP : STEP), gz = (at(A, B + 1) - at(A, B - 1)) / (B > 0 && B < N ? 2 * STEP : STEP), l = 1 / Math.hypot(gx, gz, 1); lookOf(x, z, y, Math.hypot(gx, gz), t0, o); pos.set([x, y, z], k * 3); nor.set([-gx * l, l, -gz * l], k * 3); col.set([t0.r, t0.g, t0.b], k * 3); mix.set(o, k * 4); uv.set([x, -z], k * 2); } if (b % 4 === 3) yield; }
   const idx = new Uint16Array((M - 1) * (M - 1) * 6); let q = 0; for (let b = 0; b + 1 < M; b++) for (let a = 0; a + 1 < M; a++) { const k = b * M + a; idx.set([k, k + M, k + 1, k + 1, k + M, k + M + 1], q); q += 6; }
-  const g = new THREE.BufferGeometry(); for (const [name, arr, s] of [['position', pos, 3], ['normal', nor, 3], ['color', col, 3], ['mixes', mix, 3], ['uv', uv, 2]]) g.setAttribute(name, new THREE.BufferAttribute(arr, s)); g.setIndex(new THREE.BufferAttribute(idx, 1)); g.computeBoundingSphere(); const m = new THREE.Mesh(g, landMaterial(mats)); m.receiveShadow = true; m.name = 'land'; return m;
+  const g = new THREE.BufferGeometry(); for (const [name, arr, s] of [['position', pos, 3], ['normal', nor, 3], ['color', col, 3], ['mixes', mix, 4], ['uv', uv, 2]]) g.setAttribute(name, new THREE.BufferAttribute(arr, s)); g.setIndex(new THREE.BufferAttribute(idx, 1)); g.computeBoundingSphere(); const m = new THREE.Mesh(g, landMaterial(mats)); m.receiveShadow = true; m.name = 'land'; return m;
 }
 
 /* ---------- streets ---------- */
@@ -60,8 +60,8 @@ function section(k, r, a, b, deck, lite) {
   strip('road', -h, h, 0, 0, r.kind === 'highway' ? '#d2d3d8' : TAR);
   for (const s of [1, -1]) {
     const S = (m, near, far, yn, yf, c) => (s > 0 ? strip(m, near, far, yn, yf, c) : strip(m, -far, -near, yf, yn, c));
-    if (city) { S('wall_concrete', h, h + 0.001, 0, LAND, KERB); S('wall_concrete', h, h + 0.17, LAND, LAND, KERB); if (r.walk > 0.4) S(r.kind === 'avenue' ? 'pave_slab' : 'paving', h + 0.17, w, LAND, LAND, WALK); if (!deck) { S('wall_concrete', w, w + 0.02, LAND, LAND - 1.6, '#b5b0a5'); if (!lite) a.town ? S('paving', w, w + 4, LAND - 0.012, LAND - 0.1, '#d8d4ca') : S('grass', w, w + 1.5, LAND - 0.01, -0.45, '#c3c9ab'); } }
-    else if (r.kind === 'highway') { if (r.walk) S('asphalt', h, w, 0, 0, '#cfccc4'); if (!deck) S('wall_concrete', w, w + 0.02, 0, -1.4, '#b5b0a5'); } else S('wall_plaster_clay', h, w + 0.5, 0, -0.35, '#b9b2a2');
+    if (city) { S('wall_concrete', h, h + 0.001, 0, LAND, KERB); S('wall_concrete', h, h + 0.17, LAND, LAND, KERB); if (r.walk > 0.4) S(r.kind === 'avenue' ? 'pave_slab' : 'paving', h + 0.17, w, LAND, LAND, WALK); if (!deck) { S('wall_concrete', w, w + 0.02, LAND, LAND - 1.6, '#b5b0a5'); if (!lite && !a.town) S('grass', w, w + 1.5, LAND - 0.01, -0.45, '#c3c9ab'); } }
+    else if (r.kind === 'highway') { if (r.walk) S('asphalt', h, w, 0, 0, '#cfccc4'); if (!deck) S('wall_concrete', w, w + 0.02, 0, -1.4, '#b5b0a5'); } else if (!deck) S('wall_plaster_clay', h, w + 0.5, 0, -0.35, '#b9b2a2'); // a ramp or flyover has its own edge
   }
 }
 // marks on the road between s0 and s1 of its length
@@ -88,10 +88,12 @@ export function* streets(k, i, j, lite) {
   for (const { r, i: v } of at.segs) {
     const t0 = r.t0 || 0, t1 = r.len - (r.t1 || 0), s0 = r.L[v], s1 = r.L[v + 1], a = Math.max(s0, t0), b = Math.min(s1, t1); if (b - a < 0.02) continue;
     const fa = a > s0 + 0.01 ? (o) => cross(r, a, o) : (o) => side(r, v, o, A).slice(), fb = b < s1 - 0.01 ? (o) => cross(r, b, o) : (o) => side(r, v + 1, o, B).slice(), deck = r.air || isDeck(r, (a + b) / 2); fa.town = landUse(r.p[v][0], r.p[v][1]) === 'city';
-    section(k, r, fa, fb, deck, lite); yield* paint(k, r, a, b, lite); if (deck) bridge(k, r, a, b, fa, fb, lite); if (++c % 10 === 0) yield;
+    section(k, r, fa, fb, deck, lite); yield* paint(k, r, a, b, lite); if (deck) bridge(k, r, a, b, fa, fb, lite); if (r.air) for (const [e, s] of [[-1, 0], [1, r.len]]) if (e < 0 ? a < 0.05 : b > r.len - 0.05) tongue(k, r, s, e); if (++c % 10 === 0) yield;
   }
   for (const n of at.junctions) { crossing(k, n, lite); if (++c % 3 === 0) yield; }
 }
+// where a ramp comes down to a street that runs past at an angle: the tarmac goes on under it, so no grass shows in between
+function tongue(k, r, s, e) { const o = along(r, s, {}); if (o.y - groundAt(o.x, o.z) > 0.6) return; const at = (t, q, y) => [o.x + o.dx * t * e + o.dz * q * e, o.y + y, o.z + o.dz * t * e - o.dx * q * e], h = r.half; k.quad('road', at(-0.2, -h, -0.004), at(-0.2, h, -0.004), at(h, h * 0.9, -0.02), at(h, -h * 0.9, -0.02), r.kind === 'highway' ? '#d2d3d8' : TAR); k.quad('road', at(-0.2, h, -0.004), at(-0.2, -h, -0.004), at(h, -h * 0.9, -0.02), at(h, h * 0.9, -0.02), TAR); }
 // the edges of a bridge: a beam or, near the ground, a wall; a parapet on both sides; pillars
 function bridge(k, r, a, b, fa, fb, lite) {
   const w = r.half + r.walk, top = r.walk ? LAND : 0, m = along(r, (a + b) / 2, Q), g = groundAt(m.x, m.z), high = m.y - g, wet = waterLevel(m.x, m.z) !== null, wall = high < 4 && !wet, D = wall ? high + 1.2 : r.air ? 1.5 : 1.1, c = r.air ? HWAY : CONC, W = w + 0.4;
