@@ -152,13 +152,17 @@ The camera (`Chase` in `play.js`): `yaw` looks where the vehicle is heading, `re
 
 The names of the last three makers and their models are a proposal the owner may still change. They stand only in `shared/catalog.js` and `badges.js`.
 
+## Tank and battery
+
+`shared/fuel.js` holds every number: metres on a full tank (about an hour of driving), how much more flat out costs, litres or kWh for the price. The server counts down by the way really driven (`server/systems/fuel.js`), warns at 15 and 5 percent with the nearest station, and treats an empty vehicle like one with a dead engine: it rolls out. The level is stored in `cars.tank`, the garage repairs but does not fill, and a vehicle never comes out with less than 5 percent, so nobody is stuck. Vehicles of the services fill up by themselves where they were given out. The setting `fuelUse` (Admin, Car parks) is the speed in percent; 0, as now, switches it off and hides the gauge. `tests/fuel.test.js` covers all of it.
+
 ## Open, in a sensible order
 
 1. **Driving feel, next round.** Speeds, grip, camera, smoothness and off-road were done after the owner's first try. Try it again with a keyboard, a controller and a phone in a real browser, which was not possible so far. Then: engines of other people's vehicles nearby, a sound for each kind (diesel, electric, motorcycle), water under the tyres, a view from the driver's seat, a horn.
 2. **Super car:** lining for the front boot, edges of the rear lid.
 3. **Different outlines within one brand:** height, bonnet length and roof line are still too much alike from the front.
 4. **Helmet** on the head of riders, a side bag or top case that opens, seat box of the scooter.
-5. **Fuel.** The column `cars.tank` (0 to 100) exists. Plan: the server counts down by distance, about an hour of real driving on one tank, warning in time, an empty vehicle can be pushed or filled from a can, organisation vehicles fill up free at their base, cycles use nothing, electric cars charge. `BUILD[type].cap` is the place of the fuel cap [z, y] on the left side. A switch and a factor in Admin. The stations are `PLACES.stations`.
+5. **Fuel: pumps.** The level itself is done (below). Still to build: standing at a pump or post (`PLACES.stations`), the nozzle in the cap (`BUILD[type].cap`, [z, y] on the left side), price and payment, a can. Whatever fills up calls `game.fuelIn(car, percent)`, which returns `{ n, amount, unit }`. When that works, set `fuelUse` to 100 in `shared/safety.js`. Pushing an empty vehicle by hand is open too; other vehicles can push it already.
 6. **Organisation vehicles:** fast pursuit car, police motorcycle, prisoner van, two dark FBI cars with hidden lights, doctor's car, ladder truck, tow truck, road repair truck, City Hall car, school bus, delivery van, lorry, small truck. Share bodies and use `kits.js`.
 7. **Auto-rickshaw** (`auto`: numbers exist, three wheels work in the physics, no model).
 8. **Boats:** `skin.js` is made for hulls. Rowing boat, fishing boat, speedboat, jet ski, police boat, one or two yachts to walk around on, a ferry. They need physics of their own (floating, waves, drift), berths at the harbour, a hull that slowly takes water when damaged. The world needs length, width and depth of each for its berths.

@@ -43,7 +43,7 @@ const methods = {
     for (const [k, c] of this.calls) if (c.kind === 'freight' && c.shop === id) this.endCall(c, 'The shop closed'); const p = this.players.get(s.owner); if (p && back.money !== null) { p.money = back.money; this.me(p); } await this.shopsChanged(); await this.tell(s.owner, `${s.name} is closed`, `${why} You got ${back.sum} for the till and half of what your stock cost.`);
   },
   strong(p) { return p.food > 15 && p.drink > 15; }, // only then wounds heal by themselves
-  saveCar(v) { if (v.garage && v.cond !== undefined) return this.db.q('UPDATE cars SET cond = $2 WHERE id = $1', [v.garage, Math.max(0, v.cond)]); return null; },
+  saveCar(v) { if (v.garage && v.cond !== undefined) return this.db.q('UPDATE cars SET cond = $2, tank = coalesce($3, tank) WHERE id = $1', [v.garage, Math.max(0, v.cond), v.tank ?? null]); return null; },
   wearDown(v, n) { if (v.cond === undefined || !(n > 0)) return; const a = v.cond; v.cond = Math.max(0, a - n); if (Math.floor(a / 5) !== Math.floor(v.cond / 5)) { for (const id of v.seats) { const q = id && this.players.get(id); if (q) this.send(q, { t: 'cond', v: v.id, c: Math.round(v.cond) }); } const o = this.players.get(v.owner), g = o?.garage.find((x) => x.id === v.garage); if (g) { g.cond = v.cond; if (a >= 30 && v.cond < 30) this.toast(o, 'Your car needs a repair. It is getting slow.', 'bad'); } } },
 };
 const atShop = (p, id) => { need(whole(id, 0, 5), 'No such shop'); const r = roomAt(p.x, p.z); need((r && r.shop === id) || dist(p, SHOPS[id].front) < 6, 'Go into the shop'); };

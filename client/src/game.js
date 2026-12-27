@@ -171,7 +171,9 @@ export class Game {
   on_dark(m) { this.dark = new Set(m.plots); }
   get carWeak() { return state.city?.carWeak; }
   on_belt(m) { if (state.car) set({ car: { ...state.car, belt: m.on } }); this.sound.click?.(); }
-  on_cond(m) { if (this.drive && m.v === this.ride) { this.drive.tune(specOf(state.car.type, m.c, this.cars.get(m.v)?.harm, state.city?.carWeak)); set({ car: { ...state.car, cond: m.c } }); } }
+  on_cond(m) { if (this.drive && m.v === this.ride) { this.drive.tune(specOf(state.car.type, m.c, this.cars.get(m.v)?.harm, state.city?.carWeak, this.traffic.dry)); set({ car: { ...state.car, cond: m.c } }); } }
+  // n: what is in the tank or the battery. null: nobody needs to fill up
+  on_fuel(m) { if (m.v !== this.ride || !state.car) return; const dry = m.n === 0; set({ car: { ...state.car, fuel: m.n ?? undefined } }); if (this.drive && dry !== this.traffic.dry) { this.traffic.dry = dry; this.drive.tune(specOf(state.car.type, state.car.cond ?? 100, this.cars.get(m.v)?.harm, state.city?.carWeak, dry)); } }
   on_atm(m) { set({ atm: { i: m.i, k: performance.now() } }); if (m.i !== null) this.sound.call(); }
   on_reception(m) { set({ reception: m }); }
   on_store(m) { set({ store: m }); }
