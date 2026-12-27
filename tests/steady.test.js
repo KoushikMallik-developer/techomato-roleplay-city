@@ -49,3 +49,12 @@ test('limits hold when somebody asks for everything in one moment', async () => 
   await Promise.allSettled([...[0, 1, 2, 3].map((k) => c.game.act(p, { t: 'flatBuy', plot: FLAT0 + k })), ...[...c.game.lots.values()].map((l) => c.game.act(p, { t: 'bid', id: l.id, amount: l.start })), ...[0, 1, 2].map(() => c.game.givePlot(a.id, true))]);
   const [n] = await N.q("SELECT (SELECT count(*)::int FROM plots WHERE citizen_id = $1) + (SELECT count(*)::int FROM auctions WHERE bidder = $1 AND state = 'open') AS n", [a.id]); assert.equal(n.n, 4); await Promise.allSettled(Array.from({ length: 9 }, () => buyCar(N, a.id, 'city', 0))); assert.equal((await N.q('SELECT count(*)::int AS n FROM cars'))[0].n, 5); assert.deepEqual((await books(N)).out, []); await c.app.close();
 });
+test('what the staff do to somebody who is just coming in reaches them all the same', async () => {
+  const c = await city(), o = await enter(c, 'boss', 'Olive Owner'), b = await enter(c, 'late', 'Lara Late'), g = c.game, p = g.players.get(o.id), real = c.db.q; await c.db.q("UPDATE citizens SET role = 'owner' WHERE id = $1", [o.id]); p.role = 'owner'; await b.close(); await settle(g);
+  c.db.q = async (...x) => { const r = await real.apply(c.db, x); await new Promise((ok) => setTimeout(ok, Math.random() * 6)); return r; };
+  try { for (let k = 0; k < 14; k++) {
+    const ws = { readyState: 1, bufferedAmount: 0, send() {}, close() {} }, on = g.players.get(b.id), move = on ? g.leave(on) : g.join(b.id, ws), do_ = (what, m = {}) => g.act(p, { t: 'admDo', id: b.id, what, note: 'just a test', why: 'just a test', ...m }).catch((e) => { if (e.constructor.name !== 'Refused') throw e; }); await new Promise((ok) => setTimeout(ok, Math.random() * 45));
+    await Promise.all([move, k % 3 ? do_('car', { type: 'hatch', color: 1 }) : do_(k % 2 ? 'jail' : 'unjail', { mins: 5 })]); await settle(g); await Promise.allSettled([g.joining.get(b.id), g.leaving.get(b.id)]); const q = g.players.get(b.id); if (!q) continue;
+    const [r] = await real.call(c.db, 'SELECT (SELECT count(*)::int FROM cars WHERE citizen_id = $1) AS n', [b.id]); assert.equal(q.garage.length, r.n, `cars, round ${k}`); if (!(k % 3)) assert.equal(q.jail > 0, !!(k % 2), `custody, round ${k}`);
+  } } finally { c.db.q = real; } const [r] = await c.db.q('SELECT count(*)::int AS n FROM cars WHERE citizen_id = $1', [b.id]); assert.ok(r.n > 4, `${r.n} cars`); await c.app.close();
+});

@@ -104,6 +104,10 @@ export class Game {
     return p;
   }
   extra(p) { const o = {}; this.hookNow('hello', p, o); return o; }
+  // the citizen with this number, once nobody is on their way in or out under it. For changes that were just written down: whoever comes in at that very moment may have read the old state
+  async nowHere(id) { for (let k = 0; k < 5 && (this.joining.has(id) || this.leaving.has(id)); k++) await Promise.allSettled([this.joining.get(id), this.leaving.get(id)]); return this.players.get(id) || null; }
+  // a change to somebody, here or not: to the person if they are in the city, otherwise in the records, and to the person after all if they came in meanwhile
+  async either(id, live, stored) { let q = await this.nowHere(id); if (!q) { await stored(); q = await this.nowHere(id); } if (q) live(q); return q; }
   leave(p, quiet) {
     if (this.players.get(p.id) !== p) return this.leaving.get(p.id) || Promise.resolve();
     const now = this.goOut(p, quiet).finally(() => { if (this.leaving.get(p.id) === now) this.leaving.delete(p.id); }); this.leaving.set(p.id, now); return now;
@@ -442,7 +446,7 @@ const ACTIONS = {
   },
   exit(p) { need(p.car, 'You are not in a car'); this.getOut(p); },
   siren(p, m) { const v = this.cars.get(p.car); if (v && p.seat === 0 && (CAR_SPEC[v.type].siren || CAR_SPEC[v.type].beacon)) v.siren = !!m.on; },
-  async buyCar(p, m) { need(dist(p, PLACES.dealer.duty) < 14, 'Visit Motor House to buy a car'); const r = await bank.buyCar(this.db, p.id, m.type, m.color), g = { ...r.car, cond: 100 }; p.money = r.money; p.garage.push(g); const out = this.bringOut(p, g, PLACES.dealer.garage); this.me(p); this.toast(p, out ? `The ${CARS[m.type].name} is yours. It is waiting outside.` : `The ${CARS[m.type].name} is yours. It is in your garage: take it out at any car park.`, 'good'); },
+  async buyCar(p, m) { need(dist(p, PLACES.dealer.duty) < 14, 'Visit Motor House to buy a car'); const r = await bank.buyCar(this.db, p.id, m.type, m.color), g = { ...r.car, cond: 100 }; p.money = r.money; p.garage.push(g); const q = this.players.get(p.id); if (q !== p) { const w = await this.nowHere(p.id); if (w && !w.garage.some((x) => x.id === g.id)) { w.garage.push(g); this.me(w); } return; } const out = this.bringOut(p, g, PLACES.dealer.garage); this.me(p); this.toast(p, out ? `The ${CARS[m.type].name} is yours. It is waiting outside.` : `The ${CARS[m.type].name} is yours. It is in your garage: take it out at any car park.`, 'good'); },
 
   async duty(p, m) {
     if (!m.dept) { need(p.dept, 'You are not on duty'); this.goOff(p); this.toast(p, 'You are off duty'); return; }

@@ -21,11 +21,18 @@ const methods = {
   // the rank someone works with: the one in their organisation, or for open work the one their jobs earned
   rankIn(p, d) { return p.org?.id === d ? (this.isLead(p, d) ? TOP : p.org.rank) : isOrg(d) && !openWork(d) ? 0 : rankOf(p.done[d] || 0); },
   async addMember(t, id, d, rank) { await t.q('INSERT INTO members (citizen_id, org, rank) VALUES ($1, $2, $3) ON CONFLICT (citizen_id) DO UPDATE SET org = $2, rank = $3, at = now()', [id, d, rank]); await t.q('DELETE FROM applications WHERE citizen_id = $1', [id]); },
+  // two people can decide about the same member in the same moment, or the member comes back just then. What the records say in the end is what counts, one look after the other
+  inStep(id) {
+    const now = (this.steps.get(id) || Promise.resolve()).catch(() => {}).then(async () => {
+      await this.joining.get(id)?.catch(() => {}); const [m] = await this.db.q('SELECT org, rank, at FROM members WHERE citizen_id = $1', [id]), p = this.players.get(id); if (!p) return; const was = p.org; p.org = m && isOrg(m.org) ? { id: m.org, rank: m.rank, at: +new Date(m.at) } : null;
+      if (p.dept && isOrg(p.dept) && !openWork(p.dept) && p.dept !== p.org?.id) this.goOff(p); if (was?.id !== p.org?.id) p.shift = 0; this.me(p); this.all({ t: 'who', who: this.card(p) });
+    }); this.steps.set(id, now); return now.finally(() => { if (this.steps.get(id) === now) this.steps.delete(id); });
+  },
   // comes in with the rank earned earlier. Works for people who are not in the city too
   async welcome(id, d, by = null) {
     const p = this.players.get(id), [s] = await this.db.q('SELECT done FROM service WHERE citizen_id = $1 AND dept = $2', [id, d]), rank = rankOf(s?.done || 0), was = p?.org?.id;
     if (p?.dept && p.dept !== d) this.goOff(p);
-    await this.db.tx((t) => this.addMember(t, id, d, rank)); if (p) { p.org = { id: d, rank, at: Date.now() }; p.shift = 0; this.me(p); this.all({ t: 'who', who: this.card(p) }); }
+    await this.db.tx((t) => this.addMember(t, id, d, rank)); await this.inStep(id);
     const [c] = await this.db.q('SELECT name FROM citizens WHERE id = $1', [id]); await this.orgLog(d, id, `${c.name} joined as ${DEPTS[d].ranks[rank]}`); if (was && was !== d) await this.orgLog(was, id, `${c.name} left for ${names(d)}`); await this.orgsChanged();
     if (p && !by) this.toast(p, `Welcome to ${DEPTS[d].full}. You start as ${DEPTS[d].ranks[rank]}.`, 'good'); else await this.tell(id, `Welcome to ${DEPTS[d].full}`, `${by ? `${by.name} let you in. ` : 'Your application was accepted. '}You start as ${DEPTS[d].ranks[rank]}. Report at the desk to go on duty. You earn for every job, and a salary for your time.`);
   },
@@ -42,7 +49,7 @@ const methods = {
     const [n] = await this.db.q('SELECT count(*)::int AS n FROM members WHERE org = $1', [d]); need(n.n < TEAM_MAX, 'The team is full');
   },
   async dismiss(id, d, why, by) {
-    const p = this.players.get(id); if (p?.dept === d) this.goOff(p); await this.db.q('DELETE FROM members WHERE citizen_id = $1 AND org = $2', [id, d]); if (p?.org?.id === d) { p.org = null; this.me(p); this.all({ t: 'who', who: this.card(p) }); }
+    const p = this.players.get(id); if (p?.dept === d) this.goOff(p); await this.db.q('DELETE FROM members WHERE citizen_id = $1 AND org = $2', [id, d]); await this.inStep(id);
     const [c] = await this.db.q('SELECT name FROM citizens WHERE id = $1', [id]); await this.orgLog(d, by, why === 'left' ? `${c.name} left the team` : `${c.name} was let go`); await this.orgsChanged();
   },
   // the city owner names a leader, also someone who does not work there yet
@@ -62,7 +69,7 @@ const methods = {
     if (now > AUTO && l && l.id !== p.id) { this.toast(p, `You have earned the rank of ${DEPTS[d].ranks[now]}. ${l.name} has to confirm it.`, 'good'); const q = this.players.get(l.id); if (q) this.toast(q, `${p.name} has earned the rank of ${DEPTS[d].ranks[now]}. Confirm it in your team list.`, 'call'); return; }
     await this.setRank(p.id, d, now); this.toast(p, `Promoted to ${DEPTS[d].ranks[now]}. You now earn ${now * 10}% more.`, 'good');
   },
-  async setRank(id, d, rank) { await this.db.q('UPDATE members SET rank = $3 WHERE citizen_id = $1 AND org = $2', [id, d, rank]); const p = this.players.get(id); if (p?.org?.id === d) { p.org.rank = rank; this.me(p); this.all({ t: 'who', who: this.card(p) }); } },
+  async setRank(id, d, rank) { await this.db.q('UPDATE members SET rank = $3 WHERE citizen_id = $1 AND org = $2', [id, d, rank]); await this.inStep(id); },
   async showOrg(p, d) {
     const seen = await this.db.q('SELECT m.citizen_id AS id, m.rank, m.at, c.name, c.look, c.seen, coalesce(s.done, 0)::int AS done FROM members m JOIN citizens c ON c.id = m.citizen_id LEFT JOIN service s ON s.citizen_id = m.citizen_id AND s.dept = m.org WHERE m.org = $1 ORDER BY (m.citizen_id = $2) DESC, m.rank DESC, s.done DESC NULLS LAST, m.citizen_id LIMIT 200', [d, this.orgs[d].lead?.id ?? 0]), o = this.orgs[d], mine = p.org?.id === d, boss = this.isLead(p, d), senior = boss || (mine && p.org.rank >= SENIOR);
     const apps = senior ? (await this.db.q("SELECT a.citizen_id AS id, a.body, a.at, c.name, c.look, coalesce(s.done, 0)::int AS done, (SELECT count(*)::int FROM offences f WHERE f.citizen_id = a.citizen_id AND f.at > now() - interval '30 days') AS record, m.org AS now FROM applications a JOIN citizens c ON c.id = a.citizen_id LEFT JOIN service s ON s.citizen_id = a.citizen_id AND s.dept = a.org LEFT JOIN members m ON m.citizen_id = a.citizen_id WHERE a.org = $1 AND a.citizen_id <> $2 ORDER BY a.at LIMIT 50", [d, p.id])).map((a) => ({ ...a, at: +new Date(a.at) })) : [];
@@ -88,7 +95,7 @@ const boss = (g, p) => { need(g.isLead(p), 'Only the leader can do that'); retur
 const member = async (g, d, id) => { need(Number.isInteger(id), 'Choose a member'); const [m] = await g.db.q('SELECT m.rank, c.name, coalesce(s.done, 0)::int AS done FROM members m JOIN citizens c ON c.id = m.citizen_id LEFT JOIN service s ON s.citizen_id = m.citizen_id AND s.dept = m.org WHERE m.citizen_id = $1 AND m.org = $2', [id, d]); need(m, 'They do not work here any more'); return m; };
 export default {
   methods,
-  async start(g) { await g.loadOrgs(); },
+  async start(g) { g.steps = new Map(); await g.loadOrgs(); },
   async join(g, p) { const [m] = await g.db.q('SELECT org, rank, at FROM members WHERE citizen_id = $1', [p.id]); p.org = m && isOrg(m.org) ? { id: m.org, rank: m.rank, at: +new Date(m.at) } : null; p.shift = 0; },
   entered(g, p) { if (p.org && g.isLead(p)) { const n = g.orgs[p.org.id].apps; if (n) g.toast(p, `${n} ${n === 1 ? 'person wants' : 'people want'} to join ${names(p.org.id)}`, 'call'); } },
   leave(g, p) { for (const o of Object.values(g.orgs)) if (o.lead?.id === p.id) o.lead.seen = Date.now(); },

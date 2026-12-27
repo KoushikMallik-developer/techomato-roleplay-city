@@ -18,18 +18,18 @@ const POWERS = {
   async warn(p, c, m) { const why = line(m.note, 300); need(why.length > 2, 'Say what the warning is about'); await this.tell(c.id, 'A warning from a moderator', why); return why; },
   async mute(p, c, m) {
     need(whole(m.mins, 1, 43200), 'Choose for how long'); if (c.muted) await notAbove(this, p, c.id, 'mute'); const until = Date.now() + m.mins * 60000; await this.db.q('UPDATE citizens SET muted_until = $2 WHERE id = $1', [c.id, new Date(until)]);
-    const q = this.players.get(c.id); if (q) q.mutedUntil = until; await this.tell(c.id, `You are muted for ${mins(m.mins)}`, line(m.note, 300) || 'You can still play, but nobody hears you until then.'); return `${mins(m.mins)}. ${line(m.note, 300)}`;
+    const q = await this.nowHere(c.id); if (q) q.mutedUntil = until; await this.tell(c.id, `You are muted for ${mins(m.mins)}`, line(m.note, 300) || 'You can still play, but nobody hears you until then.'); return `${mins(m.mins)}. ${line(m.note, 300)}`;
   },
-  async unmute(p, c) { if (c.muted) await notAbove(this, p, c.id, 'mute'); await this.db.q('UPDATE citizens SET muted_until = NULL WHERE id = $1', [c.id]); const q = this.players.get(c.id); if (q) { q.mutedUntil = 0; this.toast(q, 'You can speak again', 'good'); } return ''; },
+  async unmute(p, c) { if (c.muted) await notAbove(this, p, c.id, 'mute'); await this.db.q('UPDATE citizens SET muted_until = NULL WHERE id = $1', [c.id]); const q = await this.nowHere(c.id); if (q) { q.mutedUntil = 0; this.toast(q, 'You can speak again', 'good'); } return ''; },
   async ban(p, c, m) {
     need(whole(m.mins, 0, 525600), 'Choose for how long'); if (!m.mins) await staff(this, p, 'banForever'); if (c.banned) await notAbove(this, p, c.id, 'ban'); const why = line(m.note, 300); need(why.length > 2, 'Say why. They will see it.');
     await this.db.tx(async (t) => { await t.q('UPDATE citizens SET banned_until = $2, ban_reason = $3 WHERE id = $1', [c.id, m.mins ? new Date(Date.now() + m.mins * 60000) : new Date('9999-01-01'), why]); await t.q('DELETE FROM sessions WHERE citizen_id = $1', [c.id]); await t.q('DELETE FROM tokens WHERE citizen_id = $1', [c.id]); });
-    await this.joining.get(c.id)?.catch(() => {}); const q = this.players.get(c.id); if (q) await this.remove(q, `You were removed from the city${m.mins ? ` for ${mins(m.mins)}` : ''}: ${why}`); if (!m.mins) await tellOwner(this, p, 'Someone was removed for good', `${ROLE_NAMES[p.role]} ${p.name} (#${p.id}) removed ${c.name} (#${c.id}) for good: ${why}`); return `${m.mins ? mins(m.mins) : 'for good'}. ${why}`;
+    const q = await this.nowHere(c.id); if (q) await this.remove(q, `You were removed from the city${m.mins ? ` for ${mins(m.mins)}` : ''}: ${why}`); if (!m.mins) await tellOwner(this, p, 'Someone was removed for good', `${ROLE_NAMES[p.role]} ${p.name} (#${p.id}) removed ${c.name} (#${c.id}) for good: ${why}`); return `${m.mins ? mins(m.mins) : 'for good'}. ${why}`;
   },
   async unban(p, c) { if (c.banned) await notAbove(this, p, c.id, 'ban'); await this.db.q('UPDATE citizens SET banned_until = NULL, ban_reason = NULL WHERE id = $1', [c.id]); return ''; },
   async rename(p, c, m) {
     const name = citizenName(line(m.name, 24)); await this.db.q('UPDATE citizens SET name = $2 WHERE id = $1', [c.id, name]);
-    const q = this.players.get(c.id); if (q) { q.name = name; this.all({ t: 'who', who: this.card(q) }); this.send(q, { t: 'renamed', name }); } for (const d of this.plots.values()) if (d.owner === c.id) d.ownerName = name; await this.tell(c.id, 'Your name was changed', `A moderator changed your name in the city to ${name}.`); return `${c.name} is now ${name}`;
+    const q = await this.nowHere(c.id); if (q) { q.name = name; this.all({ t: 'who', who: this.card(q) }); this.send(q, { t: 'renamed', name }); } for (const d of this.plots.values()) if (d.owner === c.id) d.ownerName = name; await this.tell(c.id, 'Your name was changed', `A moderator changed your name in the city to ${name}.`); return `${c.name} is now ${name}`;
   },
   async renameHome(p, c) { for (const pl of await this.db.q('UPDATE plots SET name = NULL WHERE citizen_id = $1 RETURNING idx', [c.id])) { const d = await this.plotData(pl.idx); d.name = null; this.tellPlot(d); } await this.tell(c.id, 'Your home name was removed', 'A moderator took the name off your sign. You can ask City Hall for another one.'); return ''; },
   async link(p, c, m) { const why = reason('link', m.note); this.send(p, { t: 'link', name: c.name, path: await linkFor(this.db, c.id, 'reset', 24) }); if (level(c.role)) await tellOwner(this, p, 'A password link for the staff', `${ROLE_NAMES[p.role]} ${p.name} (#${p.id}) made a password link for ${c.name} (#${c.id}), ${article(c.role)}: ${why}`); return why; },
@@ -38,7 +38,7 @@ const POWERS = {
     need(typeof m.role === 'string' && Object.hasOwn(ROLES, m.role) && m.role !== 'owner', 'Choose a rank'); need(mayGive(p.role).includes(m.role), m.role === 'chief' ? 'Only the city owner makes a chief admin' : 'You can only give ranks below your own'); need(m.role !== c.role, `${c.name} has that rank already`); const why = reason('role', m.note);
     // a password link that was made before is no way into the new rank
     await this.db.tx(async (t) => { await t.q('UPDATE citizens SET role = $2 WHERE id = $1', [c.id, m.role]); await t.q("DELETE FROM tokens WHERE citizen_id = $1 AND kind = 'reset'", [c.id]); });
-    const q = this.players.get(c.id); if (q) { q.role = m.role; this.all({ t: 'who', who: this.card(q) }); this.me(q); } await tellStaff(this);
+    const q = await this.nowHere(c.id); if (q) { q.role = m.role; this.all({ t: 'who', who: this.card(q) }); this.me(q); } await tellStaff(this);
     await this.tell(c.id, m.role === 'citizen' ? 'You are no longer on the city staff' : `You are ${article(m.role)} now`, m.role === 'citizen' ? 'Thank you for your help.' : `Open Admin in the menu. ${ROLE_TEXT[m.role]} Everything you do there is written down.`);
     await tellOwner(this, p, 'A staff rank was changed', `${ROLE_NAMES[p.role]} ${p.name} (#${p.id}) made ${c.name} (#${c.id}) ${m.role === 'citizen' ? 'a citizen without a staff rank' : article(m.role)}, before that ${article(c.role)}: ${why}`); return `${ROLE_NAMES[c.role]} to ${ROLE_NAMES[m.role]}. ${why}`;
   },
