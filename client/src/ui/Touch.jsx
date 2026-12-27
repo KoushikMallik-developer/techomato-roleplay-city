@@ -1,6 +1,6 @@
 // What a thumb needs on a phone or tablet: a stick, a few round buttons, and one menu in place of the column of keys.
 import React, { useEffect, useRef, useState } from 'react';
-import { CAR_SPEC, ITEM } from '../../../shared/catalog.js';
+import { CAR_SPEC, ITEM, isTwo } from '../../../shared/catalog.js';
 import { set, useStore } from '../store.js';
 import { DEPTS } from '../../../shared/jobs.js';
 import { titleOf } from '../../../shared/orgs.js';
@@ -32,7 +32,7 @@ export default function Touch({ g }) {
         {drive && (spec.siren || spec.beacon) && <K g={g} code="KeyG" cls={car.siren ? 'live' : ''} label="Siren and lights"><Icon name="horn" size={22} /></K>}
         {(car || near?.car) && <span className="does">{!car && <em>{near.car.label}</em>}<K g={g} code="KeyF" label={car ? 'Get out' : near.car.label}><Icon name={car ? 'logout' : 'car'} size={24} /></K></span>}
         {!car && near?.part && <span className="does"><em>{near.part.label}</em><K g={g} code="KeyY" label={near.part.label}><Icon name="cardoor" size={22} /></K></span>}
-        {car && <K g={g} code="KeyU" cls={car.belt ? 'live' : 'warn'} label={car.belt ? 'Take the belt off' : 'Fasten the belt'}><Icon name="belt" size={22} /></K>}
+        {car && <K g={g} code="KeyU" cls={car.belt ? 'live' : 'warn'} label={isTwo(car.type) ? (car.belt ? 'Take the helmet off' : 'Put the helmet on') : car.belt ? 'Take the belt off' : 'Fasten the belt'}><Icon name="belt" size={22} /></K>}
         {!car && <K g={g} code="Space" label="Jump"><Icon name="up" size={24} /></K>}
       </div>
       {drive && <div className="pedals"><K g={g} code="Space" label="Handbrake" cls="pedal"><small>Hand brake</small></K><Hold {...pedal(-1)} cls="pedal" label="Brake or reverse"><small>Brake</small></Hold><Hold {...pedal(1)} cls="pedal gas" label="Go"><small>Go</small></Hold></div>}

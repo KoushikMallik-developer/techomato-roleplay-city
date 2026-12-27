@@ -97,15 +97,18 @@ export class Person {
     const calm = !seat && s.go ? 1 : 0, h = this.root.rotation.y, dh = dt > 0 ? ((h - (this.h0 ?? h) + Math.PI * 3) % (Math.PI * 2)) - Math.PI : 0; this.h0 = h; const bend = calm && dt > 0 ? clamp((dh / dt) * this.sp * 0.016, -0.16, 0.16) : 0, push = calm && dt > 0 ? clamp(((this.sp - (this.sp0 ?? this.sp)) / dt) * 0.014, -0.10, 0.12) : 0; this.sp0 = this.sp; this.lean = damp(this.lean, bend, 7, dt); this.tilt = damp(this.tilt, push + (this.slope || 0) * 0.35, 6, dt); if (Math.abs(this.lean) > 0.003) this.lift(0, 0, 1, -this.lean); if (Math.abs(this.tilt) > 0.003) this.lift(1, 0, 0, this.tilt);
     if (seat) this.sitting(seat, it?.w ?? 1, dt); else if (this.air) this.falling(); else if (this.people.ground && this.level < 2 && calm) this.onGround(dt); else this.drop = 0;
     // eyes and head: looks around, at what it is told, and blinks
-    if (this.level < 2) this.face(dt, s, calm || seat);
+    if (this.level < 2) this.face(dt, s, calm || seat); if (seat) this.holding(seat, it?.w ?? 1, dt); // turning the head turns the shoulders too, so the hands come last
     B.done(); if (this.mesh && this.move3) { const u = this.mat.userData.u.uMove.value, q = this.move3; u.set((this.shut || 0) * 127 * (q.blink || 0), (this.mouth || 0) * 127 * (q.talk || 0), (this.smile ?? 0.14) * 127 * (q.smile || 0), 0); }
     this.carry(s); this.fresh = false;
   }
   // turns the whole body round the ground
   lift(x, y, z, a) { const B = this.bones, s = Math.sin(a / 2), w = Math.cos(a / 2), p = B.wp, o = 3, vx = p[o], vy = p[o + 1], vz = p[o + 2], tx = 2 * (y * s * vz - z * s * vy), ty = 2 * (z * s * vx - x * s * vz), tz = 2 * (x * s * vy - y * s * vx); p[o] = vx + w * tx + (y * s * tz - z * s * ty); p[o + 1] = vy + w * ty + (z * s * tx - x * s * tz); p[o + 2] = vz + w * tz + (x * s * ty - y * s * tx); B.spin(1, x * s, y * s, z * s, w); }
-  sitting(o, k, dt) {
-    const B = this.bones, J = this.J, p = B.wp, at = (v) => v, kf = (k = ss(0, 1, k)); if (o.pedal) { const a = (this.crank = (this.crank || 0) + dt * o.pedal * 6.2832); o = { ...o, footL: [o.footL[0], o.footL[1] + Math.sin(a) * 0.17, o.footL[2] + Math.cos(a) * 0.17], footR: [o.footR[0], o.footR[1] - Math.sin(a) * 0.17, o.footR[2] - Math.cos(a) * 0.17] }; }
-    const s = at(o.seat); p[3] += (s[0] - p[3]) * kf; p[4] += (s[1] + 0.09 - p[4]) * kf; p[5] += (s[2] - p[5]) * kf; B.fk(1); if (o.back) { B.about(J.spine_01, 1, 0, 0, o.back * 0.5 * kf); B.about(J.spine_02, 1, 0, 0, o.back * 0.5 * kf); B.about(J.neck_01, 1, 0, 0, -o.back * 0.6 * kf); }
+  sitting(o, k) {
+    const B = this.bones, J = this.J, p = B.wp, at = (v) => v, kf = ss(0, 1, k); const s = at(o.seat); p[3] += (s[0] - p[3]) * kf; p[4] += (s[1] + 0.09 - p[4]) * kf; p[5] += (s[2] - p[5]) * kf; B.fk(1); if (o.back) { B.about(J.spine_01, 1, 0, 0, o.back * 0.5 * kf); B.about(J.spine_02, 1, 0, 0, o.back * 0.5 * kf); B.about(J.neck_01, 1, 0, 0, -o.back * 0.6 * kf); }
+  }
+  // feet and hands go where they belong
+  holding(o, k, dt) {
+    const B = this.bones, J = this.J, kf = ss(0, 1, k); if (o.pedal) { const a = (this.crank = (this.crank || 0) + dt * o.pedal * 6.2832); o = { ...o, footL: [o.footL[0], o.footL[1] + Math.sin(a) * 0.17, o.footL[2] + Math.cos(a) * 0.17], footR: [o.footR[0], o.footR[1] - Math.sin(a) * 0.17, o.footR[2] - Math.cos(a) * 0.17] }; }
     for (const [q, sd, g] of [['L', '_l', 1], ['R', '_r', -1]]) {
       const f = o[`foot${q}`], h = o[`hand${q}`]; if (f) { const j = J[`foot${sd}`] * 4, r = this.bones.R, y = (o.toes ?? 0.12) * g, c = Math.cos(y / 2), n = Math.sin(y / 2), a = r[j], b = r[j + 1], d = r[j + 2], w = r[j + 3]; B.reach(J[`thigh${sd}`], J[`calf${sd}`], J[`foot${sd}`], f[0], f[1] + 0.09 * B.leg, f[2] - 0.05, g * (o.knees ?? 0.25), 0.5, 1, kf); if (kf > 0.5) B.put(J[`foot${sd}`], c * a + n * d, c * b + n * w, c * d - n * a, c * w - n * b); }
       if (h) { B.reach(J[`upperarm${sd}`], J[`lowerarm${sd}`], J[`hand${sd}`], h[0] + g * 0.012, h[1] + 0.035, h[2] - 0.075, g * 0.7, -0.7, -0.5, kf); B.aim(J[`hand${sd}`], J[`middle_01${sd}`], g * -0.12, -0.18, 1); }
