@@ -1,0 +1,59 @@
+// Damage: a share of the health by the force of the crash, never everything at once. Doors, bonnet and boot: who may open what, and that none of them can trap or block anybody.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { CAR_SIZE, CAR_SPEC, CARS } from '../shared/catalog.js';
+import { CRASH, HARD, PARTS, breakParts, broken, crewLoss, doorOf, doorsOf, inWorld, isOpen, loadOf, lookOf, lossOf, partOf, standAt, strength, withPart } from '../shared/harm.js';
+import { handling } from '../shared/vehicles.js';
+import { Driver } from '../client/src/drive/driver.js';
+import { specOf } from '../client/src/drive/play.js';
+import { city, enter, put, until } from './helpers.js';
+import { landing } from '../shared/physics.js';
+import { SITES, setOpened, landY } from '../shared/city.js';
+
+setOpened(20); const A = { x: SITES.airport.x, z: SITES.airport.z }; // a wide, flat, empty place
+const kmh = (n) => n / 3.6;
+test('damage by speed: a bump while parking nothing much, 30 a few percent, 60 more, a wall at 100 a third, never more than 40', () => {
+  for (const [v, a, b] of [[4, 0, 0], [8, 0, 1], [30, 2.5, 5], [60, 10, 15], [100, 30, 40], [180, 40, 40], [250, 40, 40]]) { const l = lossOf(kmh(v)); assert.ok(l >= a && l <= b, `${v} km/h: ${l}`); }
+  for (const t of Object.keys(CARS)) { const h = handling(t), l = lossOf(60, h.tough); assert.ok(l <= CRASH.most, t); assert.ok(lossOf(kmh(60), h.tough) < 40, t); }
+  assert.ok(lossOf(kmh(60), 1, HARD.soft) < lossOf(kmh(60)) / 3, 'a hedge is softer than a wall'); assert.ok(lossOf(kmh(60), 1, HARD.car) < lossOf(kmh(60)));
+  assert.equal(crewLoss(4), 0); assert.ok(crewLoss(kmh(300)) <= 60, 'nobody dies from full health in one crash'); assert.ok(crewLoss(kmh(80), true) < crewLoss(kmh(80)) * 0.5, 'a belt helps');
+});
+test('the engine: as strong as new down to 40 percent, then weaker, and it stops at the end', () => {
+  assert.equal(strength(100), 1); assert.equal(strength(40), 1); assert.ok(strength(39) < 1 && strength(20) < strength(30) && strength(5) > 0.4); assert.equal(strength(3), 0); assert.equal(strength(0), 0);
+  const go = (cond, harm, s = 12) => { const d = new Driver({ type: 'suv', x: A.x, z: A.z, h: 0, go: cond < 3 ? 12 : 0 }, specOf('suv', cond, harm), CAR_SIZE.suv); for (let i = 0; i < s * 60; i++) d.step(1 / 60, 1, 0, false); return d.speed; }; const full = go(100), weak = go(12), dead = go(0, 0, 30);
+  assert.ok(weak < full * 0.9 && weak > 4, `${full} ${weak}`); assert.ok(dead < 4, `a dead car rolls out: ${dead}`); assert.ok(go(100, withPart(0, 'tyreFL', 1)) < full, 'a flat tyre is slower');
+});
+test('what breaks: by the place and the force, step by step, and every state fits into the number', () => {
+  let h = breakParts(0, 3, 0); assert.equal(h, 0, 'a nudge breaks nothing'); h = breakParts(0, 7, 1, 0, () => 0.1); assert.deepEqual(broken(h).map((p) => p.id), ['headL', 'mirrorL']); assert.equal(partOf(breakParts(0, 7, 7, 0, () => 0.1), 'headR'), 1);
+  h = breakParts(0, 16, 0, 0, () => 0.1); assert.equal(partOf(h, 'bumperF'), 1, 'loose'); assert.equal(partOf(h, 'screen'), 1, 'cracked'); const again = breakParts(h, 16, 0, 3, () => 0.1); assert.equal(partOf(again, 'bumperF'), 2, 'lost by the second blow'); assert.equal(partOf(again, 'screen'), 2);
+  for (let i = 0; i < 400; i++) { const f = 3 + Math.random() * 19; let x = breakParts(0, f, i % 8); if (f < 22) assert.ok(!broken(x).some((p) => p.id.startsWith('tyre')), 'no tyre bursts in an ordinary crash'); x = breakParts(x, 40, (i * 3) % 8, 3); assert.ok(x >= 0 && Number.isInteger(x) && x < 2 ** 32); }
+  let all = 0; for (const p of PARTS) all = withPart(all, p.id, 9); for (const p of PARTS) assert.equal(partOf(all, p.id), p.states.length - 1, p.id); assert.equal(broken(all).length, PARTS.length); const l = lookOf(all); assert.equal(l.gone[7], 1); assert.equal(l.gone[9], 1, 'the mirror goes with the door'); assert.equal(lookOf(0).any, false);
+});
+test('the server: one crash counts once, repairs make whole, people inside are hurt a little and never killed from full health', { timeout: 30000 }, async (t) => {
+  const c = await city(); t.after(() => c.app.close()); const g = c.game, a = await enter(c, 'ann', 'Ann Axle'), p = g.players.get(a.id), x = A.x, Z = A.z; put(c, a, x, Z); const v = g.addCar({ type: 'suv', x, z: Z, h: 0, owner: a.id, cond: 100 }); await a.ask({ t: 'enter', v: v.id }, 'in');
+  for (let i = 0; i < 6; i++) g.crashed(v, 16, 0); assert.ok(v.cond > 85 && v.cond < 93, `six reports of one crash: ${v.cond}`); assert.ok(p.hp < 100 && p.hp > 60, `${p.hp}`); assert.ok(v.harm > 0 && v.dents > 0);
+  v.hit = null; g.crashed(v, 60, 2); assert.ok(v.cond > 45, `one crash never takes more than 40: ${v.cond}`); assert.equal(p.downed || 0, 0); p.hp = 100; v.hit = null; g.crashed(v, 60, 0); assert.ok(p.hp >= 40 && !p.downed, `${p.hp}`);
+  p.hp = 100; await a.ask({ t: 'belt', on: true }, 'belt'); v.hit = null; g.crashed(v, 60, 0); assert.ok(p.hp >= 70, `with the belt: ${p.hp}`); g.makeWhole(v); assert.deepEqual([v.cond, v.dents, v.harm, v.open || 0], [100, 0, 0, 0]);
+  await g.setConf('crashLoss', 200); v.hit = null; g.crashed(v, 8, 0); assert.ok(v.cond < 96 && v.cond > 93, `twice as much, as the owner of the city set it: ${v.cond}`); await g.setConf('crashLoss', 100);
+  // a dead engine: the car rolls out and does not drive again
+  v.cond = 0; v.real = 12; v.v = 12; v.lim = 30; p.budget = 2; let z = v.z, sp = 12; for (let i = 0; i < 30; i++) { sp = Math.max(0, sp - 0.06); z += sp * 0.1; a.send({ t: 'mv', v: 1, x, z: +z.toFixed(2), h: 0, sp, st: 0 }); await new Promise((r) => setTimeout(r, 100)); } assert.equal(p.fixes || 0, 0, 'rolling out is honest'); v.dying = 2.4; const n = p.fixes || 0; for (let i = 0; i < 14; i++) { z += 1.6; a.send({ t: 'mv', v: 1, x, z: +z.toFixed(2), h: 0, sp: 16, st: 0 }); await new Promise((r) => setTimeout(r, 100)); } assert.ok((p.fixes || 0) > n, 'but not at 58 km/h with a dead engine');
+});
+test('the server: doors open for the owner and nobody else, only close by and standing still, and fall shut again', { timeout: 40000 }, async (t) => {
+  const c = await city(); t.after(() => c.app.close()); const g = c.game, a = await enter(c, 'ann', 'Ann Axle'), b = await enter(c, 'ben', 'Ben Brake'), x = A.x, Z = A.z, v = g.addCar({ type: 'suv', x, z: Z, h: 0, owner: a.id, cond: 100 }), at = (k, i) => { const s = inWorld(v, standAt(i, CAR_SIZE.suv)); put(c, k, s.x, s.z); }, ask = async (k, n, o = {}) => { g.players.get(k.id).doorAt = 0; k.send({ t: 'door', v: v.id, n, ...o }); await k.ask({ t: 'ledger' }, 'ledger'); return isOpen(v.open, n); };
+  at(a, 5); assert.equal(await ask(a, 5), 1, 'the boot'); assert.ok(g.atBoot(g.players.get(a.id), v)); g.bootLook(v, 2); assert.equal(loadOf(v.open), 2); assert.equal(isOpen(v.open, 5), 1); assert.equal(await ask(a, 4), 0, 'the bonnet is at the other end'); at(b, 1); assert.equal(await ask(b, 1), 0, 'locked for others'); assert.equal(await ask(b, 99), 0); assert.equal(await ask(b, 1, { v: 1e9 }), 0);
+  at(b, 5); assert.equal(await ask(b, 5), 0, 'anybody may close what stands open'); assert.equal(loadOf(v.open), 2, 'the load stays'); at(a, 1); assert.equal(await ask(a, 1), 1); v.harm = withPart(0, 'doorFR', 1); g.setDoor(v, 1, false); assert.equal(await ask(a, 1), 0, 'jammed'); v.harm = 0;
+  // getting in opens the driver's door for a moment. Driving off shuts everything
+  await a.ask({ t: 'enter', v: v.id }, 'in'); assert.equal(isOpen(v.open, doorOf('suv', 0)), 1); await until(() => !isOpen(v.open, 1), 'the door to fall shut'); g.setDoor(v, 5, true); v.v = 9; await until(() => !isOpen(v.open, 5), 'the boot to fall shut on the way'); v.v = 0; const out = a.wait('out'); a.send({ t: 'exit' }); await out; const q = g.players.get(a.id); assert.ok(q.x < v.x, 'the driver gets out on the right-hand side');
+  // a car passing too close takes an open door with it, and an open door never stops anybody for long
+  g.setDoor(v, 1, true); const u = g.addCar({ type: 'hatch', x: x - 2.1, z: Z + 0.3, h: 0, owner: 99, cond: 100 }); u.v = u.real = 12; await until(() => partOf(v.harm, 'doorFR') === 2, 'the door to be torn off'); assert.equal(isOpen(v.open, 1), 0); assert.ok(v.cond > 98); g.setDoor(v, 1, true); assert.equal(isOpen(v.open, 1), 0, 'a door that is gone does not open'); assert.deepEqual(doorsOf('bus'), []);
+});
+
+test('falls: a kerb does nothing, a bridge hurts, one landing counts once, whether the driver tells or not', { timeout: 30000 }, async (t) => {
+  assert.equal(landing(3), 0); const of = (h) => lossOf(landing(Math.sqrt(19.6 * h))); assert.ok(of(1) < 0.5 && of(4) > 1 && of(4) < 4 && of(10) > 6 && of(10) < 12 && of(200) <= 40, `${[1, 4, 10, 200].map(of)}`); assert.deepEqual(broken(breakParts(0, 9, 8)), []); assert.equal(broken(breakParts(0, 12, 8)).length, 1);
+  const c = await city(); t.after(() => c.app.close()); const g = c.game, a = await enter(c, 'ann', 'Ann Axle'), p = g.players.get(a.id), x = A.x, Z = A.z, y0 = landY(x, Z);
+  // drives off something 9 m high at 36 km/h. tells: what the browser says about the landing
+  const fall = async (tells, down = true) => { for (const [k, u] of g.cars) { if (u.seats[0]) g.getOut(p); g.cars.delete(k); } put(c, a, x + 2, Z); const v = g.addCar({ type: 'suv', x, z: Z, h: 0, owner: a.id, cond: 100 }); await a.ask({ t: 'enter', v: v.id }, 'in'); let y = y0 + 9, vy = 0, z = Z; v.y = p.y = y; p.hp = 100; v.real = v.v = 10; v.lim = 30; const n0 = p.fixes || 0; for (let i = 0; i < 30; i++) { if (down) { vy += 0.98; y = Math.max(y0, y - vy * 0.1); } z += 1; if (tells && y === y0 && vy) { for (let n = 0; n < 4; n++) a.send({ t: 'bump', f: tells, p: 8 }); vy = 0; tells = 0; } a.send({ t: 'mv', v: 1, x, y: +y.toFixed(2), z: +z.toFixed(2), h: 0, sp: 10, st: 0 }); await new Promise((r) => setTimeout(r, 100)); } assert.equal((p.fixes || 0) - n0, 0, 'nobody is pulled back'); return v; };
+  const told = await fall(12.8); assert.ok(told.cond < 95 && told.cond > 90, `${told.cond}`); assert.equal(told.dents || 0, 0); assert.ok(p.hp > 70, `${p.hp}`); const quiet = await fall(0); assert.ok(quiet.cond < 97 && quiet.cond > 90, `silent: ${quiet.cond}`); const lied = await fall(45); assert.ok(lied.cond > 88, `not more than the height gives: ${lied.cond}`);
+  // a car with nobody inside falls too
+  const e = g.addCar({ type: 'hatch', x: x + 30, z: Z, h: 0, owner: 99, cond: 100 }); e.y = y0 + 9; e.free = { x: e.x, y: e.y, z: e.z, h: 0, vx: 0, vz: 3, w: 0, m: 1000, I: 2000, W: 1.7, L: 3.9, roll: true }; await until(() => e.cond < 98, 'the empty car to land hard'); await new Promise((r) => setTimeout(r, 600)); assert.ok(e.cond > 88, `${e.cond}`);
+});

@@ -69,7 +69,7 @@ export class Pad {
       if (hit(A)) { if (this.focus) this.press(); else b.down(g.cam); } if (off(A) && !this.focus) b.up(); if (hit(X)) b.key('KeyR'); if (hit(Y)) { if (b.sel) b.move(); } if (hit(B)) { if (!b.key('Escape')) g.closeBuild(); } if (hit(LB)) b.key('PageDown'); if (hit(RB)) b.key('PageUp'); if (hit(BACK)) g.closeBuild();
     } else {
       s.x = lx; s.y = -ly; s.gas = g.ride ? v(RT) - v(LT) || null : null; if (rx || ry) g.look(rx * dt * 1150, ry * dt * 820); const key = (i, code) => { if (hit(i)) g.key(code, true); if (off(i)) g.key(code, false); };
-      key(A, 'KeyE'); key(X, 'KeyF'); if (!g.ride) key(Y, 'Space'); else key(B, 'Space'); if (hit(LB) && state.car?.seat === 0 && !g.voice.on) g.key('KeyG', true); else if (g.voice.on) key(LB, 'KeyT'); if (hit(RB) && KICK_OK()) g.kick(); if (hit(BACK)) g.key('KeyB', true); if (hit(START)) set({ panel: 'menu', target: null });
+      key(A, 'KeyE'); key(X, 'KeyF'); if (!g.ride) key(Y, 'Space'); else key(B, 'Space'); if (hit(LB) && state.car?.seat === 0 && !g.voice.on) g.key('KeyG', true); else if (g.voice.on) key(LB, 'KeyT'); if (hit(RB)) { if (KICK_OK()) g.kick(); else if (g.ride) g.key('KeyU', true); else if (state.near?.part) g.key('KeyY', true); } if (hit(BACK)) g.key('KeyB', true); if (hit(START)) set({ panel: 'menu', target: null });
       if (hit(UP)) set({ panel: 'map', target: null }); if (hit(DOWN)) set({ panel: 'phone', target: null }); if (hit(LEFT)) set({ panel: 'jobs', target: null }); if (hit(RIGHT)) set({ panel: 'bag', target: null });
     }
     this.was = now;

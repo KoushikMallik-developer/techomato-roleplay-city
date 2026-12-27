@@ -21,6 +21,7 @@ import sport from './sport.js';
 import events from './events.js';
 import voice from './voice.js';
 import roads from './roads.js';
+import doors from './doors.js';
 import lets from './lets.js';
 import indoors from './indoors.js';
 import parking from './parking.js';
@@ -28,4 +29,4 @@ import watch from './watch.js';
 import trunk from './trunk.js';
 import map from './map.js';
 
-export const SYSTEMS = [safety, admin, watch, justice, health, orgs, down, tablet, government, licences, goods, homes, lets, parking, trunk, rooms, indoors, money, utility, trade, transport, school, social, sport, events, voice, roads, map];
+export const SYSTEMS = [safety, admin, watch, justice, health, orgs, down, tablet, government, licences, goods, homes, lets, parking, trunk, rooms, indoors, money, utility, trade, transport, school, social, sport, events, voice, roads, doors, map];
