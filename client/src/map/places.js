@@ -36,7 +36,7 @@ export function ownPlaces(s, g) {
   for (const p of s.pins || []) o.push({ key: `pin${p.id}`, kind: 'mine', icon: 'flag', color: '#b5308b', name: p.name, sub: 'Your pin', x: p.x, z: p.z, pri: 8, pin: p.id });
   for (const a of s.lots || []) { const p = where(a.plot); if (p) o.push({ key: `sale${a.plot}`, kind: 'sale', icon: 'tag', color: '#a87400', name: a.address, sub: isFlat(a.plot) ? 'Flat for sale' : a.pieces ? 'House for sale' : 'Plot for sale', x: p.x, z: p.z, pri: 3, from: 0.3, lot: a }); }
   for (const h of s.shops || []) { const p = MARKET.find((q) => q.shop === h.id); if (p && h.owner) o.push({ key: `shop${h.id}`, kind: 'shop', icon: 'shop', color: '#9a5b0b', name: h.name || `Shop of ${h.ownerName}`, sub: `Shop of ${h.ownerName}, ${SITE_NAMES.market}`, x: p.front.x, z: p.front.z, pri: 3, from: 0.8 }); }
-  if (me.dept) for (const c of Object.values(s.calls || {})) if (c.dept === me.dept && !c.taken) { const q = g?.callSpot && c.step ? g.callSpot(c) || c : c; if (Number.isFinite(q.x)) o.push({ key: `call${c.id}`, kind: 'mine', icon: 'alert', color: '#c25a00', name: c.name || 'Open call', sub: 'Open call', x: q.x, z: q.z, pri: 7 }); }
+  if (me.dept) for (const c of Object.values(s.calls || {})) if (c.dept === me.dept && !c.taken) { const q = g?.callSpot && c.step ? g.callSpot(c) || c : c; if (Number.isFinite(q.x)) o.push({ key: `call${c.id}`, kind: 'mine', icon: 'alert', color: '#c25a00', name: c.name || 'Open call', sub: c.name ? 'Open call' : 'Take it in the tablet', x: q.x, z: q.z, pri: 7 }); }
   return o;
 }
 // who stands on top when signs would cover each other: the more important one stays and counts the others. A name only shows where it covers nothing. only: the chosen filters
