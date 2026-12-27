@@ -3,6 +3,7 @@ import { M, tint, of, curve, LIGHT } from './mesh.js';
 import { hull, sides, flash } from './heavy.js';
 import { round } from './shell.js';
 
+import { OLIVE, TROOP_HULLS, slant } from './army.js';
 import { FIRE_HULLS } from './trucks.js';
 import { WARD_HULLS, BUS_HULLS } from './civic.js';
 
@@ -14,8 +15,7 @@ export function decal(k, { sh, S, m }, [z0, y0, z1, y1], [u0, v0, u1, v1], base 
 export function decalAcross(k, { sh }, map, [x1, y0, y1], [u0, v0, u1, v1], back, base = M.paint, off = 0.004) { k.stack.length; sh.panel(k, [map(0, y0), map(x1, y0), map(x1, y1), map(0, y1)], base, { gap: 0, fold: 0, off, uv: (p) => { const q = sh.P(p[0], p[1]), t = ((k.flip ? -1 : 1) * q[0] * (back ? -1 : 1)) / x1; return [(u0 + u1) / 2 + ((u1 - u0) / 2) * t, 1 - (v0 + (v1 - v0) * ((y1 - q[1]) / (y1 - y0)))]; } }); }
 const coat = (h) => ({ ...tint(M.paint, h), p: 0, r: 0.34 });
 export const text = (g, s, x, y, h, c, w = 9999, f = '"Barlow Condensed", "Arial Narrow", sans-serif') => { g.font = `800 ${h}px ${f}`; g.fillStyle = c; g.textAlign = 'center'; g.textBaseline = 'middle'; const n = g.measureText(s).width; g.save(); g.translate(x, y); g.scale(Math.min(1, w / n), 1); g.fillText(s, 0, 0); g.restore(); };
-// a flash bar on the roof
-export function bar(k, y, z, w = 1.1, one = null) { k.soft(0, y + 0.02, z, w, 0.03, 0.26, 0.012, M.black); for (const s of [-1, 1]) { const m = one || (s < 0 ? of(M.tail, { c: [255, 20, 24], l: LIGHT.red }) : of(M.tail, { c: [20, 70, 255], l: LIGHT.blue })); k.soft(s * w * 0.29, y + 0.08, z, w * 0.4, 0.095, 0.23, 0.035, m); } k.soft(0, y + 0.075, z, w * 0.17, 0.085, 0.2, 0.02, M.gloss); }
+const stencil = (a, b) => (g, w, h) => { text(g, a, w / 2, h * 0.26, h * 0.42, '#d8d6c4', w * 0.94); text(g, b, w / 2, h * 0.76, h * 0.42, '#d8d6c4', w * 0.94); };
 const sign = (k, y, z, w, m = of(M.back, { c: [255, 196, 40], l: LIGHT.sign })) => { k.soft(0, y + 0.02, z, w + 0.05, 0.025, 0.2, 0.01, M.black); k.soft(0, y + 0.1, z, w, 0.14, 0.13, 0.03, m); };
 const signText = (k, y, z, w, uv) => { const t = of(M.back, { c: [255, 196, 40], l: LIGHT.sign }); k.quad([-w / 2, y, z], [w / 2, y, z], [w / 2, y + 0.12, z], [-w / 2, y + 0.12, z], t, uv); k.quad([w / 2, y, -z], [-w / 2, y, -z], [-w / 2, y + 0.12, -z], [w / 2, y + 0.12, -z], t, uv); };
 
@@ -63,6 +63,9 @@ export function kits(B) {
     ...Object.fromEntries([['service', 'ROADS & TRAFFIC', '#3b2408', '#e2761a'], ['utility', 'WATER & POWER', '#1f6f96', '#eef0ee']].map(([n, words, ink, ground]) => [n, heavy(`${n}_body`, [], (k) => {
       const S = coat(ground); sides(k, (m) => { const z0 = -0.7, z1 = -2.66, P = [[1.099, 1.0, z0], [1.099, 1.0, z1], [1.099, 1.22, z1], [1.099, 1.22, z0]]; if (k.q < 2) k.quad(...P, S, m > 0 ? [0, 0.5, 1, 1] : [1, 0.5, 0, 1]); });
     }, (g, w, h) => { text(g, words, w / 2, h * 0.26, h * 0.42, ink, w * 0.96); })])),
+    army_truck: heavy('troop', TROOP_HULLS, (k, [C]) => { sides(k, (m) => k.as(m > 0 ? 1 : 2, () => decal(k, { sh: C.sh, S: C.r.S, m }, [3.06, 1.36, 2.24, 1.56], [0, 0, 1, 0.5], OLIVE, 0.006))); decalAcross(k, C, C.r.F0, [0.34, 1.53, 1.65], [0, 0.5, 1, 1], false, OLIVE, 0.004); }, stencil('ARMY 24', 'TC 24')),
+    army_jeep: on('scout', {}, { skin(k, c) { k.as(c.m > 0 ? 1 : 2, () => decal(k, c, [0.5, 0.62, -0.26, 0.8], [0, 0, 1, 0.5], OLIVE, 0.005)); } }, stencil('ARMY 11', 'TC 11')),
+    army_carrier: heavy('eight', [], (k) => { if (k.q === 2) return; sides(k, (m) => { const P = [slant(0.6, 0.32, 0.04), slant(-0.18, 0.32, 0.04), slant(-0.18, 0.6, 0.04), slant(0.6, 0.6, 0.04)]; k.quad(...P, OLIVE, m > 0 ? [0, 0.5, 1, 1] : [1, 0.5, 0, 1]); }); }, stencil('ARMY 07', 'TC 07')),
     courier: on('van', {}, { skin(k, c) { decal(k, c, [0.1, 0.72, -2.2, 1.1], [0, 0, 1, 1]); } }, (g, w, h) => { g.fillStyle = '#c2571c'; g.fillRect(0, h * 0.84, w, h * 0.12); text(g, 'MARKET ROW COURIER', w / 2, h * 0.4, h * 0.42, '#c2571c', w * 0.95); }),
   };
 }
