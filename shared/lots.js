@@ -1,6 +1,6 @@
 // Which building stands on a lot of the city, and where its walls are. The server and the browser both use this file, so nobody walks through a wall
 // that others can see. client/src/engine/usa.js draws the buildings; tests/lots.test.js checks that the walls here lie where they are drawn.
-import { hash2, toSea } from './world.js';
+import { hash2, toSea, ROADS } from './world.js';
 
 export const pick = (l, f) => l[Math.min(l.length - 1, Math.floor(f * l.length))];
 const COAST = new Set(['Marina', 'Palm Beach', 'Silver Bay', 'Sunrise Point']), OLD = new Set(['Ashoka Park', 'Kamal Nagar', 'Chandni Garden', 'Lakeside', 'Riverside', 'Green Park', 'Mango Grove']), WORK = new Set(['Old Harbour', 'Banyan Fields', 'Airport City', 'Westgate']);
@@ -23,6 +23,9 @@ export function houseOf(p, district) {
   if (OLD.has(district) || COAST.has(district)) return pick(['craftsman', 'victorian', 'colonial', 'craftsman', 'cape'], r); return pick(['ranch', 'colonial', 'craftsman', 'cape', 'ranch', 'colonial', 'victorian'], r);
 }
 
+// apartment houses on a main road have a row of shops in front
+export const shopsBelow = (p) => p.t === 'shop' && ROADS[p.road]?.kind === 'avenue';
+
 /* ---------- walls ---------- */
 // [x0, z0, x1, z1, top, bottom, low] in metres on the lot: x across, z towards the street. low: the camera looks over it
 const SHAPES = {
@@ -36,7 +39,7 @@ const SHAPES = {
     if (p.d > 26) o.push(...yard(p.w / 2 - 0.1, -p.d / 2 + 0.1, null)); const zf = p.d / 2 - 0.25;
     for (let i = 0; i < n; i++) { const V = (q) => v(q + (same ? 0 : i) * 13 + 200), x = -p.w / 2 + w * (i + 0.5), dx = x - w * 0.27; for (let q = 0; q < 4; q++) o.push([dx - 1, f, dx + 1, f + 2.75 - q * 0.65, 0.42 * (q + 1), 0, 1]); if (V(6) < 0.45) o.push([x + w * 0.155 - 1.25, f, x + w * 0.155 + 1.25, f + 0.7, 8]); o.push([x - w * 0.02, zf - 0.04, x + w / 2, zf + 0.04, 1.1, 0, 1], [x - w / 2, zf - 0.04, dx - 0.95, zf + 0.04, 1.1, 0, 1]); } return o;
   },
-  apartments: (p) => { const W = (p.w - 0.6) / 2, D = (p.d - 4.4) / 2, zf = p.d / 2 - 0.3; return [[-W, -1.6 - D, W, -1.6 + D, 20], [2.2, zf - 0.04, W, zf + 0.04, 1.1, 0, 1], [-W, zf - 0.04, -2.2, zf + 0.04, 1.1, 0, 1]]; },
+  apartments: (p) => { const W = (p.w - 0.6) / 2, D = (p.d - 4.4) / 2, zf = p.d / 2 - 0.3; const f = p.d / 2 - 0.7; if (shopsBelow(p)) return [[-W, -1.6 - D, W, -1.6 + D, 20], [1.75, -1.6 + D, W, f, 4.6], [-W, -1.6 + D, -1.75, f, 4.6]]; return [[-W, -1.6 - D, W, -1.6 + D, 20], [2.2, zf - 0.04, W, zf + 0.04, 1.1, 0, 1], [-W, zf - 0.04, -2.2, zf + 0.04, 1.1, 0, 1]]; },
   diner: (p) => { const w = Math.min(17, p.w - 5) / 2, z = -p.d / 2 + 5.7; return [[-w, z - 3.2, w, z + 3.2, 3.6], [-1.6, z + 3.2, 1.6, z + 5.4, 3.1], ...post(p.w / 2 - 3.6, p.d / 2 - 1.2), ...post(p.w / 2 - 1.6, p.d / 2 - 1.2)]; },
   carpark(p) {
     const c = carpark(p), a = p.w / 2, b = p.d / 2, o = [[-a + 0.25, -b + 0.25, -a + 0.95, b - 1.2, 0.95, 0, 1], [a - 0.95, -b + 0.25, a - 0.25, b - 1.2, 0.95, 0, 1], [-a + 0.95, -b + 0.25, a - 0.95, -b + 0.95, 0.95, 0, 1], [-a + 0.95, b - 1.9, -4.6, b - 1.2, 0.95, 0, 1], [4.6, b - 1.9, a - 0.95, b - 1.2, 0.95, 0, 1]];

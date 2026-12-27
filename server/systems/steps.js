@@ -2,6 +2,7 @@
 // It never punishes. A step through a wall is put back, somebody in the air without a reason stands on the ground, and only what cannot come from a bad connection is written down.
 import * as city from '../../shared/city.js';
 import { homeShape, rampY } from '../../shared/build.js';
+import { heightAt } from '../../shared/ground.js';
 
 const { LAND, PLOT, plotAt, plotInfo, toLocal, solidsNear, groundAt, standY } = city;
 export const RUN = 6.4; // how fast a person runs, m/s, as in client/src/drive/walker.js
@@ -49,16 +50,24 @@ export function footing(g, x, z, lim) {
 // is there something solid where somebody would stand? Also the walls of homes
 export function walled(g, x, z, y) {
   if (between(g, { x, z, y }, { x, z, y }, 0.2, KNEE, TALL, true).some((s) => within(s, x, z, -0.2))) return true; const idx = plotAt(x, z), d = idx >= 0 && g.plots.get(idx); if (!d?.pieces?.length) return false; if (d.stepsOf !== d.pieces) { d.stepsOf = d.pieces; d.steps = homeShape(d.pieces); }
-  const [u, v] = toLocal(plotInfo(idx), x, z); return d.steps.solid.some((s) => u > s.x0 - 0.2 && u < s.x1 + 0.2 && v > s.z0 - 0.2 && v < s.z1 + 0.2 && s.y1 + LAND > y + KNEE && s.y0 + LAND < y + TALL);
+  const base = plotInfo(idx).y + LAND, [u, v] = toLocal(plotInfo(idx), x, z); return d.steps.solid.some((s) => u > s.x0 - 0.2 && u < s.x1 + 0.2 && v > s.z0 - 0.2 && v < s.z1 + 0.2 && s.y1 + base > y + KNEE && s.y0 + base < y + TALL);
 }
+// where somebody ends up who walks straight from p to m, up every slope and onto every kerb on the way. For when a few messages are missing on a steep bank
+function uphill(p, m, y) { const d = Math.hypot(m.x - p.x, m.z - p.z), n = Math.min(20, Math.ceil(d / 0.25)); for (let k = 1; k <= n; k++) y = standY(p.x + ((m.x - p.x) * k) / n, p.z + ((m.z - p.z) * k) / n, y); return y; }
 // how high somebody on foot can be. Jumps and falls are fine, staying in the air is not. Whoever says something else stands on the ground
 export function heightFor(g, p, m, now) {
   const want = Number.isFinite(m.y) ? Math.max(groundAt(m.x, m.z) - 0.6, Math.min(2000, m.y)) : p.y; let base = p.base ?? p.y;
   // up again after a fall: that was a landing and the next jump, if there was something to land on
   if (p.air && want > p.air.y + 0.01 && p.air.down) { const h = Math.max(...[0, 0.5, 1].map((k) => footing(g, p.x + (m.x - p.x) * k, p.z + (m.z - p.z) * k, base + JUMP + KNEE))); if (p.air.y <= h + 0.9) { p.base = base = h; p.air = null; } }
-  const f = footing(g, m.x, m.z, base + JUMP + KNEE);
+  let f = footing(g, m.x, m.z, base + JUMP + KNEE); if (want > f + 0.3) f = Math.max(f, uphill(p, m, base));
   if (want <= f + 0.3) { p.air = null; p.base = want; return want; }
   // counted in messages as well, ten a second: after a pause a whole fall arrives in one moment
   const a = (p.air ||= { at: now, n: 0, y: want }); a.down = want < a.y; a.y = want; const t = Math.max(0, Math.min((now - a.at) / 1000, ++a.n * 0.2) - 1.5); if (want <= Math.max(f, base - 6.75 * t * t) + JUMP) return want;
   g.odd(p, 'air'); p.air = null; p.base = f; return f;
+}
+// how high a car can be. It climbs no faster than a steep road does, and what is in the air comes down again
+export function carHeight(p, m, now) {
+  const d = Math.hypot(m.x - p.x, m.z - p.z), y = Number.isFinite(m.y) ? Math.min(m.y, p.y + 1.5 + d * 1.1) : p.y, f = heightAt(m.x, m.z, y); let up = f; if (y > f + 1.5) for (let k = 0; k < 16; k++) up = Math.max(up, heightAt(m.x + Math.sin(k * 0.785) * (k < 8 ? 1.2 : 2.4), m.z + Math.cos(k * 0.785) * (k < 8 ? 1.2 : 2.4), y + 0.8)); // two wheels on the edge of a bridge hold it as well
+  if (y <= up + 1.5) { p.fly = null; return Math.max(f - 6, y); }
+  const a = (p.fly ||= { at: now, n: 0, y: p.y + 3 }), t = Math.max(0, Math.min((now - a.at) / 1000, ++a.n * 0.2) - 1.5); const most = Math.max(f + 1.5, a.y - 4 * t * t); if (y <= most) return y; return Math.min(y, most);
 }
