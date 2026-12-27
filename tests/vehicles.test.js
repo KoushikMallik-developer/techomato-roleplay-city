@@ -20,3 +20,8 @@ for (const t of Object.keys(BUILD)) test(`vehicles: ${t} is whole and light enou
     assert.ok(n > 0 || b.base, `${t} ${q}: empty`); assert.ok(n < (b.W > 2.05 ? BIG : LIMIT)[q], `${t} ${q}: ${n} triangles`); if (q !== 2 && !b.base && b.plated !== false) assert.ok(d.plates.length >= 1, `${t}: no number plate`);
   }
 });
+
+test('one can see through the windscreen of every car: no sheet metal in front of the glass', async () => {
+  const { SHAPES } = await import('../client/src/vehicles/models.js'); const hit = (d, x, y) => { let best = -1e9; const P = d.pos, I = d.idx || d.index, n = I ? I.length : P.length / 3; for (let i = 0; i < n; i += 3) { const [a, b, c] = [0, 1, 2].map((k) => (I ? I[i + k] : i + k) * 3), X = [P[a], P[b], P[c]], Y = [P[a + 1], P[b + 1], P[c + 1]], D = (Y[1] - Y[2]) * (X[0] - X[2]) + (X[2] - X[1]) * (Y[0] - Y[2]); if (Math.abs(D) < 1e-12) continue; const u = ((Y[1] - Y[2]) * (x - X[2]) + (X[2] - X[1]) * (y - Y[2])) / D, v = ((Y[2] - Y[0]) * (x - X[2]) + (X[0] - X[2]) * (y - Y[2])) / D; if (u < 0 || v < 0 || u + v > 1) continue; best = Math.max(best, u * P[a + 2] + v * P[b + 2] + (1 - u - v) * P[c + 2]); } return best; };
+  for (const [t, s] of Object.entries(SHAPES)) { const o = make(t, 0), all = Object.values(o.parts), ys = s.screen.map((p) => p[1]), y0 = Math.min(...ys), y1 = Math.max(...ys); let clear = 0, n = 0; for (const x of [-0.5, -0.3, -0.12, 0.12, 0.3, 0.5]) for (const f of [0.35, 0.5, 0.65]) { const y = y0 + (y1 - y0) * f, g = Math.max(...all.map((p) => (p.glass ? hit(p.glass, x, y) : -1e9))), m = Math.max(...all.map((p) => (p.solid ? hit(p.solid, x, y) : -1e9))); n++; if (g > m) clear++; } assert.ok(clear / n > 0.75, `${t}: ${clear} of ${n} looks go through the glass`); }
+});
