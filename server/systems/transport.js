@@ -26,7 +26,7 @@ export default {
     return null; // taxis wait for real citizens
   },
   holdCheck(g, p, c) {
-    const v = g.cars.get(p.car); if (c.kind === 'busline') { need(v && p.seat === 0 && v.type === 'bus', 'Bring the bus to the stop'); need(Math.abs(v.v) < 2.5, 'Stop first'); }
+    const v = g.cars.get(p.car); if (c.kind === 'busline') { need(v && p.seat === 0 && v.type === 'bus', 'Bring the bus to the stop'); need(Math.abs(v.v) < 2.5, 'Stop first'); for (const i of [0, 2]) g.setDoor(v, i, true, 4000); }
     if (c.kind === 'bins' && c.step === 1) need(v && p.seat === 0 && v.type === 'service', 'Bring the truck');
   },
   // the round pays for the stops served in time; citizens on board pay their fare when they get in, and the driver earns more with them

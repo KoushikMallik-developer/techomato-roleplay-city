@@ -77,5 +77,5 @@ import { kits } from './kits.js';
 import { engine1 } from './trucks.js';
 import { bus1, ambulance1, works } from './civic.js';
 export const BUILD = Object.fromEntries(Object.entries(SHAPES).map(([n, s]) => [n, four(s)]));
-Object.assign(BUILD, { firetruck: engine1, bus: bus1, ambulance: ambulance1, service: works('road'), utility: works('lift') });
+Object.assign(BUILD, { engine: engine1, coach: bus1, ward: ambulance1, service_body: works('road'), utility_body: works('lift') });
 Object.assign(BUILD, kits(BUILD));
