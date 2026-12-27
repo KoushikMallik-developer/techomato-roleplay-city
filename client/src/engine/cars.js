@@ -53,8 +53,8 @@ WORK.bus = (d) => {
   return { k, L, W: w, R: 0.48, front: 3.05, rear: -3.0, H: 3.2 };
 };
 export class Cars {
-  constructor({ fine = true, far = 1 } = {}) {
-    this.garage = new Garage({ fine, far }); this.f = new CarFactory(); this.t = new Map(); this.paints = new Map();
+  constructor({ fine = true, far = 1, rich = 3 } = {}) {
+    this.garage = new Garage({ fine, far, rich }); this.f = new CarFactory(); this.t = new Map(); this.paints = new Map();
     this.mat = { trim: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.4, metalness: 0.35 }), gloss: new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.32, metalness: 0.08, clearcoat: 0.7, clearcoatRoughness: 0.12 }), glassy: new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.05, metalness: 0.1 }), metal: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.38, metalness: 0.8 }), lamp: new THREE.MeshStandardMaterial({ color: 0xf4f6f8, emissive: 0xfff2d8, emissiveIntensity: 0.5, roughness: 0.2 }), amber: new THREE.MeshStandardMaterial({ color: 0xc26a10, emissive: 0xff8a10, emissiveIntensity: 0.25, roughness: 0.3 }), tail: new THREE.MeshStandardMaterial({ color: 0x5a0808, emissive: 0xff1020, emissiveIntensity: 0.7, roughness: 0.3 }), brake: new THREE.MeshStandardMaterial({ color: 0x7a0a0a, emissive: 0xff1020, emissiveIntensity: 4, roughness: 0.3 }), wheel: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0.45 }) };
     this.barMats = { red: ['#300000', '#ff0a1e'], blue: ['#000030', '#1a4dff'], amber: ['#3a2000', '#ff9010'] };
   }
@@ -81,6 +81,8 @@ export class Cars {
   make(type, color, plate = null) { return this.garage.has(type) ? new Vehicle3(this.garage, type, color, { plate }) : new Car(this, type, color); }
   get waiting() { return this.garage.waiting; }
   reflect(renderer, sky) { this.garage.reflect(renderer, sky); }
+  // once a frame, before it is drawn
+  frame() { this.garage.rank(); }
   setNight(n) { this.garage.night = n; this.garage.light(); this.mat.lamp.emissiveIntensity = 0.4 + n * 5; this.mat.tail.emissiveIntensity = 0.7 + n * 1.6; for (const m of this.paints.values()) m.emissiveIntensity = 0.5 + n * 3; }
 }
 const BAR = new THREE.BoxGeometry(1, 0.13, 0.26);

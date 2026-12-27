@@ -38,8 +38,8 @@ class Layer {
   pack() { const n = this.n, nor = new Int8Array(n * 4), idx = n > 65535 ? new Uint32Array(this.idx) : new Uint16Array(this.idx); for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) nor[i * 4 + k] = Math.round(this.nor[i * 3 + k] * 127); return { n, pos: new Float32Array(this.pos), nor, col: new Uint8Array(this.col), surf: new Uint8Array(this.surf), uv: new Uint16Array(this.uv), idx }; }
 }
 export class Mesh {
-  // q: 0 = seen from close by, 1 = from across the street, 2 = far away
-  constructor(q = 0) { this.q = q; this.parts = { body: { solid: new Layer(), glass: new Layer() } }; this.part = 'body'; this.T = [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0]; this.stack = []; this.flip = false; }
+  // q: 0 = seen from close by, 1 = from across the street, 2 = far away, 3 = close by, but light enough for phones and full car parks: the shapes of 0 with fewer points
+  constructor(q = 0) { this.lite = q === 3; this.q = q === 3 ? 0 : q; this.parts = { body: { solid: new Layer(), glass: new Layer() } }; this.part = 'body'; this.T = [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0]; this.stack = []; this.flip = false; }
   into(name) { this.parts[name] ||= { solid: new Layer(), glass: new Layer() }; this.part = name; return this; }
   // draws fn moved, turned (radians, order y x z) or mirrored left to right
   at(x, y, z, fn, ry = 0, rx = 0, rz = 0) {
@@ -68,15 +68,15 @@ export class Mesh {
   }
   // a block with its middle at x y z. b: how much of the edges is cut off
   box(x, y, z, w, h, d, m, b = 0) {
-    const X = w / 2, Y = h / 2, Z = d / 2; if (this.q > 0 || b <= 0) { const p = (a, c, e) => [x + a * X, y + c * Y, z + e * Z]; for (const [a, c, e, f] of [[[1, -1, 1], [1, -1, -1], [1, 1, -1], [1, 1, 1]], [[-1, -1, -1], [-1, -1, 1], [-1, 1, 1], [-1, 1, -1]], [[-1, 1, 1], [1, 1, 1], [1, 1, -1], [-1, 1, -1]], [[-1, -1, -1], [1, -1, -1], [1, -1, 1], [-1, -1, 1]], [[-1, -1, 1], [1, -1, 1], [1, 1, 1], [-1, 1, 1]], [[1, -1, -1], [-1, -1, -1], [-1, 1, -1], [1, 1, -1]]]) this.quad(p(...a), p(...c), p(...e), p(...f), m); return; }
+    const X = w / 2, Y = h / 2, Z = d / 2; if (this.q > 0 || this.lite || b <= 0) { const p = (a, c, e) => [x + a * X, y + c * Y, z + e * Z]; for (const [a, c, e, f] of [[[1, -1, 1], [1, -1, -1], [1, 1, -1], [1, 1, 1]], [[-1, -1, -1], [-1, -1, 1], [-1, 1, 1], [-1, 1, -1]], [[-1, 1, 1], [1, 1, 1], [1, 1, -1], [-1, 1, -1]], [[-1, -1, -1], [1, -1, -1], [1, -1, 1], [-1, -1, 1]], [[-1, -1, 1], [1, -1, 1], [1, 1, 1], [-1, 1, 1]], [[1, -1, -1], [-1, -1, -1], [-1, 1, -1], [1, 1, -1]]]) this.quad(p(...a), p(...c), p(...e), p(...f), m); return; }
     this.soft(x, y, z, w, h, d, Math.min(b, X * 0.98, Y * 0.98, Z * 0.98), m, 1);
   }
   // a block with round edges
   soft(x, y, z, w, h, d, r, m, seg = 2) {
-    if (this.q === 2) return this.box(x, y, z, w, h, d, m); if (this.q === 1) seg = Math.min(seg, 1); r = Math.min(r, w / 2 - 1e-4, h / 2 - 1e-4, d / 2 - 1e-4); const L = this.layer(m), N = seg + 1, A = [w / 2 - r, h / 2 - r, d / 2 - r], S = []; for (let i = 0; i <= seg; i++) S.push([-1, -Math.tan((1 - i / seg) * 0.7853982)]); for (let i = 0; i <= seg; i++) S.push([1, Math.tan((i / seg) * 0.7853982)]);
+    if (this.q === 2 || (this.lite && Math.max(w, h, d) < 0.18)) return this.box(x, y, z, w, h, d, m); if (this.q === 1 || this.lite) seg = 1; r = Math.min(r, w / 2 - 1e-4, h / 2 - 1e-4, d / 2 - 1e-4); const L = this.layer(m), N = seg + 1, A = [w / 2 - r, h / 2 - r, d / 2 - r], S = []; for (let i = 0; i <= seg; i++) S.push([-1, -Math.tan((1 - i / seg) * 0.7853982)]); for (let i = 0; i <= seg; i++) S.push([1, Math.tan((i / seg) * 0.7853982)]);
     for (const [u, v, k, s] of [[1, 2, 0, 1], [2, 1, 0, -1], [2, 0, 1, 1], [0, 2, 1, -1], [0, 1, 2, 1], [1, 0, 2, -1]]) { const id = S.map(([su, tu]) => S.map(([sv, tv]) => { const n = [0, 0, 0]; n[k] = s; n[u] = tu; n[v] = tv; const e = norm(...n), p = [0, 0, 0]; p[k] = s * A[k] + e[k] * r; p[u] = su * A[u] + e[u] * r; p[v] = sv * A[v] + e[v] * r; return this.v(L, [x + p[0], y + p[1], z + p[2]], e, m); })); for (let i = 0; i < 2 * N - 1; i++) for (let j = 0; j < 2 * N - 1; j++) { this.t(L, id[i][j], id[i + 1][j], id[i + 1][j + 1]); this.t(L, id[i][j], id[i + 1][j + 1], id[i][j + 1]); } }
   }
-  sides(n) { return Math.max(5, Math.round(this.q === 0 ? n : this.q === 1 ? n * 0.5 : n * 0.3)); }
+  sides(n) { return Math.max(this.lite ? 4 : 5, Math.round(this.lite ? n * 0.42 : this.q === 0 ? n : this.q === 1 ? n * 0.5 : n * 0.3)); }
   // turned shape around an axis through x y z: prof [[radius, along], ...], from the outer face inwards. axis 'x' | 'y' | 'z'
   lathe(x, y, z, prof, m, { axis = 'y', seg = 24, sharp = false, from = 0, to = Math.PI * 2 } = {}) {
     const n = this.sides(seg), put = (r, a, t) => { const u = r * Math.cos(t), v = r * Math.sin(t); return axis === 'y' ? [x + v, y + a, z + u] : axis === 'x' ? [x + a, y + u, z + v] : [x + u, y + v, z + a]; }, whole = to - from > 6.28;
