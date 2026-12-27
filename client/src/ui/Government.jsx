@@ -4,7 +4,7 @@ import { POLICY, KINDS, VOTE_JOBS, STAND_JOBS, STAND_FEE, GRANT_MAX, GRANT_TERM,
 import { PLACES } from '../../../shared/city.js';
 import { can } from '../../../shared/ranks.js';
 import { state, set, useStore } from '../store.js';
-import { Panel, Icon, Money, Tabs, money, thumb } from './parts.jsx';
+import { Panel, Icon, Money, Tabs, money, face } from './parts.jsx';
 
 import { LookPicker } from './Life.jsx';
 const close = () => set({ panel: null, target: null, theory: null, theoryDone: null });
@@ -20,7 +20,7 @@ function Phase({ d }) {
 function Election({ g, d }) {
   const me = useStore((s) => s.you), [pitch, setPitch] = useState(''), e = d.election, now = Date.now(), at = g.walk, near = Math.hypot(PLACES.gov.ballot.x - at.x, PLACES.gov.ballot.z - at.z) < 6, voting = e && now >= e.from, mine = d.candidates.find((c) => c.id === me.id);
   return <><h3>{e ? (voting ? 'Choose a mayor' : 'Who wants to be mayor?') : 'Elections'}</h3><Phase d={d} />
-    {d.candidates.length > 0 && <ul className="calls">{d.candidates.map((c) => <li key={c.id}><img className="face" src={thumb(`look_${c.look}`)} alt="" /><div><b>{c.name} <s>#{c.id}</s></b><small>{c.pitch}</small></div>{voting && !d.voted && <button className="btn small" disabled={!near || d.worked < VOTE_JOBS} onClick={() => g.net.send({ t: 'vote', id: c.id })}>Vote</button>}</li>)}</ul>}
+    {d.candidates.length > 0 && <ul className="calls">{d.candidates.map((c) => <li key={c.id}><img className="face" src={face(c.look)} alt="" /><div><b>{c.name} <s>#{c.id}</s></b><small>{c.pitch}</small></div>{voting && !d.voted && <button className="btn small" disabled={!near || d.worked < VOTE_JOBS} onClick={() => g.net.send({ t: 'vote', id: c.id })}>Vote</button>}</li>)}</ul>}
     {voting && (d.voted ? <p className="verdict"><Icon name="check" /> You have voted. Nobody can see for whom.</p> : d.worked < VOTE_JOBS ? <p className="note">Citizens who have done {VOTE_JOBS} jobs for the city can vote. You have done {d.worked}.</p> : !near && <button className="btn small" onClick={() => way(PLACES.gov.ballot)}>Show the way to the ballot box</button>)}
     {e && !voting && (d.worked < STAND_JOBS ? <p className="note">To stand, do {STAND_JOBS} jobs for the city first. You have done {d.worked}.</p> : <form className="stand" onSubmit={(x) => { x.preventDefault(); g.net.send({ t: 'stand', text: pitch }); }}><label className="field">What would you do as mayor?<textarea rows={2} maxLength={200} value={pitch} onChange={(x) => setPitch(x.target.value)} placeholder={mine?.pitch || 'Lower fines, better pay for medics'} /></label><button className="btn small" disabled={pitch.trim().length < 10}>{mine ? 'Change my words' : <>Stand for mayor <Money n={STAND_FEE} size={13} /></>}</button></form>)}
     {d.last && <><h3>Last result</h3><ul className="ledger wideledger">{d.last.list.length ? d.last.list.map((c) => <li key={c.id}><span>{c.name} <s>#{c.id}</s></span><b>{c.votes} {c.votes === 1 ? 'vote' : 'votes'}</b></li>) : <li>Nobody stood.</li>}</ul></>}

@@ -1,4 +1,5 @@
 // Techomato brand pieces and small shared parts.
+import { PRESETS, unpackLook } from '../../../shared/looks.js';
 import React, { createContext, useContext, useEffect, useRef } from 'react';
 import { useStore } from '../store.js';
 const ICONS = {
@@ -37,4 +38,7 @@ export const Tabs = ({ list, value, onChange }) => <div className="tabs" role="t
 export const Wait = ({ children = 'One moment.' }) => <p className="nothing" role="status"><i className="spin" />{children}</p>;
 export const Nothing = ({ icon = 'search', title, children }) => <div className="nothing"><Icon name={icon} size={34} />{title && <h3>{title}</h3>}<p>{children}</p></div>;
 export const thumb = (n) => `/assets/ui/thumbs/${n}.webp`;
+// a picture of a person. Someone with a face of their own making gets the picture of the closest of the twenty first looks
+const twins = new Map(), closest = (l) => { if (Object.hasOwn(PRESETS, l)) return l; if (!twins.has(l)) { const u = unpackLook(l), far = (k) => { const v = unpackLook(k); return (u.g !== v.g ? 999 : 0) + Math.abs(u.skin - v.skin) * 3 + (u.own !== v.own ? 6 : 0) + (u.hair !== v.hair ? 5 : 0) + (u.hc !== v.hc ? 3 : 0) + (!!u.beard !== !!v.beard ? 4 : 0) + Math.abs((u.age || 0) - (v.age || 0)); }; twins.set(l, Object.keys(PRESETS).sort((a, b) => far(a) - far(b))[0]); } return twins.get(l); };
+export const face = (look, kind = 'look') => thumb(`${kind}_${closest(look || 'citizen_m1')}`);
 export const carPic = (type, color) => thumb(Number.isInteger(color) ? `car_${type}_${color}` : `car_${type}`); // a car in its own paint

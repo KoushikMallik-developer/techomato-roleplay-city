@@ -43,7 +43,7 @@ def shown(x, y, w, h, clip):
 def check(html, w, h, mode, size=1, safe=None):
     k = 'knocked ' if 'knocked' in html[:60] else ''; slim = mode == 't' or w < 940 or h < 540
     page = re.sub(r'^<!--.*?-->', f"<!--{k}{'slim ' if slim else ''}{'touch' if mode == 't' else ''}-->", html); doc = paint.layout(page, w, h, size=size, **({'safe': safe} if safe else {}))
-    out = {'text': [], 'press': [], 'row': mode == 't' and w < 560}; root = doc.pages[0]._page_box; walk(root, [], None, [], out); bad = []
+    out = {'text': [], 'press': [], 'row': slim}; root = doc.pages[0]._page_box; walk(root, [], None, [], out); bad = []
     if len(doc.pages) > 1: pass # a page that scrolls (the door) is longer than the screen
     long_page = 'class="gate"' in html
     def side_ok(chain): return any(SIDE & set(cls(q)) for q in chain)
