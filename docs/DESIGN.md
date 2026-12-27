@@ -34,7 +34,7 @@ A roleplay city where the players are the city. There are no computer people but
 
 **Dimensions.** There is one hotel room, and every guest has their own copy of it. Each player is in one dimension; the city is dimension 0. The server decides who is in which one, only opens the door to people who belong there, and sends nobody anything from another dimension: no positions, no talk, no voice. Whoever signs in or loses the connection in a room ends up in front of the building or back in the room, never stuck. The room itself is a list of the same furniture pieces as the homes, drawn above its building, so the windows look out over the city.
 
-**Jobs.** Go to a service, step into the ring at the door, report for duty. You get the uniform and a work car. Take a call, follow the yellow line, hold E.
+**Jobs.** Go to a service, step into the ring at the door, report for duty. You get the uniform and a work car. Take a call (N takes the nearest), follow the yellow line, hold E.
 
 | Service | Work | Pay before tax |
 |---|---|---|

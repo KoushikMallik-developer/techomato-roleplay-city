@@ -247,7 +247,7 @@ export class Game {
   /* ---------- jobs ---------- */
   onDuty(dept) { return [...this.players.values()].filter((p) => p.dept === dept); }
   dutyChanged() { this.all({ t: 'city', ...this.cityInfo() }); }
-  callView(c) { return { id: c.id, kind: c.kind, dept: c.dept, x: r2(c.x), z: r2(c.z), step: c.step, taken: c.taken, place: c.place, note: c.note, at: c.at, who: c.who || null, look: c.look, a: c.a, hidden: c.hidden || false, y: c.y || 0, goal: c.goal && c.step ? c.goal : null, node: c.node, legs: c.legs?.length, leg: c.leg, on: c.on }; }
+  callView(c) { return { id: c.id, kind: c.kind, dept: c.dept, x: r2(c.x), z: r2(c.z), step: c.step, taken: c.taken, place: c.place, note: c.note, at: c.at, who: c.who || null, look: c.look, a: c.a, hidden: c.hidden || false, y: c.y || 0, goal: c.goal && c.step ? c.goal : null, node: c.node, legs: c.legs?.length, leg: c.leg, on: c.on, spot: c.spot, bonus: c.bonus || undefined }; }
   sendCalls(p) { this.send(p, { t: 'calls', list: [...this.calls.values()].filter((c) => this.hearsOf(p, c)).map((c) => this.callView(c)) }); }
   // a fire or a pothole can be seen by everyone. Where a person needs help is told to the service, and to that person
   hearsOf(p, c) { return !c.who || c.who === p.id || p.dept === c.dept || c.taken === p.id; }
@@ -262,6 +262,7 @@ export class Game {
   endCall(c, why) {
     this.calls.delete(c.id);
     if (c.kind === 'light') { this.broken.delete(c.node); this.all({ t: 'broken', list: [...this.broken] }); }
+    if (c.spot) this.setFence(c.spot, false); // mended, or closed from the control room
     const p = c.taken && this.players.get(c.taken);
     if (p && p.task === c.id) { p.task = null; p.hold = null; this.me(p); }
     this.all({ t: 'uncall', id: c.id, why });

@@ -16,6 +16,7 @@ import { Glyph } from './glyphs.jsx';
 import { Vitals } from './Vitals.jsx';
 import { Steps } from './Steps.jsx';
 import { ArmyCards } from './Army.jsx';
+import { nearestCall, openCalls } from '../work.js';
 
 const clock = (h) => { const m = Math.floor((h % 1) * 60 / 5) * 5, H = Math.floor(h) % 24; return `${H % 12 || 12}:${String(m).padStart(2, '0')} ${H < 12 ? 'AM' : 'PM'}`; };
 // short news stands at the bottom right, above the car. On a small screen, beside an open window or while building it comes to the top, where nothing hides it
@@ -37,7 +38,6 @@ function Readout() { const on = useStore((s) => s.readout), fps = useStore((s) =
 /* ---------- top right ---------- */
 function Who() { const you = useStore((s) => s.you), n = useStore((s) => Object.keys(s.people).length); return <div className="whoami"><div className="city"><b>Techomato Citizens</b><Mark size={30} /></div><div className="ids"><span className="idtag">ID {you.id}</span><span className="online"><i className="dot" />{money(n)} online</span></div></div>; }
 // calls that wait for someone of your service
-export const openCalls = (s) => (s.me.dept && !s.me.task ? Object.values(s.calls).filter((q) => q.dept === s.me.dept && !q.taken && (!TASKS[q.kind].post || TASKS[q.kind].post === s.me.post)).length : 0);
 function Keys({ g }) {
   const on = useStore((s) => s.keysShown && s.panel !== 'phone'), how = useStore((s) => s.how), fresh = useStore((s) => (s.me.unread || 0) + (s.me.asks || 0)), work = useStore((s) => s.me.dept), car = useStore((s) => s.car), open0 = useStore(openCalls), reports = useStore((s) => (s.me.role && s.me.role !== 'citizen' ? s.me.reports : 0)); if (!on) return null;
   const open = (panel) => () => set({ panel, target: null }), siren = car?.seat === 0 && (CAR_SPEC[car.type].siren || CAR_SPEC[car.type].beacon);
@@ -60,10 +60,17 @@ function Cab() { const c = useStore((s) => s.me.cab), car = useStore((s) => s.ca
 function Purse() { const me = useStore((s) => s.me); return <div className="buildpurse"><Money n={me.funds} /></div>; }
 
 /* ---------- top left ---------- */
+// the open call that is nearest to you: one press takes it. A new one shows itself for a while and then leaves the screen free; the key works all the time
+function Offer({ g, color }) {
+  const n = useStore(openCalls), busy = useStore((s) => !!(s.me.escort || s.me.downed || s.me.jail || s.course || s.range || s.panel || s.dim)), [o, setO] = useState(null), seen = useRef({ id: null, at: 0 });
+  useEffect(() => { if (!n) { setO(null); return undefined; } const f = () => { const a = nearestCall(state, g.drive || g.walk), now = performance.now(); if (!a) { setO(null); return; } if (seen.current.id !== a.q.id) seen.current = { id: a.q.id, at: now }; setO(now - seen.current.at < 14000 ? { ...a, d: Math.round(a.d) } : null); }; f(); const t = setInterval(f, 1000); return () => clearInterval(t); }, [n]);
+  if (!o || busy) return null; const T = TASKS[o.q.kind];
+  return <div className="task offer"><span className="tab" style={{ '--c': color }}>Nearest call</span><b>{T.title}</b><div className="taskrow"><span className="dist"><Icon name="arrow" size={16} />{o.d >= 1000 ? `${(o.d / 1000).toFixed(1)} km` : `${o.d} m`}</span><span>₹{money(T.pay + (o.q.bonus || 0))}</span><button className="btn small" onClick={() => g.takeNearest()}><Key k="N" />Take it</button></div></div>;
+}
 export function Task({ g }) {
   const me = useStore((s) => s.me), calls = useStore((s) => s.calls); const c = calls[me.task], [d, setD] = useState(0); useEffect(() => { if (!c) return; const f = () => { const q = g.callSpot(c), w = g.drive || g.walk; setD(Math.round(Math.hypot(q.x - w.x, q.z - w.z))); }; f(); const t = setInterval(f, 400); return () => clearInterval(t); }, [c]);
   if (!me.dept || me.escort) return null; const D = DEPTS[me.dept], tag = (t) => <span className="tab" style={{ '--c': D.color }}>{t}</span>;
-  if (!c) return null;
+  if (!c) return <Offer g={g} color={D.color} />;
   const T = TASKS[c.kind], s = T.steps[c.step], of = c.legs && !c.step ? [c.leg + 1, c.legs, 'Stop'] : [c.step + 1, T.steps.length, 'Step']; return <div className="task">{tag(T.title)}<b>{s.act}</b>{c.place && <p>{c.place}</p>}<div className="taskrow"><span className="dist"><Icon name="arrow" size={16} />{d >= 1000 ? `${(d / 1000).toFixed(1)} km` : `${d} m`}</span>{of[1] > 1 && <span>{of[2]} {of[0]} of {of[1]}</span>}{c.pay > 0 && <span>₹{money(c.pay)}</span>}</div></div>;
 }
 const CH = { near: 'Near', city: 'City', dept: 'Team' };

@@ -1,6 +1,6 @@
 // The game in the browser: draws the city, moves you, and shows what the server says about everyone else.
 import * as THREE from 'three';
-import { P, PLACES, LAND, SPAWN, plotInfo, plotsOfBlock, openPlots, plotAt, placeName, landY, standY, toLocal, toWorld, roomAt, paved } from '../../shared/city.js';
+import { P, PLACES, LAND, SPAWN, plotInfo, plotsOfBlock, openPlots, plotAt, placeName, landY, standY, toLocal, toWorld, roomAt, paved, fenceSpots, setFence } from '../../shared/city.js';
 import { flipCoords } from './ui/Coords.jsx';
 import { bayAt, homeAt, openTo } from '../../shared/parking.js';
 import { CAR_SPEC, CAR_SIZE, CAR_COLORS, ITEM, isTwo } from '../../shared/catalog.js';
@@ -34,6 +34,7 @@ import { Net } from './net.js';
 import { DOWN_MAY } from '../../shared/care.js';
 import { isFlat, isGarage, flatIdx, flatOf, homeInfo } from '../../shared/homes.js';
 import { state, set, toast } from './store.js';
+import { nearestCall } from './work.js';
 import { oops, tellTo } from './oops.js';
 import { Inside, blink } from './play/inside.js';
 import { GarageRoom } from './play/garage.js';
@@ -71,6 +72,7 @@ export class Game {
   on(m) { const f = this[`on_${m.t}`]; if (f) try { f.call(this, m); } catch (e) { oops(`message ${m.t}`, e); } }
   on_hello(m) {
     this.net.sync(m.now); this.net.send({ t: 'see', n: this.q.see }); this.you = m.you; this.who = new Map(m.people.map((p) => [p.id, p])); for (const p of this.people.values()) p.o.dispose(); this.people.clear(); for (const c of this.cars.values()) c.o.dispose(); this.cars.clear(); this.drive = null; this.ride = null; this.inside?.dispose(); this.inside = null;
+    { const l = new Set(m.fence || []); for (const s of fenceSpots()) setFence(s.id, l.has(s.id)); }
     set({ you: m.you, rules: m.rules, account: m.account, medicine: m.medicine, bag: m.bag, wear: m.you.wear || {}, deal: null, lots: m.lots || [], pins: m.pins || [], share: !!m.share, mapSee: null, dim: 0, city: m.city, people: Object.fromEntries(this.who), car: null, events: m.events || [], match: m.match || null, voice: { can: m.voice, on: false, open: this.voice.open, live: false, talkers: [] }, lesson: null }); if (this.voice.on) { this.voice.off(); } this.city.broken = new Set(m.broken); this.on_shops({ list: m.shops }); this.city.setOut(m.out); this.dark = new Set(m.dark);
     if (!this.walk || m.first) { this.walk = new Walker(m.you.x, m.you.z, m.first ? SPAWN.h : 0, m.you.y); this.yaw = m.first ? SPAWN.h : 0; } else Object.assign(this.walk, { x: m.you.x, z: m.you.z, y: m.you.y ?? standY(m.you.x, m.you.z), sp: 0 }); if (!this.self) { this.self = new Person(this.people3, null, [], { fine: true }); this.scene.add(this.self.root); } this.self.dress(m.you.look, clothesFor(m.you)); this.self.hold(m.you.h); for (const h of this.homes.keys()) this.askPlots([h]); if (m.first) set({ help: true });
   }
@@ -206,8 +208,10 @@ export class Game {
     this.keys[code] = down; if (code === 'KeyT' && this.voice.on) this.voice.push(down); if (!down) { if (code === 'KeyE' && this.eHold) { this.eHold = false; this.net.send({ t: 'hold', on: false }); } return; }
     if (this.army.aim) { this.army.key(code); return; }
     if (this.build) { if (code === 'KeyB') this.closeBuild(); else if (!this.build.key(code) && code === 'Escape') this.closeBuild(); return; }
-    if (code === 'KeyE') this.use('E'); else if (code === 'KeyF') this.use('F'); else if (code === 'KeyG' && state.car?.seat === 0) { const c = this.cars.get(this.ride), on = !c?.siren; this.net.send({ t: 'siren', on }); set({ car: { ...state.car, siren: on } }); } else if (code === 'KeyB') this.openBuild(); else if (code === 'KeyO') flipCoords(); else if (code === 'KeyY' && state.near?.part && !this.ride) this.net.send(this.inside ? { t: 'garageDoor', id: state.near.part.id, n: state.near.part.n } : { t: 'door', v: state.near.part.id, n: state.near.part.n }); else if (code === 'KeyU' && this.ride) this.net.send({ t: 'belt', on: !state.car?.belt }); else if (['KeyW', 'KeyA', 'KeyS', 'KeyD'].includes(code)) this.emote = null;
+    if (code === 'KeyE') this.use('E'); else if (code === 'KeyF') this.use('F'); else if (code === 'KeyG' && state.car?.seat === 0) { const c = this.cars.get(this.ride), on = !c?.siren; this.net.send({ t: 'siren', on }); set({ car: { ...state.car, siren: on } }); } else if (code === 'KeyB') this.openBuild(); else if (code === 'KeyO') flipCoords(); else if (code === 'KeyN') this.takeNearest(); else if (code === 'KeyY' && state.near?.part && !this.ride) this.net.send(this.inside ? { t: 'garageDoor', id: state.near.part.id, n: state.near.part.n } : { t: 'door', v: state.near.part.id, n: state.near.part.n }); else if (code === 'KeyU' && this.ride) this.net.send({ t: 'belt', on: !state.car?.belt }); else if (['KeyW', 'KeyA', 'KeyS', 'KeyD'].includes(code)) this.emote = null;
   }
+  on_fence(m) { setFence(m.id, m.broken); }
+  takeNearest() { if (!state.me?.dept || state.me.task || this.down) return; const a = nearestCall(state, this.drive || this.walk); if (a) this.net.send({ t: 'take', id: a.q.id }); else this.say('No open call for you right now'); }
   use(k) { const n = state.near; if (this.down) { if (k === 'E' && !state.me.downed.called) this.net.send({ t: 'callMedic' }); return; } if (k === 'F') { if (this.ride) this.net.send({ t: 'exit' }); else if (n?.car) this.net.send(n.car.send || { t: 'enter', v: n.car.id }); return; } if (!n?.e) return; if (n.e.kick) this.kick(); else if (n.e.hold) { this.eHold = true; this.net.send({ t: 'hold', on: true, ...(n.e.hold === true ? {} : n.e.hold) }); } else if (n.e.send) this.net.send(n.e.send); else if (n.e.panel) { set({ panel: n.e.panel, target: n.e.target ?? null }); document.exitPointerLock?.(); } }
   bag() { return state.bag; }
   play(e) { if (this.ride) return; this.emote = e; this.net.send({ t: 'emote', e }); }
@@ -279,7 +283,7 @@ export class Game {
   // riding along: we are where the car is drawn in this very picture, or it would jump to and fro before our eyes
   along() { const c = this.cars.get(this.ride), r = c?.o.root; if (r && c.m) Object.assign(this.walk, { x: r.position.x, z: r.position.z, h: r.rotation.y, y: r.position.y }); }
   others(dt, now) {
-    if (this.self) { const w = this.walk; const c = this.cam.position; this.self.root.visible = !this.ride && !(this.build) && this.dist > 0.9 && Math.hypot(c.x - w.x, c.y - w.y - 1.5, c.z - w.z) > (state.panel ? 2.4 : 0.8); // a wall can push the camera right behind your head: then it would fill the picture
+    if (this.self) { const w = this.walk; const c = this.cam.position; this.self.root.visible = !this.ride && !this.build && !this.army.aim && this.dist > 0.9 && Math.hypot(c.x - w.x, c.y - w.y - 1.5, c.z - w.z) > (state.panel ? 2.4 : 0.8); // a wall can push the camera right behind your head: then it would fill the picture
       this.self.root.position.set(w.x, w.y + this.soles(this, w.x, w.z, dt), w.z); this.self.root.rotation.y = w.h; const a = this.moveName(), o = this.self; if (a !== o.a && a !== o.once) o.play(a); o.air = w.air && w.off > 0.12; if (this.voice.level !== undefined) o.speak(this.voice.level); this.self.update(dt, w.sp); }
     const crowd = (p, vis) => { const s = p.k; if (!s.b.length) return; s.step(now, dt); const r = p.o.root, d = Math.hypot(r.position.x - s.x, r.position.z - s.z); p.sp = THREE.MathUtils.damp(p.sp || 0, dt > 0 ? Math.min(8, d / dt) : 0, 9, dt); r.position.set(s.x, this.inside ? s.y + this.inside.y : s.y + this.soles(p, s.x, s.z, dt), s.z); r.rotation.y = s.h; r.visible = vis; const a = p.a, gy = standY(s.x, s.z, s.y + 0.4); p.o.air = !this.inside && s.y > gy + 0.25 && Math.abs(s.y - (p.y0 ?? s.y)) > dt * 1.6; p.y0 = s.y; if (a !== p.o.a) p.o.play(a); if (vis) p.o.watch(this.cam, dt, p.sp); };
     for (const p of this.people.values()) crowd(p, !p.car);
