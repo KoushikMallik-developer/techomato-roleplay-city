@@ -6,6 +6,7 @@ import { groundPlan } from './plans.js';
 import { ROOMS, roomShape } from './rooms.js';
 import { roadside as bySide } from './roadside.js';
 import { kindOf, houseOf, lotShape, carpark } from './lots.js';
+import { dress } from './dressing.js';
 
 export { LAND, PLOT, hash2, PLOTS_MAX, SITES, PARKS, ROADS, JUNCTIONS, DISTRICTS, BOUNDS, plotInfo, plotGate, plotsOfBlock, toWorld, toLocal, along, lane, roadNear, roadAt, nearJunction, routeTo, districtAt, landUse, openPlots, groundAt, toSea, toHills } from './world.js';
 export { solidOf, LOOSE } from './plans.js';
@@ -129,7 +130,7 @@ export function roadside(i, j) {
   const yards = []; for (let u = i - 1; u <= i + 1; u++) for (let v = j - 1; v <= j + 1; v++) { const q = W.near(u, v); for (const p of [...q.plots, ...q.houses]) yards.push(p); } const ahead = (p) => yards.some((q) => { const [u, v] = toLocal(q, p.x, p.z); return Math.abs(u) < 1.9 && v > 0 && v < q.d / 2 + 9; });
   const inLane = (p) => { const k = W.surface(p.x, p.z, (p.y ?? 0) + 1, S).kind; return k === 'road' || k === 'deck'; };
   const free = (p) => stops.every((s) => Math.hypot(s.shelter.x - p.x, s.shelter.z - p.z) > 4.2) && gates.every((g) => Math.hypot(g.x - p.x, g.z - p.z) > 6) && cash.every((g) => Math.hypot(g.x - p.x, g.z - p.z) > 1.9) && !ahead(p) && !inLane({ x: p.x, z: p.z, y: p.y ?? p.y0 }), pick = (l) => l.filter(free);
-  o = { ...a, trees: pick(a.trees), lamps: pick(a.lamps), poles: pick(a.poles), things: pick(a.things), signs: pick(a.signs), solid: pick(a.solid) };
+  o = { ...a, trees: pick(a.trees), lamps: pick(a.lamps), poles: pick(a.poles), things: pick(a.things), signs: pick(a.signs), solid: pick(a.solid), free };
   sides.set(key, o); return o;
 }
 export const shopKind = (p) => (p.kind ??= kindOf(p, W.districtAt(p.x, p.z), W.ROADS[p.road].kind === 'avenue'));
@@ -165,6 +166,8 @@ export function blockPlan(i, j) {
   for (const p of near.shops) lot(p, shopKind(p)); for (const p of near.houses) lot(p, houseKind(p));
   for (const p of near.plots) { if (W.hasHouse(p)) lot(p, houseKind(p)); else for (const b of FENCE) q.solid.push(boxAt(p, b)); }
   for (const b of W.bridgeWalls(i, j)) q.solid.push(sized(b));
+  // gardens, cafe tables, benches: what makes it look lived in
+  const more = dress(i, j, roadside(i, j), landY, (p) => (p.t === 'shop' ? shopKind(p) : houseKind(p))); q.dress = more.put; for (const b of more.solid) q.solid.push(sized(b));
   plans.set(key, q); return q;
 }
 // more plots are open for auction now: their houses are gone
