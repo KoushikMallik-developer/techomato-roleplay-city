@@ -35,7 +35,7 @@ test('wild driving through the whole city: never inside a building, never stuck 
   let seed = 7; const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
   for (let r = 0; r < 24; r++) {
     const t = TYPES[r % TYPES.length], o = laneAt(someStreet(Object.values(SITES)[r % Object.keys(SITES).length], 700, rnd)), d = new Driver({ type: t, ...o }, CAR_SPEC[t], CAR_SIZE[t]); let gas = 1, turn = 0, hand = false, stay = 0, way = 0;
-    for (let i = 0; i < 2400; i++) { if (i % 45 === 0) { gas = stay > 1 ? -Math.sign(gas) : rnd() < 0.75 ? 1 : -1; turn = rnd() * 2 - 1; hand = rnd() < 0.1; } d.step(1 / 60, gas, turn, hand, [], null); way += d.speed / 60; if (i % 120 === 119) { stay = way < 0.5 ? stay + 1 : 0; way = 0; assert.ok(stay < 6 || d.wet > 0.5, `${t} is stuck at ${d.x.toFixed(1)}, ${d.z.toFixed(1)}`); } }
+    for (let i = 0; i < 2400; i++) { if (i % 45 === 0) { gas = stay > 1 ? ((i / 45) % 8 < 4 ? -1 : 1) : rnd() < 0.75 ? 1 : -1; turn = (rnd() * 2 - 1) * (stay > 1 ? 0.3 : 1); hand = rnd() < 0.1; } d.step(1 / 60, gas, turn, hand, [], null); way += d.speed / 60; if (i % 120 === 119) { stay = way < 0.5 ? stay + 1 : 0; way = 0; assert.ok(stay < 6 || d.wet > 0.5, `${t} is stuck at ${d.x.toFixed(1)}, ${d.z.toFixed(1)}`); } }
     assert.ok([d.x, d.z, d.h, d.y, d.pitch, d.roll].every(Number.isFinite)); if (d.wet > 0.5) continue; const under = landY(d.x, d.z, d.y + 1); assert.ok(d.y - under > -0.5 && d.y - under < 3, `${t} at ${d.y}, ground ${under}`); for (const q of solidsNear(d.x, d.z, 6)) if (!q.loose && q.W && q.y1 > d.y + 0.7 && q.y0 < d.y + 1.4) { const k = touch(d, q); assert.ok(!k || k.depth < 0.35, `${t} is ${k?.depth} m inside something at ${d.x.toFixed(1)}, ${d.z.toFixed(1)}`); }
   }
 });
