@@ -7,6 +7,7 @@ import { pick, lotV, carpark, BAY, LANE, shopsBelow, pumps } from '../../../shar
 import { shopsOf, TRADES } from '../../../shared/dressing.js';
 import { shopPane, DARK, CREAM, STONE, M4, strip, pane, frame, doors, cornice, parapet, awning, shopfront, roof, mast, wallLamp, downpipe, bush, balcony, roundLow } from './facade.js';
 import { FACADES, letters } from './materials.js';
+import { adorn } from './murals.js';
 
 export const LAWN = '#c3c9ab';
 const low = roundLow(), R = () => new THREE.Matrix4(), X = 1.5708;
@@ -14,7 +15,7 @@ const flat = (k, m, x0, z0, x1, z1, y, c) => k.quad(m, [x0, y, z1], [x1, y, z1],
 // a block of walls with windows: w x d around (x, z), from y, so many floors high. sides: which walls have windows, the others are plain
 export function walls(k, mat, x, z, w, d, y, floors, color, seed, { sides = 'senw', plain = null, fh = FACADES[mat].floor, back = null, open = '' } = {}) {
   const F = FACADES[mat], h = floors * fh, s0 = (seed % 90) * 7, q = (side, len, a, b, c, e) => { if (open.includes(side)) return; const n = Math.max(1, Math.round(len / F.bay)); if (sides.includes(side)) k.quad(mat, a, b, c, e, side === 'n' && back ? back : color, [[s0, s0 % 31], [s0 + n, s0 % 31], [s0 + n, (s0 % 31) + floors], [s0, (s0 % 31) + floors]]); else k.quad(plain || F.map || 'wall_concrete', a, b, c, e, color); };
-  const X0 = x - w / 2, X1 = x + w / 2, Z0 = z - d / 2, Z1 = z + d / 2, Y = y + h; q('s', w, [X0, y, Z1], [X1, y, Z1], [X1, Y, Z1], [X0, Y, Z1]); q('n', w, [X1, y, Z0], [X0, y, Z0], [X0, Y, Z0], [X1, Y, Z0]); q('e', d, [X1, y, Z1], [X1, y, Z0], [X1, Y, Z0], [X1, Y, Z1]); q('w', d, [X0, y, Z0], [X0, y, Z1], [X0, Y, Z1], [X0, Y, Z0]); return Y;
+  const X0 = x - w / 2, X1 = x + w / 2, Z0 = z - d / 2, Z1 = z + d / 2, Y = y + h; k.bodies?.push({ ox: k.ox, oy: k.oy, oz: k.oz, c: k.c, s: k.s, x, z, w, d, y0: y, y1: Y, sides, open, mat: plain || F.map || 'wall_concrete', color }); q('s', w, [X0, y, Z1], [X1, y, Z1], [X1, Y, Z1], [X0, Y, Z1]); q('n', w, [X1, y, Z0], [X0, y, Z0], [X0, Y, Z0], [X1, Y, Z0]); q('e', d, [X1, y, Z1], [X1, y, Z0], [X1, Y, Z0], [X1, Y, Z1]); q('w', d, [X0, y, Z0], [X0, y, Z1], [X0, Y, Z1], [X0, Y, Z0]); return Y;
 }
 const B = (p, x, z, w, d, fh = 3.5) => ({ x: p.x + x, z: p.z + z, w, d, fh, floors: 1 }); // a box for the helpers of facade.js, which count from the middle of the lot
 // the flat roof of a block with its wall, machines and tank
@@ -266,4 +267,4 @@ function front(k, p, u, h, T) {
 function row(k, p, W, z, h, v, seed, T, wall, c) { const l = shopsOf(p, 'loft'), n = l.length, w = W / n; l.forEach((u, i) => front(k, p, u, h, i % 2 && v(70) < 0.5 ? '#3a4046' : pick(BOARD, (v(5) + i * 0.37) % 1))); for (let i = 0; i <= n; i++) k.box(wall, -W / 2 + w * i + (i === 0 ? 0.13 : i === n ? -0.13 : 0), 0, z - 0.1, i === 0 || i === n ? 0.26 : 0.5, h, 0.34, c, 'tb'); }
 const BOARD = ['#2f4a41', '#6b2a22', '#27394a', '#8a6a3a', '#e9e2d2', '#4b3a2e', '#1f4c53', '#7a2f4a', '#cfd8d2', '#22262b', '#5a6b3a', '#b5532e'];
 
-export function draw(k, p, kind) { const v = lotV(p); k.turn(p); k.at(p.x, LAND, p.z); const h = USA[kind](k, p, v); k.turn(null); return h; }
+export function draw(k, p, kind) { const v = lotV(p); k.turn(p); k.at(p.x, LAND, p.z); k.bodies = []; const h = USA[kind](k, p, v); k.turn(null); adorn(k, p, kind, k.lite); k.at(0, 0, 0); return h; }

@@ -2,6 +2,8 @@
 // Worked out from the map, so the server and every browser know the same solid things.
 import { AREA, LAND, PLOTS, near, along, surface, hash2, toWorld, padAt, districtAt, groundAt, landUse, roadNear, riverAt } from './world.js';
 import { noise } from './terrain.js';
+import { lanesOf } from './lanes.js';
+import { feetIn, clearOf } from './gates.js';
 
 const S = {}, on = (x, z, kind) => { surface(x, z, Infinity, S); return S.kind === kind && !S.deck ? S.y : null; };
 // green for the two arms that lie across from each other, one pair after the other. Seconds
@@ -26,8 +28,12 @@ export function roadside(i, j) {
     for (let q = 0; q <= n; q++) { const s = a + ((b - a) * (q + 0.5)) / (n + 1), p = along(r, s); if (Math.round(p.x / AREA) !== i || Math.round(p.z / AREA) !== j) continue; const f = q % 2 ? 1 : -1; for (const w of big ? [1, -1] : [f]) { const off = (r.half + Math.min(0.55, r.walk * 0.4)) * w, x = p.x + p.dz * off, z = p.z - p.dx * off, h = Math.atan2(-p.dz * w, p.dx * w); if (r.kind !== 'highway' && nearGate(x, z)) continue; o.lamps.push({ x, z, y: p.y + LAND, h, big }); post(x, z, p.y, 0.14, 7); }
       if (home && !big) { const x = p.x + p.dz * (r.half + r.walk - 0.35), z = p.z - p.dx * (r.half + r.walk - 0.35); if (on(x, z, 'pave') !== null) { o.poles.push({ x, z, y: S.y, h: Math.atan2(p.dx, p.dz), r: r.id, q }); post(x, z, S.y, 0.2, 9); } }
       const g = hash2(r.id, q, 404); if (g < 0.5) { const w = g < 0.25 ? 1 : -1, s2 = Math.min(b, s + 7), e = along(r, s2), off = (r.half + 0.6) * w, x = e.x + e.dz * off, z = e.z - e.dx * off; if (Math.round(x / AREA) === i && Math.round(z / AREA) === j && on(x, z, 'pave') !== null && !nearGate(x, z)) { const t = g < 0.14 ? 'hydrant' : g < 0.24 && big ? 'postbox' : g < 0.36 ? 'bin' : big ? 'seat' : 'hydrant'; o.things.push({ t, x, z, y: S.y, h: Math.atan2(-e.dz * w, e.dx * w) }); post(x, z, S.y, 0.3, 1, true); } } } }
+  // the trees on the green strips of the boulevards
+  for (const r of seen) { const l = lanesOf(r); for (const [a, b] of l.median) { const n = Math.max(1, Math.round((b - a) / 17)); for (let q = 0; q < n; q++) { const p = along(r, a + ((b - a) * (q + 0.5)) / n); if (Math.round(p.x / AREA) !== i || Math.round(p.z / AREA) !== j) continue; const g = hash2(r.id, q + Math.round(a), 405); o.trees.push({ x: p.x, y: p.y + 0.1, z: p.z, s: 1.15 + g * 0.3, k: 0, road: r.id, grows: l.tree, strip: true }); post(p.x, p.z, p.y, 0.2, 4); o.solid.at(-1).strip = true; } } }
   for (const n of at.junctions) { if (n.arms.length < 3) continue; const lights = hasLights(n), top = Math.max(...n.arms.map((a) => a.r.half)); for (const arm of n.arms) { const r = arm.r; if (r.kind === 'dirt' || r.kind === 'highway' || (!lights && r.half >= top && r.kind !== 'lane')) continue; const s = arm.out > 0 ? arm.T + 1 : r.len - arm.T - 1, p = along(r, s), dx = p.dx * arm.out, dz = p.dz * arm.out, off = r.half + 0.5; // cars that come in keep to their left: seen from the middle of the junction, on the right hand of the arm
       const x = p.x - dz * off, z = p.z + dx * off; if (on(x, z, 'pave') === null) continue; const h = Math.atan2(dx, dz); if (lights) { o.signals.push({ n, arm, x, z, y: S.y, h, reach: Math.max(3, r.half * 0.62) }); post(x, z, S.y, 0.16, 6.5); } else { o.signs.push({ x, z, y: S.y, h, t: 'stop' }); post(x, z, S.y, 0.08, 2.4, true); } } }
+  // the gateways of the districts, and nothing right beside their feet
+  const clear = clearOf(i, j); for (const l of ['trees', 'lamps', 'poles', 'things', 'solid']) o[l] = o[l].filter((p) => clear(p)); o.feet = feetIn(i, j); for (const f of o.feet) o.solid.push({ x: f.x, z: f.z, h: f.h, W: 1, L: 1, y0: f.y - 0.5, y1: f.y + 8 });
   return o;
 }
 // trees that grow by themselves: forests in the hills, groups in the meadows, rows at the edge of fields

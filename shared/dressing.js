@@ -4,6 +4,7 @@
 // pavement keeps a free way at least 1.6 metres wide.
 import { hash2, near, along, roadNear, toWorld, hasHouse, ROADS, LAND, AREA, districtAt, surface } from './world.js';
 import { pick, lotV, shopsBelow } from './lots.js';
+import { lanesOf } from './lanes.js';
 
 /* ---------- shops ---------- */
 // what a shop sells decides its window, its sign and what stands outside. Invented names, see docs/DESIGN.md
@@ -57,7 +58,7 @@ export function dress(i, j, side, ground, kindOf) {
   const at = near(i, j), o = { put: {}, solid: [] }, taken = [], half = AREA / 2, seedling = i * 71 + j * 113;
   const put = (n, x, y, z, h = 0, size = 1, tall = 1, c = 0xffffff, own = 0) => { (o.put[n] ||= []).push(x, y, z, h, size, tall, c, own); };
   const block = (x, z, y, h, W, L, top, low = true) => o.solid.push({ x, z, h, W, L, y0: y - 0.4, y1: y + top, low });
-  for (const l of [side.trees, side.lamps, side.poles, side.things, side.signs, side.signals]) for (const p of l) taken.push([p.x, p.z, 0.75]);
+  for (const l of [side.trees, side.lamps, side.poles, side.things, side.signs, side.signals]) for (const p of l) taken.push([p.x, p.z, 0.75]); for (const p of side.feet) taken.push([p.x, p.z, 1.3]);
   const clear = (x, z, r) => taken.every((t) => (t[0] - x) ** 2 + (t[1] - z) ** 2 > (t[2] + r) ** 2);
   // flowers and a shrub in a pot
   const pot = (x, y, z, r, s = 1) => { const c = pick(POTS, r); put('planter', x, y, z, r * 6, s, 1, c); const f = pick(FL, (r * 13) % 1); if (r < 0.4) { put('bush', x, y + 0.5 * s, z, r * 9, 1.05 * s, 1, 0xffffff); } else { put('bush', x, y + 0.46 * s, z, r * 9, 0.8 * s, 0.8, 0xffffff); for (let q = 0; q < 5; q++) put(f, x + Math.cos(q * 1.26 + r) * 0.36 * s, y + 0.5 * s, z + Math.sin(q * 1.26 + r) * 0.36 * s, q, 0.42 * s, 1, pick(PETAL[f], (r * 7) % 1), 0); } };
@@ -111,6 +112,13 @@ export function dress(i, j, side, ground, kindOf) {
       else { put('bin', x, y, z, h, 1, 1, 0x35403a); block(x, z, y, h, 0.6, 0.6, 1.05); }
     }
   }
+  // bushes and flowers on the green strips of the boulevards, in bands of one colour
+  for (const r of seen) for (const [a, b] of lanesOf(r).median) for (let q = 0; a + q * 0.62 < b; q++) {
+    const s = a + q * 0.62, e = along(r, s); if (Math.abs(e.x - i * AREA) > half || Math.abs(e.z - j * AREA) > half) continue; const band = Math.floor(s / 5.5), t = hash2(r.id, band, 508), g = hash2(r.id, Math.round(s * 10), 509), y = e.y + 0.14, P = (o) => [e.x + e.dz * o, e.z - e.dx * o];
+    if (t < 0.42) { if (q % 2 === 0) { const [X, Z] = P((g - 0.5) * 0.24); put(t < 0.12 ? 'rose' : 'bush', X, y, Z, g * 6, 0.85 + g * 0.35, 0.85, t < 0.12 ? 0xffffff : 0xf4f8ea); } } else { const f = pick(FL, (t * 7) % 1), c = pick(PETAL[f], (t * 13) % 1); for (const o of [-0.36, 0, 0.36]) { const [X, Z] = P(o + (g - 0.5) * 0.16); put(f, X, y, Z, g * 9 + o, 0.4 + g * 0.14, 1, c); } }
+  }
+  // small lamps in the trees where people go out in the evening
+  for (const t of side.trees) if ((t.pit || t.strip) && at.shops.some((p) => Math.hypot(p.x - t.x, p.z - t.z) < 30) && hash2(Math.round(t.x * 2), Math.round(t.z * 2), 752) < (t.strip ? 0.8 : 0.45)) put('fairy', t.x, t.y, t.z, hash2(Math.round(t.x), 1, 753) * 6, t.s * 0.92);
   // banners and baskets on the tall lamps of the shopping streets
   for (const [n, l] of side.lamps.entries()) if (l.big && at.shops.some((p) => Math.hypot(p.x - l.x, p.z - l.z) < 32)) { put('banner', l.x, l.y + 3.4, l.z, l.h + Math.PI, 1, 1, pick([0x7a2430, 0x1f4c53, 0x8a5a1f, 0x2f4a7a], hash2(Math.round(l.x / 300), Math.round(l.z / 300), 507)), 0); }
 
