@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import '@fontsource/bricolage-grotesque/700.css'; import '@fontsource/bricolage-grotesque/800.css'; // the signs in the city are drawn with this one
-import './look/base.css'; import './look/ui.css'; import './look/hud.css'; import './look/screens.css';
+import './look/base.css'; import './look/ui.css'; import './look/hud.css'; import './look/screens.css'; import './look/law.css';
 import { Game } from './game.js';
 import { state, set, useStore } from './store.js';
 import { oops } from './oops.js';

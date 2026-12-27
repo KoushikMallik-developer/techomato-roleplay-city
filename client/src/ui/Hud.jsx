@@ -17,6 +17,9 @@ import { Glyph } from './glyphs.jsx';
 import { Vitals } from './Vitals.jsx';
 import { Steps } from './Steps.jsx';
 import { ArmyCards } from './Army.jsx';
+import { GunSign, GunWheel } from './Arms.jsx';
+import { HeldSign, HeistCard } from './Crime.jsx';
+import { CraftDial } from './Craft.jsx';
 import { nearestCall, openCalls } from '../work.js';
 
 const clock = (h) => { const m = Math.floor((h % 1) * 60 / 5) * 5, H = Math.floor(h) % 24; return `${H % 12 || 12}:${String(m).padStart(2, '0')} ${H < 12 ? 'AM' : 'PM'}`; };
@@ -26,11 +29,11 @@ export const newsLow = (s) => !s.slim && !s.panel && !s.build && !s.deal?.live;
 export default function Hud({ g }) {
   const build = useStore((s) => s.build), me = useStore((s) => s.me), car = useStore((s) => !!s.car), aims = useStore((s) => !!s.range), low = useStore(newsLow), says = useStore((s) => s.typing), words = useStore((s) => s.chat.length > 0 || !!s.me?.task), away = useStore((s) => s.panel === 'mirror'); if (!me) return null;
   return <div className={`hud ${build ? 'building' : ''} ${car ? 'riding' : ''} ${says ? 'talking' : ''} ${away ? 'away' : ''} ${aims ? 'aiming' : ''}`}>{safely([['readout', <Readout />]])}{!build && <><i className="shade top" />{words && <i className="shade left" />}<i className="shade low" />
-    <div className="corner tl">{safely([['chat', <Chat g={g} />], ['task', <Task g={g} />], ['first steps', <Steps />], ['bound', <Bound g={g} />], ['driving test', <TestCard g={g} />]])}</div>
+    <div className="corner tl">{safely([['chat', <Chat g={g} />], ['task', <Task g={g} />], ['robbery', <HeistCard g={g} />], ['first steps', <Steps />], ['bound', <Bound g={g} />], ['driving test', <TestCard g={g} />]])}</div>
     <div className="corner tr">{safely([['city', <Who />], ['keys', <Keys g={g} />], ['lesson', <LessonCard g={g} />]])}</div>
-    <div className="corner bl"><div className="mapcol">{safely([['small map', <MiniMap g={g} />], ['health', <Vitals />]])}</div>{safely([['place and money', <Self g={g} />]])}</div>
-    <div className="corner br">{safely([...(low ? [['toasts', <Toasts />]] : []), ['speed', <Speed g={g} />]])}</div>
-    {safely([['match', <PlayCards g={g} />], ['army', <ArmyCards g={g} />], ['prompt', <Prompt />], ['hold', <Hold />], ['touch', <Touch g={g} />], ['hit', <Hit />]])}</>}
+    <div className="corner bl"><div className="mapcol">{safely([['small map', <MiniMap g={g} />], ['health', <Vitals g={g} />]])}</div>{safely([['place and money', <Self g={g} />]])}</div>
+    <div className="corner br">{safely([...(low ? [['toasts', <Toasts />]] : []), ['speed', <Speed g={g} />], ['boat or helicopter', <CraftDial />], ['gun', <GunSign g={g} />]])}</div>
+    {safely([['match', <PlayCards g={g} />], ['army', <ArmyCards g={g} />], ['held', <HeldSign g={g} />], ['which gun', <GunWheel g={g} />], ['prompt', <Prompt />], ['hold', <Hold />], ['touch', <Touch g={g} />], ['hit', <Hit />]])}</>}
     {safely([...(build ? [['purse', <Purse />]] : []), ['menu', <MenuButton g={g} />], ['paid', <Paid />], ['trade', <Deal g={g} />]])}</div>;
 }
 // frame rate and the slowest frame of the last ten seconds, for whoever wants to send us real numbers
@@ -95,7 +98,7 @@ function Body({ car }) {
   if (slim && c >= 70 && !hit) return null; return <span className={`tank ${c < 40 ? 'bad' : c < 70 ? 'warn' : ''}`} title={`Condition of the car: ${c}%`}><Glyph name={c < 40 ? 'alert' : 'car'} /><i><u style={{ width: `${c}%` }} /></i>{c < 40 && <b>{c}%</b>}</span>;
 }
 function Speed({ g }) {
-  const set = useStore((s) => s.city?.policy.limit) || 70, limit = g.drive ? limitAt(g.drive.x, g.drive.z, set) : set, v = useStore((s) => s.kmh), car = useStore((s) => s.car); if (v === null || v === undefined || !car) return null;
+  const set = useStore((s) => s.city?.policy.limit) || 70, limit = g.drive ? limitAt(g.drive.x, g.drive.z, set) : set, v = useStore((s) => s.kmh), car = useStore((s) => s.car), craft = useStore((s) => !!s.craft); if (craft || v === null || v === undefined || !car || !CAR_SPEC[car.type]) return null;
   const top = Math.ceil((CAR_SPEC[car.type].vmax * 3.6 * 1.05) / 20) * 20, at = (k) => (Math.min(k, top) / top) * 240, over = v > limit + 3, d = g.drive, gear = !d ? '' : d.vl < -0.5 ? 'R' : v < 1 ? 'N' : d.gear;
   return <div className={`speed ${over ? 'over' : ''}`} role="img" aria-label={`${v} kilometres an hour, limit ${limit}`}><svg viewBox="0 0 200 152"><path className="rail" d={arc(0, 240)} />{Array.from({ length: top / 20 + 1 }, (_, i) => { const a = at(i * 20), [x, y] = polar(a, 73), [u, w] = polar(a, 67); return <path key={i} className="tick" d={`M${x} ${y}L${u} ${w}`} />; })}{v > 0 && <path className="run" d={arc(0, Math.max(0.5, at(Math.min(v, limit))))} />}{v > limit && <path className="run hot" d={arc(at(limit), at(v))} />}<path className="limit" d={`M${polar(at(limit), 94).join(' ')}L${polar(at(limit), 74).join(' ')}`} /></svg>
     <div className="digits"><b>{v}</b><small>km/h</small></div><div className="lamps"><span className="limitsign" title="Speed limit">{limit}</span>{gear !== '' && <span className="gear" title="Gear">{gear}</span>}<Body car={car} />{car.fuel !== undefined && <span className={`tank ${car.fuel < 15 ? 'bad' : ''}`} title={`${CAR_SPEC[car.type].fuel === 'electric' ? 'Battery' : 'Fuel'}: ${Math.round(car.fuel)}%`}><Glyph name={car.fuel < 15 ? 'alert' : CAR_SPEC[car.type].fuel === 'electric' ? 'slow' : 'fuel'} /><i><u style={{ width: `${car.fuel}%` }} /></i></span>}</div><div className="lamps up">{car.siren && <span className="lit" title="Siren and lights"><Glyph name="siren" /></span>}{car.belt !== undefined && <span className={`beltsign ${car.belt ? '' : 'off'}`} role="img" aria-label={beltText(car)} title={beltText(car)}><Icon name="belt" size={18} />{!car.belt && <Key k="U" />}</span>}</div></div>;
