@@ -1,0 +1,42 @@
+// A house from the inside: a dimension of its own at the same place. Nobody outside learns what or who is in there.
+import { test, after } from 'node:test'; import assert from 'node:assert/strict';
+import { city, enter, put, until } from './helpers.js'; import { BLUEPRINTS } from '../shared/blueprints.js'; import { roomsIn } from '../shared/indoors.js'; import { plotInfo, toWorld, LAND } from '../shared/city.js'; import { homeGate, houseDim } from '../shared/homes.js'; import { levelY } from '../shared/build.js'; import { ITEM } from '../shared/catalog.js';
+const c = await city(); after(() => c.app.close()); const g = c.game, G = (k) => g.players.get(k.id), all = (k) => { const l = []; k.ws.on('message', (d) => l.push(JSON.parse(d))); return l; }, soon = (n = 90) => new Promise((r) => setTimeout(r, n));
+const act = async (k, m) => { try { await g.act(G(k), m); return null; } catch (e) { return e.message; } }, P = (id) => BLUEPRINTS.find((b) => b.id === id).pieces.map((p, i) => ({ l: 0, r: 0, c: 0, w: 0, d: 0, ...p, id: i + 1 }));
+const wall = (x, z, r = 0, t = 'wall_plaster') => ({ t, x, z, r, l: 0 }), ring = (t = 'wall_door') => [wall(-1, -1), wall(1, -1), wall(-1, 3, 0, t), wall(1, 3), wall(-2, 0, 1), wall(-2, 2, 1), wall(2, 0, 1), wall(2, 2, 1)], floors = (l) => [[-1, 0], [1, 0], [-1, 2], [1, 2]].map(([x, z]) => ({ t: 'floor_oak', x, z, l, r: 0 }));
+test('what counts as indoors: closed all round, with something overhead', () => {
+  for (const b of BLUEPRINTS) { const r = roomsIn(P(b.id)); assert.ok(r.any, b.id); assert.ok(P(b.id).some((p) => r.hidden(p)), b.id); assert.ok(!r.at(-11, -16, 0)); }
+  assert.ok(roomsIn([...ring(), ...floors(0), ...floors(1)]).at(1, 1, 0)); assert.ok(!roomsIn([...ring(), ...floors(0)]).any, 'a yard is outdoors'); assert.ok(!roomsIn([...ring('wall_arch'), ...floors(0), ...floors(1)]).any, 'an open arch is outdoors'); assert.ok(!roomsIn([...ring().slice(1), ...floors(0), ...floors(1)]).any, 'a missing wall is outdoors'); assert.ok(!roomsIn([]).any);
+  const r = roomsIn([...ring(), ...floors(0), ...floors(1)]); assert.equal(r.who(0, 1, 0.15), true); assert.equal(r.who(0, 4, 0.15), false); assert.equal(r.who(-1, 3, 0.15), null, 'in the doorway nothing changes'); assert.equal(r.who(0, 1, levelY(1)), false, 'the open roof above it');
+  assert.ok(r.hidden({ t: 'bed_double', x: 0, z: 0, l: 0, r: 0 })); assert.ok(!r.hidden({ t: 'bed_double', x: 6, z: 6, l: 0, r: 0 })); assert.ok(!r.hidden(ring()[0]), 'outer walls are seen by everybody');
+});
+// the first cell of a home that is indoors, and a spot outside of it
+const spots = (idx, pieces) => { const r = roomsIn(pieces), q = plotInfo(idx); for (let x = -8; x < 9; x += 0.5) for (let z = -12; z < 12; z += 0.5) if (r.who(x, z, 0.15) === true && !pieces.some((p) => ITEM[p.t].kind === 'prop' && Math.hypot(p.x - x, p.z - z) < 1.3)) { const [X, Z] = toWorld(q, x, z), [A, B] = toWorld(q, 0, 16); return { in: { x: X, z: Z }, out: { x: A, z: B } }; } throw new Error('no room'); };
+const go = (k, q, y = LAND + 0.15) => { const p = G(k); Object.assign(p, { x: q.x, z: q.z, y }); g.inOrOut(p); };
+test('through the door and out again: gone for the street, with all that stands inside', async () => {
+  const a = await enter(c, 'ann', 'Ann Atkins'), b = await enter(c, 'bob', 'Bob Outside'), idx = await g.givePlot(a.id); await g.ownHomes(G(a)); put(c, a, homeGate(idx).x, homeGate(idx).z); await c.db.q('UPDATE citizens SET money = 90000 WHERE id = $1', [a.id]); G(a).money = 90000; const e0 = await act(a, { t: 'blueprint', id: 'cottage', plot: idx }); assert.equal(e0, null); const d = await g.plotData(idx), s = spots(idx, d.pieces), n = d.pieces.length, dim = houseDim(idx); assert.ok(n > 20);
+  // from the street Bob gets the house, not what is in it
+  const lb = all(b), seen = () => lb.filter((m) => m.t === 'plot' && m.d.idx === idx).at(-1).d; await act(a, { t: 'lock', plot: idx, on: true }); put(c, b, homeGate(idx).x + 3, homeGate(idx).z); await act(b, { t: 'plots', ids: [idx] }); await soon(); let v = seen(); const plan = roomsIn(d.pieces); assert.ok(v.pieces.length < n); assert.ok(!v.pieces.some((p) => plan.hidden(p))); for (const k of ['plan', 'outer', 'planOf', 'steps']) assert.equal(v[k], undefined);
+  const near = b.wait((m) => m.t === 's' && m.p.some((r) => r[0] === a.id)); await near; go(a, s.in); assert.equal(G(a).dim, dim); await b.wait((m) => m.t === 's' && !m.p.some((r) => r[0] === a.id)); assert.ok(!lb.slice(-1).some((m) => m.t === 's' && m.p.some((r) => r[0] === a.id)));
+  // chat stays inside
+  lb.length = 0; await act(a, { t: 'chat', text: 'nobody hears this' }); await soon(); assert.ok(!lb.some((m) => JSON.stringify(m).includes('nobody hears this')));
+  // new furniture is not told to the street, a new outer thing is
+  const la = all(a), bed = { t: 'plant_floor_tall', x: 0, z: 0, l: 0, r: 0, c: 0 }; let put1 = null; for (let x = -7; x < 7 && !put1; x += 0.5) for (let z = -9; z < 9 && !put1; z += 0.5) if (plan.hidden({ ...bed, x, z }) && (await act(a, { t: 'place', plot: idx, list: [{ ...bed, x, z }] })) === null) put1 = { x, z }; assert.ok(put1); await soon(); assert.ok(la.some((m) => m.t === 'pieces' && m.added.length === 1)); assert.ok(!lb.some((m) => m.t === 'pieces')); assert.equal(await act(a, { t: 'place', plot: idx, list: [{ ...bed, x: 9, z: 14 }] }), null); await soon(); assert.equal(lb.filter((m) => m.t === 'pieces').length, 1);
+  // Bob cannot get in while it is locked: whatever his page says, he ends up at the gate
+  go(b, s.in); assert.equal(G(b).dim, 0); assert.ok(Math.hypot(G(b).x - homeGate(idx).x, G(b).z - homeGate(idx).z) < 1); lb.length = 0;
+  // unlocked: on the land he is told what is inside, walks in, and both see each other
+  await act(a, { t: 'lock', plot: idx, on: false }); go(b, s.out); await soon(); v = seen(); assert.equal(v.pieces.length, d.pieces.length); go(b, s.in); assert.equal(G(b).dim, dim); await b.wait((m) => m.t === 's' && m.p.some((r) => r[0] === a.id));
+  // locking puts whoever has no right out, and takes the picture of the inside back
+  await act(a, { t: 'lock', plot: idx, on: true }); assert.equal(G(b).dim, 0); await soon(); assert.ok(seen().pieces.length < d.pieces.length);
+  // taking away an outer wall opens the room to the street
+  const w = d.pieces.find((p) => ITEM[p.t].kind === 'wall' && !plan.hidden(p) && [[p.r % 2 ? 1 : 0, p.r % 2 ? 0 : 1]].some(([x, z]) => plan.at(p.x + x, p.z + z, 0) !== plan.at(p.x - x, p.z - z, 0))); lb.length = 0; assert.equal(await act(a, { t: 'sell', plot: idx, id: w.id }), null); assert.equal(G(a).dim, 0); await soon(); const m = lb.find((x) => x.t === 'pieces'); assert.ok(m.gone.includes(w.id) && m.added.some((p) => ITEM[p.t].kind === 'prop')); await b.wait((x) => x.t === 's' && x.p.some((r) => r[0] === a.id));
+});
+test('leaving and coming back indoors, a taxi away, a car, and a medic at a locked door', async () => {
+  const a = await enter(c, 'eve', 'Eve Inside'), m = await enter(c, 'med', 'Med Ic'), idx = await g.givePlot(a.id); await g.ownHomes(G(a)); await c.db.q('UPDATE citizens SET money = 90000 WHERE id = $1', [a.id]); G(a).money = 90000; put(c, a, homeGate(idx).x, homeGate(idx).z); assert.equal(await act(a, { t: 'blueprint', id: 'bungalow', plot: idx }), null); const d = await g.plotData(idx), s = spots(idx, d.pieces); d.locked = true; go(a, s.in); assert.equal(G(a).dim, houseDim(idx)); g.place(G(a), 0, 300); assert.equal(G(a).dim, 0); go(a, s.in);
+  assert.match(await act(a, { t: 'carOut', id: 1 }) || '', /outside|not your car/); G(m).dept = 'medical'; go(m, s.in); assert.equal(G(m).dim, 0); G(a).downed = 1; go(m, s.in); assert.equal(G(m).dim, houseDim(idx)); G(a).downed = 0; G(m).dept = null;
+  g.plots.delete(idx); g.inOrOut(G(a)); await until(() => G(a).dim === houseDim(idx), 'loading the home again'); assert.ok(d);
+});
+test('every door has its leaf, however many of them there are', async () => {
+  const { doorLeaf } = await import('../client/src/engine/homes.js'), THREE = await import('three'), mat = new THREE.MeshBasicMaterial(), mats = { get: () => mat }, n = (g) => { let k = 0; g.traverse((m) => { if (m.isMesh) k += m.geometry.attributes.position.count; }); return k; };
+  for (const c of ['#ffffff', '#7a4a2c', 'glass']) { const a = doorLeaf(c, mats), b = doorLeaf(c, mats); assert.ok(n(a) > 0, c); assert.equal(n(b), n(a), `the second door of ${c}`); assert.notEqual(a, b); b.traverse((m) => { if (m.isMesh) assert.ok(m.userData.shared, 'nobody throws the shared shape away'); }); }
+});

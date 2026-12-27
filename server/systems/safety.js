@@ -59,6 +59,7 @@ export default {
     if (c.banned_until && new Date(c.banned_until) > new Date()) throw new Refused('Removed from the city');
     Object.assign(p, { role: roleOf(c), mutedUntil: c.muted_until ? +new Date(c.muted_until) : 0, heard: [], blocks: new Set((await g.db.q('SELECT other FROM blocks WHERE citizen_id = $1', [p.id])).map((r) => r.other)), email: c.email, emailOk: c.email_ok });
   },
+  async again(g, p) { const [c] = await g.db.q('SELECT id, username_key, name, look, role, muted_until FROM citizens WHERE id = $1', [p.id]); if (c) Object.assign(p, { name: c.name, look: c.look, role: roleOf(c), mutedUntil: c.muted_until ? +new Date(c.muted_until) : 0 }); },
   async entered(g, p) { for (const n of await g.db.q('DELETE FROM notices WHERE citizen_id = $1 RETURNING id, title, body', [p.id])) g.notice(p, n.title, n.body); },
   card(g, p, c) { if (p.role !== 'citizen') c.role = p.role; },
   me(g, p, m) { m.role = p.role; m.blocks = [...p.blocks]; m.muted = p.mutedUntil > Date.now() ? p.mutedUntil : 0; if (level(p.role)) m.reports = waiting(g, p); },

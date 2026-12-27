@@ -1,24 +1,24 @@
 // A door of the city: serves the game's files, keeps players' connections open and tells each one what is around them, so the
 // city itself only has to run the city. Start them with DOORS=4 npm start, or on another computer with npm run door.
-import { addressOf, atHome, group, hopsOf } from './visitors.js';
+import { addressOf, atHome, group, judge, trustOf, vouched } from './visitors.js';
 import http from 'node:http';
 import { WebSocketServer, WebSocket } from 'ws';
 import { HEADERS, file } from './files.js';
 import { show, seeFrom } from './crowd.js';
 import { Pipe } from './links.js';
 
-const DROP = new Set(['x-door', 'x-room', 'x-forwarded-for', 'x-forwarded-proto', 'connection', 'upgrade', 'keep-alive', 'transfer-encoding']);
+const DROP = new Set(['x-door', 'x-room', 'x-seen', 'x-forwarded-for', 'x-forwarded-proto', 'connection', 'upgrade', 'keep-alive', 'transfer-encoding']);
 export async function openDoor({ city, secret, port = 3000, host = '0.0.0.0', behindProxy = process.env.TRUST_PROXY, log = console.log }) {
   const inside = new Map(), base = new URL(city); let link = null, pipe = null, next = 1, closed = false, lead = -Infinity, tries = 0, again;
   const text = (res, code, s) => { if (res.headersSent) return res.destroy(); res.writeHead(code, { ...HEADERS, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify({ error: s })); };
-  const hops = hopsOf(behindProxy), ip = (req) => group(addressOf(req, hops));
+  const trust = trustOf(behindProxy), ip = (req) => group(addressOf(req, trust)), safe = (req) => vouched(req, trust) && req.headers['x-forwarded-proto'] === 'https';
   const server = http.createServer((req, res) => { try { answer(req, res); } catch (e) { log('request failed', e.message); text(res, 500, 'Something went wrong'); } });
   function answer(req, res) {
-    if (hops && req.headers['x-forwarded-proto'] === 'https') res.setHeader('Strict-Transport-Security', 'max-age=15552000');
+    if (safe(req)) res.setHeader('Strict-Transport-Security', 'max-age=15552000');
     const url = (req.url || '/').split('?')[0];
     if (url === '/health' && link?.readyState !== 1) return text(res, 503, 'The city is not open');
     if (url !== '/health' && !url.startsWith('/api/')) return file(req, res, url);
-    const headers = Object.fromEntries(Object.entries(req.headers).filter(([k]) => !DROP.has(k))); headers['x-door'] = secret; headers['x-forwarded-for'] = ip(req); if (hops && atHome(ip(req))) headers['x-room'] = '1'; if (hops && req.headers['x-forwarded-proto'] === 'https') headers['x-forwarded-proto'] = 'https';
+    const headers = Object.fromEntries(Object.entries(req.headers).filter(([k]) => !DROP.has(k))); headers['x-door'] = secret; headers['x-forwarded-for'] = ip(req); if (trust.n && atHome(ip(req))) headers['x-room'] = '1'; if (url === '/api/gate') headers['x-seen'] = JSON.stringify(judge(req, trust)); if (safe(req)) headers['x-forwarded-proto'] = 'https';
     const to = http.request({ host: base.hostname, port: base.port || 80, method: req.method, path: req.url, headers, timeout: 20000 }, (r) => { res.writeHead(r.statusCode, r.headers); r.pipe(res); });
     to.on('timeout', () => to.destroy(new Error('slow'))); to.on('error', () => text(res, 503, 'The city is not open just now. Try again in a moment.')); req.on('error', () => to.destroy()); req.pipe(to);
   }

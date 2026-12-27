@@ -95,8 +95,19 @@ The folder has a `Dockerfile`. Make an app from it, link a PostgreSQL database, 
 | Setting | Value |
 |---|---|
 | Health check path | `/health` |
-| Environment | `TRUST_PROXY=1` (the number of proxies in front of the game: 2 when another one, such as Cloudflare, stands before the first) |
+| Environment | `TRUST_PROXY`, see below |
 | Instances | 1 |
+
+**`TRUST_PROXY`** tells the city where to read a player's address, for the limits on sign-ins and new citizens. The owner sees under Admin, Overview whether it is right and which value to set, read from their own visit. Open it once over mobile data, because at home you may come in another way than everybody else.
+
+| How players reach the game | Value |
+|---|---|
+| Directly, with nothing in front | leave it out |
+| Through one proxy, such as the one of Techomato Cloud | `1` |
+| Through Cloudflare with an open port on your router (a proxied address), then that proxy | `1`. Cloudflare is recognised by its own network addresses |
+| Through a Cloudflare tunnel, and the proxy behind it passes addresses on | `1` |
+| Through a Cloudflare tunnel, and the proxy behind it does not pass them on | `cloudflare`, but only when the tunnel is the only way in. With another way in, visitors could make up an address there |
+| Through another public proxy before yours, not Cloudflare | `2` |
 
 The platform gives `PORT` and `DATABASE_URL`. Tables are made at the first start. Keep it at **one instance**, because the live city is held in that program's memory. For more players, raise `DOORS` instead. Without `DATABASE_URL` the city is written to `/app/data`, so give that folder a volume.
 
