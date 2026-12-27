@@ -2,7 +2,7 @@
 // The city is drawn into a picture of its own first, with the same colours and smooth edges as straight on the screen, and is then laid on the screen with these.
 import * as THREE from 'three';
 const FULL = 'varying vec2 u; void main(){ u = uv; gl_Position = vec4(position.xy, 0., 1.); }', make = (f, uniforms) => new THREE.ShaderMaterial({ vertexShader: FULL, fragmentShader: `varying vec2 u; ${f}`, uniforms, depthTest: false, depthWrite: false, toneMapped: false, blending: THREE.NoBlending }), V = (x = 0, y = 0) => ({ value: new THREE.Vector2(x, y) }), T = () => ({ value: null }), F = (v = 0) => ({ value: v });
-const SHUT = 0.45 / 60, MOST = 0.022; // how long the shutter is open, in seconds, and the longest blur, as a part of the picture
+const SHUT = 0.36 / 60, MOST = 0.022; // how long the shutter is open, in seconds, and the longest blur, as a part of the picture
 
 export class Lens {
   // blur: motion blur, which needs the depth of the picture
@@ -31,7 +31,7 @@ export class Lens {
   paint(draw, cam, sky, dt, me) {
     const r = this.r; if (!this.on) return draw(); this.fit(); r.setRenderTarget(this.main); draw(); const auto = r.autoClear, shadows = r.shadowMap.autoUpdate; r.autoClear = false; r.shadowMap.autoUpdate = false; const S = this.s, X = this.mShow.uniforms, night = sky.night;
     // lamps bleed into the night, hardly into the day
-    this.mBright.uniforms.from.value = 0.72 + 0.2 * (1 - night); this.pass(this.mBright, S[0], this.main); this.pass(this.mDown, S[1], S[0]); this.pass(this.mDown, S[2], S[1]); this.mUp.uniforms.more.value = S[1].texture; this.pass(this.mUp, S[3], S[2]); this.mUp.uniforms.more.value = S[0].texture; this.pass(this.mUp, S[4], S[3]); X.shine.value = 0.16 + 0.95 * night;
+    this.mBright.uniforms.from.value = 0.78 + 0.14 * (1 - night); this.pass(this.mBright, S[0], this.main); this.pass(this.mDown, S[1], S[0]); this.pass(this.mDown, S[2], S[1]); this.mUp.uniforms.more.value = S[1].texture; this.pass(this.mUp, S[3], S[2]); this.mUp.uniforms.more.value = S[0].texture; this.pass(this.mUp, S[4], S[3]); X.shine.value = 0.16 + 0.68 * night;
     // the sun has to be in front of us; the beams grow with the haze of the morning and the evening
     const d = sky.u.sunDir.value, front = this.a.setFromMatrixColumn(cam.matrixWorld, 2).dot(d) * -1, p = this.a.copy(cam.position).addScaledVector(d, 1000).project(cam), side = Math.max(Math.abs(p.x), Math.abs(p.y)); X.rays.value = front > 0 ? (1 - THREE.MathUtils.smoothstep(side, 0.9, 1.7)) * (night > 0.6 ? 0.1 : 0.16 + 0.5 * THREE.MathUtils.clamp(1.1 - d.y * 1.6, 0, 1)) : 0;
     if (X.rays.value > 0.01) { const U = this.mBeam.uniforms; U.sun.value.set(p.x / 2 + 0.5, p.y / 2 + 0.5); U.wide.value = cam.aspect; U.first.value = 1; U.reach.value = 0.105; this.pass(this.mBeam, this.beam[0], this.main); U.first.value = 0; U.reach.value = 0.0125; this.pass(this.mBeam, this.beam[1], this.beam[0]); X.warm.value.copy(sky.u.sunCol.value).convertLinearToSRGB(); }
