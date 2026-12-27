@@ -5,7 +5,7 @@ import { STOPS, LINES, PLACES } from '../../../shared/city.js';
 import { HOTEL, homeGate, homeInfo } from '../../../shared/homes.js';
 import { BUS_FARE, cabFare, DEPTS } from '../../../shared/jobs.js';
 import { state, set, useStore } from '../store.js';
-import { Panel, Icon, Money, face } from './parts.jsx';
+import { Panel, Icon, Money } from './parts.jsx';
 
 const close = () => set({ panel: null, target: null });
 const name = (id) => state.people[id]?.name || `#${id}`;
