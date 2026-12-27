@@ -1,6 +1,6 @@
 // The game in the browser: draws the city, moves you, and shows what the server says about everyone else.
 import * as THREE from 'three';
-import { P, PLACES, LAND, SPAWN, plotInfo, plotsOfBlock, openPlots, plotAt, placeName, landY, standY, toLocal, toWorld, roomAt } from '../../shared/city.js';
+import { P, PLACES, LAND, SPAWN, plotInfo, plotsOfBlock, openPlots, plotAt, placeName, landY, standY, toLocal, toWorld, roomAt, paved } from '../../shared/city.js';
 import { flipCoords } from './ui/Coords.jsx';
 import { bayAt, homeAt, openTo } from '../../shared/parking.js';
 import { CAR_SPEC, CAR_SIZE, CAR_COLORS, ITEM, isTwo } from '../../shared/catalog.js';
@@ -283,13 +283,15 @@ export class Game {
   }
   others(dt, at) {
     if (this.self) { const w = this.walk; const c = this.cam.position; this.self.root.visible = !this.ride && !(this.build) && this.dist > 0.9 && Math.hypot(c.x - w.x, c.y - w.y - 1.5, c.z - w.z) > (state.panel ? 2.4 : 0.8); // a wall can push the camera right behind your head: then it would fill the picture
-      this.self.root.position.set(w.x, w.y, w.z); this.self.root.rotation.y = w.h; const a = this.moveName(), o = this.self; if (a !== o.a && a !== o.once) o.play(a); o.air = w.air && w.off > 0.12; if (this.voice.level !== undefined) o.speak(this.voice.level); this.self.update(dt, w.sp); }
-    const crowd = (p, vis) => { const s = p.k.at(at); if (!s) return; const r = p.o.root, d = Math.hypot(r.position.x - s.x, r.position.z - s.z); p.sp = THREE.MathUtils.damp(p.sp || 0, dt > 0 ? Math.min(8, d / dt) : 0, 9, dt); r.position.set(s.x, this.inside ? s.y + this.inside.y : s.y, s.z); r.rotation.y = s.h; r.visible = vis; const a = p.a, gy = standY(s.x, s.z, s.y + 0.4); p.o.air = !this.inside && s.y > gy + 0.25 && Math.abs(s.y - (p.y0 ?? s.y)) > dt * 1.6; p.y0 = s.y; if (a !== p.o.a) p.o.play(a); if (vis) p.o.watch(this.cam, dt, p.sp); };
+      this.self.root.position.set(w.x, w.y + this.soles(this, w.x, w.z, dt), w.z); this.self.root.rotation.y = w.h; const a = this.moveName(), o = this.self; if (a !== o.a && a !== o.once) o.play(a); o.air = w.air && w.off > 0.12; if (this.voice.level !== undefined) o.speak(this.voice.level); this.self.update(dt, w.sp); }
+    const crowd = (p, vis) => { const s = p.k.at(at); if (!s) return; const r = p.o.root, d = Math.hypot(r.position.x - s.x, r.position.z - s.z); p.sp = THREE.MathUtils.damp(p.sp || 0, dt > 0 ? Math.min(8, d / dt) : 0, 9, dt); r.position.set(s.x, this.inside ? s.y + this.inside.y : s.y + this.soles(p, s.x, s.z, dt), s.z); r.rotation.y = s.h; r.visible = vis; const a = p.a, gy = standY(s.x, s.z, s.y + 0.4); p.o.air = !this.inside && s.y > gy + 0.25 && Math.abs(s.y - (p.y0 ?? s.y)) > dt * 1.6; p.y0 = s.y; if (a !== p.o.a) p.o.play(a); if (vis) p.o.watch(this.cam, dt, p.sp); };
     for (const p of this.people.values()) crowd(p, !p.car);
     this.clerks.update(dt, this.walk); this.army.update(dt, this.drive || this.walk); this.sound.siren(this.traffic.others(dt));
     // on two wheels one is seen: the figures sit on what they ride, lean with it and hold the handlebar
     const c = this.cam.position; if (this.self) { const on = this.riding(this.self, this.ride, state.car?.seat || 0), p = this.self.root.position; this.self.root.visible = on ? Math.hypot(c.x - p.x, c.y - p.y - 1, c.z - p.z) > 1.1 : this.self.root.visible; } for (const p of this.people.values()) if (this.riding(p.o, p.car, p.seat)) { p.o.root.visible = true; p.o.air = false; p.o.watch(this.cam, dt, 0); }
   }
+  // the paving of public places lies a little above the ground: shoes stand on it, not in it
+  soles(o, x, z, dt) { if (this.inside) return 0; const up = paved(x, z); return (o.up = o.up === undefined ? up : o.up + (up - o.up) * Math.min(1, dt * 12)); }
   riding(o, id, seat) { const c = id && this.cars.get(id), s = c && c.o.root.visible && c.o.seatOf?.(seat); if (!s) { if (o.rides) { o.rides = false; o.ride(null); o.root.rotation.set(0, o.root.rotation.y, 0); } return false; } const r = c.o.root; o.rides = true; o.ride(s); o.root.position.copy(r.position); o.root.rotation.set(r.rotation.x, r.rotation.y, r.rotation.z, 'YXZ'); return true; }
   camera(dt) {
     const d = this.drive, r = !d && this.ride, me = d || this.walk, long = this.ride ? CAR_SIZE[state.car?.type]?.[1] || 5 : 0, want = this.ride ? long * 0.75 + this.dist * 0.75 + (d ? this.chase.reach(d, dt) : 0) : this.dist, up = this.ride ? 1.5 : 1.52, home = !this.inside && !this.ride && this.indoors(me), inside = !!this.inside || home || (!this.ride && roomAt(me.x, me.z)); const p = this.pitch + (inside ? 0.16 : 0) + (this.ride ? -0.02 : 0) - (d ? this.chase.tilt(d, dt) : 0); if (r) this.yaw = lerpA(this.yaw, me.h, Math.min(1, 1.5 * dt));

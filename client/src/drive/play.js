@@ -1,6 +1,7 @@
 // Everything on wheels in the running game: your car, the cars around you, what happens when they meet, and what the server has to know about it.
 import { surface, heightAt } from '../../../shared/ground.js';
 import { CAR_SIZE, CAR_SPEC } from '../../../shared/catalog.js';
+import { paved } from '../../../shared/city.js';
 import { slowOf } from '../../../shared/goods.js';
 import { CRASH, OPENS, doorsOf, inWorld, isOpen, loadOf, lookOf, nameOf, partOf as part, placesOf, strength } from '../../../shared/harm.js';
 import { partOf, push } from '../../../shared/physics.js';
@@ -31,7 +32,7 @@ export class Traffic {
     for (const [id, c] of g.cars) { if (id === g.ride || !c.m || c.o.gone) continue; const q = c.m; if (Math.abs(q.x - d.x) > reach + q.L || Math.abs(q.z - d.z) > reach + q.L) continue; q.id = id; q.free = !q.driven; q.quiet = (this.met.get(id) || 0) > g.t + 0.3; near.push(q); }
     d.step(dt, gas, turn, hand, near, g.homes, (kind, dv, k, o, out) => this.hit(kind, dv, k, o, out));
     if (d.bump > 1.4) { g.sound.bump(d.bump); this.shake = Math.min(1, this.shake + d.bump * 0.07); } if (g.t - this.send > 0.1) this.flush(); if (d.wet > 1.4 && g.t - (this.wetAt || -9) > 3) { this.wetAt = g.t; g.net?.send({ t: 'wet' }); }
-    const c = g.cars.get(g.ride); if (c) { c.o.root.position.set(d.x, d.y, d.z); c.o.root.rotation.y = d.h; c.o.update(dt, d.v, d.steer / 0.45, c.siren, g.t, d); }
+    const c = g.cars.get(g.ride); if (c) { this.up = (this.up ?? 0) + (paved(d.x, d.z) - (this.up ?? 0)) * (1 - Math.exp(-12 * dt)); c.o.root.position.set(d.x, d.y + this.up, d.z); c.o.root.rotation.y = d.h; c.o.update(dt, d.v, d.steer / 0.45, c.siren, g.t, d); }
     if (d.power === 0 || !d.t.voice) g.sound.engine(null); else g.sound.engine(d.v, d.gas > 0.1, d.rpm, d.t.voice); g.sound.skid?.(d.skid); this.marks('me', d, d.wheels.map((w) => [w.x, w.g, w.z, w.slip * Math.min(1, d.speed / 6)]), d.t); this.back = d.v < -1 ? this.back + dt : 0;
   }
   hit(kind, dv, k, o, out) {
@@ -48,7 +49,7 @@ export class Traffic {
     const g = this.g, now = g.net ? g.net.now() : Date.now(), eye = g.cam.position; let siren = 0; this.list.length = 0;
     for (const [id, c] of g.cars) {
       const m = c.m; if (!m) continue; m.step(now, dt); if (Math.hypot(m.x - eye.x, m.z - eye.z) < 70) this.smoke(c, id === g.ride && g.drive ? g.drive : m, dt); const mine = id === g.ride && g.drive; if (mine) { if (c.siren) siren = 1; this.list.push(g.drive); continue; } const r = c.o.root, far = Math.hypot(m.x - eye.x, m.z - eye.z); r.visible = far < 260; if (c.siren) siren = Math.max(siren, 1 - far / 160); if (!r.visible) continue; if (far < 130) this.list.push(m);
-      const s = Math.sin(m.h) * m.L * 0.32, k = Math.cos(m.h) * m.L * 0.32, hy = (c.y ?? m.y ?? 0) + 0.3, near = Math.abs(hy - 0.3 - (m.y ?? 0)) > 1.5 ? (m.y ?? 0) + 0.3 : hy, high = !m.driven && m.y > heightAt(m.x, m.z, near) + 0.4, a = high ? m.y : heightAt(m.x + s, m.z + k, near), b = high ? m.y : heightAt(m.x - s, m.z - k, near), f = 1 - Math.exp(-14 * dt); c.y = c.y === undefined ? (a + b) / 2 : c.y + ((a + b) / 2 - c.y) * f; c.tip = (c.tip || 0) + ((a - b) / (m.L * 0.64) - (c.tip || 0)) * f; r.position.set(m.x, c.y, m.z); r.rotation.y = m.h; c.o.update(dt, m.driven ? m.v : m.vx * Math.sin(m.h) + m.vz * Math.cos(m.h), m.st, c.siren, g.t, null, m.w, c.tip);
+      const s = Math.sin(m.h) * m.L * 0.32, k = Math.cos(m.h) * m.L * 0.32, hy = (c.y ?? m.y ?? 0) + 0.3, near = Math.abs(hy - 0.3 - (m.y ?? 0)) > 1.5 ? (m.y ?? 0) + 0.3 : hy, high = !m.driven && m.y > heightAt(m.x, m.z, near) + 0.4, a = high ? m.y : heightAt(m.x + s, m.z + k, near), b = high ? m.y : heightAt(m.x - s, m.z - k, near), f = 1 - Math.exp(-14 * dt); c.y = c.y === undefined ? (a + b) / 2 : c.y + ((a + b) / 2 - c.y) * f; c.tip = (c.tip || 0) + ((a - b) / (m.L * 0.64) - (c.tip || 0)) * f; if (far < 60) { const up = Math.max(paved(m.x + s, m.z + k), paved(m.x - s, m.z - k)); c.up = c.up === undefined ? up : c.up + (up - c.up) * f; } r.position.set(m.x, c.y + (c.up || 0), m.z); r.rotation.y = m.h; c.o.update(dt, m.driven ? m.v : m.vx * Math.sin(m.h) + m.vz * Math.cos(m.h), m.st, c.siren, g.t, null, m.w, c.tip);
       if (far < 90) { const bad = c.slides || (!m.driven && Math.hypot(m.vx, m.vz) > 1.5); if (bad || c.marked) { const sn = Math.sin(m.h), cs = Math.cos(m.h), t = m.t || m; this.marks(id, m, c.o.wheels.map((w) => [m.x + sn * w.position.z + cs * w.position.x, c.y, m.z + cs * w.position.z - sn * w.position.x, bad ? 0.7 : 0]), t); c.marked = bad; } }
     }
     const me = g.drive || g.walk; this.loose.look(me.x, me.z, Math.min(2, g.q.radius)); this.loose.step(dt, me, this.list, g.ride ? null : g.walk, (c, m, into, o) => { if (c === g.drive) { c.vx *= 1 - Math.min(0.2, m / c.m); c.vz *= 1 - Math.min(0.2, m / c.m); if (into > 2) { g.sound.knock?.(into); this.shake = Math.min(1, this.shake + 0.05); } } if (into > 6 && o.kind !== 'cone') this.fx.puff(o.x, o.y + 0.4, o.z, 0, 0, 0.7, [0.6, 0.58, 0.55], 0.25, 0.7); });
