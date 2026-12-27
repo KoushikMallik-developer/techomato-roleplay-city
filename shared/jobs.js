@@ -26,7 +26,7 @@ export const TASKS = {
   light: { dept: 'roads', title: 'Broken traffic light', pay: 170, steps: [{ act: 'Repair the signal', hold: 5, r: 4, near: 40 }] },
   pothole: { dept: 'roads', title: 'Pothole', pay: 140, steps: [{ act: 'Fill the pothole', hold: 5, r: 3.5, near: 40 }] },
   debris: { dept: 'roads', title: 'Load on the road', pay: 130, steps: [{ act: 'Clear the road', hold: 4, r: 3.5, near: 40 }] },
-  breakdown: { dept: 'roads', title: 'Car broken down', pay: 170, steps: [{ act: 'Repair the car', hold: 5, r: 4.5, near: 45 }] },
+  breakdown: { dept: 'roads', title: 'Car broken down', pay: 220, steps: [{ act: 'Repair the car', hold: 5, r: 4.5, near: 45 }] },
   powercut: { dept: 'utility', title: 'Power cut', pay: 190, steps: [{ act: 'Repair the cable box', hold: 6, r: 3.4, near: 45 }] },
   leak: { dept: 'utility', title: 'Burst pipe', pay: 165, steps: [{ act: 'Close the pipe', hold: 5, r: 3.4, near: 45 }] },
   meter: { dept: 'utility', title: 'Meter reading', pay: 85, steps: [{ act: 'Read the meter', hold: 2, r: 6 }] },

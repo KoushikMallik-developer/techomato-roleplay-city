@@ -3,6 +3,7 @@ import { startApp } from '../server/app.js';
 import { plotInfo, SPAWN, standY, groundAt } from '../shared/city.js';
 import { DEFAULTS } from '../shared/safety.js';
 DEFAULTS.lots = 0; // no auctions unless a test wants them
+DEFAULTS.gifts = 0; // and money passes freely, unless a test is about just that
 
 export const URL_ = process.env.TEST_DATABASE_URL;
 export async function city(o = {}) {

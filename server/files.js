@@ -11,6 +11,8 @@ export const HEADERS = { 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy':
 const look = (f) => { try { return fs.statSync(f, { throwIfNoEntry: false }); } catch { return undefined; } };
 export function file(req, res, url) {
   if (req.method !== 'GET' && req.method !== 'HEAD') { res.writeHead(405, HEADERS); return res.end(); }
+  // iPhones with iOS 15 and Safari before 16 know no finer word for the compact car models than this one
+  const old = /Version\/(1[0-5]|\d)(\.\d+)* .*Safari\//.test(String(req.headers['user-agent'] || '').slice(0, 400)), more = old ? { 'Content-Security-Policy': POLICY.replace("'wasm-unsafe-eval'", "'unsafe-eval'") } : {};
   let rel; try { rel = decodeURIComponent(url); } catch { res.writeHead(400, HEADERS); return res.end(); }
   if (rel.length > 300 || /[\0-\x1f]/.test(rel)) { res.writeHead(404, HEADERS); return res.end('Not found'); } // nothing here has such a name
   const dir = rel.startsWith('/assets/') ? path.join(ROOT, 'public') : path.join(ROOT, 'dist');
@@ -20,8 +22,8 @@ export function file(req, res, url) {
   if (!st?.isFile()) { if (path.extname(rel)) { res.writeHead(404, HEADERS); return res.end('Not found'); } f = path.join(ROOT, 'dist', 'index.html'); st = look(f); if (!st) { res.writeHead(503, HEADERS); return res.end('The game is not built yet: run npm run build'); } }
   const tag = `"${st.size.toString(36)}-${st.mtimeMs.toString(36)}"`;
   const cache = f.endsWith('.html') ? 'no-cache' : rel.startsWith('/js/') ? 'public, max-age=31536000, immutable' : 'public, max-age=3600';
-  if (req.headers['if-none-match'] === tag) { res.writeHead(304, { ...HEADERS, ETag: tag, 'Cache-Control': cache }); return res.end(); }
-  res.writeHead(200, { ...HEADERS, 'Content-Type': TYPES[path.extname(f)] || 'application/octet-stream', 'Content-Length': st.size, ETag: tag, 'Cache-Control': cache });
+  if (req.headers['if-none-match'] === tag) { res.writeHead(304, { ...HEADERS, ...more, ETag: tag, 'Cache-Control': cache }); return res.end(); }
+  res.writeHead(200, { ...HEADERS, ...more, 'Content-Type': TYPES[path.extname(f)] || 'application/octet-stream', 'Content-Length': st.size, ETag: tag, 'Cache-Control': cache });
   if (req.method === 'HEAD') return res.end();
   fs.createReadStream(f).on('error', () => res.destroy()).pipe(res);
 }

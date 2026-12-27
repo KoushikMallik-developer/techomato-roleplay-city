@@ -1,0 +1,20 @@
+// Positions as people read them: what is copied fits when it is put back in, and only staff with the right rank gets anywhere with it.
+import { test, after } from 'node:test'; import assert from 'node:assert/strict'; import { readFileSync } from 'node:fs';
+import { city, enter, put, until } from './helpers.js'; import { asText, bearing, compass, fromBearing, readText, shown } from '../shared/coords.js'; import { PLACES } from '../shared/city.js'; import { heightAt } from '../shared/ground.js'; import { nearestPark } from '../shared/parking.js';
+const c = await city(); after(() => c.app.close()); const g = c.game, G = (k) => g.players.get(k.id), act = async (k, m) => { try { await g.act(G(k), m); return null; } catch (e) { return e.message; } };
+test('there and back: the same place and the same direction', () => {
+  for (const q of [{ x: 0, y: 0, z: 0, h: 0 }, { x: 812.44, y: 14.6, z: 305.21, h: Math.PI / 2 }, { x: -1.05, y: -2, z: -900, h: -3 }, { x: 5, y: 1, z: 5, h: 40 }]) { const b = readText(asText(q)); assert.ok(Math.abs(b.x - q.x) < 0.06 && Math.abs(b.z - q.z) < 0.06 && Math.abs(b.y - q.y) < 0.06); assert.ok(Math.cos(b.h - q.h) > 0.9998); assert.equal(asText(b), asText(q)); }
+  assert.equal(asText({ x: 812.4, y: 14.6, z: 305.2, h: Math.PI / 2 }), '812.4, -305.2, 14.6, 90'); assert.equal(bearing(0), 180); assert.equal(bearing(Math.PI), 0); assert.equal(compass(bearing(Math.PI)), 'N'); assert.equal(compass(359), 'N'); assert.equal(compass(45), 'NE'); assert.equal(bearing(fromBearing(270)), 270); assert.equal(shown({ x: -0.01, z: 0.01 }).x, 0);
+  for (const x of ['', '5', 'a, b', '1,2,3,4,5', '1e9, 4', '999999, 1', 'NaN, 2', null, 7, {}, '1 '.repeat(60), '5; DROP TABLE cars']) assert.equal(readText(x), null); assert.deepEqual(readText('3 4'), { x: 3, z: -4 });
+});
+test('going to a position: an admin, on the ground, inside the city, not into walls or rooms, and written down', async () => {
+  const o = await enter(c, 'own', 'Own Er'), a = await enter(c, 'adm', 'Adm In'), n = await enter(c, 'nor', 'Nor Mal'); await c.db.q("UPDATE citizens SET role = 'senior' WHERE id = $1", [a.id]); const q = nearestPark({ x: 0, z: 0 }).bays[1], at = asText({ x: q.x, z: q.z, h: 0 });
+  assert.match(await act(n, { t: 'admJump', at }), /city staff/); const was = { x: G(n).x, z: G(n).z }; assert.equal(G(n).x, was.x); assert.equal(await act(a, { t: 'admJump', at }), null); const p = G(a); assert.ok(Math.hypot(p.x - q.x, p.z - q.z) < 0.1); assert.ok(Math.abs(p.y - heightAt(q.x, q.z)) < 0.05); assert.equal(bearing(p.h), 180);
+  for (const x of ['90000, 0', '0, 90000, 3, 1', '0, -6144', 'here', undefined, 5, ['1,2']]) assert.ok(await act(a, { t: 'admJump', at: x }), String(x)); assert.ok(Math.hypot(p.x - q.x, p.z - q.z) < 0.1, 'nothing moved');
+  // out of a room of another dimension it goes to the city, in the city's own dimension
+  put(c, a, PLACES.hotel.desk.x, PLACES.hotel.desk.z); const e = await act(a, { t: 'room' }); if (e === null && G(a).dim) { assert.equal(await act(a, { t: 'admJump', at }), null); assert.equal(G(a).dim, 0); }
+  // walls: somewhere in the middle of the city hundreds of spots are inside a building. None of them lets anyone in
+  const { blockPlan, P } = await import('../shared/city.js'); let hit = 0; for (const s of blockPlan(1, 1).solid.filter((s) => s.y0 < 1 && s.y1 > 3).slice(0, 12)) { const r = await act(a, { t: 'admJump', at: asText({ x: (s.x0 + s.x1) / 2, y: 0, z: (s.z0 + s.z1) / 2, h: 0 }) }); if (r && /wall/.test(r)) hit++; } assert.ok(hit > 0, `${P} walls keep people out`);
+  const l = await c.db.q("SELECT note FROM modlog WHERE action = 'jump' AND by_id = $1", [a.id]); assert.ok(l.length >= 1); assert.ok(readText(l[0].note)); await c.db.q("UPDATE citizens SET role = 'citizen' WHERE id = $1", [a.id]); assert.match(await act(a, { t: 'admJump', at }), /city staff/, 'a rank that was taken away counts at once'); assert.ok(o);
+});
+test('only one place turns the numbers around', () => { for (const f of ['client/src/ui/Coords.jsx', 'client/src/ui/Map.jsx', 'server/systems/admin.js']) assert.ok(!/180 - /.test(readFileSync(new URL(`../${f}`, import.meta.url), 'utf8')), f); });

@@ -68,4 +68,9 @@ test('a window that breaks closes with a word, and the game goes on', { timeout:
   await g.setConf; const p = g.players.get(1); p.downLeft = 0.01; await until(() => !S.me.downed, 'the hospital', 8000); const logged = [], log = g.log; g.log = (...a) => logged.push(a.join(' ')); set({ panel: 'wallet', ledger: [{ get reason() { throw new Error('made up fault'); } }] }); await wait(120); assert.equal(S.panel, null); assert.ok(S.toasts.some((t) => /had a problem/.test(t.text))); assert.ok(errors.splice(0).some((e) => /made up fault/.test(e))); assert.ok(doc.querySelector('.hud')); await until(() => logged.some((l) => /made up fault/.test(l)), 'told the city'); g.log = log; set({ ledger: [] }); await show('wallet'); set({ panel: null });
   game.on({ t: 'chat', get id() { throw new Error('made up message'); } }); const t = game.t; await wait(150); assert.ok(game.t > t, 'the picture goes on'); assert.ok(errors.splice(0).every((e) => /made up/.test(e)));
 });
+test('round the city again and again: what was left behind is given back', { timeout: 60000 }, async () => {
+  const p = g.players.get(1), spots = [['gov', 'door'], ['medical', 'door'], ['police', 'door'], ['fire', 'door'], ['school', 'door'], ['roads', 'duty'], ['utility', 'duty'], ['transport', 'duty']].map(([k, d]) => PLACES[k][d] || PLACES[k].duty), info = () => { const o = { ...game.renderer.info.memory, things: 0 }; game.scene.traverse(() => o.things++); return o; }, l = []; g.leaveRoom(p);
+  for (let round = 0; round < 4; round++) { for (const s of spots) { g.place(p, s.x, s.z); await wait(260); } g.place(p, 0, 30); await wait(900); l.push(info()); } clean('round the city'); if (process.env.SAY) say(JSON.stringify(l));
+  for (const k of ['geometries', 'textures', 'things']) assert.ok(l[3][k] <= l[1][k] * 1.04 + 12, `${k}: ${l.map((x) => x[k])}`);
+});
 test.after(async () => { console.error = say; game?.stop?.(); await c.app.close(); setTimeout(() => process.exit(), 300).unref(); });

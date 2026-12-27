@@ -29,9 +29,9 @@ const methods = {
   rentOf(p) { return Math.round((RENT * this.policy.rent * (p?.diplomas?.has('trade') ? 0.9 : 1)) / 100); },
   // goods that arrive go on the shelf
   async stockUp(shop) { await this.db.tx(async (t) => { const l = await t.q('DELETE FROM freight WHERE shop = $1 RETURNING item, qty', [shop]); for (const f of l) await t.q('INSERT INTO shopstock (shop, item, qty, price) VALUES ($1, $2, $3, $4) ON CONFLICT (shop, item) DO UPDATE SET qty = shopstock.qty + $3', [shop, f.item, f.qty, GOODS[f.item].price]); }); const s = this.shops[shop], o = s.owner && this.players.get(s.owner); if (o) this.toast(o, `Goods arrived at ${s.name}`, 'good'); },
-  async sale(t, shop, item, n, id) { // takes n off the shelf, puts the money in the till, and the tax aside
+  async sale(t, shop, item, n, id, seen = null) { // takes n off the shelf, puts the money in the till, and the tax aside
     await t.q('SELECT id FROM shops WHERE id = $1 FOR UPDATE', [shop]); // every deal locks the shop first, then the citizen, then the city
-    const [g] = await t.q('UPDATE shopstock SET qty = qty - $3 WHERE shop = $1 AND item = $2 AND qty >= $3 RETURNING price', [shop, item, n]); need(g, 'That is sold out'); const cost = g.price * n, tax = Math.round((cost * this.policy.sales) / 100);
+    const [g] = await t.q('UPDATE shopstock SET qty = qty - $3 WHERE shop = $1 AND item = $2 AND qty >= $3 RETURNING price', [shop, item, n]); need(g, 'That is sold out'); seen?.(g.price); const cost = g.price * n, tax = Math.round((cost * this.policy.sales) / 100);
     const money = id ? await bank.change(t, id, -cost, `${this.shops[shop].name}: ${GOODS[item].name}${n > 1 ? ` x${n}` : ''}`) : 0; await t.q('UPDATE shops SET till = till + $2 WHERE id = $1', [shop, cost - tax]); if (tax) await bank.treasury(t, tax, 'sales'); return { money, cost };
   },
   async endRent(id, why) {
@@ -77,9 +77,9 @@ export default {
   actions: {
     async shop(p, m) { atShop(p, m.id); await this.showShop(p, m.id); },
     async buy(p, m) {
-      atShop(p, m.id); need(isGood(m.item) && whole(m.n, 1, 20), 'Choose what to buy'); const s = this.shops[m.id], G = GOODS[m.item]; this.roomFor(p, m.n); let r;
-      if (!s.owner) { need((COOP_LIST[s.id] || goodsOf(s.kind)).includes(m.item), 'This shop does not sell that'); const each = this.cityPrice(m.item); r = await this.db.tx(async (t) => { const money = await bank.change(t, p.id, -each * m.n, `${G.name}${m.n > 1 ? ` x${m.n}` : ''}`); await bank.treasury(t, each * m.n, 'sales'); await give(t, p.id, m.item, m.n); return { money, cost: each * m.n }; }); }
-      else r = await this.db.tx(async (t) => { const x = await this.sale(t, s.id, m.item, m.n, p.id); await give(t, p.id, m.item, m.n); return x; });
+      atShop(p, m.id); need(isGood(m.item) && whole(m.n, 1, 20), 'Choose what to buy'); const seen = (each) => { if (m.price !== undefined && each > m.price) this.later(p, () => this.showShop(p, m.id), 'shop'); need(m.price === undefined || each <= m.price, `The price has just changed to ${each}. Look again.`); }; const s = this.shops[m.id], G = GOODS[m.item]; this.roomFor(p, m.n); let r;
+      if (!s.owner) { need((COOP_LIST[s.id] || goodsOf(s.kind)).includes(m.item), 'This shop does not sell that'); const each = this.cityPrice(m.item); seen(each); r = await this.db.tx(async (t) => { const money = await bank.change(t, p.id, -each * m.n, `${G.name}${m.n > 1 ? ` x${m.n}` : ''}`); await bank.treasury(t, each * m.n, 'sales'); await give(t, p.id, m.item, m.n); return { money, cost: each * m.n }; }); }
+      else r = await this.db.tx(async (t) => { const x = await this.sale(t, s.id, m.item, m.n, p.id, seen); await give(t, p.id, m.item, m.n); return x; });
       p.money = r.money; this.me(p); await this.reloadBag(p); this.toast(p, `${G.name}${m.n > 1 ? ` x${m.n}` : ''} for ${r.cost}`, 'good'); await this.showShop(p, s.id);
     },
     async rent(p, m) {

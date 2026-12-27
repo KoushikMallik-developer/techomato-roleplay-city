@@ -19,7 +19,7 @@ const methods = {
   async loadMates(d) { d.mates = await this.db.q('SELECT k.citizen_id AS id, k.build, c.name FROM homekeys k JOIN citizens c ON c.id = k.citizen_id WHERE k.plot = $1 ORDER BY c.id', [d.idx]); d.shape = undefined; return d; },
   // a closed front door is closed on the server too: nobody steps through a wall of a locked home
   mayPass(p, m) {
-    if (p.car) return true; const idx = plotAt(m.x, m.z); if (idx < 0) return true; const d = this.plots.get(idx); if (!d || typeof d.then === 'function' || !d.locked || !d.pieces?.length || this.mayEnter(p, d)) return true;
+    const idx = plotAt(m.x, m.z); if (idx < 0) return true; const d = this.plots.get(idx); if (!d || typeof d.then === 'function' || !d.locked || !d.pieces?.length || this.mayEnter(p, d)) return true;
     if (d.wallsOf !== d.pieces) { d.wallsOf = d.pieces; d.walls = homeShape(d.pieces, true).solid.filter((s) => s.y1 - s.y0 > 2.5); } const q = plotInfo(idx), [ax, az] = toLocal(q, p.x, p.z), [bx, bz] = toLocal(q, m.x, m.z), y = Math.max(0, (Number.isFinite(m.y) ? m.y : p.y) - q.y + 0.48);
     for (const w of d.walls) { if (y < w.y0 || y > w.y1) continue; const along = w.x1 - w.x0 > w.z1 - w.z0, c = along ? (w.z0 + w.z1) / 2 : (w.x0 + w.x1) / 2, a = along ? az : ax, b = along ? bz : bx; if (a >= c === b >= c || Math.max(w.x1 - w.x0, w.z1 - w.z0) < 1.5) continue; const f = (c - a) / (b - a), u = along ? ax + (bx - ax) * f : az + (bz - az) * f, m0 = along ? (w.x0 + w.x1) / 2 : (w.z0 + w.z1) / 2; if (Math.abs(u - m0) < 0.7) return false; }
     return true;

@@ -69,13 +69,19 @@ export const feeUpTo = (db, id, amount, reason, kind = 'fines') => db.tx(async (
   const money = await change(t, id, -a, reason); await treasury(t, a, kind);
   return { money, paid: a };
 });
-export const send = (db, from, to, amount) => db.tx(async (t) => {
+// The money everybody starts with is there to live on. A newcomer passes on only what they have on top of it, so nobody grows rich on citizens made for the purpose
+export async function mayGive(t, id, amount, jobs) {
+  if (!jobs) return; const [c] = await t.q("SELECT (SELECT coalesce(sum(done), 0)::int FROM service WHERE citizen_id = $1) AS done, money + savings - loan AS has, created < now() - interval '1 day' AS old FROM citizens WHERE id = $1", [id]);
+  if ((c.done < jobs || !c.old) && Number(c.has) - amount < START_MONEY) throw new Refused(`On your first day in the city, and until you have finished ${jobs} jobs, you can only give away what you earned on top of the money you started with`);
+}
+export const send = (db, from, to, amount, jobs = 0) => db.tx(async (t) => {
   if (whole(amount) < 1) throw new Refused('Send at least 1');
   if (from === to) throw new Refused('That is you');
   // lock both rows in number order so two payments crossing each other cannot block
   const rows = await t.q('SELECT id, name FROM citizens WHERE id = ANY($1::int[]) ORDER BY id FOR UPDATE', [[from, to]]);
   const b = rows.find((r) => r.id === to), a = rows.find((r) => r.id === from);
   if (!b) throw new Refused('There is no citizen with that number');
+  await mayGive(t, from, amount, jobs);
   const fromMoney = await change(t, from, -amount, `Paid to ${b.name} (#${to})`);
   const toMoney = await change(t, to, amount, `Received from ${a.name} (#${from})`);
   return { fromMoney, toMoney, toName: b.name };

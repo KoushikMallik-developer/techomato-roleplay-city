@@ -46,6 +46,11 @@ export function footing(g, x, z, lim) {
   for (const f of d.steps.floors) if (on(f.b)) up(f.y + base); for (const r of d.steps.ramps) if (on(r.b)) up(Math.min(rampY(r, u, v) + 0.5, r.y + PLOT.levelH) + base); for (const s of d.steps.solid) if (on([s.x0, s.z0, s.x1, s.z1])) up(s.y1 + base);
   return y;
 }
+// is there something solid where somebody would stand? Also the walls of homes
+export function walled(g, x, z, y) {
+  if (between(g, { x, z, y }, { x, z, y }, 0.2, KNEE, TALL, true).length) return true; const idx = plotAt(x, z), d = idx >= 0 && g.plots.get(idx); if (!d?.pieces?.length) return false; if (d.stepsOf !== d.pieces) { d.stepsOf = d.pieces; d.steps = homeShape(d.pieces); }
+  const [u, v] = toLocal(plotInfo(idx), x, z); return d.steps.solid.some((s) => u > s.x0 - 0.2 && u < s.x1 + 0.2 && v > s.z0 - 0.2 && v < s.z1 + 0.2 && s.y1 + LAND > y + KNEE && s.y0 + LAND < y + TALL);
+}
 // how high somebody on foot can be. Jumps and falls are fine, staying in the air is not. Whoever says something else stands on the ground
 export function heightFor(g, p, m, now) {
   const want = Number.isFinite(m.y) ? Math.max(groundAt(m.x, m.z) - 0.6, Math.min(2000, m.y)) : p.y; let base = p.base ?? p.y;

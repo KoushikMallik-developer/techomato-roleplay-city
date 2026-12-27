@@ -27,10 +27,10 @@ test('whoever is in the lift, in a flat or in a hotel room wakes up outside its 
     await rb.ask({ t: 'lift', wing: 0, floor: 3 }, dimIs(hallDim(0, 3))); await ra.ask({ t: 'lift', wing: 0, floor: 3 }, dimIs(hallDim(0, 3))); put(c, ra, H.x + H.spots.doors[0].x, H.z + H.spots.doors[0].z); await ra.ask({ t: 'flatIn', door: 0 }, dimIs(flatDim(A))); [a, b] = [ra, rb]; n.cookie = rn.cookie; put(c, rn, PLACES.hotel.desk.x, PLACES.hotel.desk.z); await rn.ask({ t: 'hotelIn' }, (m) => m.t === 'dim' && m.dim > 0);
   }
 });
-test('a car that is out on the street at a restart is in the garage, once, in the shape it was in', async () => {
+test('a car that is out on the street at a restart is in the garage, once, and whole again', async () => {
   a = await back(a); if (G(a.id).dim) c.game.leaveRoom(G(a.id)); await rich(a.id, 9000); put(c, a, PLACES.dealer.duty.x, PLACES.dealer.duty.z); await a.ask({ t: 'buyCar', type: 'hatch', color: 1 }, (m) => m.t === 'me' && m.cars.length === 1); const id = a.me.cars[0].id;
   for (const [n, stop] of [[1, () => c.app.close()], [2, async () => { await c.game.saveAll(); await crash(); }]]) {
-    const v = [...c.game.cars.values()].find((q) => q.garage === id); v.x = 30; v.z = 300; v.cond = 44; await stop(); await open(); a = await back(a); assert.equal([...c.game.cars.values()].filter((q) => q.garage === id).length, 0); const s = a.me.cars[0]; assert.deepEqual([s.out, s.cond], [false, 44]); put(c, a, PARKINGS[0].bays[n].x, PARKINGS[0].bays[n].z); a.send({ t: 'carOut', id }); await until(() => [...c.game.cars.values()].some((q) => q.garage === id));
+    const v = [...c.game.cars.values()].find((q) => q.garage === id); v.x = 30; v.z = 300; v.cond = 44; await stop(); await open(); a = await back(a); assert.equal([...c.game.cars.values()].filter((q) => q.garage === id).length, 0); const s = a.me.cars[0]; assert.deepEqual([s.out, s.cond], [false, 100]); put(c, a, PARKINGS[0].bays[n].x, PARKINGS[0].bays[n].z); a.send({ t: 'carOut', id }); await until(() => [...c.game.cars.values()].some((q) => q.garage === id));
   }
 });
 test('an update that breaks halfway leaves the old city as it was, and the next one goes through', async () => {

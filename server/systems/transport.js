@@ -12,11 +12,14 @@ const methods = {
   async endCab(c, driver, rider, m, done) {
     if (c.over) return; c.over = true; const fare = done ? c.fare : Math.min(c.fare, Math.max(10, cabFare(m)));
     const r = await bank.feeUpTo(this.db, rider.id, fare, `Taxi to ${c.to}`, 'transport'); rider.money = r.money; this.me(rider); this.toast(rider, `Taxi: ${r.paid}. ${driver.name} says goodbye.`);
-    if (driver.task === c.id) await this.finish(driver, c, Math.round(r.paid * 0.9)); else this.endCall(c, 'done');
+    // the city pays for driving: the whole of it for a real ride, a part for a short one, and less when it is the same guest again and again
+    const way = Math.min(1, (done ? c.far : m) / 150), pair = `${driver.id} ${rider.id}`, now = Date.now(), l = (this.rides.get(pair) || []).filter((t) => now - t < 3600000); l.push(now); this.rides.set(pair, l); if (this.rides.size > 3000) for (const [k, t] of this.rides) if (now - t.at(-1) > 3600000) this.rides.delete(k);
+    if (driver.task === c.id) await this.finish(driver, c, Math.round(r.paid * 0.9), way * (l.length > 3 ? 0.4 : 1)); else this.endCall(c, 'done');
   },
 };
 export default {
   methods,
+  start(g) { g.rides = new Map(); },
   makeCall(g, dept, post) {
     if (dept !== 'transport') return null;
     if (post === 'bus') { const open = [...g.calls.values()].filter((c) => c.kind === 'busline'); if (open.filter((c) => !c.taken).length > 1) return null; const line = open.length ? open.at(-1).line % LINES.length : Math.floor(Math.random() * LINES.length), L = LINES[line], from = Math.floor(Math.random() * L.length), legs = Array.from({ length: ROUND }, (_, k) => { const s = L[(from + k) % L.length]; return { x: s.x, y: s.y, z: s.z, name: s.name, stop: s.id }; }); return g.addCall('busline', { ...legs[0], place: legs[0].name, legs, leg: 0, line: line + 1, on: 0, fares: 0, note: `Line ${line + 1}: ${ROUND} stops, from ${legs[0].name} to ${legs.at(-1).name}` }); }
@@ -44,7 +47,7 @@ export default {
       if (c.step === 0 && !q.car) { c.x = q.x; c.z = q.z; }
       if (!d) { if (now - c.at > 180000) { g.endCall(c, 'No driver came'); g.toast(q, 'No taxi driver is free. The driverless taxi on the map takes you at once.', 'bad'); } continue; }
       const v = g.cars.get(d.car), inside = v && v.type === 'taxi' && d.seat === 0 && q.car === v.id;
-      if (c.step === 0) { if (inside) { c.step = 1; c.from = { x: v.x, z: v.z }; c.hidden = true; g.pushCall(c); g.me(d); g.toast(d, `${q.name} wants to go to ${c.to}`, 'good'); } else if (d.car && dist(d, q) < 14 && !c.told) { c.told = 1; g.toast(q, `Your taxi is here. ${d.name} is driving. Press F to get in.`, 'good'); } continue; }
+      if (c.step === 0) { if (inside) { c.step = 1; c.from = { x: v.x, z: v.z }; c.far = dist(v, c.goal); c.hidden = true; g.pushCall(c); g.me(d); g.toast(d, `${q.name} wants to go to ${c.to}`, 'good'); } else if (d.car && dist(d, q) < 14 && !c.told) { c.told = 1; g.toast(q, `Your taxi is here. ${d.name} is driving. Press F to get in.`, 'good'); } continue; }
       if (!inside) { const m = dist(c.from, q); g.later(d, () => g.endCab(c, d, q, m, dist(q, c.goal) < 30), 'taxi'); continue; }
       if (dist(v, c.goal) < 22 && Math.abs(v.v) < 1.5) g.later(d, async () => { if (c.over) return; await g.endCab(c, d, q, 0, true); if (q.car === v.id) g.getOut(q); }, 'taxi');
     }

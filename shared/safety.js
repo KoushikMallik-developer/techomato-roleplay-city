@@ -26,6 +26,7 @@ export const DEFAULTS = {
   weakSecs: 60, // slow and with little health after being brought back
   medikitPrice: 120, // at the hospital reception, the only place that has them
   carFee: 20, // to take a car out at a car park. Free at home and in the first days
+  gifts: 10, // finished jobs, and a day in the city, before somebody may pass on the money they started with. Until then they give away only what they have on top of it. 0 switches this off
   carsOut: 2, // how many cars of one citizen may be out at once
   staffDay: 50000, // what an admin may give and take in 24 hours, all together, in money
   tellOwner: 20000, // the owner hears about it each time a staff member passes this in 24 hours
