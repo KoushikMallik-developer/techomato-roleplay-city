@@ -6,6 +6,7 @@ export const APPS = {
   calls: { name: 'Calls', icon: 'briefcase', tone: '#c8381f' },
   team: { name: 'Colleagues', icon: 'map', tone: '#2f6f8f' },
   radio: { name: 'Team chat', icon: 'chat', tone: '#2f7d4f' },
+  border: { name: 'Border', icon: 'shield', tone: '#5f6b3c', orgs: ['army'], sub: 'Which stretch needs a patrol, who is at the gate, what happened' },
   people: { name: 'Citizens', icon: 'users', tone: '#1f4fa8', orgs: ['police'], sub: 'Papers, record and homes of a citizen' },
   cars: { name: 'Vehicles', icon: 'car', tone: '#7a2430', orgs: ['police'], sub: 'Who a number plate belongs to' },
   wanted: { name: 'Wanted', icon: 'alert', tone: '#a3271f', orgs: ['police'], sub: 'Citizens the police are looking for' },
