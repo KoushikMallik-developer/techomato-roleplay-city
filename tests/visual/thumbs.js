@@ -1,6 +1,6 @@
 // Draws the small pictures used in the menus: build pieces, ready homes, cars. Clothes and citizens: wardrobe.js
 import { THREE, fs, renderer, hdr, sharp } from './headless.js';
-import { Materials } from '../../client/src/engine/materials.js'; import { Leaves as Trees } from '../../client/src/engine/leaves.js'; import { Cars, Car } from '../../client/src/engine/cars.js'; import { HomeView, Furniture, pieceObject } from '../../client/src/engine/homes.js';
+import { Materials } from '../../client/src/engine/materials.js'; import { Leaves as Trees } from '../../client/src/engine/leaves.js'; import { Cars } from '../../client/src/engine/cars.js'; import { HomeView, Furniture, pieceObject } from '../../client/src/engine/homes.js';
 import { ITEMS, CARS, CAR_COLORS } from '../../shared/catalog.js'; import { BUILD } from '../../client/src/vehicles/models.js'; import { BLUEPRINTS } from '../../shared/blueprints.js';
 const ROOT = new URL('../../public', import.meta.url).pathname, OUT = `${ROOT}/assets/ui/thumbs/`, W = 480, H = 360, r = renderer(W, H); r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 0.8; r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFSoftShadowMap; r.setClearColor('#efe9dd');
 const load = async (f) => { const b = fs.readFileSync(f); return b.buffer.slice(b.byteOffset, b.byteOffset + b.length); };
