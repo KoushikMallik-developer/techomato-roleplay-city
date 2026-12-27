@@ -33,7 +33,7 @@ export const ringOfPlot = (idx) => { const p = W.PLOTS[idx]; return 2 + Math.rou
 
 /* ---------- public places ---------- */
 // what stands on the ground of a site. Places without an entry have a plan of their own name
-const PLAN = { mall: 'plaza', college: 'plaza', showroom: 'plaza', harbour: 'plaza', heliport: 'plaza', airport: 'plaza', army: 'plaza', gang_red: 'plaza', gang_purple: 'plaza', gang_yellow: 'plaza', gang_blue: 'plaza', gang_green: 'plaza' };
+const PLAN = { mall: 'plaza', college: 'plaza', showroom: 'plaza', harbour: 'plaza', heliport: 'plaza', airport: 'plaza', gang_red: 'plaza', gang_purple: 'plaza', gang_yellow: 'plaza', gang_blue: 'plaza', gang_green: 'plaza' };
 export const SITE_NAMES = {
   cityhall: 'City Hall', hospital: 'City Hospital', police: 'Police Headquarters', roads: 'Roads & Traffic Depot', fire: 'Fire Station', market: 'Market Row', dealer: 'Motor House', bank: 'City Bank', school: 'City School', sports: 'Sports Ground', works: 'Water & Power Works', station: 'Bus & Taxi Station',
   hotel: 'Neelkamal Hotel', flats: 'Surya Heights', store: 'Chandni General Store', agency: 'Naya Ghar Estates', gunshop: 'Shergarh Arms', fbi: 'FBI Office', courier: 'Courier Centre', college: 'City College', mall: 'Sunder Mall', offices: 'Trade Centre', garden: 'Lotus Garden', showroom: 'Marine Drive Motors', harbour: 'City Harbour', heliport: 'City Heliport', airport: 'City Airport', army: 'Army Base',
@@ -53,7 +53,14 @@ function spots(id, room) { const b = buildingOf(id, room), R = b.inside, y = R.b
 export const FLAT_FLOORS = 12; // floors with flats in the apartment tower, two flats on each
 const hall = (() => { const c = CELLS[2]; return { ...c, x: 2 * P, z: CELLS.j * P, style: 'cell', floors: 1, fh: 3.6, h: 3.6, inside: ROOMS[c.room]() }; })();
 const cars = (id, list, h = 0) => list.map(([x, z]) => at(id, x, z, h));
+const base = (() => { const id = 'army', q = (x, z, h = 0) => at(id, x, z, h), hq = spots(id, 'armyhq'), arms = spots(id, 'armyarms'), med = spots(id, 'armymed'), mess = spots(id, 'messhall'), rest = spots(id, 'barracks'); return {
+  ...hq, gate: q(0, 108.5, Math.PI), guard: q(3.2, 96), armory: arms.issue, keeper: arms.keeper, medical: med, canteen: mess, barracks: { ...rest, beds: [-18.6, -14.4, -10.2, -6, 6, 10.2, 14.4, 18.6].map((x) => q(-96 + x, 14 - 2.4)) },
+  garage: [90.4, 96.6, 102.8].map((x) => q(x, -8)), parade: q(0, 14), flag: q(0, -7), helipad: q(100, 73), hangars: [q(72, -36), q(104, -36)], tank: q(-27, 74), range: { door: q(14, -60.5, Math.PI), lanes: [0, 1, 2, 3, 4, 5].map((n) => q(4 + n * 4, -66, Math.PI)), targets: [0, 1, 2, 3, 4, 5].map((n) => q(4 + n * 4, -86)) },
+  training: { start: q(-120, -76, Math.PI / 2), lanes: [[-110, -73.4], [-99, -79], [-82, -73.4], [-70, -79], [-50, -73.4], [-50, -90], [-65, -87], [-80, -93], [-92, -86.6], [-105, -93], [-117, -86]].map(([x, z]) => q(x, z)), end: q(-120, -88) },
+  track: [[122.5, 94], [122.5, -94], [-122.5, -94], [-122.5, 94], [5, 95]].map(([x, z]) => q(x, z)),
+}; })();
 export const PLACES = {
+  army: base,
   gov: { ...spots('cityhall', 'cityhall'), garage: cars('cityhall', [[-30, 34], [-24, 34]], Math.PI / 2) },
   medical: { ...spots('hospital', 'hospital'), drop: at('hospital', 16, 6), garage: cars('hospital', [[14, 26], [20, 26], [26, 26], [32, 26]]) },
   police: { ...spots('police', 'police'), drop: at('police', 16, 4), garage: cars('police', [[14, 26], [20, 26], [26, 26], [32, 26]]) },
@@ -131,13 +138,24 @@ export const houseKind = (p) => (p.kind ??= houseOf(p, W.districtAt(p.x, p.z)));
 export const SHOPFRONTS = W.SHOPS.filter((p) => !p.carpark).map((p) => { const [x, z] = toWorld(p, 0, p.d / 2 + 0.6); return { x, z, y: p.y + LAND, h: p.h }; });
 // the pillars and walls of bridges, and the walls around plots
 const FENCE = [[-W.PLOT.w / 2 - 0.09, -W.PLOT.d / 2, -W.PLOT.w / 2 + 0.09, W.PLOT.d / 2], [W.PLOT.w / 2 - 0.09, -W.PLOT.d / 2, W.PLOT.w / 2 + 0.09, W.PLOT.d / 2], [-W.PLOT.w / 2, W.PLOT.d / 2 - 0.1, -1.6, W.PLOT.d / 2 + 0.1], [1.6, W.PLOT.d / 2 - 0.1, W.PLOT.w / 2, W.PLOT.d / 2 + 0.1]].map(([x0, z0, x1, z1]) => ({ x0, z0, x1, z1, y0: -0.5, y1: LAND + 0.48, low: true }));
+// ground that is wider than a square is shared out: every square gets the houses, things, paving and walls that stand in it
+const isBig = (s) => s.w > P || s.d > P; let shared = null;
+function bigParts(i, j) {
+  if (!shared) { shared = new Map(); for (const g of GROUNDS) if (isBig(g.site)) {
+    const cell = (x, z) => { const [X, Z] = toWorld(g.site, x, z), key = Math.round(X / P) * 4096 + Math.round(Z / P); let l = shared.get(key); if (!l) shared.set(key, (l = new Map())); let o = l.get(g.id); if (!o) l.set(g.id, (o = { ...g, plan: { type: g.type, buildings: [], trees: [], pave: [], props: [], lamps: [], solid: [], decks: [] } })); return o.plan; };
+    for (const k of ['buildings', 'trees', 'props', 'lamps']) for (const o of g.plan[k]) cell(o.x, o.z)[k].push(o); for (const k of ['solid', 'decks']) for (const o of g.plan[k]) cell((o.x0 + o.x1) / 2, (o.z0 + o.z1) / 2)[k].push(o);
+    // paving in tiles. n: how many layers lie below it
+    const all = g.plan.pave; all.forEach((o, n) => { o.n = 0; for (let m = 0; m < n; m++) { const q = all[m]; if (Math.abs(q.x - o.x) < (q.w + o.w) / 2 && Math.abs(q.z - o.z) < (q.d + o.d) / 2) o.n = Math.max(o.n, q.n + 1); } const a = Math.ceil(o.w / 24), c = Math.ceil(o.d / 24); for (let u = 0; u < a; u++) for (let v = 0; v < c; v++) { const x = o.x - o.w / 2 + (o.w * (u + 0.5)) / a, z = o.z - o.d / 2 + (o.d * (v + 0.5)) / c; cell(x, z).pave.push({ ...o, x, z, w: o.w / a, d: o.d / c }); } });
+  } }
+  return [...(shared.get(i * 4096 + j)?.values() || [])];
+}
 const plans = new Map();
 export function blockPlan(i, j) {
   const key = i * 4096 + j; let q = plans.get(key); if (q) return q; if (plans.size > 1400) for (const k of plans.keys()) { plans.delete(k); if (plans.size <= 1000) break; }
   q = { i, j, x: i * P, z: j * P, type: 'city', name: '', grounds: [], buildings: [], props: [], solid: [], decks: [] };
   if (j === CELLS.j) { q.type = 'cell'; if (i === 2) { q.buildings = [hall]; q.solid = roomShape(hall, hall.inside, LAND).map((b) => boxAt({ x: 0, z: 0, y: 0, h: 0 }, b)); } plans.set(key, q); return q; }
-  const near = W.near(i, j); for (const site of near.sites) {
-    const g = ground[site.id], { plan } = g; q.grounds.push(g); for (const b of plan.buildings) q.buildings.push(Object.assign(b, { site })); for (const d of plan.decks) q.decks.push({ ...boxAt(site, { ...d, y0: 0, y1: d.y }), y: site.y + d.y });
+  const near = W.near(i, j); for (const g of [...near.sites.filter((s) => !isBig(s)).map((s) => ground[s.id]), ...bigParts(i, j)]) {
+    const { plan, site } = g; q.grounds.push(g); for (const b of plan.buildings) q.buildings.push(Object.assign(b, { site })); for (const d of plan.decks) q.decks.push({ ...boxAt(site, { ...d, y0: 0, y1: d.y }), y: site.y + d.y });
     const loose = new Map(); for (const p of plan.props) { const [x, z] = toWorld(site, p.x, p.z), o = { ...p, x, z, y: site.y + LAND + (p.y || 0), h: site.h + (p.r * Math.PI) / 2, site }; loose.set(p, o); q.props.push(o); } for (const b of plan.solid) { const o = boxAt(site, b); if (b.loose) o.loose = loose.get(b.loose); q.solid.push(o); }
   }
   for (const s of STOPS) if (Math.round(s.shelter.x / P) === i && Math.round(s.shelter.z / P) === j) { const p = { ...s.shelter, r: 0 }; q.props.push(p); const c = Math.cos(p.h), n = Math.sin(p.h); q.solid.push(sized(p.t === 'shelter' ? { x: p.x - n * 0.5, z: p.z - c * 0.5, h: p.h, W: 3.4, L: 0.12, y0: p.y, y1: p.y + 2.4 } : { x: p.x, z: p.z, h: p.h, W: 0.16, L: 0.16, y0: p.y, y1: p.y + 3 })); }

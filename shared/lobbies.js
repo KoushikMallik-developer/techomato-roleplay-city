@@ -1,5 +1,6 @@
 // The rooms of the hotel, the apartment tower, the federal office and the small shops on Motor Row. Same rules as rooms.js: metres from the middle, the street door on +z.
 // Nobody works at these counters: there is a screen to press instead.
+import { ARMYROOMS } from './armybase.js';
 import { OAK, wallX, wallZ, row, one, palms, posters, lamps } from './roomkit.js';
 
 const hotel = () => ({
@@ -54,4 +55,4 @@ const courier = () => ({
   cars: [['van', 14, 4, 0]], lamps: lamps([-16, 0, 14, 23], [-6, 6]), signs: [['COURIER CENTRE', 0, 3.3, 1.2 - 12.7, 0, 0.36], ['SORTING', 4.88, 3, 3.3, 3, 0.32], ['TEAM', -4.88, 3, 3.3, 1, 0.32]],
   spots: { duty: [0, 5], reception: [0, 2.3], lockers: [-23.6, -9.9], office: [-20, 6.3], meeting: [-15, -4.1], storage: [12.4, -6.3] },
 });
-export const LOBBIES = { hotel, courier, flats, fbi, gunshop, store, agency, hallway };
+export const LOBBIES = { hotel, courier, flats, fbi, gunshop, store, agency, hallway, ...ARMYROOMS };
