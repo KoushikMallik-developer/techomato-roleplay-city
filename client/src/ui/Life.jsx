@@ -6,7 +6,7 @@ import { HOTEL, homeGate, homeInfo } from '../../../shared/homes.js';
 import { BUS_FARE, cabFare, DEPTS } from '../../../shared/jobs.js';
 import { LOOKS } from '../../../shared/catalog.js';
 import { state, set, useStore } from '../store.js';
-import { Panel, Icon, Money, Tabs, thumb } from './parts.jsx';
+import { Panel, Icon, Money, thumb } from './parts.jsx';
 
 const close = () => set({ panel: null, target: null });
 const name = (id) => state.people[id]?.name || `#${id}`;
@@ -15,15 +15,33 @@ const mins = (ms) => { const m = Math.max(0, Math.round(ms / 60000)); return m <
 function useTick(ms = 1000) { const [, f] = useState(0); useEffect(() => { const t = setInterval(() => f((n) => n + 1), ms); return () => clearInterval(t); }, []); }
 
 /* ---------- the phone ---------- */
+const APPS = [['chat', 'chat', 'Messages', '#1f5fb8'], ['friends', 'users', 'Friends', '#1d8a49'], ['taxi', 'car', 'Taxi', '#a86a00'], ['events', 'star', 'Events', '#7a3fb0'], ['voice', 'mic', 'Voice', '#b3281a']], OPEN = [['map', 'map', 'Map', '#1b7f8c'], ['wallet', 'coin', 'Wallet', '#8a6a1f'], ['garage', 'car', 'My cars', '#7a2430'], ['homes', 'home', 'Homes', '#2f7a45'], ['city', 'flag', 'City', '#34508f'], ['people', 'user', 'Citizens', '#5b6470'], ['settings', 'gear', 'Settings', '#3a404e']];
+const TITLE = { chat: 'Messages', friends: 'Friends', taxi: 'Taxi', events: 'Events', voice: 'Voice' }, day = (h) => { const m = Math.floor((h % 1) * 12) * 5, H = Math.floor(h) % 24; return `${H % 12 || 12}:${String(m).padStart(2, '0')}`; };
 export function Phone({ g }) {
-  const target = useStore((s) => s.target), me = useStore((s) => s.me), can = useStore((s) => s.voice.can), [tab, setTab] = useState(target?.tab || (target ? 'chat' : 'chat')); useEffect(() => { g.net.send({ t: 'phone' }); if (Number.isInteger(target)) g.net.send({ t: 'dmOpen', id: target }); return () => set({ dms: null }); }, []);
-  return <Panel wide title="Phone" onClose={close}><Tabs list={[['chat', `Messages${me.unread ? ` (${me.unread})` : ''}`], ['friends', `Friends${me.asks ? ` (${me.asks})` : ''}`], ['taxi', 'Taxi'], ['events', 'Events'], ...(can ? [['voice', 'Voice']] : [])]} value={tab} onChange={setTab} />{{ chat: <Messages g={g} />, friends: <Friends g={g} onWrite={(id) => { g.net.send({ t: 'dmOpen', id }); setTab('chat'); }} />, taxi: <Cab g={g} />, events: <Events g={g} />, voice: <VoiceTab g={g} /> }[tab]}</Panel>;
+  const target = useStore((s) => s.target), me = useStore((s) => s.me), can = useStore((s) => s.voice.can), hour = useStore((s) => s.hour), place = useStore((s) => s.place), d = useStore((s) => s.dms), box = useRef(null), [app, setApp] = useState(target?.tab || (Number.isInteger(target) ? 'chat' : null)), talk = app === 'chat' && d;
+  useEffect(() => { box.current?.focus(); set({ dms: null }); g.net.send({ t: 'phone' }); if (Number.isInteger(target)) g.net.send({ t: 'dmOpen', id: target }); return () => set({ dms: null }); }, []);
+  const home = () => { set({ dms: null }); setApp(null); }, back = () => (talk ? set({ dms: null }) : home()), write = (id) => { g.net.send({ t: 'dmOpen', id }); setApp('chat'); };
+  return <div className="veil pocket" onMouseDown={(e) => e.target === e.currentTarget && close()}><section ref={box} tabIndex={-1} className={`device ${app ? '' : 'athome'}`} role="dialog" aria-label="Phone"><div className="dstat"><span>{day(hour)} {hour % 24 < 12 ? 'AM' : 'PM'}</span><span><Icon name="map" size={14} />{place}</span></div>
+    {app ? <><header className="dhead"><button className="dbtn" onClick={back} aria-label="Back"><Icon name="back" size={22} /></button><h2>{talk ? <>{d.name}<small>Citizen #{d.id}</small></> : TITLE[app]}</h2><button className="dbtn" onClick={close} aria-label="Put the phone away"><Icon name="close" size={20} /></button></header>
+      {talk ? <Talk g={g} d={d} /> : <div className="dview">{{ chat: <Threads g={g} />, friends: <Friends g={g} onWrite={write} />, taxi: <Cab g={g} />, events: <Events g={g} />, voice: <VoiceTab g={g} /> }[app]}</div>}</>
+      : <PhoneHome me={me} can={can} hour={hour} go={setApp} write={write} />}
+    <button className="dbar" onClick={app ? home : close} aria-label={app ? 'Phone home screen' : 'Put the phone away'}><i /></button></section></div>;
 }
-function Messages({ g }) {
-  const ph = useStore((s) => s.phone), d = useStore((s) => s.dms), you = useStore((s) => s.you), [t, setT] = useState(''), [to, setTo] = useState(''), log = useRef(null); useEffect(() => { if (log.current) log.current.scrollTop = 1e6; }, [d]);
-  return <div className="msgs"><div className="threads"><form className="pay" onSubmit={(e) => { e.preventDefault(); if (to) { g.net.send({ t: 'dmOpen', id: Number(to) }); setTo(''); } }}><label>Write to citizen<input inputMode="numeric" value={to} placeholder="Number" onChange={(e) => setTo(e.target.value.replace(/\D/g, ''))} /></label><button className="btn small" disabled={!to}>Open</button></form>
-    <ul>{(ph?.threads || []).map((q) => <li key={q.id}><button aria-pressed={d?.id === q.id} onClick={() => g.net.send({ t: 'dmOpen', id: q.id })}><b>{q.on && <i className="dot" />}{q.name} <s>#{q.id}</s>{q.fresh > 0 && <em>{q.fresh}</em>}</b><small>{q.mine ? 'You: ' : ''}{q.text}</small></button></li>)}</ul></div>
-    <div className="talk">{d ? <><h3>{d.name} <s>#{d.id}</s></h3><div className="log" ref={log}>{d.list.length ? d.list.map((m) => <p key={m.id} className={m.from === you.id ? 'mine' : ''}>{m.text}<small>{when(m.at)}</small></p>) : <p className="note">Say hello.</p>}</div><form onSubmit={(e) => { e.preventDefault(); if (t.trim()) g.net.send({ t: 'dm', to: d.id, text: t.trim() }); setT(''); }}><input value={t} maxLength={300} onChange={(e) => setT(e.target.value)} placeholder="Message" aria-label="Message" autoFocus /><button className="btn small" disabled={!t.trim()}>Send</button></form></> : <p className="note">Choose a conversation, or type a citizen number. Messages are kept for 30 days.</p>}</div></div>;
+function PhoneHome({ me, can, hour, go, write }) {
+  const ph = useStore((s) => s.phone), ev = useStore((s) => s.events), fresh = (ph?.threads || []).find((q) => q.fresh > 0), next = [...ev].sort((a, b) => a.at - b.at)[0], count = { chat: me.unread, friends: me.asks }, hello = hour % 24 < 5 || hour % 24 >= 21 ? 'Good night' : hour % 24 < 12 ? 'Good morning' : hour % 24 < 17 ? 'Good afternoon' : 'Good evening', Tile = ([k, i, t, c], f) => <button key={k} onClick={f}><i style={{ '--t': c }}><Icon name={i} size={28} />{count[k] > 0 && <em className="count">{count[k]}</em>}</i><span>{t}</span></button>;
+  return <div className="dhome"><div className="dtime"><b>{day(hour)}</b><span>{hello}, {state.you.name.split(' ')[0]}</span></div>
+    {(fresh || next) && <div className="dnewsrow">{fresh && <button className="dnews" onClick={() => write(fresh.id)}><Icon name="chat" size={22} /><span><b>{fresh.name}</b><small>{fresh.text}</small></span></button>}
+    {next && <button className="dnews" onClick={() => go('events')}><Icon name="star" size={22} /><span><b>{next.name}</b><small>{next.state === 'on' ? 'On now' : `At ${when(next.at)}`}, {next.n} going</small></span></button>}</div>}
+    <div className="dapps">{APPS.filter(([k]) => k !== 'voice' || can).map((a) => Tile(a, () => go(a[0])))}{OPEN.map((a) => Tile(a, () => set({ panel: a[0], target: null })))}</div></div>;
+}
+function Threads({ g }) {
+  const ph = useStore((s) => s.phone), [to, setTo] = useState(''), l = ph?.threads || [];
+  return <><form className="pay" onSubmit={(e) => { e.preventDefault(); if (to) g.net.send({ t: 'dmOpen', id: Number(to) }); }}><label>Write to a citizen<input inputMode="numeric" value={to} placeholder="Citizen number" onChange={(e) => setTo(e.target.value.replace(/\D/g, ''))} /></label><button className="btn" disabled={!to}>Write</button></form>
+    {l.length ? <ul className="threads">{l.map((q) => <li key={q.id}><button onClick={() => g.net.send({ t: 'dmOpen', id: q.id })}><i className={`ini ${q.on ? 'on' : ''}`} title={q.on ? 'In the city now' : 'Away'} style={{ fontStyle: 'normal' }}>{q.name[0]}</i><span><b>{q.name} <s>#{q.id}</s></b><small>{q.mine ? 'You: ' : ''}{q.text}</small></span>{q.fresh > 0 && <em className="count">{q.fresh}</em>}</button></li>)}</ul> : <p className="note">{ph ? 'No messages yet. Type a citizen number above, or write to someone from their card. Messages are kept for 30 days.' : 'Opening your messages.'}</p>}</>;
+}
+function Talk({ g, d }) {
+  const you = useStore((s) => s.you), [t, setT] = useState(''), log = useRef(null); useEffect(() => { if (log.current) log.current.scrollTop = 1e6; }, [d]);
+  return <><div className="bubbles" ref={log}>{d.list.length ? d.list.map((m) => <p key={m.id} className={m.from === you.id ? 'mine' : ''}>{m.text}<small>{when(m.at)}</small></p>) : <p className="note">Nothing yet. Say hello.</p>}</div><form className="write2" onSubmit={(e) => { e.preventDefault(); if (t.trim()) g.net.send({ t: 'dm', to: d.id, text: t.trim() }); setT(''); }}><input value={t} maxLength={300} onChange={(e) => setT(e.target.value)} placeholder="Message" aria-label="Message" autoFocus /><button className="btn" disabled={!t.trim()}>Send</button></form></>;
 }
 function Friends({ g, onWrite }) {
   const ph = useStore((s) => s.phone), me = useStore((s) => s.me), [id, setId] = useState(''), l = ph?.friends || [], ok = l.filter((f) => f.state === 'ok').sort((a, b) => b.on - a.on || a.name.localeCompare(b.name));

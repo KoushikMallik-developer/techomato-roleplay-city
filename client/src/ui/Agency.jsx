@@ -5,7 +5,7 @@ import { ITEM, PAINTS } from '../../../shared/catalog.js';
 import { box } from '../../../shared/build.js';
 import { FLAT_BASE, WINGS, TOWER, LET, isFlat, flatOf } from '../../../shared/homes.js';
 import { set, useStore } from '../store.js';
-import { Panel, Icon, Money, Tabs, money } from './parts.jsx';
+import { Panel, Icon, Money, Tabs, Wait, money } from './parts.jsx';
 
 const close = () => set({ panel: null, target: null });
 const CAT = { living: '#c98a4b', kitchen: '#d9c9a8', bed: '#7f9fc9', bath: '#9fd0d6', light: '#e8c86a', garden: '#5f8f54' };
@@ -40,7 +40,7 @@ export function Agency({ g }) {
     <Tabs list={[['let', `To rent${d?.kind === 'let' ? `, ${d.total}` : ''}`], ['flats', `New flats${d?.kind === 'flats' ? `, ${d.total}` : ''}`]]} value={kind} onChange={setKind} />
     {full && <p className="note warm">You have as many homes as a citizen can have. Rented ones and leading bids count too.</p>}
     <div className="lots">{(now?.list || []).map((a) => <C key={a.plot} g={g} a={a} me={me} page={now.page} full={full} />)}</div>
-    {now && !now.list.length && <div className="nohome"><Icon name="home" size={34} /><h3>{kind === 'let' ? 'No home is to rent right now' : 'Every flat is sold'}</h3><p>{kind === 'let' ? 'Only owners can let a home. As soon as someone does, you see it here with a drawing, the rent and a visit.' : 'New ones open as soon as the city builds the next wing.'}</p>{kind === 'let' && <button className="btn" onClick={() => setKind('flats')}>See the new flats</button>}</div>}
+    {!now && <Wait>Opening the list.</Wait>}{now && !now.list.length && <div className="nohome"><Icon name="home" size={34} /><h3>{kind === 'let' ? 'No home is to rent right now' : 'Every flat is sold'}</h3><p>{kind === 'let' ? 'Only owners can let a home. As soon as someone does, you see it here with a drawing, the rent and a visit.' : 'New ones open as soon as the city builds the next wing.'}</p>{kind === 'let' && <button className="btn" onClick={() => setKind('flats')}>See the new flats</button>}</div>}
     {now?.pages > 1 && <nav className="pager" aria-label="Pages"><button className="btn small ghost" disabled={!now.page} onClick={() => ask(now.page - 1)}>Back</button><span>{now.page + 1} of {now.pages}</span><button className="btn small ghost" disabled={now.page + 1 >= now.pages} onClick={() => ask(now.page + 1)}>Next</button></nav>}</Panel>;
 }
 export function Lift({ g }) {

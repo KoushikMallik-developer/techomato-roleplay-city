@@ -148,7 +148,11 @@ Also Poly Haven, CC0, the same files as in Techomato GameHub: `sky/day.hdr` (Mod
 
 ## Fonts
 
-Bricolage Grotesque, Instrument Sans and JetBrains Mono, SIL Open Font License 1.1, through the `@fontsource` packages.
+- Barlow Condensed (500, 600, 700), by Jeremy Tribby, for the whole interface. SIL Open Font License 1.1. The files and the licence text (`barlow-condensed-OFL.txt`) are in `public/assets/fonts`, taken from the official `@fontsource/barlow-condensed` package.
+- Akshar (500, 600, 700), by Tall Chai, only for the rupee sign, which Barlow Condensed does not have. SIL Open Font License 1.1, licence text in `akshar-OFL.txt`, taken from `@fontsource/akshar`.
+- Bricolage Grotesque (700, 800), for the signs in the city. SIL Open Font License 1.1, through the `@fontsource` package.
+
+The icons of the interface (`client/src/ui/parts.jsx`, `client/src/ui/glyphs.jsx`) are our own drawings.
 
 ## Program libraries
 

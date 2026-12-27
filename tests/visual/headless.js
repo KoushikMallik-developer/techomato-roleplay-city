@@ -2,7 +2,9 @@
 import * as THREE from 'three';
 import { createCanvas as glCanvas } from 'gl';
 import { createCanvas, loadImage, ImageData, GlobalFonts } from '@napi-rs/canvas';
-for (const [f, n] of [['bricolage-grotesque', 'Bricolage Grotesque'], ['instrument-sans', 'Instrument Sans']]) for (const w of [600, 700, 800]) { const p = new URL(`../../node_modules/@fontsource/${f}/files/${f}-latin-${w}-normal.woff2`, import.meta.url).pathname; if (fs.existsSync(p)) GlobalFonts.registerFromPath(p, n); }
+for (const [f, n] of [['bricolage-grotesque', 'Bricolage Grotesque']]) for (const w of [600, 700, 800]) { const p = new URL(`../../node_modules/@fontsource/${f}/files/${f}-latin-${w}-normal.woff2`, import.meta.url).pathname; if (fs.existsSync(p)) GlobalFonts.registerFromPath(p, n); }
+for (const w of [500, 600, 700]) GlobalFonts.registerFromPath(new URL(`../../public/assets/fonts/barlow-condensed-latin-${w}-normal.woff2`, import.meta.url).pathname, 'Barlow Condensed');
+for (const w of [500, 600, 700]) GlobalFonts.registerFromPath(new URL(`../../public/assets/fonts/barlow-condensed-latin-${w}-normal.woff2`, import.meta.url).pathname, 'Barlow Condensed');
 import sharp from 'sharp'; import fs from 'fs';
 import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
 globalThis.self??=globalThis; globalThis.window??=globalThis;

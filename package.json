@@ -18,8 +18,6 @@
   "dependencies": {
     "@electric-sql/pglite": "^0.3.0",
     "@fontsource/bricolage-grotesque": "^6.0.0",
-    "@fontsource/instrument-sans": "^6.0.0",
-    "@fontsource/jetbrains-mono": "^6.0.0",
     "@vitejs/plugin-react": "^5.0.0",
     "pg": "^8.13.0",
     "react": "^19.0.0",

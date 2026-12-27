@@ -146,6 +146,49 @@ An admin can give and take money, things and cars up to a daily limit, counted t
 - In a crowd you see the 80 closest people, and a phone shows 20 to 35.
 - Nothing here takes real money, and there is no gambling.
 
+## The interface
+
+One look for every screen, on any device. The parts below are ready to use; a new screen should need no style of its own, or two or three lines.
+
+**Where things are.** `client/src/look/base.css` has the font, colours and sizes. `ui.css` has the shared parts: buttons, fields, tabs, windows, lists, cards. `hud.css` is the play screen. `screens.css` holds the few screens with a shape of their own (sign-in, phone, inventory, menu, tablet, admin, building, knocked out). There is no `styles.css` any more: add a style to the file it belongs to.
+
+**Sizes are in `rem`, never in `px`.** One rem grows with the screen, from 14 px on a phone to 40 px on a very large one, and with the citizen's text size, so everything keeps its proportions. A finger needs 3.2rem. Use the colour names (`--panel2`, `--soft`, `--accent`, `--good`, `--bad`, `--gold`) and not new colours. Red (`.btn`) is the one main action of a window, everything else is `.btn.ghost`. A warning always has a sign or a word as well, never only a colour.
+
+**A window.** `<Panel title sub onClose foot wide>` from `ui/parts.jsx` gives the frame, the close button with its key, the scrolling body and the row of buttons at the bottom. On a small screen it fills the screen by itself, and inside the tablet it becomes a page. Register it in `WINDOWS` in `ui/Panels.jsx`. Its sign and colour stand in `FACE` in `parts.jsx`.
+
+| You need | Use |
+| --- | --- |
+| Buttons | `.btn`, `.btn.ghost`, `.btn.small`, `.btn.big`, side by side in `.rowbtns` |
+| A field with its name | `<label className="field">Name<input /></label>`, several in `.line` |
+| Choices, one of a few | `.choices` with `aria-pressed` on the buttons |
+| On and off | `<label className="switch"><input type="checkbox" /> Words</label>` |
+| Tabs | `<Tabs list value onChange>` |
+| People or things with buttons | `<ul className="calls"><li><div><b>Name</b><small>More</small></div><button …/></li></ul>` |
+| Money in and out | `.ledger` |
+| Facts | `<dl className="facts"><div><dt>What</dt><dd>Value</dd></div></dl>` |
+| Goods with pictures | `.goods`, cars `.cars`, services `.services` |
+| Money | `<Money n={…} />`, always with the rupee sign |
+| A key | `<Key k="E" />`, which shows the controller's button or nothing by itself |
+| Still loading, nothing there | `<Wait>`, `<Nothing title icon>` |
+| A question or warning in a window | `.ask2`, small print `.note` |
+| Short news | `toast(text, 'good' or 'bad' or 'call')`. It finds its own place |
+
+**The play screen.** Bottom left the map with health, food and drink under it, then place, money and time. Top left chat and work, top right the city and the keys, bottom right news and the car. Everything that comes by itself (an announcement, a question, news on a small screen) goes into `Topline` in `main.jsx`, one below the other, so nothing can lie on top of something else. Every part stands in its own fence (`safely`, `ui/Safe.jsx`).
+
+**Three ways to play.** `state.how` is `keys`, `touch` or `pad`, and `body` has the classes `touch`, `pad` and `slim` (thumbs, or a window under 940 x 540). Write rules for small screens with `.slim`, and with a width only where a layout really has to turn. Keep clear of the notch with `var(--safe-t)` and its three sisters.
+
+**Check it.** Add the screen to `tests/visual/screens.js`, then run in `tests/visual`:
+
+```
+FLAT=1 SIZE=1600x900 node ui.js screens.js s
+FLAT=1 SIZE=800x600 node ui.js screens.js sn
+FLAT=1 TOUCH=1 SIZE=844x390 node ui.js screens.js st
+python sizes.py s            # every screen at 7 sizes, one name behind it checks only that one: python sizes.py s bag
+FULL=1 python sizes.py s     # 24 sizes from 320 x 568 to 3840 x 2160, with large text and notches
+```
+
+It says what is cut off, hidden, lying on something else or too small for a finger. A print engine does the arithmetic, not a browser, so a real phone still has the last word.
+
 ## The order I suggest
 
 **1. Safe to open. (Done)** Moderators who can warn, mute, remove and rename. A block and report button. Sign-in with email and password reset. Age and conduct rules, written by you.

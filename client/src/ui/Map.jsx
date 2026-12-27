@@ -12,7 +12,7 @@ import { PARKINGS } from '../../../shared/parking.js';
 import { shown } from '../../../shared/coords.js';
 import { MapSpot, grid, mayCoords } from './Coords.jsx';
 
-const FONT = '"Instrument Sans", sans-serif', LETTER = { medical: 'H', police: 'P', fire: 'F', gov: 'C', roads: 'R', courier: 'M', utility: 'W', transport: 'T', school: 'S' };
+const FONT = '"Barlow Condensed", sans-serif', LETTER = { medical: 'H', police: 'P', fire: 'F', gov: 'C', roads: 'R', courier: 'M', utility: 'W', transport: 'T', school: 'S' };
 // places a taxi or a route can go to
 const PIN = [...Object.entries(DEPTS).map(([d, v]) => ({ ...PLACES[d].door, c: v.color, l: LETTER[d], n: v.full, to: d })), { ...PLACES.dealer.door, c: '#5b6470', l: '$', n: 'Motor House', to: 'dealer' }, { ...PLACES.bank.door, c: '#1b5a4b', l: 'B', n: 'City Bank', to: 'bank' }, { ...PLACES.sports.duty, c: '#3a7a3f', l: 'G', n: 'Sports Ground', to: 'sports' }, { ...PLACES.agency.door, c: '#1f6f6a', l: 'E', n: 'Estate Agency', to: 'agency' }, { ...PLACES.flats.door, c: '#2f5d6a', l: 'A', n: TOWER, to: 'flats' }, { ...PLACES.store.door, c: '#a8621b', l: 'G', n: 'General Store', to: 'store' }, { ...PLACES.gunshop.door, c: '#4a4d55', l: 'A', n: 'Shergarh Arms', to: 'gunshop' }, { ...PLACES.fbi.door, c: '#1c2f55', l: 'F', n: 'FBI Office', to: 'fbi' }];
 // places on the map that are not in the list
