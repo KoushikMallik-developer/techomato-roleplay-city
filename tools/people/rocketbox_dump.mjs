@@ -1,0 +1,4 @@
+import '/home/claude/techomato-roleplay-city/tests/visual/headless.js'; import fs from 'fs';
+import { FBXLoader } from '/home/claude/techomato-roleplay-city/node_modules/three/examples/jsm/loaders/FBXLoader.js';
+for (const f of process.argv.slice(2)) { const b = fs.readFileSync(f); const L = new FBXLoader(); const g = L.parse(b.buffer.slice(b.byteOffset, b.byteOffset + b.length), ''); console.log('==', f); g.traverse((o) => { if (o.isMesh) { const q = o.geometry, a = q.attributes; console.log(o.name, o.type, 'verts', a.position.count, 'groups', JSON.stringify(q.groups), (Array.isArray(o.material) ? o.material : [o.material]).map((m) => m.name).join(','), 'morphs', Object.keys(o.morphTargetDictionary || {}).length); if (o.morphTargetDictionary) console.log(Object.keys(o.morphTargetDictionary).join(' ')); } }); }
+process.exit(0);

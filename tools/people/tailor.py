@@ -156,6 +156,7 @@ def write(name, made):
     for g, o in made.items():
         b = Bin(); meta = {}; meta[g] = dict(n=o['n'], lay=o['lay'], **({'lift': o['lift']} if o.get('lift') else {}))
         for k, ty in (('bi', 'u2'), ('bw', 'u1'), ('off', 'i2'), ('uv', 'u2'), ('bone', 'u1'), ('weight', 'u1'), ('nor', 'i1'), ('hide', 'u1'), ('tuck', 'u1')): b.add(f'{k}_{g}', o[k], ty)
-        if 'root' in o: b.add(f'root_{g}', o['root'], 'u1')
+        for k, ty in (('root', 'u1'), ('shade', 'u1'), ('along', 'i1')):
+            if k in o: b.add(f'{k}_{g}', o[k], ty)
         for i, l in enumerate(o['lods']): b.add(f'lod{i}_{g}', l, 'u2')
         b.write(f'{d}/{name}_{g}.bin', **meta)

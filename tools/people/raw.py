@@ -1,5 +1,5 @@
 """The original figures of Microsoft Rocketbox (MIT) at full quality: shape, fine pictures, folds, and the expressions of their faces.
-Get them with: git clone https://github.com/microsoft/Microsoft-Rocketbox, then tests/visual/unpack_raw.js and raw.py."""
+Get them with: git clone https://github.com/microsoft/Microsoft-Rocketbox, then rocketbox_dump.mjs and rocketbox_conv.py (here)."""
 import glob, json, os, re, sys, numpy as np, mh
 import photo
 from photo import Photo, bone_name, NAMES, BI

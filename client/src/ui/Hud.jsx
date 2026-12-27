@@ -23,7 +23,7 @@ export const newsLow = (s) => !s.slim && !s.panel && !s.build && !s.deal?.live;
 // every part stands in a fence of its own (Safe.jsx): when one breaks, the others stay
 export default function Hud({ g }) {
   const build = useStore((s) => s.build), me = useStore((s) => s.me), car = useStore((s) => !!s.car), aims = useStore((s) => !!s.range), low = useStore(newsLow), says = useStore((s) => s.typing), words = useStore((s) => s.chat.length > 0 || !!s.me?.task), away = useStore((s) => s.panel === 'mirror'); if (!me) return null;
-  return <div className={`hud ${build ? 'building' : ''} ${car ? 'riding' : ''} ${says ? 'talking' : ''} ${away ? 'away' : ''}${aims ? 'aiming' : ''}`}>{safely([['readout', <Readout />]])}{!build && <><i className="shade top" />{words && <i className="shade left" />}<i className="shade low" />
+  return <div className={`hud ${build ? 'building' : ''} ${car ? 'riding' : ''} ${says ? 'talking' : ''} ${away ? 'away' : ''} ${aims ? 'aiming' : ''}`}>{safely([['readout', <Readout />]])}{!build && <><i className="shade top" />{words && <i className="shade left" />}<i className="shade low" />
     <div className="corner tl">{safely([['chat', <Chat g={g} />], ['task', <Task g={g} />], ['first steps', <Steps />], ['bound', <Bound g={g} />], ['driving test', <TestCard g={g} />]])}</div>
     <div className="corner tr">{safely([['city', <Who />], ['keys', <Keys g={g} />], ['lesson', <LessonCard g={g} />]])}</div>
     <div className="corner bl"><div className="mapcol">{safely([['small map', <MiniMap g={g} />], ['health', <Vitals />]])}</div>{safely([['place and money', <Self g={g} />]])}</div>
