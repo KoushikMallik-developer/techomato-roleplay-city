@@ -17,8 +17,8 @@ Everything a person or another AI needs to go on with the citizens. Read `ASSETS
 | Bodies, body shapes, face shapes | MakeHuman base mesh hm08 and its adult targets | CC0 1.0 |
 | Most movements | Mesh2Motion, animation library for humans | CC0 1.0 |
 | Standing, arrests, first aid, sweeping, car doors, counter, rowing and more | made by us: `stand.py`, `jobs.py` | ours |
-| Faces, men's hair, clothes, shoes, uniforms | Microsoft Rocketbox, the 2048 px originals | MIT, text in `ASSETS.md` |
-| Women's hair (and long hair for men) | made by us: `cards.py` | ours |
+| Faces, clothes, shoes, uniforms | Microsoft Rocketbox, the 2048 px originals | MIT, text in `ASSETS.md` |
+| Hair, long and short | made by us: `cards.py`. A few men keep the painted hair of their photograph, one woman her own short cut | ours |
 | Hats, glasses, bags, helmets, things in the hand | made by us: `extras.py`, `client/src/engine/figure/items.js` | ours |
 
 Rocketbox also holds figures of children. They are not used, and must not be. Badges, flags and brand names on the originals are painted over (`unbrand`, `clean_signs` in `photo.py`). Emblems are invented.
@@ -32,7 +32,7 @@ All in `public/assets/people/`:
 | `bodies.bin` | both bodies, every shape (thin, heavy, soft, strong, short, tall, old, face shapes), weights, three levels of detail |
 | `moves.bin`, `moves2.bin` | movements: what everybody needs first, then work, sport and fighting |
 | `heads/<face>.bin` | one of 53 photographed heads, with blink, talk and smile |
-| `wear/<piece>_m.bin`, `_f.bin` | a piece of clothing, cut for each body. `hair_*` and `own_*`: photographed hair. `locks_*`: hair made of locks |
+| `wear/<piece>_m.bin`, `_f.bin` | a piece of clothing, cut for each body. `own_*`: photographed hair, one woman only. `locks_*`: hair made of locks |
 | `fine/1024, 512, 256/<name>.webp` | pictures: four grey ones side by side, which become the four channels of one (see below) |
 | `layers/<name>.webp` | shared pictures in 512: body, eyes, brows, beards, make-up, hats |
 
@@ -87,11 +87,13 @@ python headlayers.py                # packs every new picture into its three siz
 
 ## How to add
 
-**A hairstyle.** Add a line to `STYLE` in `cards.py`: `part` (where the parting is, metres from the middle), `end` (chin, neck, shoulder, chest), `thick`, `wave` and `period`, `bangs` for a fringe, or `kind='tied'` with `tie` (height of the knot in degrees) and a `tail`, `bun` or `plait`. Build it, add it to `LOCKS`, `HAIR` and `HAIR_NAMES` in `shared/looks.js`, and to the **end** of `STYLES`: looks store the number, so never change the order. Draw its small picture with `node tests/visual/wardrobe.js heads`.
+**A hairstyle.** Add a line to `STYLE` in `cards.py`: `part` (where the parting is, metres from the middle), `end` (chin, neck, shoulder, chest), `thick`, `wave` and `period`, `bangs` for a fringe, or `kind='tied'` with `tie` (height of the knot in degrees) and a `tail`, `bun` or `plait`. `kind='short'` is for hair of 2 to 8 cm: how long it is on top, at the sides and at the neck, and where it is combed to; what is shorter than 2 cm is not made of locks but painted on the head. Curly styles are named in `CURLY` in `figure/style.js` and use the curly picture of strands. Build it, add it to `LOCKS`, `HAIR` and `HAIR_NAMES` in `shared/looks.js`, and to the **end** of `STYLES`: looks store the number, so never change the order. Draw its small picture with `node tests/visual/wardrobe.js heads`.
 
 **A piece of clothing.** Add it to `MADE` in `photo.py` (layer, whose clothes for him and for her, options), build, `headlayers.py`, then a line in `LIST` in `shared/clothes.js` (place, name, price, colours) and its picture with `node tests/visual/wardrobe.js clothes`. Hats and glasses: `extras.py`.
 
 **A uniform.** A line in `UNIFORMS` in `shared/clothes.js`, made of pieces that exist. Check it on a man and a woman. Its colour must be clearly different from skin.
+
+**Feet on the ground.** `onGround` in `engine/people.js` is inverse kinematics: heel and toes of each foot ask `people.ground(x, z, y, person)` (set in `game.js`, `footing`) for the height below them, the foot goes there and turns with the slope, knees bend, and the hips sink for the lower foot. Over the edge of a step the foot rests on the step. Only for people near the camera who stand or walk; `reach` in `figure/rig.js` is the two-bone solver, and hands use it too (`holding`). A new floor or stair works by itself once `floorY` in `engine/body.js` knows it.
 
 **A movement.** By hand: a pose list in `jobs.py`, using the tools at the top of `stand.py`. From Mesh2Motion: `clips.mjs`, then `moves.py`. Then a line in `figure/acts.js`: `clip` for the whole body, or `arms` for the arms alone while the legs walk.
 
@@ -132,11 +134,11 @@ Bodies, 53 faces, 38 hairstyles, 254 pieces and colours of clothing, 15 uniforms
 
 ## Open, in the order I would take it
 
-1. **Men's short hair** is still photographed hair on a shell and looks like a cap up close. `cards.py` needs a third kind beside `hang` and `tied`: locks of 2 to 6 cm, combed forward, aside or up. The own hair of most men is painted on their head and looks fine.
+1. **Behind the ears and at the neck of women.** Where the photographs had long hair over the ears, short or tied hair now shows small cuts at the seam of head and neck and badly shaped ears (worst: `female_adult_06`-like heads). `heads.py`: `neck`, `cover` and the ears in `make`.
 2. **Faces up close**: relief of the skin, light in the eyes, livelier look. Everything is in `skin.js` (parts 1 to 3). `female_adult_03` was photographed with hair over one brow, and a mark is left there when she wears hair without a fringe.
 3. **Hem of the vest**: slightly wavy at the neck, because the layout of the coarse body is uneven there. A number at each point was tried and is worse; a finer mesh along the hem would do it.
-4. The collar of the women's T-shirt has two small points at the back, where a missing piece was added (`nape` in `photo.py`).
+4. Knees on slopes: a foot turned uphill bends the knee a little more than a person would.
 5. Shoes for kurtis (sandals, juttis), more kinds of trouser folds, headscarf and kufi cap, sari, dupatta, helmets for cycles and motorcycles, pilot's headset, life jacket.
-6. Stairs, slopes, falling, landing and swimming; sitting in every kind of vehicle.
-7. A curly picture of strands (`strands('curly')` exists and is not used yet) for curls and afros.
+6. A walk of its own for stairs and steep hills (the feet already find them), falling, landing and swimming; sitting in every kind of vehicle.
+7. Hair that moves with the wind and with the step.
 8. A look at everything in a real browser on real phones. So far it was only seen in our own drawing tool.
