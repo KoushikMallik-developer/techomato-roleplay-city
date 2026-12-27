@@ -22,10 +22,11 @@ import { DEFAULTS } from '../shared/safety.js';
 import { inside } from './systems/roads.js';
 import { handling } from '../shared/vehicles.js';
 import { heightAt } from '../shared/ground.js';
-import { RUN, footing, heightFor, mayStep, walled } from './systems/steps.js';
+import { RUN, footing, heightFor, carHeight, mayStep, walled } from './systems/steps.js';
 
 const { Refused } = bank;
 const SP = {};
+const CLIMB = 80; // metres between where somebody fell into the water and where they climb out again
 const WORLD = 2; // which map saved places belong to
 const BREATH = { most: 60, each: 15 }; // messages of one player: so many at once, so many a second
 // what a citizen who comes back in the same hour still has to wait for, and what the police still look for
@@ -175,7 +176,10 @@ export class Game {
     if (p.in) { if (!this.inRoom(p, m, dt)) return; }
     else if (p.still > now) { this.send(p, { t: 'fix', x: p.x, y: p.y, z: p.z, h: p.h }); return; }
     const v = p.car && this.cars.get(p.car), driving = v && p.seat === 0;
-    if (!v && !p.in && num(m.y) && tooDeep(m.x, m.z, m.y) && surface(m.x, m.z, m.y, SP).water > m.y + 0.9) { this.send(p, { t: 'fix', x: p.x, y: p.y, z: p.z, h: p.h }); return; } // nobody walks along the bottom of the river
+    if (!v && !p.in && num(m.y)) { // nobody walks along the bottom of the river. Whoever falls in climbs out where they last stood
+      if (tooDeep(m.x, m.z, m.y, 0.15) && surface(m.x, m.z, m.y, SP).water > m.y + 0.9) { this.ashore(p); return; }
+      if (p.dry && Math.abs(m.y - p.dry.y) < 1.5 && dist(m, p.dry) < 3 && dist(p, p.dry) < CLIMB && tooDeep(p.x, p.z, p.y) && !tooDeep(m.x, m.z, m.y)) { Object.assign(p, p.dry); p.fresh = true; p.budget = Math.max(p.budget, 5); } // their own game has done it already
+    }
     if (v && !driving) { p.x = v.x; p.y = v.y; p.z = v.z; return; }
     if (!!m.v !== !!driving) return; // a message from before getting in or out
     let vmax = FOOT; if (driving) { const weak = this.conf.carWeak, power = strength(v.cond ?? 100, { ...CRASH, weak }), fell = Math.max(0, p.y - (num(m.y) ? m.y : p.y)); if (power) v.dying = null; else { v.dying ??= (v.real ?? 0) + 6; v.dying = Math.max(2.4, Math.sqrt(v.dying ** 2 + 19.6 * Math.min(3, fell)) - 0.25 * dt); } const top = power ? CAR_SPEC[v.type].vmax * 1.12 * slowOf(v.cond ?? 100, weak) + (v.cond < weak ? 5 : 0) : v.dying + (v.pushed && now - v.pushed.at < 4000 ? v.pushed.v : 0); v.lim = Math.min(v.lim ?? 14, (v.real ?? 0) + 15) + handling(v.type).pull * 1.7 * dt; vmax = Math.min(top, v.lim); if (inside(m.x, m.z, heightAt(m.x, m.z, Math.min(num(m.y) ? m.y : p.y, p.y + 9)))) { this.send(p, { t: 'fix', x: p.x, y: p.y, z: p.z, h: p.h }); return; } } // a car needs time to get fast
@@ -184,12 +188,14 @@ export class Game {
     const d = Math.hypot(m.x - p.x, m.z - p.z), [ex, ez] = p.in ? [m.x, m.z] : hold(m.x, m.z);
     if (d > p.budget + 0.5 || Math.hypot(m.x - ex, m.z - ez) > 0.6) { this.send(p, { t: 'fix', x: p.x, y: p.y, z: p.z, h: p.h }); p.fixes = (p.fixes || 0) + 1; this.odd(p, 'far'); return; }
     // the way there has to be free, and nobody hangs in the air
-    let y; if (p.in) { const f = floorOf(SETS[p.in.set]); y = num(m.y) ? Math.max(f - 1, Math.min(f + 4, m.y)) : f; } else if (driving) { y = num(m.y) ? Math.min(m.y, p.y + 9) : p.y; const f = heightAt(m.x, m.z, y); y = Math.max(f - 6, Math.min(f + 12, y)); } else { if (p.fresh) { p.y = num(m.y) ? Math.max(groundAt(m.x, m.z) - 0.6, Math.min(m.y, footing(this, m.x, m.z, m.y + 0.3))) : standY(m.x, m.z, p.y + 0.6); p.air = p.base = null; } y = heightFor(this, p, m, now); }
+    let y; if (p.in) { const f = floorOf(SETS[p.in.set]); y = num(m.y) ? Math.max(f - 1, Math.min(f + 4, m.y)) : f; } else if (driving) { if (p.fresh) p.fly = null; y = carHeight(p, m, now); } else { if (p.fresh) { p.y = num(m.y) ? Math.max(groundAt(m.x, m.z) - 0.6, Math.min(m.y, p.y + 2.5, footing(this, m.x, m.z, Math.min(m.y, p.y + 2.5) + 0.3))) : standY(m.x, m.z, p.y + 0.6); p.air = p.base = null; } y = heightFor(this, p, m, now); }
     if (!p.in && d > 0.01 && (!mayStep(this, p, m, y, driving ? d * 1.3 + 2 : Math.max(d * 1.2 + 0.4, FOOT * dt + 0.8), !!driving) || !this.mayPass(p, m))) { this.send(p, { t: 'fix', x: p.x, y: p.y, z: p.z, h: p.h }); this.odd(p, 'wall'); return; } p.fresh = false;
+    if (!p.in && !driving && num(m.y) && Math.abs(y - m.y) > 1) { this.send(p, { t: 'fix', x: m.x, y, z: m.z, h: m.h }); } // both have to agree whether they are on the bridge or below it
     p.budget -= d; if (driving) this.wearDown(v, d * WEARS); p.x = m.x; p.z = m.z; p.h = m.h; p.y = y; if (!p.in && !driving) this.inOrOut(p);
     p.sp = num(m.sp) ? (driving ? Math.max(-15, Math.min(60, m.sp)) : Math.max(0, Math.min(RUN + 0.4, m.sp))) : 0;
     p.a = SHOWS.has(m.a) ? m.a : 'idle';
     if (d > 0.05) p.seen = now;
+    if (!p.in && !driving && !p.air && !tooDeep(p.x, p.z, p.y)) p.dry = { x: p.x, y: p.y, z: p.z };
     if (driving) { v.x = p.x; v.y = p.y; v.z = p.z; v.h = p.h; v.v = p.sp; v.st = num(m.st) ? Math.max(-1, Math.min(1, m.st)) : 0; v.used = now; v.at = now; v.real = Math.min(70, (v.real ?? 0) * Math.exp(-dt / 0.6) + d / 0.6); /* metres a second, over about half a second. Messages that arrive all at once count just the same */ this.hookNow('drove', p, v, m, d, dt); }
   }
   // how high they are. On foot nobody stays in the air for longer than a jump or a fall takes, and nobody is below the ground
@@ -199,6 +205,7 @@ export class Game {
     const wet = tooDeep(x, z, p.y + 0.3), stuck = solidsNear(x, z, 0.4).some((s) => !s.low && !s.carOnly && s.y1 > p.y + 1 && s.y0 < p.y + 1.5 && inBox(s, x, z, 0.2)); if (!wet && !stuck) { if (x !== p.x || z !== p.z) this.moveTo(p, { x, z, y: p.y }); return; }
     this.moveTo(p, this.streetBeside(x, z));
   }
+  ashore(p) { const q = p.dry && dist(p, p.dry) < CLIMB ? p.dry : this.streetBeside(p.x, p.z); this.place(p, q.x, q.z, p.h, q.y); this.toast(p, 'You climbed out of the water', 'info'); }
   moveTo(p, q) { if (this.players.get(p.id) === p) this.place(p, q.x, q.z, p.h, q.y); else { p.x = q.x; p.z = q.z; p.y = q.y; } }
   // the pavement closest to a place
   streetBeside(x, z) { const o = roadNear(x, z, 9000, (r) => !r.air && r.kind !== 'highway' && r.kind !== 'dirt'), { r } = o, e = Math.min(14, r.len / 2), s = Math.max((r.t0 || 0) + 2, Math.min(r.len - (r.t1 || 0) - 2, Math.max(e, Math.min(r.len - e, o.s)))); return pavementAt({ r, s, way: o.side }); }
@@ -209,7 +216,7 @@ export class Game {
   }
   // puts someone somewhere in the open city. A room they were in is left behind
   place(p, x, z, h = 0, y = undefined) { if (p.in) this.outOfRoom(p); else if (p.dim) this.toStreet(p); this.put(p, x, z, h, y); }
-  put(p, x, z, h = 0, y = p.in ? floorOf(SETS[p.in.set]) : standY(x, z, groundAt(x, z) + 2.6)) { if (p.car) this.getOut(p); p.x = x; p.z = z; p.y = y; p.fresh = true; p.air = p.base = null; p.hold = null; p.h = h; p.budget = 5; p.moved = Date.now(); /* a step from before, still on its way, is not a way back */ this.send(p, { t: 'fix', x, y, z, h, hard: true }); }
+  put(p, x, z, h = 0, y = p.in ? floorOf(SETS[p.in.set]) : standY(x, z, groundAt(x, z) + 2.6)) { if (p.car) this.getOut(p); p.x = x; p.z = z; p.y = y; p.fresh = true; p.air = p.base = null; p.hold = null; p.h = h; p.budget = 5; p.dry = p.in || tooDeep(x, z, y) ? null : { x, y, z }; p.moved = Date.now(); /* a step from before, still on its way, is not a way back */ this.send(p, { t: 'fix', x, y, z, h, hard: true }); }
 
   /* ---------- cars ---------- */
   addCar(o) { const v = { id: this.nextId++, v: 0, st: 0, siren: false, seats: Array(SEATS[o.type] || 2).fill(null), used: Date.now(), color: 0, ...o }; v.y ??= heightAt(v.x, v.z); this.cars.set(v.id, v); if (v.garage) (this.outs ||= new Map()).set(v.garage, v); return v; }
