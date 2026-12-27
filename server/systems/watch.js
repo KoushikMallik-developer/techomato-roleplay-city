@@ -5,7 +5,7 @@ import { staff } from './staff.js';
 
 // kind: [how many in one minute count, what the moderators read]
 export const ODD = {
-  wall: [40, 'Tried to go through walls'], air: [30, 'Hung in the air'], far: [40, 'Moved faster than people or cars can'], speed: [1, 'Drove faster than their car said'],
+  wall: [40, 'Tried to go through walls'], air: [30, 'Hung in the air'], far: [40, 'Moved faster than people or cars can'], speed: [1, 'Drove faster than their car said'], ram: [3, 'Said they hit cars they never touched'],
   flood: [300, 'Sent far more messages than playing needs'], shape: [6, 'Sent messages the game never sends'], page: [1, 'The page had a fault'], toil: [1, 'Worked for hours without any pause'],
 };
 const FLOOD = 3000, KEEP = 14; // dropped messages a minute no browser ever reaches; days a line is kept
