@@ -93,10 +93,12 @@ const methods = {
 };
 const boss = (g, p) => { need(g.isLead(p), 'Only the leader can do that'); return p.org.id; };
 const member = async (g, d, id) => { need(Number.isInteger(id), 'Choose a member'); const [m] = await g.db.q('SELECT m.rank, c.name, coalesce(s.done, 0)::int AS done FROM members m JOIN citizens c ON c.id = m.citizen_id LEFT JOIN service s ON s.citizen_id = m.citizen_id AND s.dept = m.org WHERE m.citizen_id = $1 AND m.org = $2', [id, d]); need(m, 'They do not work here any more'); return m; };
+const ownPlace = async (g, p) => { const [m] = await g.db.q('SELECT org, rank, at FROM members WHERE citizen_id = $1', [p.id]); p.org = m && isOrg(m.org) ? { id: m.org, rank: m.rank, at: +new Date(m.at) } : null; };
 export default {
   methods,
   async start(g) { g.steps = new Map(); await g.loadOrgs(); },
-  async join(g, p) { const [m] = await g.db.q('SELECT org, rank, at FROM members WHERE citizen_id = $1', [p.id]); p.org = m && isOrg(m.org) ? { id: m.org, rank: m.rank, at: +new Date(m.at) } : null; p.shift = 0; },
+  async join(g, p) { await ownPlace(g, p); p.shift = 0; },
+  again: (g, p) => ownPlace(g, p),
   entered(g, p) { if (p.org && g.isLead(p)) { const n = g.orgs[p.org.id].apps; if (n) g.toast(p, `${n} ${n === 1 ? 'person wants' : 'people want'} to join ${names(p.org.id)}`, 'call'); } },
   leave(g, p) { for (const o of Object.values(g.orgs)) if (o.lead?.id === p.id) o.lead.seen = Date.now(); },
   me(g, p, m) { m.org = p.org ? { id: p.org.id, rank: g.rankIn(p, p.org.id), lead: g.isLead(p), apps: g.isLead(p) || p.org.rank >= SENIOR ? g.orgs[p.org.id].apps : 0 } : null; m.rank = p.dept ? g.rankIn(p, p.dept) : 0; m.shift = p.dept ? p.shift || 0 : null; },

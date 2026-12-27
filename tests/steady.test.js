@@ -58,3 +58,9 @@ test('what the staff do to somebody who is just coming in reaches them all the s
     const [r] = await real.call(c.db, 'SELECT (SELECT count(*)::int FROM cars WHERE citizen_id = $1) AS n', [b.id]); assert.equal(q.garage.length, r.n, `cars, round ${k}`); if (!(k % 3)) assert.equal(q.jail > 0, !!(k % 2), `custody, round ${k}`);
   } } finally { c.db.q = real; } const [r] = await c.db.q('SELECT count(*)::int AS n FROM cars WHERE citizen_id = $1', [b.id]); assert.ok(r.n > 4, `${r.n} cars`); await c.app.close();
 });
+test('what others change in the moment somebody signs in is not lost', async () => {
+  const c = await city(), a = await enter(c, 'late', 'Late Comer'), g = c.game; await a.close(); await until(() => !g.players.has(a.id)); const was = g.hook;
+  // everything is read, and then, before the citizen counts as here, the staff rename them, give them a car and a thing, and a leader takes them in
+  g.hook = async function (n, ...r) { const o = await was.call(this, n, ...r); if (n === 'join' && r[0].id === a.id) { await c.db.q("UPDATE citizens SET name = 'Brand New' WHERE id = $1", [a.id]); await c.db.q("INSERT INTO cars (citizen_id, type, color) VALUES ($1, 'hatch', 1)", [a.id]); await c.db.q("INSERT INTO members (citizen_id, org, rank) VALUES ($1, 'fire', 2)", [a.id]); await c.db.q("INSERT INTO items (citizen_id, item, qty) VALUES ($1, 'repairkit', 3) ON CONFLICT (citizen_id, item) DO UPDATE SET qty = 3", [a.id]); } return o; };
+  const b = new Client(c.base, a.cookie); await b.wait('calls'); g.hook = was; const p = g.players.get(a.id); assert.equal(p.name, 'Brand New'); assert.equal(p.garage.length, 1); assert.deepEqual([p.org.id, p.org.rank], ['fire', 2]); assert.equal(p.bag.repairkit, 3); await c.app.close();
+});

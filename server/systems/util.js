@@ -1,6 +1,7 @@
 import { Refused } from '../bank.js';
 export const need = (ok, why) => { if (!ok) throw new Refused(why); };
 // people in another dimension are out of reach, however close they stand
+export const far = (a, b) => Math.hypot(a.x - b.x, a.z - b.z); // whatever dimension they are in
 export const dist = (a, b) => ((a.dim || 0) === (b.dim || 0) ? Math.hypot(a.x - b.x, a.z - b.z) : Infinity);
 export const r2 = (v) => Math.round(v * 100) / 100;
 export const pickOf = (a) => a[Math.floor(Math.random() * a.length)];

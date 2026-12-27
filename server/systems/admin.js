@@ -7,7 +7,7 @@ import { isOrg, TOP, titleOf } from '../../shared/orgs.js';
 import { GOODS } from '../../shared/goods.js';
 import { CARS, CAR_COLORS } from '../../shared/catalog.js';
 import * as bank from '../bank.js';
-import { HOME_CONF, homeInfo, homeGate } from '../../shared/homes.js';
+import { HOME_CONF, homeInfo, homeGate, houseDim } from '../../shared/homes.js';
 import { CARE_CONF } from '../../shared/care.js';
 import { roleOf } from '../auth.js';
 import { carRow } from './parking.js';
@@ -24,7 +24,7 @@ import { need, line, whole, dist } from './util.js';
 const isGood = (k) => typeof k === 'string' && Object.hasOwn(GOODS, k), here = (g, c) => { const q = g.players.get(c.id); need(q, `${c.name} is not in the city now`); return q; };
 const beside = (g, p, q) => { if (q.in) g.join2(p, q); else g.place(p, q.x + 1.6, q.z + 1.2, q.h); };
 const word = (g, q, p, text, kind = 'good') => { if (q && q !== p) g.toast(q, text, kind); };
-const placeOf = (g, p) => { if (p.in) return p.in.name.replace(/^Your/, 'Their'); const near = Object.keys(SEND_TO).filter((k) => PLACES[k]?.door).map((k) => [dist(p, PLACES[k].door), k]).sort((a, b) => a[0] - b[0])[0]; return near && near[0] < 60 ? SEND_TO[near[1]] : p.plot !== null && dist(p, homeGate(p.plot)) < 40 ? 'At home' : 'In the streets'; };
+const placeOf = (g, p) => { if (p.in) return p.in.name.replace(/^Your/, 'Their'); const near = Object.keys(SEND_TO).filter((k) => PLACES[k]?.door).map((k) => [dist(p, PLACES[k].door), k]).sort((a, b) => a[0] - b[0])[0]; return near && near[0] < 60 ? SEND_TO[near[1]] : p.plot !== null && (p.dim === houseDim(p.plot) || dist(p, homeGate(p.plot)) < 40) ? 'At home' : p.dim ? 'In a home' : 'In the streets'; };
 // each returns what goes into the log, and how much it was worth. p: who does it, c: about whom
 const DO = {
   goto(p, c) { beside(this, p, here(this, c)); return ''; },

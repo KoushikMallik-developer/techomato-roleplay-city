@@ -14,7 +14,7 @@ export const PLOTS_MAX = 10000; // the city ends here
 
 /* ---------- dimensions ---------- */
 // 0 is the city everybody shares. Every other number is a copy of a room that only the people in it can see.
-export const DIM = { room: 1000000, hall: 2000000, flat: 3000000 };
+export const DIM = { room: 1000000, hall: 2000000, flat: 3000000, house: 4000000, garage: 5000000 };
 export const roomDim = (citizen) => DIM.room + citizen;
 // the hotel: the world's building when it is there, and a door in front of the tower beside City Bank until then
 export const HOTEL = PLACES.hotel?.door ? { door: PLACES.hotel.door, desk: PLACES.hotel.desk || PLACES.hotel.door } : { door: { x: 74, z: 131.6, h: 0 }, desk: { x: 74, z: 131.6 } };
@@ -46,6 +46,7 @@ export const flatIdx = (wing, floor, door) => FLAT0 + wing * PER_WING + (floor -
 export function flatOf(idx) { const n = idx - FLAT0, wing = Math.floor(n / PER_WING), floor = Math.floor((n % PER_WING) / 2) + 1, door = n % 2; return { wing, floor, door, letter: String.fromCharCode(65 + wing), no: `${String.fromCharCode(65 + wing)}-${floor}0${door + 1}` }; }
 export const flatPrice = (idx, pct = 100) => Math.round(((6000 + flatOf(idx).floor * 150) * pct) / 5000) * 50; // higher up costs more
 export const hallDim = (wing, floor) => DIM.hall + wing * 100 + floor;
+export const houseDim = (idx) => DIM.house + idx;
 export const flatDim = (idx) => DIM.flat + idx - FLAT0;
 // the city keeps wings open until enough flats are for sale
 export function wingsFor(sold) { for (let w = 1; w < WINGS; w++) { let free = 0; for (let k = 0; k < w * PER_WING; k++) if (!sold.has(FLAT0 + k)) free++; if (free >= 8) return w; } return WINGS; }
@@ -59,6 +60,17 @@ export const FLAT_BASE = FLAT.map((p, i) => ({ ...p, id: -1000 - i })); // what 
 export const DOORWAY = [-2, 3.5, 0, 5]; // stays free, or nobody gets in
 const tower = PLACES.flats?.door ? { x: Math.round(PLACES.flats.door.x), z: Math.round(PLACES.flats.door.z) - 16 } : { x: 118, z: 116 };
 SETS.flat = S('flat', 'Flat', tower, [-5.75, -4.75, 5.75, 4.75], FLAT_BASE, { in: { x: -1, z: 3.4, h: Math.PI }, out: { x: -1, z: 4.5 } }); SETS.flat.y = UP + 7; // clear of whatever stands on the roof
+// The garage of a citizen: one for all of their homes, with a bay for every car they own. The room grows with the number of cars, and past twenty there are more floors of the same.
+export const GAR = { wide: 3.6, page: 20 };
+export const garageDim = (citizen) => DIM.garage + citizen;
+export const garageSet = (n) => (n <= 4 ? 'garage4' : n <= 10 ? 'garage10' : 'garage20');
+export const isGarage = (set) => typeof set === 'string' && set.startsWith('garage');
+function garage(cols, two) {
+  const hw = Math.ceil(cols * GAR.wide / 2 + 0.5), x0 = -hw, x1 = hw, z0 = -9, z1 = two ? 9 : 3, id = `garage${two ? cols * 2 : cols}`, bays = [], lamps = []; for (const s of two ? [-1, 1] : [-1]) for (let i = 0; i < cols; i++) bays.push({ n: bays.length + 1, x: (i - (cols - 1) / 2) * GAR.wide, z: s * 5.9, h: s < 0 ? 0 : Math.PI });
+  for (let x = x0 + 3; x < x1 - 1; x += 5) for (const z of two ? [-3.4, 3.4] : [-3.4, 1.2]) lamps.push({ x, z }); // strips of light in the ceiling, drawn by the page
+  const s = S(id, 'Garage', tower, [x0 + 0.25, z0 + 0.25, x1 - 0.25, z1 - 0.25], [...shell(x0, x1, z0, z1, 'floor_concrete', (side, at) => (side === 'e' && at === 0 ? 'wall_door_concrete' : 'wall_concrete')).filter((q) => q.t !== 'floor_concrete' || q.l)], { in: { x: x1 - 1.6, z: 0, h: -Math.PI / 2 }, out: { x: x1 - 0.5, z: 0 }, board: { x: x1 - 0.5, z: 2.2 }, lift: { x: x1 - 0.5, z: -2.2 } }); s.y = UP + 24; s.bays = bays; s.strips = lamps; s.gate = { x: x0, z: 0, w: 5 }; return s;
+}
+for (const s of [garage(4, false), garage(5, true), garage(10, true)]) SETS[s.id] = s;
 // the hallway is a room of the world itself, so it has no pieces
 const hallRoom = PLACES.flats?.hall && roomAt(PLACES.flats.hall.lift.x, PLACES.flats.hall.lift.z);
 if (hallRoom) { const at = (q) => ({ x: q.x - hallRoom.x, z: q.z - hallRoom.z, h: q.h }), h = PLACES.flats.hall; SETS.hall = { id: 'hall', name: 'Hallway', world: true, x: hallRoom.x, z: hallRoom.z, y: 0, box: [-hallRoom.w / 2, -hallRoom.d / 2, hallRoom.w / 2, hallRoom.d / 2], pieces: [], spots: { in: at(h.lift), lift: at(h.lift), doors: h.doors.map(at) } }; }
