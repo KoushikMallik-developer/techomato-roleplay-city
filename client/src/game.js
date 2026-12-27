@@ -33,6 +33,7 @@ import { state, set, toast } from './store.js';
 import { oops, tellTo } from './oops.js';
 import { Inside, blink } from './play/inside.js';
 import { GarageRoom } from './play/garage.js';
+import { bootOf } from '../../shared/harm.js';
 import { hallOffer, pointNear } from './points.js';
 import { thingFor } from './play/things.js';
 
@@ -205,7 +206,7 @@ export class Game {
   key(code, down) {
     this.keys[code] = down; if (code === 'KeyT' && this.voice.on) this.voice.push(down); if (!down) { if (code === 'KeyE' && this.eHold) { this.eHold = false; this.net.send({ t: 'hold', on: false }); } return; }
     if (this.build) { if (code === 'KeyB') this.closeBuild(); else if (!this.build.key(code) && code === 'Escape') this.closeBuild(); return; }
-    if (code === 'KeyE') this.use('E'); else if (code === 'KeyF') this.use('F'); else if (code === 'KeyG' && state.car?.seat === 0) { const c = this.cars.get(this.ride), on = !c?.siren; this.net.send({ t: 'siren', on }); set({ car: { ...state.car, siren: on } }); } else if (code === 'KeyB') this.openBuild(); else if (code === 'KeyO') flipCoords(); else if (code === 'KeyY' && state.near?.part && !this.ride) this.net.send({ t: 'door', v: state.near.part.id, n: state.near.part.n }); else if (code === 'KeyU' && this.ride) this.net.send({ t: 'belt', on: !state.car?.belt }); else if (['KeyW', 'KeyA', 'KeyS', 'KeyD'].includes(code)) this.emote = null;
+    if (code === 'KeyE') this.use('E'); else if (code === 'KeyF') this.use('F'); else if (code === 'KeyG' && state.car?.seat === 0) { const c = this.cars.get(this.ride), on = !c?.siren; this.net.send({ t: 'siren', on }); set({ car: { ...state.car, siren: on } }); } else if (code === 'KeyB') this.openBuild(); else if (code === 'KeyO') flipCoords(); else if (code === 'KeyY' && state.near?.part && !this.ride) this.net.send(this.inside ? { t: 'garageDoor', id: state.near.part.id, n: state.near.part.n } : { t: 'door', v: state.near.part.id, n: state.near.part.n }); else if (code === 'KeyU' && this.ride) this.net.send({ t: 'belt', on: !state.car?.belt }); else if (['KeyW', 'KeyA', 'KeyS', 'KeyD'].includes(code)) this.emote = null;
   }
   use(k) { const n = state.near; if (this.down) { if (k === 'E' && !state.me.downed.called) this.net.send({ t: 'callMedic' }); return; } if (k === 'F') { if (this.ride) this.net.send({ t: 'exit' }); else if (n?.car) this.net.send(n.car.send || { t: 'enter', v: n.car.id }); return; } if (!n?.e) return; if (n.e.kick) this.kick(); else if (n.e.hold) { this.eHold = true; this.net.send({ t: 'hold', on: true, ...(n.e.hold === true ? {} : n.e.hold) }); } else if (n.e.send) this.net.send(n.e.send); else if (n.e.panel) { set({ panel: n.e.panel, target: n.e.target ?? null }); document.exitPointerLock?.(); } }
   bag() { return state.bag; }
@@ -302,7 +303,7 @@ export class Game {
   // what can be done here with E and F
   look4(me, hour) {
     let e = null, car = null, part = null; const s = state.me, near = (q, r) => Math.hypot(q.x - me.x, q.z - me.z) <= r, c = this.calls.get(s?.task);
-    if (this.inside && !this.down) { e = this.inside.offer(me); car = e?.drive || null; } else if (state.hall && !this.down) e = hallOffer(me, state);
+    if (this.inside && !this.down) { e = this.inside.offer(me); car = e?.drive || null; part = this.inside.part?.(me) || null; } else if (state.hall && !this.down) e = hallOffer(me, state);
     else if (!this.down && !this.build && s) {
       const st = c && TASKS[c.kind].steps[c.step]; const g = c && this.callSpot(c); if (st && !st.auto && near(g, st.r) && (!this.ride || st.car)) e = { label: st.act, hold: true };
       if (!e && this.drive && Math.abs(this.drive.v) < 1.5) { const v = this.cars.get(this.ride), o = v?.garage && bayAt(this.drive); if (o ? openTo(o.k, s.org?.id) : v?.garage && homeAt(this.drive, (s.plots || []).map((q) => q.idx)) !== null) e = { label: 'Put it into the garage', send: { t: 'carIn' } }; }
@@ -316,7 +317,7 @@ export class Game {
         let b = 4.6; for (const [id, q] of this.cars) { const p = q.o.root.position, d = Math.hypot(p.x - me.x, p.z - me.z) - q.o.T.L / 2 + 1.6 + (Math.abs(p.y - me.y) > 3 ? 99 : 0), mine = q.owner === this.you.id || (q.garage && s.lent?.includes(q.garage)) || s.test?.car === id || (s.dept && q.type === carOf(s.dept, s.post)); if (d < b && state.house === null && (q.d ? !q.r : mine)) { b = d; car = { id, label: q.d ? 'Get in as passenger' : 'Drive' }; } if (d < 3.4 && state.house === null && !this.inside) part = this.traffic.partNear(id, q, me, mine) || part; }
       }
     }
-    if (part?.n === 5 && e?.panel === 'trunk') part = null; // the lid opens with the window of the trunk
+    if (part && part.n === bootOf(part.type) && e?.panel === 'trunk') part = null; // the lid opens with the window of the trunk
     const key = JSON.stringify([e, car, part]); if (key !== this.nearKey) { this.nearKey = key; set({ near: e || car || part ? { e, car, part } : null }); } const place = state.dim ? state.dimName || this.inside?.name : state.house !== null ? state.houseName : signName(roomAt(me.x, me.z)?.sign) || placeName(me.x, me.z), kmh = this.drive ? Math.round(Math.abs(this.drive.v) * 3.6) : null; if (place !== state.place || Math.abs(hour - state.hour) > 0.016 || kmh !== state.kmh) set({ place, hour, kmh });
   }
   tellServer() { if (!this.net || this.down || state.me?.cuffed) return; const d = this.drive, w = this.walk; if (this.ride && !d) return; if (d) this.net.send({ t: 'mv', v: 1, x: +d.x.toFixed(2), y: +d.y.toFixed(2), z: +d.z.toFixed(2), h: +(d.h % 6.28319).toFixed(3), sp: +d.v.toFixed(2), st: +(d.steer / 0.45).toFixed(2), ...(d.skid > 0.45 && { k: 1 }) }); else this.net.send({ t: 'mv', x: +w.x.toFixed(2), y: +(w.y - (this.inside?.y || 0)).toFixed(2), z: +w.z.toFixed(2), h: +(w.h % 6.28319).toFixed(3), a: this.moveName(), sp: +w.sp.toFixed(2) }); }

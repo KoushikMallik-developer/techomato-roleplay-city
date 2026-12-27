@@ -42,7 +42,7 @@ export function lookOf(harm) {
   return { any: true, gone: [0, ...door.map((d) => (d > 1 ? 1 : 0)), 0, 0, ...bump.map((b) => (b > 1 ? 1 : 0)), p('mirrorL') || (door[0] > 1 ? 1 : 0), p('mirrorR') || (door[1] > 1 ? 1 : 0)], hang: [0, 0, 0, 0, 0, 0, 0, bump[0] === 1 ? 1 : 0, bump[1] === 1 ? -1 : 0], glass: [0, ...pane.map((g) => g * 2), 0, p('back') * 2, 0, 0, 0, 0, p('screen'), p('back') * 2], lamps: [p('headL'), p('headR'), p('tailL'), p('tailR')], flat: [p('tyreFL'), p('tyreFR'), p('tyreRL'), p('tyreRR')] };
 }
 /* ---------- doors, bonnet and boot ---------- */
-const TWO = new Set(['coupe', 'super', 'offroad', 'army_jeep']), SHUT = new Set(['muscle', 'hyper']); // one door on each side; nothing that opens
+const TWO = new Set(['coupe', 'offroad', 'army_jeep']), SHUT = new Set(['muscle', 'hyper']); // one door on each side; nothing that opens
 // the vehicles of the services open in their own way. doors: which of the six there are. z: how far in front of the middle each door is. at: where one stands for a lid, and where it is. names: what people call them
 const side = (...z) => z.flatMap((n) => [[1, n], [-1, n]]);
 const FORMS = {
@@ -52,14 +52,18 @@ const FORMS = {
   bus: { doors: [0, 2], z: [4.35, 0, -0.25], names: { 0: 'front door', 2: 'middle door' }, still: [0, 2], seats: [0, 2] },
   army_truck: { doors: [0, 1, 5], z: [2.62, 2.62], names: { 5: 'tail flap' }, seats: [1, 0, 5] },
   army_carrier: { doors: [0, 1, 5], z: [1.42, 1.42], names: { 0: 'left hatch', 1: 'right hatch', 5: 'ramp' }, still: [0, 1], seats: [1, 0, 5] },
+  van: { doors: [0, 1, 2, 4, 5], z: [0.76, 0.76, -0.28], names: { 2: 'sliding door', 5: 'rear doors' }, still: [2], seats: [1, 0] },
+  super: { doors: [0, 1, 4, 5], z: [0.2, 0.2], names: { 4: 'front boot', 5: 'engine cover' }, still: [0, 1], seats: [1, 0], boot: 4 },
 };
-FORMS.utility = FORMS.service;
+FORMS.utility = FORMS.service; FORMS.courier = FORMS.van;
 const NAMES = ['door', 'door', 'door', 'door', 'bonnet', 'boot'];
 export const canOpen = (type) => !SHUT.has(type);
 export const doorsOf = (type) => FORMS[type]?.doors || (SHUT.has(type) ? [] : TWO.has(type) ? [0, 1, 4, 5] : [0, 1, 2, 3, 4, 5]);
 export const nameOf = (type, i) => FORMS[type]?.names?.[i] || NAMES[i];
 // does it swing out into the street? Folding doors and shutters do not
 export const swings = (type, i) => i < 4 && !FORMS[type]?.still?.includes(i);
+// where the things are kept: at the back, or under the front lid when the engine is in the middle
+export const bootOf = (type) => FORMS[type]?.boot ?? 5;
 // the door beside a seat. Seat 0 is the driver's, on the right-hand side
 export const doorOf = (type, seat) => { const o = FORMS[type]?.seats; if (o) return o[Math.min(seat, o.length - 1)]; const right = seat === 0 || seat === 3 || seat === 5; return seat < 2 || TWO.has(type) ? (right ? 1 : 0) : right ? 3 : 2; };
 // where the middle of a part is, seen from the middle of the car: [to the left, forwards], and where somebody stands to open it. size: [width, length]

@@ -66,6 +66,6 @@ export function kits(B) {
     army_truck: heavy('troop', TROOP_HULLS, (k, [C]) => { sides(k, (m) => k.as(m > 0 ? 1 : 2, () => decal(k, { sh: C.sh, S: C.r.S, m }, [3.1, 1.27, 2.2, 1.58], [0.32, 0, 0.68, 0.5], OLIVE, 0.006))); decalAcross(k, C, C.r.F0, [0.27, 1.49, 1.67], [0.32, 0.5, 0.68, 1], false, OLIVE, 0.004); }, stencil('ARMY 24', 'TC 24')),
     army_jeep: on('scout', {}, { skin(k, c) { k.as(c.m > 0 ? 1 : 2, () => decal(k, c, [0.5, 0.6, -0.28, 0.86], [0.32, 0, 0.68, 0.5], OLIVE, 0.005)); } }, stencil('ARMY 11', 'TC 11')),
     army_carrier: heavy('eight', [], (k) => { if (k.q === 2) return; sides(k, (m) => { const P = [slant(0.62, 0.3, 0.04), slant(-0.2, 0.3, 0.04), slant(-0.2, 0.66, 0.04), slant(0.62, 0.66, 0.04)]; k.quad(...P, OLIVE, m > 0 ? [0.32, 0.5, 0.68, 1] : [0.68, 0.5, 0.32, 1]); }); }, stencil('ARMY 07', 'TC 07')),
-    courier: on('van', {}, { skin(k, c) { decal(k, c, [0.1, 0.72, -2.2, 1.1], [0, 0, 1, 1]); } }, (g, w, h) => { g.fillStyle = '#c2571c'; g.fillRect(0, h * 0.84, w, h * 0.12); text(g, 'MARKET ROW COURIER', w / 2, h * 0.4, h * 0.42, '#c2571c', w * 0.95); }),
+    courier: on('van', {}, { skin(k, c) { decal(k, c, c.m > 0 ? [-0.92, 0.74, -2.2, 1.06] : [0.1, 0.72, -2.2, 1.1], [0, 0, 1, 1]); } }, (g, w, h) => { g.fillStyle = '#c2571c'; g.fillRect(0, h * 0.84, w, h * 0.12); text(g, 'MARKET ROW COURIER', w / 2, h * 0.4, h * 0.42, '#c2571c', w * 0.95); }),
   };
 }
