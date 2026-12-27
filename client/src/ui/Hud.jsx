@@ -56,7 +56,7 @@ function Self({ g }) {
 function Voice() { const v = useStore((s) => s.voice); if (!v.on) return null; return <span className={`mic0 ${v.live ? 'live' : ''}`} title={v.open ? 'Your microphone is open' : 'Hold T to talk'}><Glyph name="mic" /><b>{v.live ? 'On air' : v.talkers.length ? `${v.talkers.length} near` : ''}</b></span>; }
 function Cab() { const c = useStore((s) => s.me.cab), car = useStore((s) => s.car); if (!c || car?.type === 'taxi') return null; return <button className="cab0" title={c.driver ? `${c.driver} is on the way with your taxi` : 'Looking for a taxi driver'} onClick={() => set({ panel: 'phone', target: { tab: 'taxi' } })}><Glyph name="car" />{c.driver ? 'Taxi is coming' : 'Finding a taxi'}</button>; }
 // while building only the money stays
-function Purse() { const me = useStore((s) => s.me); return <div className="buildpurse"><Money n={me.money} /></div>; }
+function Purse() { const me = useStore((s) => s.me); return <div className="buildpurse"><Money n={me.funds} /></div>; }
 
 /* ---------- top left ---------- */
 export function Task({ g }) {

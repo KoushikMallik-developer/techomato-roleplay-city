@@ -12,6 +12,8 @@ export const DEFAULTS = {
   hour: null, // a fixed time of day, or null for the city's own clock
   boost: null, // a bonus event: { pay, until }
   prices: 100, // what the city's own shops ask, in percent
+  store: 115, // what the general store asks, in percent of a shop's price
+  storeOff: [], // what it does not sell at the moment
   homes: 4, // homes one citizen may have, owned and rented together
   lots: 6, // plots the city keeps up for auction
   lotMins: 15, // how long an auction runs after its first bid

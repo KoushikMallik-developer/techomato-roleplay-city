@@ -86,7 +86,7 @@ export default {
         const ends = Math.max(x.ends ? +new Date(x.ends) : now + this.conf.lotMins * 60000, now + LOT.late * 1000); await t.q('UPDATE auctions SET bid = $2, bidder = $3, bids = bids + 1, ends = $4 WHERE id = $1', [a.id, m.amount, p.id, new Date(ends)]); await t.q('INSERT INTO bids (auction, citizen_id, amount) VALUES ($1, $2, $3)', [a.id, p.id, m.amount]); return { money, back, ends, out: mine ? null : x.bidder, was };
       });
       Object.assign(a, { bid: m.amount, bidder: p.id, bidderName: p.name, bids: a.bids + 1, ends: r.ends }); p.money = r.money; this.me(p); this.toast(p, mine ? `Your bid is ${m.amount} now` : `You lead with ${m.amount.toLocaleString('en-US')}. If someone bids more, you get it all back.`, 'good');
-      if (r.out) { const q = this.players.get(r.out); if (q) { q.money = r.back; this.me(q); this.toast(q, `${p.name} bid more for ${a.address}. Your ${r.was} is back in your wallet.`, 'call'); } else await this.tell(r.out, `Outbid at ${a.address}`, `Your bid of ${r.was} came back to your wallet.`); }
+      if (r.out) { const q = this.players.get(r.out); if (q) { q.money = r.back; this.me(q); this.toast(q, `${p.name} bid more for ${a.address}. Your ${r.was} is back in your bank account.`, 'call'); } else await this.tell(r.out, `Outbid at ${a.address}`, `Your bid of ${r.was} came back to your wallet.`); }
       if (a.seller) { const s = this.players.get(a.seller); if (s) this.toast(s, `${p.name} bid ${m.amount} for ${a.address}`, 'call'); } const d = await this.plotData(a.plot); if (d) this.tellPlot(d); if (!(await this.openLots())) this.lotsChanged();
     },
     // a citizen sells a home at auction, with everything that stands on it
