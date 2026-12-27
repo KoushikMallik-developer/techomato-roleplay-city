@@ -1,6 +1,7 @@
 // The live city. The server owns everything that matters: who is where, what they own, which jobs are open and what they pay.
 import { P, LAND, PLACES, SPAWN, SHOPFRONTS, plotInfo, plotAt, placeName, setOpened, solidsNear, inBox, surface, standY, tooDeep, groundAt, roadNear, lane, someStreet, pavementAt, laneAt, nearJunction, onRoad, inCell } from '../shared/city.js';
 import { hasLights } from '../shared/roadside.js';
+import { netsAhead } from '../shared/world.js';
 import { hold } from '../shared/edge.js';
 import { DOWN_MAY } from '../shared/care.js';
 import { SHOWS } from '../shared/moves.js';
@@ -55,12 +56,12 @@ export class Game {
     for (const r of await this.db.q('SELECT key, value FROM settings')) this.conf[r.key] = r.value;
     await this.countCity(); await this.newWorld(); await this.hook('start');
     this.last = Date.now();
-    if (run) { this.timer = setInterval(() => { try { this.step(); } catch (e) { this.log('tick failed', e); } }, 100); this.saver = setInterval(() => this.saveAll().catch((e) => this.log('save failed', e.message)), 60000); }
+    if (run) { const ahead = netsAhead(); this.warm = setInterval(() => { const t = performance.now(); while (performance.now() - t < 3) if (ahead.next().done) { clearInterval(this.warm); break; } }, 50).unref(); this.timer = setInterval(() => { try { this.step(); } catch (e) { this.log('tick failed', e); } }, 100); this.saver = setInterval(() => this.saveAll().catch((e) => this.log('save failed', e.message)), 60000); }
     return this;
   }
   // the city closes for a moment: nobody new comes in, what is going on is finished, and everyone leaves in the ordinary way, so nothing is lost and nobody gains by it
   async stop() {
-    this.stopping = true; clearInterval(this.timer); clearInterval(this.saver); await Promise.allSettled([...this.joining.values()]); await this.saveAll(); for (const s of SYSTEMS) if (s.stop) await Promise.resolve(s.stop(this)).catch((e) => this.log('stop failed', e));
+    this.stopping = true; clearInterval(this.timer); clearInterval(this.saver); clearInterval(this.warm); await Promise.allSettled([...this.joining.values()]); await this.saveAll(); for (const s of SYSTEMS) if (s.stop) await Promise.resolve(s.stop(this)).catch((e) => this.log('stop failed', e));
     // whoever is in handcuffs goes first: once the officer has left, they would be free
     const all = [...this.players.values()].sort((a, b) => (b.cuffed ? 1 : 0) - (a.cuffed ? 1 : 0)); for (let k = 0; k < all.length; k += 16) await Promise.allSettled(all.slice(k, k + 16).map((p) => { const ws = p.ws; return this.leave(p).finally(() => ws?.close(1012, 'The city is restarting')); }));
   }
