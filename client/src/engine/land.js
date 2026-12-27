@@ -54,7 +54,8 @@ const isDeck = (r, s) => r.decks.some((d) => s >= d[0] - 0.01 && s <= d[1] + 0.0
 // a strip of road between two cross-sections: a(off) and b(off) give the places; deck: on a bridge
 function section(k, r, a, b, deck, lite) {
   const h = r.half, w = h + r.walk, city = r.walk > 0 && r.kind !== 'road' && r.kind !== 'dirt', strip = (m, o1, o2, y1, y2, c) => { const p = up(a(o1), y1), q = up(b(o1), y1), t = up(b(o2), y2), u = up(a(o2), y2); k.quad(m, u, p, q, t, c); }; // o1 lies to the right of o2
-  if (r.kind === 'dirt') { strip('wall_plaster_clay', -h, h, 0.02, 0.02, '#c2a47c'); for (const s of [-1, 1]) s > 0 ? strip('wall_plaster_clay', h, h + 1.2, 0.02, -0.5, '#b09670') : strip('wall_plaster_clay', -h - 1.2, -h, -0.5, 0.02, '#b09670'); return; }
+  // a track: gravel with two darker ruts, grass in the middle and grass that grows in from both sides
+  if (r.kind === 'dirt') { const g = 'grass', q = '#a2b27a'; strip('road', -h, h, 0.03, 0.03, '#d2b48c'); for (const x of [-1.05, 1.05]) strip('road', x - 0.32, x + 0.32, 0.036, 0.036, '#a98c66'); strip(g, -0.34, 0.34, 0.05, 0.05, q); strip(g, h - 0.55, h - 0.1, 0.034, 0.075, q); strip(g, h - 0.1, h + 1.3, 0.075, -0.5, q); strip(g, -h + 0.1, -h + 0.55, 0.075, 0.034, q); strip(g, -h - 1.3, -h + 0.1, -0.5, 0.075, q); return; }
   strip('road', -h, h, 0, 0, r.kind === 'highway' ? '#d2d3d8' : TAR);
   for (const s of [1, -1]) {
     const S = (m, near, far, yn, yf, c) => (s > 0 ? strip(m, near, far, yn, yf, c) : strip(m, -far, -near, yf, yn, c));
@@ -108,7 +109,7 @@ function pillar(k, r, s, D, W, c, lite) {
 }
 // where streets meet: the middle, the round corners with their pavement, and the lines in front of it
 function crossing(k, n, lite) {
-  const arms = n.arms; if (!arms.length || (arms.length === 2 && !n.corners.some(Boolean)) || arms[0].r.air) return; const c = [n.x, n.y, n.z], dirt = arms.every((a) => a.r.kind === 'dirt'), M = dirt ? 'wall_plaster_clay' : 'road', C = dirt ? '#c2a47c' : TAR, y0 = dirt ? 0.02 : 0;
+  const arms = n.arms; if (!arms.length || (arms.length === 2 && !n.corners.some(Boolean)) || arms[0].r.air) return; const c = [n.x, n.y, n.z], dirt = arms.every((a) => a.r.kind === 'dirt'), M = 'road', C = dirt ? '#d2b48c' : TAR, y0 = dirt ? 0.02 : 0;
   const tri = (a, b) => k.tri(M, up(c, y0), up(b, y0), up(a, y0), C); // round the middle, anticlockwise from above
   if (n.bulb) { const w = arms[0].r.walk, m = lite ? 14 : 28, A = arms[0], gap = Math.asin(Math.min(0.95, A.r.half / BULB)), g2 = Math.asin(Math.min(0.95, (A.r.half + w) / (BULB + w))), at = (t, R, y, u) => [n.x + Math.cos(t) * R, n.y + y, n.z + Math.sin(t) * R]; const end = cross(A.r, A.out > 0 ? A.T : A.r.len - A.T, A.r.half * A.out), end2 = cross(A.r, A.out > 0 ? A.T : A.r.len - A.T, -A.r.half * A.out); // the disc
     const a0 = A.a + gap, a1 = A.a + Math.PI * 2 - gap; for (let i = 0; i < m; i++) { const t = a0 + ((a1 - a0) * i) / m, u = a0 + ((a1 - a0) * (i + 1)) / m; tri(at(t, BULB, 0), at(u, BULB, 0)); }

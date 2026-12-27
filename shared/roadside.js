@@ -1,10 +1,11 @@
 // What stands along the streets: trees, lamps, traffic lights, stop signs, power poles, hydrants, benches, letter boxes.
 // Worked out from the map, so the server and every browser know the same solid things.
-import { AREA, LAND, PLOTS, near, along, surface, hash2, toWorld, padAt, districtAt, groundAt, landUse, roadNear, riverAt } from './world.js';
+import { AREA, SITES, LAND, PLOTS, near, along, surface, hash2, toWorld, padAt, districtAt, groundAt, landUse, roadNear, riverAt } from './world.js';
 import { noise } from './terrain.js';
 import { lanesOf } from './lanes.js';
 import { feetIn, clearOf } from './gates.js';
 
+const WATCH = Object.values(SITES).filter((s) => s.id.startsWith('post_')); // the army keeps the view around its posts free
 const S = {}, on = (x, z, kind) => { surface(x, z, Infinity, S); return S.kind === kind && !S.deck ? S.y : null; };
 // green for the two arms that lie across from each other, one pair after the other. Seconds
 export const PHASE = { green: 14, amber: 3, clear: 2 }; const TURN = PHASE.green + PHASE.amber + PHASE.clear;
@@ -39,7 +40,7 @@ export function roadside(i, j) {
 // trees that grow by themselves: forests in the hills, groups in the meadows, rows at the edge of fields
 export function wild(i, j) {
   const o = [], g = 8; for (let a = 0; a < 12; a++) for (let b = 0; b < 12; b++) { const X = i * 12 + a, Z = j * 12 + b, q = hash2(X, Z, 411), x = (i - 0.5) * AREA + (a + 0.15 + 0.7 * hash2(X, Z, 412)) * g, z = (j - 0.5) * AREA + (b + 0.15 + 0.7 * hash2(X, Z, 413)) * g, use = landUse(x, z), n = noise(x / 46, z / 46, 414);
-    if (use === 'city' || q > (use === 'forest' ? 0.42 + 0.3 * n : use === 'meadow' ? 0.02 + 0.2 * Math.max(0, n - 0.1) : 0.012)) continue; surface(x, z, Infinity, S); if (S.kind !== 'grass' && S.kind !== 'dirt') continue; if (S.road >= 0 || S.ny < 0.8 || S.y > 330 || S.water !== null || padAt(x, z)) continue; const near2 = roadNear(x, z, 14, () => true); if (near2 && near2.d < near2.r.half + near2.r.walk + 3) continue; if (riverAt(x, z)?.d < 6) continue; const y = S.y; if (S.y > 260 && q > 0.2) continue; o.push({ x, y: y - 0.1, z, s: 0.9 + hash2(X, Z, 415) * 0.9, k: hash2(X, Z, 416) < 0.45 ? 0 : 1 }); }
+    if (use === 'city' || q > (use === 'forest' ? 0.42 + 0.3 * n : use === 'meadow' ? 0.02 + 0.2 * Math.max(0, n - 0.1) : 0.012)) continue; surface(x, z, Infinity, S); if (S.kind !== 'grass' && S.kind !== 'dirt') continue; if (S.road >= 0 || S.ny < 0.8 || S.y > 330 || S.water !== null || padAt(x, z)) continue; const near2 = roadNear(x, z, 20, () => true); if (near2 && near2.d < (near2.r.name === 'Border Track' ? 19 : near2.r.half + near2.r.walk + 3)) continue; if (WATCH.some((p) => Math.abs(p.x - x) < 27 && Math.abs(p.z - z) < 27)) continue; if (riverAt(x, z)?.d < 6) continue; const y = S.y; if (S.y > 260 && q > 0.2) continue; o.push({ x, y: y - 0.1, z, s: 0.9 + hash2(X, Z, 415) * 0.9, k: hash2(X, Z, 416) < 0.45 ? 0 : 1 }); }
   return o;
 }
 // is this in front of somebody's gate, door or drive?
