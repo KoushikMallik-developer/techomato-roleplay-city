@@ -30,5 +30,6 @@ import trunk from './trunk.js';
 import map from './map.js';
 import reception from './reception.js';
 import store from './store.js';
+import army from './army.js';
 
-export const SYSTEMS = [safety, admin, watch, justice, health, orgs, down, tablet, government, licences, goods, homes, lets, parking, trunk, rooms, indoors, money, store, reception, utility, trade, transport, school, social, sport, events, voice, roads, doors, map];
+export const SYSTEMS = [safety, admin, watch, justice, health, orgs, down, tablet, government, licences, goods, homes, lets, parking, trunk, rooms, indoors, money, store, reception, utility, trade, transport, school, social, sport, events, voice, roads, doors, map, army];

@@ -1,6 +1,6 @@
 import test, { after, before } from 'node:test';
 import assert from 'node:assert/strict';
-import { city, enter, put, bad } from './helpers.js';
+import { city, enter, put, bad, until } from './helpers.js';
 import { PLACES, plotGate, nearJunction } from '../shared/city.js';
 import { BLUEPRINTS } from '../shared/blueprints.js';
 
@@ -32,5 +32,5 @@ test('ready homes are valid and priced as the sum of their parts', () => { for (
 test('a citizen calls the police: refused with nobody on duty, then an officer takes the statement', async () => {
   const a = await enter(c, 'callcop', 'Cal Cop'), b = await enter(c, 'caller', 'Cal Ler'); for (const p of c.game.onDuty('police')) c.game.goOff(p);
   b.send({ t: 'help', dept: 'police' }); await b.wait(bad); await duty(a, 'police'); put(c, b, 20, 40); const w = a.wait((m) => m.t === 'call' && m.c.kind === 'report'); b.send({ t: 'help', dept: 'police' }); const id = (await w).c.id;
-  await a.ask({ t: 'take', id }, (m) => m.t === 'me' && m.task === id); put(c, a, 21, 40); const m0 = a.me.funds; await holdDone(a); await new Promise((r) => setTimeout(r, 200)); assert.ok(a.me.funds > m0); assert.ok(!c.game.calls.has(id)); await a.close(); await b.close();
+  await a.ask({ t: 'take', id }, (m) => m.t === 'me' && m.task === id); put(c, a, 21, 40); const m0 = a.me.funds; await holdDone(a); await until(() => a.me.funds > m0 && !c.game.calls.has(id), 'the pay'); await a.close(); await b.close();
 });

@@ -5,6 +5,7 @@ export const ORGS = {
   medical: { head: 'Hospital director', motto: 'Nobody waits alone', needs: null },
   police: { head: 'Police commissioner', motto: 'Fair, firm, there in time', needs: 'clean' },
   fire: { head: 'Fire commissioner', motto: 'First in, last out', needs: null },
+  army: { head: 'General', motto: 'We watch so the city can sleep', needs: 'clean' },
   gov: { head: 'Head of City Hall', motto: 'The city works for its people', needs: 'clean' },
   roads: { head: 'Director of roads', motto: 'Every street, every day', needs: null },
   utility: { head: 'Director of works', motto: 'Lights on, water running', needs: null },

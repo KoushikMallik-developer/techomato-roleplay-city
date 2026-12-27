@@ -7,7 +7,14 @@ const COAST = new Set(['Marina', 'Palm Beach', 'Silver Bay', 'Sunrise Point']), 
 const ROWS = new Set(['Ashoka Park', 'Kamal Nagar', 'Chandni Garden', 'Lakeside', 'Rajpath', 'Lotus Bank']);
 // a fixed random number of this lot: v(1), v(2) ...
 export const lotV = (p) => { const s = p.t === 'house' || p.t === 'plot' ? Math.round(p.x * 5 + p.z * 11) : p.id; return (n) => hash2(s, n, 311); };
+// fuel stations: one about every 800 metres along the main roads. The others that would come out as one become something else
+export const FUEL = new Set([310, 541, 550, 574, 597, 660, 686, 855, 963, 974, 1063, 1105, 1145, 1168, 1243, 1307, 1331, 1368, 1391, 1516, 1671, 1674, 1692, 1742, 1778, 1892, 2064]);
 export function kindOf(p, district, avenue) {
+  const k = lotKind(p, district, avenue); return k === 'petrol' && !FUEL.has(p.id) ? ['diner', 'strip', 'motel', 'main'][Math.floor(hash2(p.id, 6, 305) * 4)] : k;
+}
+// where things stand on the lot of a fuel station, in the lot's metres: pumps on two islands, a bay on either side of each, a charging post, air and water
+export function pumps(p) { const w = p.w - 7, zc = p.d / 2 - 7, bays = []; for (const s of [-1, 1]) for (const q of [-1, 1]) bays.push({ x: s * w * 0.3 + q * 2.15, z: zc, h: s < 0 ? Math.PI : 0, pump: [s * w * 0.3 + q * 0.36, zc] }); return { bays, charge: { x: p.w / 2 - 3.7, z: -2.4, h: Math.PI / 2, post: [p.w / 2 - 0.62, -2.4] }, air: [-p.w / 2 + 1, -3.4], till: [1.7, -p.d / 2 + 8.2], shop: [0, -p.d / 2 + 8.6] }; }
+function lotKind(p, district, avenue) {
   if (p.carpark) return 'carpark';
   const r = hash2(p.id, 5, 301), big = p.w >= 28; if (hash2(p.id, 3, 302) < 0.045) return 'parking';
   if (district === 'Rajpath' || district === 'Lotus Bank') { const m = Math.hypot(p.x + 170, p.z - 620) / 520; if (big && r > 0.93) return 'garage'; if (m < 0.75) return big ? pick(['setback', 'glass', 'glass', 'office', 'setback'], r / 0.93) : pick(['loft', 'setback', 'office', 'loft'], r); return big ? pick(['loft', 'office', 'loft', 'setback'], r / 0.93) : pick(['loft', 'main'], r); }
@@ -46,7 +53,7 @@ const SHAPES = {
     o.push([-5.3, b - 0.95, -5.1, b - 0.75, 4.4]);
     for (const [x, z] of c.lamps) o.push([x - 0.12, z - 0.12, x + 0.12, z + 0.12, 6]); for (const q of c.bays) if (q.charge) { const x = q.x + Math.sign(q.x) * (q.len / 2 + 0.35); o.push([x - 0.2, q.z - 0.25, x + 0.2, q.z + 0.25, 1.6]); } return o;
   },
-  petrol(p) { const w = p.w - 7, zs = -p.d / 2 + 4.2, zc = p.d / 2 - 7, o = [[-w * 0.375, zs - 3, w * 0.375, zs + 3, 3.9], [-w / 2, zc - 4.2, w / 2, zc + 4.2, 5.95, 5], ...post(-p.w / 2 + 2, p.d / 2 - 1.2)]; for (const x of [-w * 0.3, w * 0.3]) for (const s of [-1, 1]) o.push([x - 0.18, zc + s * 1.6 - 0.18, x + 0.18, zc + s * 1.6 + 0.18, 5], [x - 0.36, zc + s * 1.2 - 0.25, x + 0.36, zc + s * 1.2 + 0.25, 1.95]); return o; },
+  petrol(p) { const w = p.w - 7, zs = -p.d / 2 + 4.2, zc = p.d / 2 - 7, o = [[-w * 0.375, zs - 3, w * 0.375, zs + 3, 3.9], [-w / 2, zc - 4.2, w / 2, zc + 4.2, 5.95, 5], ...post(-p.w / 2 + 2, p.d / 2 - 1.2)]; for (const x of [-w * 0.3, w * 0.3]) for (const s of [-1, 1]) o.push([x - 0.18, zc + s * 1.6 - 0.18, x + 0.18, zc + s * 1.6 + 0.18, 5], [x - 0.36, zc + s * 1.2 - 0.25, x + 0.36, zc + s * 1.2 + 0.25, 1.95]); for (const [x, z] of [pumps(p).charge.post, pumps(p).air]) o.push([x - 0.25, z - 0.3, x + 0.25, z + 0.3, 1.7]); return o; },
   strip(p) { const w = (p.w - 1) / 2, z = -p.d / 2 + 5.35, f = z + 4.75, n = Math.max(2, Math.round((w * 2) / 6.5)), o = [[-w, z - 4.75, w, f, 5], [-w, f, w, f + 1.65, 5, 3.3]]; for (let i = 0; i <= n; i++) { const x = Math.min(w - 0.18, -w + 0.18 + ((w * 2) * i) / n); o.push([x - 0.18, f + 1.32, x + 0.18, f + 1.68, 3.3]); } return o; },
   motel(p) { const w = (p.w - 1.5) / 2, z = -p.d / 2 + 4.55, f = z + 3.75, n = Math.round((w * 2) / 4.2), o = [[-w, z - 3.75, w, f, 6], [-w, f, w, f + 1.6, 3.05, 2.85], ...post(-p.w / 2 + 1.1, p.d / 2 - 1.2), ...post(-p.w / 2 + 3.3, p.d / 2 - 1.2)]; for (let i = 0; i <= n; i++) { const x = -w + 0.06 + ((w * 2 - 0.12) * i) / n; o.push([x - 0.05, f + 1.45, x + 0.05, f + 1.55, 2.85]); } for (let i = 0; i < 7; i++) o.push([w - 5, f + 1.65, w - 0.8 - i * 0.6, f + 2.85, 0.15 + (2.9 * (i + 1)) / 7, 0, 1]); return o; },
   parking: (p) => [[-p.w / 2 + 0.1, -p.d / 2 + 1.5, -p.w / 2 + 0.7, p.d / 2 - 1.5, 0.8, 0, 1], [p.w / 2 - 0.7, -p.d / 2 + 1.5, p.w / 2 - 0.1, p.d / 2 - 1.5, 0.8, 0, 1], ...post(p.w / 2 - 1, p.d / 2 - 0.7), [-p.w / 2 + 1.15, p.d / 2 - 0.9, -p.w / 2 + 1.65, p.d / 2 - 0.5, 1.5, 0, 1]],

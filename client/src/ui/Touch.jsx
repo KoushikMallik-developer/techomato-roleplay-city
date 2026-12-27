@@ -4,7 +4,7 @@ import { CAR_SPEC, ITEM, isTwo } from '../../../shared/catalog.js';
 import { set, useStore } from '../store.js';
 import { DEPTS } from '../../../shared/jobs.js';
 import { titleOf } from '../../../shared/orgs.js';
-import { Icon, Panel, Money, thumb } from './parts.jsx';
+import { Icon, Panel, Money, thumb, Portrait } from './parts.jsx';
 import { openCalls } from './Hud.jsx';
 
 const R = 52, grab = (e) => { try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* the finger is already gone */ } };
@@ -22,7 +22,7 @@ export function Hold({ on, off, cls = '', label, children }) {
 }
 const K = ({ g, code, ...o }) => <Hold on={() => g.key(code, true)} off={() => g.key(code, false)} {...o} />;
 export default function Touch({ g }) {
-  const how = useStore((s) => s.how), near = useStore((s) => s.near), car = useStore((s) => s.car), voice = useStore((s) => s.voice), panel = useStore((s) => s.panel), hold = useStore((s) => s.hold), typing = useStore((s) => s.typing), down = useStore((s) => !!s.me?.downed); if (how !== 'touch' || panel || typing || down) return null;
+  const how = useStore((s) => s.how), near = useStore((s) => s.near), car = useStore((s) => s.car), voice = useStore((s) => s.voice), panel = useStore((s) => s.panel), hold = useStore((s) => s.hold), typing = useStore((s) => s.typing), down = useStore((s) => !!s.me?.downed || !!s.range); if (how !== 'touch' || panel || typing || down) return null;
   const drive = car?.seat === 0, spec = car && CAR_SPEC[car.type], pedal = (v) => ({ on: () => { g.stick.gas = v; }, off: () => { g.stick.gas = null; } });
   return <div className="touchpad"><Stick g={g} key={drive ? 'car' : 'walk'} />
     <div className="thumbs">
@@ -45,7 +45,7 @@ export function Menu({ g, onClose }) {
   const me = useStore((s) => s.me), you = useStore((s) => s.you), role = me.role, how = useStore((s) => s.how), full = document.documentElement.requestFullscreen && !document.fullscreenElement && how === 'touch', count = { phone: (me.unread || 0) + (me.asks || 0), mod: me.reports };
   const go = (id) => { if (id === 'build') { set({ panel: null }); g.openBuild(); } else if (id === 'chat') set({ panel: null, typing: true }); else if (id === 'full') { document.documentElement.requestFullscreen({ navigationUI: 'hide' }).catch(() => {}); onClose(); } else set({ panel: id, target: null }); };
   const work = me.dept ? `${titleOf(me.dept, me.rank, me.org?.lead && me.org.id === me.dept)}, ${DEPTS[me.dept].name}, on duty` : me.mayor ? 'Mayor of the city' : me.org ? `${titleOf(me.org.id, me.org.rank, me.org.lead)}, ${DEPTS[me.org.id].name}` : 'No work yet';
-  return <Panel wide title="Menu" onClose={onClose}><div className="mehead"><img src={thumb(`look_${you.look}`)} alt="" /><div><h3>{you.name} <s>#{you.id}</s></h3><small>{work}</small></div><dl><div><dt>Cash</dt><dd><Money n={me.money} /></dd></div><div><dt>Bank</dt><dd><Money n={me.savings} /></dd></div></dl></div>
+  return <Panel wide title="Menu" onClose={onClose}><div className="mehead"><Portrait look={you.look} /><div><h3>{you.name} <s>#{you.id}</s></h3><small>{work}</small></div><dl><div><dt>Cash</dt><dd><Money n={me.money} /></dd></div><div><dt>Bank</dt><dd><Money n={me.savings} /></dd></div></dl></div>
     {ALL.map(([t, l]) => <React.Fragment key={t}><h3>{t}</h3><div className="menu">{[...l, ...(t === 'The game' ? [...(role && role !== 'citizen' ? [['mod', 'shield', 'Admin']] : []), ...(full ? [['full', 'move', 'Full screen']] : [])] : [])].map(([id, i, n, k]) => <button key={id} onClick={() => go(id)}><Icon name={i} size={24} /><span>{id === 'jobs' && me.dept ? 'Tablet' : n}</span>{count[id] > 0 && <em className="count">{count[id]}</em>}{k && how === 'keys' && <kbd>{k}</kbd>}</button>)}</div></React.Fragment>)}</Panel>;
 }
 // top right on a phone: the four things you open all the time. A controller has a button for the menu

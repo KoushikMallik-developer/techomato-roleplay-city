@@ -8,7 +8,8 @@ import { GANGS, GARAGE } from './gangs.js';
 import { ROOMS, roomShape } from './rooms.js';
 import { roadside as bySide } from './roadside.js';
 import { avoid } from './gates.js';
-import { kindOf, houseOf, lotShape, carpark } from './lots.js';
+import { POSTS, TOWER, borderPosts as postSites, fenceSolid } from './border.js';
+import { kindOf, houseOf, lotShape, carpark, pumps } from './lots.js';
 import { dress } from './dressing.js';
 
 export { LAND, PLOT, hash2, PLOTS_MAX, SITES, PARKS, ROADS, JUNCTIONS, DISTRICTS, BOUNDS, plotInfo, plotGate, plotsOfBlock, toWorld, toLocal, along, lane, roadNear, roadAt, nearJunction, routeTo, districtAt, landUse, openPlots, groundAt, toSea, toHills } from './world.js';
@@ -37,10 +38,11 @@ export const ringOfPlot = (idx) => { const p = W.PLOTS[idx]; return 2 + Math.rou
 
 /* ---------- public places ---------- */
 // what stands on the ground of a site. Places without an entry have a plan of their own name
-const PLAN = { mall: 'plaza', college: 'plaza', showroom: 'plaza', harbour: 'plaza', heliport: 'plaza', airport: 'plaza' };
+const PLAN = { ...Object.fromEntries(Object.keys(POSTS).map((id) => [id, 'borderpost'])), mall: 'plaza', college: 'plaza', showroom: 'plaza', harbour: 'plaza', heliport: 'plaza', airport: 'plaza' };
 export const SITE_NAMES = {
   cityhall: 'City Hall', hospital: 'City Hospital', police: 'Police Headquarters', roads: 'Roads & Traffic Depot', fire: 'Fire Station', market: 'Market Row', dealer: 'Motor House', bank: 'City Bank', school: 'City School', sports: 'Sports Ground', works: 'Water & Power Works', station: 'Bus & Taxi Station',
   hotel: 'Neelkamal Hotel', flats: 'Surya Heights', store: 'Chandni General Store', agency: 'Naya Ghar Estates', gunshop: 'Shergarh Arms', fbi: 'FBI Office', courier: 'Courier Centre', college: 'City College', mall: 'Sunder Mall', offices: 'Trade Centre', garden: 'Lotus Garden', showroom: 'Marine Drive Motors', harbour: 'City Harbour', heliport: 'City Heliport', airport: 'City Airport', army: 'Army Base', prison: 'Neem Valley Prison',
+  ...Object.fromEntries(Object.entries(POSTS).map(([id, p]) => [id, p[0]])),
   gang_red: 'Red Gang', gang_purple: 'Purple Gang', gang_yellow: 'Yellow Gang', gang_blue: 'Blue Gang', gang_green: 'Green Gang',
 };
 export const GROUNDS = Object.values(SITES).map((s) => ({ id: s.id, site: s, type: PLAN[s.id] || s.id, name: SITE_NAMES[s.id] || '', plan: groundPlan(PLAN[s.id] || s.id, s) }));
@@ -99,6 +101,11 @@ export const SPAWN = { ...at('hotel', -4, 27, Math.PI) };
   });
 }
 
+/* ---------- the border ---------- */
+// the posts of the army: where one stands on the tower, the way through the fence in front of it (null where there is none), and what is inside the hut
+PLACES.borderPosts = postSites().map(({ id, x, z, h, way }) => { const kind = POSTS[id][1], T = TOWER[kind], hut = spots(id, 'borderhut'), t = at(id, T.x, T.z, 0); return { id, name: SITE_NAMES[id], kind, ...at(id, 0, 6), site: id, tower: { ...t, y: t.y + T.top }, gate: way ? { ...way } : null, entry: at(id, 0, SITES[id].d / 2 - 0.6), ...hut, garage: [at(id, 6.4, kind === 'hill' ? 0.6 : 0.4, Math.PI / 2)] }; });
+export { fenceSpots, setFence, onFence, landings } from './border.js';
+
 /* ---------- cash machines: in the street beside car parks in every district, and inside some public places ---------- */
 // x, z: where somebody stands in front of it. box: the machine itself
 PLACES.atms = [...['hotel', 'medical', 'store', 'transport'].map((id) => ({ id: `in-${id}`, name: SITE_NAMES[PLACES[id].site], ...PLACES[id].atm, inside: true }))];
@@ -144,6 +151,14 @@ export function roadside(i, j) {
 export const shopKind = (p) => (p.kind ??= kindOf(p, W.districtAt(p.x, p.z), W.ROADS[p.road].kind === 'avenue'));
 export const houseKind = (p) => (p.kind ??= houseOf(p, W.districtAt(p.x, p.z)));
 // the pavement in front of every shop and office
+/* ---------- fuel: stations on the main roads, and charging posts there and in the car parks ---------- */
+// bays: where a car stands to fill up. pump: the machine beside it. till: where one pays, shop: the door, air: air and water
+PLACES.stations = (() => {
+  const l = [], names = new Map(), of = (p, x, z, h = 0) => { const [X, Z] = toWorld(p, x, z); return { x: X, z: Z, y: p.y + LAND, h: p.h + h }; }, named = (n) => { const k = (names.get(n) || 0) + 1; names.set(n, k); return k > 1 ? `${n} ${k}` : n; };
+  for (const p of W.SHOPS) if (shopKind(p) === 'petrol') { const q = pumps(p), name = named(`${W.ROADS[p.road].name} Fuel`), c = q.charge; l.push({ id: `f${p.id}`, name, kind: 'petrol', for: 'car', ...of(p, 0, p.d / 2 - 7), bays: q.bays.map((b) => ({ ...of(p, b.x, b.z, b.h), pump: of(p, ...b.pump) })), till: of(p, ...q.till, Math.PI), shop: of(p, ...q.shop, Math.PI), air: of(p, q.air[0] + 1, q.air[1], -Math.PI / 2) }, { id: `e${p.id}`, name, kind: 'charge', for: 'car', ...of(p, c.x, c.z), bays: [{ ...of(p, c.x, c.z, c.h), pump: of(p, ...c.post) }] }); }
+  for (const q of PLACES.parkings) { const bays = q.bays.filter((b) => b.charge).map((b) => ({ x: b.x, z: b.z, y: b.y, h: b.h, n: b.n })); if (bays.length) l.push({ id: `e-${q.id}`, name: q.name, kind: 'charge', for: 'car', x: bays[0].x, z: bays[0].z, y: q.y, h: q.h, parking: q.id, bays }); }
+  return l;
+})();
 export const SHOPFRONTS = W.SHOPS.filter((p) => !p.carpark).map((p) => { const [x, z] = toWorld(p, 0, p.d / 2 + 0.6); return { x, z, y: p.y + LAND, h: p.h }; });
 // the pillars and walls of bridges, and the walls around plots
 const FENCE = [[-W.PLOT.w / 2 - 0.09, -W.PLOT.d / 2, -W.PLOT.w / 2 + 0.09, W.PLOT.d / 2], [W.PLOT.w / 2 - 0.09, -W.PLOT.d / 2, W.PLOT.w / 2 + 0.09, W.PLOT.d / 2], [-W.PLOT.w / 2, W.PLOT.d / 2 - 0.1, -1.6, W.PLOT.d / 2 + 0.1], [1.6, W.PLOT.d / 2 - 0.1, W.PLOT.w / 2, W.PLOT.d / 2 + 0.1]].map(([x0, z0, x1, z1]) => ({ x0, z0, x1, z1, y0: -0.5, y1: LAND + 0.48, low: true }));
@@ -173,7 +188,7 @@ export function blockPlan(i, j) {
   const lot = (p, kind) => { for (const [x0, z0, x1, z1, top, low = 0, small] of lotShape(p, kind)) q.solid.push(boxAt(p, { x0, z0, x1, z1, y0: low ? LAND + low : -0.5, y1: LAND + top, low: !!small })); };
   for (const p of near.shops) lot(p, shopKind(p)); for (const p of near.houses) lot(p, houseKind(p));
   for (const p of near.plots) { if (W.hasHouse(p)) lot(p, houseKind(p)); else for (const b of FENCE) q.solid.push(boxAt(p, b)); }
-  for (const b of W.bridgeWalls(i, j)) q.solid.push(sized(b));
+  for (const b of W.bridgeWalls(i, j)) q.solid.push(sized(b)); for (const b of fenceSolid(i, j)) q.solid.push(sized(b));
   // gardens, cafe tables, benches: what makes it look lived in
   const more = dress(i, j, roadside(i, j), landY, (p) => (p.t === 'shop' ? shopKind(p) : houseKind(p))); q.dress = more.put; for (const b of more.solid) q.solid.push(sized(b));
   plans.set(key, q); return q;

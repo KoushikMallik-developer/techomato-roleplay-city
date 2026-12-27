@@ -2,8 +2,9 @@
 import { LAND, PLACES, STOPS, MARKET, plotAt, toLocal } from '../../shared/city.js';
 import { HOTEL, SETS, flatOf } from '../../shared/homes.js';
 import { REACH, rearOf } from '../../shared/trunk.js';
-import { carOf } from '../../shared/jobs.js';
+import { fleetOf } from '../../shared/jobs.js';
 import { ATM, ATMS } from '../../shared/money.js';
+import { COURSE } from '../../shared/army.js';
 import { RECEPTIONS } from '../../shared/reception.js';
 import { bayNear, fills, homeAt, openTo } from '../../shared/parking.js';
 
@@ -29,6 +30,13 @@ const POINTS = [
   { at: () => [PLACES.agency.desk, PLACES.agency.board], r: 3, on: () => true, e: { label: 'Homes to rent and buy', panel: 'agency' } },
   { at: () => [HOTEL.door, HOTEL.desk], r: 3, on: () => true, e: { label: 'Hotel', panel: 'hotel' } },
   { at: (g) => { const w = g.walk; if (!w) return null; let i = -1; for (const [a, b] of [[0, 0], [4, 0], [-4, 0], [0, 4], [0, -4]]) if (i < 0) i = plotAt(w.x + a, w.z + b); const m = i >= 0 && g.homes.get(i)?.meta; return m?.lot ? { x: w.x, z: w.z, plot: i } : null; }, r: 3, on: (s) => !s.task, e: (q) => ({ label: 'Up for auction', panel: 'homes', target: { lot: q.plot } }) },
+  { at: () => PLACES.army.gate, r: 6.5, on: (s, st) => !s.base && !st.house, e: { label: 'Ring the bell at the gate', send: { t: 'gateAsk' } } },
+  { at: () => PLACES.army.range.lanes, r: 1.5, on: (s) => s.org?.id === 'army' || s.pass, e: { label: 'Shoot a round in this lane', send: { t: 'rangeGo' } } },
+  { at: () => COURSE.start, r: 3.4, on: (s) => s.org?.id === 'army' || s.pass, e: { label: 'Run the training course', send: { t: 'courseGo' } } },
+  { at: () => [COURSE.points.at(-1), PLACES.army.range.door], r: 3, on: () => true, e: { label: 'Best times and scores', panel: 'armyboard' } },
+  { at: () => PLACES.army.canteen.counter, r: 3, on: (s) => s.org?.id === 'army' && (s.food < 85 || s.drink < 85), e: { label: 'Have a meal', send: { t: 'armyMeal' } } },
+  { at: () => PLACES.army.medical.exam, r: 3.4, on: (s) => s.org?.id === 'army' && s.hp < 95, e: { label: 'Rest until you are fit', hold: { k: 'armyHeal' } } },
+  { at: () => PLACES.army.command, r: 3.4, on: (s) => s.dept === 'army', e: { label: 'The border map', panel: 'jobs', target: { app: 'border' } } },
   // the receptions come last: a counter with work for you, or a thing right in front of you, goes first. Whoever works here has the desk of the team instead
   { at: () => Object.values(RECEPTIONS).map((r) => ({ x: r.to.x, z: r.to.z, id: r.id, org: r.org })), r: 2.7, on: (s) => !s.escort, e: (q, s) => (q.org && s.dept === q.org ? null : { label: `Talk to ${RECEPTIONS[q.id].name}`, panel: 'reception', target: q.id }) },
 ];
@@ -40,7 +48,7 @@ export function pointNear(g, me, s, state) {
   if (s.labour?.at) return near(s.labour.at, 2.6) ? { label: 'Clean this up', hold: { k: 'litter' } } : null;
   for (const p of POINTS) { if (!p.on(s, state)) continue; const q = [p.at(g)].flat().find((x) => x && near(x, p.r)); const e = q && (typeof p.e === 'function' ? p.e(q, s, state) : p.e); if (e) return e; }
   // at the back of a vehicle: its trunk, for whoever has a key, for the team of a service, and for the police
-  if (state.house === null) for (const [id, c] of g.cars) { if (c.d) continue; const q = c.o.root.position; if (!near(q, 6)) continue; if (!near(rearOf({ type: c.type, x: q.x, z: q.z, h: c.o.root.rotation.y }), REACH - 0.1)) continue; if (c.garage ? c.owner === g.you.id || s.lent?.includes(c.garage) : s.dept && s.org?.id === s.dept && c.type === carOf(s.dept, s.post)) return { label: 'Open the trunk', panel: 'trunk', target: { v: id } }; if (c.garage && s.dept === 'police' && !s.escort) return { label: 'Look into the trunk', panel: 'search', target: { v: id, type: c.type } }; }
+  if (state.house === null) for (const [id, c] of g.cars) { if (c.d) continue; const q = c.o.root.position; if (!near(q, 6)) continue; if (!near(rearOf({ type: c.type, x: q.x, z: q.z, h: c.o.root.rotation.y }), REACH - 0.1)) continue; if (c.garage ? c.owner === g.you.id || s.lent?.includes(c.garage) : s.dept && s.org?.id === s.dept && c.type in fleetOf(s.dept, s.post)) return { label: 'Open the trunk', panel: 'trunk', target: { v: id } }; if (c.garage && s.dept === 'police' && !s.escort) return { label: 'Look into the trunk', panel: 'search', target: { v: id, type: c.type } }; }
   if (!s.dept && (state.city?.duty?.police || 0) > 0) for (const t of TILLS) if (near(t, 1.9)) return { label: 'Rob the till', hold: { k: 'rob', id: t.shop } };
   if (s.dept === 'police' && !s.escort) for (const [id, c] of g.cars) { const q = c.o.root.position; if (c.owner && c.owner !== g.you.id && !c.d && near(q, 4)) return { label: 'Tow this car', hold: { k: 'tow', id } }; }
   if (state.bag?.repairkit) for (const [id, c] of g.cars) if ((c.cond < 9.5 || c.harm) && !c.d && near(c.o.root.position, 4)) return { label: 'Repair this car', hold: { k: 'repair', id } };
