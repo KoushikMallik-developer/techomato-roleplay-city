@@ -99,7 +99,7 @@ export class Game {
     this.players.set(id, p); ws.enter?.(id);
     if (id > this.pop) await this.countCity();
     this.send(p, { t: 'hello', now: Date.now(), you: { ...this.card(p), address: p.plot === null ? null : homeInfo(p.plot).address, x: p.x, z: p.z }, city: this.cityInfo(), people: [...this.players.values()].map((q) => this.card(q)), broken: [...this.broken], first, ...this.extra(p) });
-    this.me(p); this.sendCalls(p); await this.hook('entered', p);
+    this.me(p); const all = SYSTEMS.map((s) => s.entered?.(this, p)); this.sendCalls(p); await Promise.all(all); // a cell or a hotel room at once, before they can do anything else
     this.all({ t: 'join', who: this.card(p) }, p);
     return p;
   }
