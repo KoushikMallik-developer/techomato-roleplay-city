@@ -19,6 +19,8 @@ export async function decode(buf){const e=buf.length>12&&buf.toString('latin1',8
 globalThis.Image=class{set src(v){this.height=1;queueMicrotask(()=>this.onload?.())}};
 globalThis.createImageBitmap=async(blob)=>decode(Buffer.from(await blob.arrayBuffer()));
 Object.defineProperty(THREE.Texture.prototype,'isDataTexture',{get(){return !this.isDataArrayTexture&&ArrayBuffer.isView(this.source?.data?.data)},set(){},configurable:true});
+// the game's own loader (engine/load.js) asks for the bare picture
+THREE.ImageLoader.prototype.load=function(url,ok,_,err){const f=url.startsWith('/assets')?new URL('../../public'+url,import.meta.url).pathname:url;decode(fs.readFileSync(f)).then(ok,(e)=>err?err(e):console.error(e))};
 THREE.TextureLoader.prototype.load=function(url,ok,_,err){const t=new THREE.Texture();(async()=>{const d=await decode(fs.readFileSync(url));t.image=d;t.flipY=true;t.needsUpdate=true;ok?.(t)})().catch(e=>err?err(e):console.error(e));return t};
 export {THREE,fs,sharp};
 
