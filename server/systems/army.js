@@ -1,6 +1,6 @@
 // The army: it watches the border, keeps its base closed, and trains its own people. Everyone in it is a citizen.
 // It has no powers in the city: whoever stays in the border zone after a warning is reported to the police, and only an officer can fine them.
-import { PLACES, groundAt, tooDeep } from '../../shared/city.js';
+import { PLACES, fenceSpots, groundAt, setFence, tooDeep } from '../../shared/city.js';
 import { COURSE, COURSE_PASS, LEGS, PRIZE, RANGE, SECTORS, VISIT, ZONE, courseLength, hitOf, inBase, inZone, sectorOf, watchOf } from '../../shared/army.js';
 import { RUN } from './steps.js';
 import { dist, need, pickOf, whole, r2 } from './util.js';
@@ -13,6 +13,8 @@ const seconds = (ms) => (ms / 1000).toFixed(1);
 const say = (g, text, body = '') => { g.border.log.unshift({ at: Date.now(), text, body }); g.border.log.length = Math.min(30, g.border.log.length); };
 
 const methods = {
+  // a piece of the border fence or one of its lamps, broken or whole again, here and on every screen
+  setFence(id, broken) { if (!setFence(id, broken)) return; if (broken) this.holes.add(id); else this.holes.delete(id); this.all({ t: 'fence', id, broken }); },
   /* ---------- the closed base ---------- */
   mayBase(p) { return mine(p) || p.dept === 'army' || p.basePass > Date.now() || HELPERS.has(p.dept) || (!!p.role && p.role !== 'citizen'); },
   // nobody walks or drives into the base who may not. Whoever is inside already can always leave
@@ -54,7 +56,8 @@ const methods = {
 const LISTS = async (g, kind, less) => (await g.db.q(`SELECT r.citizen_id AS id, c.name, r.best FROM records r JOIN citizens c ON c.id = r.citizen_id WHERE r.kind = $1 AND NOT c.closed ORDER BY r.best ${less ? 'ASC' : 'DESC'}, r.at LIMIT 10`, [kind]));
 export default {
   methods,
-  start(g) { g.border = { seen: {}, log: [], visits: new Map() }; },
+  start(g) { g.border = { seen: {}, log: [], visits: new Map() }; g.holes = new Set(); for (const s of fenceSpots()) setFence(s.id, false); },
+  hello(g, p, m) { m.fence = [...g.holes]; },
   async join(g, p) { p.army = { course: 0, range: 0 }; for (const r of await g.db.q("SELECT kind, best FROM records WHERE citizen_id = $1 AND kind IN ('army_course', 'army_range')", [p.id])) p.army[r.kind.slice(5)] = r.best; },
   // whoever is found in the base without a right to be there, after a restart or a dismissal, stands at the gate
   entered(g, p) { if (!p.dim && !p.car && inBase(p.x, p.z) && !g.mayBase(p)) g.place(p, OUT.x, OUT.z, 0); },
@@ -71,7 +74,8 @@ export default {
     if (k < 0.7 && !open('tracks')) { // on foot, away from the track
       const a = Math.random() * 6.28, legs = [0, 1, 2].map((n) => spot(10 + n * 11, a + n * 0.35)); if (legs.every((l) => !tooDeep(l.x, l.z) && Math.abs(l.y - q.y) < 14)) return g.addCall('tracks', { ...legs[0], legs: legs.map((l, n) => ({ ...l, name: `${s.name}, footprints ${n + 1}` })), leg: 0, sector: s.id, bonus: bonus(q), place: `Border, ${s.name}`, note: 'Footprints beside the track. Follow them.' });
     }
-    const kind = k < 0.88 ? 'fence' : 'beacon'; return g.addCall(kind, { x: q.x, z: q.z, y: q.y, sector: s.id, bonus: bonus(q), place: `Border, ${s.name}`, note: kind === 'fence' ? 'The fence is down after a storm' : 'A border light has gone out' });
+    const kind = k < 0.88 ? 'fence' : 'beacon', what = kind === 'fence' ? 'fence' : 'lamp', o = pickOf(fenceSpots().filter((w) => w.kind === what && !w.broken && sectorOf(w.x, w.z) === s.id)); if (!o) return null; // a real piece of the fence comes down, or a real lamp goes out, for everybody to see
+    g.setFence(o.id, true); return g.addCall(kind, { x: r2(o.x), z: r2(o.z), y: r2(o.y), spot: o.id, sector: s.id, bonus: bonus(o), place: `Border, ${s.name}`, note: kind === 'fence' ? 'The fence is down. People and cars can get through.' : 'A lamp on the fence has gone out' });
   },
   legDone(g, p, c) { if (c.sector !== undefined && c.kind === 'border') g.watched(c.sector); },
   async stepDone(g, p, c) {

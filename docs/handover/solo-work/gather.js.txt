@@ -1,0 +1,51 @@
+// Work anyone can do alone: fishing, the quarry, the woods, the farm, the workbench and the trade post.
+
+import { SHORE, edgeOf } from './edge.js';
+/* ---------- fishing ---------- */
+// where a line can be cast in a city of R rings: the head of the pier, its long sides, or the edge of the beach
+export function fishAt(x, z, R) {
+  const e = edgeOf(R), d = z - e, q = SHORE.pier; if (Math.abs(x) <= q.head && d > q.neck - 1 && d < q.to) { const side = Math.min(q.head - Math.abs(x), q.to - d); return side < 2.6 ? 'pier' : null; }
+  if (Math.abs(x) <= q.half && d > q.from + 14 && d <= q.neck) return 'pier'; if (x - e > SHORE.sand - 6 && x - e <= SHORE.sand + 0.5 && Math.abs(z) < e) return 'beach'; return null;
+}
+// the way to the water from here, for the line and the float
+export function castFrom(x, z, R) { const e = edgeOf(R), d = z - e, q = SHORE.pier; if (x - e > SHORE.quay) return Math.PI / 2; if (d > q.neck - 1) { const s = q.head - Math.abs(x), f = q.to - d; return f <= s ? 0 : x > 0 ? Math.PI / 2 : -Math.PI / 2; } return x > 0 ? Math.PI / 2 : -Math.PI / 2; }
+// how often each one bites, its weight in kilos, and how many pulls it takes
+export const FISH = {
+  rohu: { pier: 24, beach: 10, kg: [0.6, 4], pulls: 3 }, katla: { pier: 15, beach: 5, kg: [1, 8], pulls: 4 }, pomfret: { pier: 14, beach: 20, kg: [0.3, 1.4], pulls: 3 }, mackerel: { pier: 20, beach: 26, kg: [0.2, 0.8], pulls: 2 }, prawn: { pier: 5, beach: 24, kg: [0.02, 0.09], pulls: 2 }, seer: { pier: 8, beach: 4, kg: [2, 14], pulls: 5 }, hilsa: { pier: 5, beach: 3, kg: [0.7, 2.4], pulls: 5 }, boot: { pier: 6, beach: 6, kg: [0.5, 0.9], pulls: 2 }, pearl: { pier: 0.6, beach: 1.6, kg: [0.01, 0.02], pulls: 3 },
+};
+export const BITE = { wait: [3500, 10000], strike: 1500, pull: 1700 }; // milliseconds
+/* ---------- rocks, trees and beds: shared by everyone, positions inside their block ---------- */
+export const QUARRY = { i: 3, j: 0 }, WOODS = { i: 3, j: -2 }, FARM = { i: 2, j: 3 };
+const P = 96, at = (b, x, z) => ({ x: b.i * P + x, z: b.j * P + z });
+export const ROCKS = [[-27, -24], [-19, -28], [-10, -25], [-1, -29], [8, -26], [17, -28], [26, -23], [30, -14], [22, -12], [12, -15], [-4, -16], [-15, -14], [-25, -12], [31, -4], [20, -2], [-29, -2]].map(([x, z], id) => ({ id, ...at(QUARRY, x, z), v: id % 4 }));
+export const TIMBER = [[-31, -30], [-22, -33], [-13, -28], [-4, -32], [6, -29], [15, -33], [25, -29], [32, -22], [23, -19], [13, -21], [3, -19], [-8, -18], [-18, -19], [-29, -18], [-33, -7], [-22, -8], [31, -9], [21, -8]].map(([x, z], id) => ({ id, ...at(WOODS, x, z), k: id % 2, s: 1.05 + (id % 5) * 0.09 }));
+export const BEDS = Array.from({ length: 30 }, (_, id) => ({ id, ...at(FARM, -29 + (id % 6) * 11.6, -29 + Math.floor(id / 6) * 9), w: 8.4, d: 4.6 }));
+export const ROCK = { hold: 3, hits: 3, back: [70, 130], find: [['stone', 46], ['coal', 20], ['copper', 17], ['iron', 15], ['gem', 1.4]] };
+export const TREE = { hold: 3.4, hits: 3, back: [110, 180] };
+// minutes until ripe; watering once makes it a third faster. seed: price for one bed
+export const CROPS = { wheat: { name: 'Wheat', mins: 5, yield: [5, 7], seed: 12 }, tomato: { name: 'Tomatoes', mins: 7, yield: [4, 6], seed: 18 }, marigold: { name: 'Marigolds', mins: 9, yield: [5, 8], seed: 22 }, chilli: { name: 'Chillies', mins: 11, yield: [5, 7], seed: 28 }, turmeric: { name: 'Turmeric', mins: 15, yield: [5, 7], seed: 36 }, sugarcane: { name: 'Sugar cane', mins: 22, yield: [7, 10], seed: 48 } };
+export const BED = { mine: 4, keep: 45, wet: 1 / 3 }; // beds a citizen may hold, minutes a ripe bed is kept, how much sooner after watering
+export const ripeAt = (b) => b.at + CROPS[b.crop].mins * 60000 * (b.wet ? 1 - BED.wet : 1);
+/* ---------- counters ---------- */
+
+export const POSTS = [{ id: 0, name: 'Quarry trade post', ...at(QUARRY, -17, 18) }, { id: 1, name: 'Timber trade post', ...at(WOODS, -17, 18) }, { id: 2, name: 'Farm trade post', ...at(FARM, -17, 26) }];
+export const BENCHES = [at(QUARRY, 15, 17), at(WOODS, 9, 15), at(WOODS, 18, 15), at(FARM, 14, 26)];
+export const SPOT = { quarry: { ...at(QUARRY, -2, 34), name: 'Granite Quarry' }, woods: { ...at(WOODS, -2, 34), name: 'Timber Woods' }, farm: { ...at(FARM, -2, 36), name: 'City Farm' } };
+export const pierSpot = (R) => ({ x: 0, z: edgeOf(R) + 16, name: 'City Pier' }); // moves out with the city
+
+/* ---------- trade post ---------- */
+export const TRADE = { drop: 0.015, low: 0.45, high: 1.1, back: 0.02, tax: 0.05 }; // each sale lowers a price, and every minute brings it back by 2%
+export const SELLS = ['rod', 'pickaxe', 'axe'];
+export const BUYS = ['rohu', 'katla', 'pomfret', 'mackerel', 'prawn', 'seer', 'hilsa', 'pearl', 'boot', 'stone', 'coal', 'copper', 'iron', 'gem', 'log', 'plank', 'copperbar', 'ironbar', 'wheat', 'tomato', 'marigold', 'chilli', 'turmeric', 'sugarcane', 'jaggery', 'garland', 'ring', 'brick'];
+/* ---------- workbench ---------- */
+export const RECIPES = [
+  { id: 'plank', name: 'Planks', make: { plank: 2 }, from: { log: 1 }, level: 1, secs: 2 }, { id: 'brick', name: 'Cut stone', make: { brick: 2 }, from: { stone: 3 }, level: 1, secs: 2.5 },
+  { id: 'jaggery', name: 'Jaggery', make: { jaggery: 2 }, from: { sugarcane: 3 }, level: 2, secs: 3 }, { id: 'garland', name: 'Marigold garland', make: { garland: 1 }, from: { marigold: 4 }, level: 2, secs: 3 },
+  { id: 'thali', name: 'Fish thali', make: { thali: 1 }, from: { rohu: 1, tomato: 1, chilli: 1 }, level: 2, secs: 3 }, { id: 'bandage', name: 'First aid kit', make: { bandage: 1 }, from: { turmeric: 2, wheat: 1 }, level: 3, secs: 3 },
+  { id: 'chair', name: 'Dining chair', make: { piece_chair_dining: 1 }, from: { plank: 4 }, level: 3, secs: 4 }, { id: 'table', name: 'Coffee table', make: { piece_table_coffee_round: 1 }, from: { plank: 5 }, level: 4, secs: 4 },
+  { id: 'copperbar', name: 'Copper bar', make: { copperbar: 1 }, from: { copper: 3, coal: 1 }, level: 4, secs: 3 }, { id: 'ironbar', name: 'Iron bar', make: { ironbar: 1 }, from: { iron: 3, coal: 1 }, level: 5, secs: 3 },
+  { id: 'repairkit', name: 'Repair kit', make: { repairkit: 1 }, from: { ironbar: 1, plank: 2 }, level: 6, secs: 4 }, { id: 'rod2', name: 'Carbon rod', make: { rod2: 1 }, from: { rod: 1, copperbar: 2, coal: 6 }, level: 7, secs: 5 },
+  { id: 'pickaxe2', name: 'Steel pickaxe', make: { pickaxe2: 1 }, from: { pickaxe: 1, ironbar: 3 }, level: 8, secs: 5 }, { id: 'axe2', name: 'Steel axe', make: { axe2: 1 }, from: { axe: 1, ironbar: 3 }, level: 8, secs: 5 },
+  { id: 'wardrobe', name: 'Wardrobe', make: { piece_wardrobe: 1 }, from: { plank: 12, ironbar: 1 }, level: 9, secs: 6 }, { id: 'bed', name: 'Double bed', make: { piece_bed_double: 1 }, from: { plank: 14, ironbar: 2 }, level: 10, secs: 6 },
+  { id: 'ring', name: 'Gemstone ring', make: { ring: 1 }, from: { gem: 1, copperbar: 2 }, level: 12, secs: 6 },
+];
