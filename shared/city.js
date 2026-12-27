@@ -27,7 +27,7 @@ export const onRoad = (x, z) => !inCell(x, z) && W.onRoad(x, z);
 export const nearestRoad = W.nearestRoad;
 export const plotAt = (x, z) => (inCell(x, z) ? -1 : W.plotAt(x, z));
 // is the water here too deep to stand in?
-export const WADE = 1.25; export const tooDeep = (x, z, y = Infinity) => { const s = surface(x, z, y, S); return s.water !== null && !s.deck && s.water - s.y > WADE; };
+export const WADE = 1.25; export const tooDeep = (x, z, y = Infinity, more = 0) => { const s = surface(x, z, y, S); return s.water !== null && !s.deck && s.water - s.y > WADE + more; };
 // how far the city's price list counts a plot from the centre
 export const ringOfPlot = (idx) => { const p = W.PLOTS[idx]; return 2 + Math.round(Math.hypot(p.x + 330, p.z - 500) / 260); };
 
