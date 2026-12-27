@@ -8,13 +8,34 @@ import { REFUND, priceOf, CARS, CAR_COLORS } from '../shared/catalog.js';
 export class Refused extends Error {}
 const whole = (n) => { if (!Number.isSafeInteger(n)) throw new Refused('Amounts are whole numbers'); return n; };
 
-export async function change(t, id, delta, reason) {
+// A citizen carries cash (money) and has an account at City Bank (savings). What comes in goes to the account. What is paid comes out of the cash first,
+// and the card pays the rest from the account. how: 'cash' or 'bank' touches only that one.
+export async function change(t, id, delta, reason, how = null) {
   whole(delta);
-  const [r] = await t.q('UPDATE citizens SET money = money + $1 WHERE id = $2 AND money + $1 >= 0 RETURNING money', [delta, id]);
-  if (!r) throw new Refused('You do not have enough money');
-  const [l] = await t.q('INSERT INTO ledger (citizen_id, delta, balance, reason) VALUES ($1, $2, $3, $4) RETURNING id', [id, delta, r.money, reason]);
-  t.moved?.push({ id, money: r.money, at: Number(l.id) }); // once this is all decided, the running city hears about it: see Purses
-  return r.money;
+  const [c] = await t.q('SELECT money, savings FROM citizens WHERE id = $1 FOR UPDATE', [id]); if (!c) throw new Refused('There is no citizen with that number');
+  const has = { cash: Number(c.money), bank: Number(c.savings) }, part = how === 'bank' ? delta : how === 'cash' ? 0 : delta > 0 ? delta : Math.min(0, delta + has.cash);
+  if (has.bank + part < 0 || has.cash + delta - part < 0) throw new Refused(how === 'bank' && has.cash + has.bank + delta >= 0 ? `There is only ${has.bank} in your bank account. Pay some cash in at a cash machine first.` : how === 'cash' && has.cash + has.bank + delta >= 0 ? `You carry only ${has.cash} in cash` : 'You do not have enough money');
+  return put(t, id, delta, part, reason);
+}
+// from the wallet into the account, or back out of it
+export async function move(t, id, amount, reason) {
+  whole(amount); const [c] = await t.q('SELECT money, savings FROM citizens WHERE id = $1 FOR UPDATE', [id]);
+  if (Number(c.money) < amount) throw new Refused('You do not carry that much'); if (Number(c.savings) < -amount) throw new Refused('There is not that much in your account'); return put(t, id, 0, amount, reason);
+}
+// delta: what the citizen has more or less in all. part: how much of it on the account
+async function put(t, id, delta, part, reason) {
+  const [r] = await t.q('UPDATE citizens SET money = money + $2, savings = savings + $3 WHERE id = $1 RETURNING money, savings', [id, delta - part, part]), money = Number(r.money), savings = Number(r.savings);
+  const [l] = await t.q('INSERT INTO ledger (citizen_id, delta, bank, balance, reason) VALUES ($1, $2, $3, $4, $5) RETURNING id', [id, delta, part, money + savings, reason]);
+  t.moved?.push({ id, money, savings, at: Number(l.id) }); // once this is all decided, the running city hears about it: see Purses
+  return money;
+}
+// interest for one day, for everyone, in the city or not. Every citizen finds it in their statement
+export async function interest(t, rate, cap) {
+  const l = await t.q(`WITH o AS (SELECT id, floor(LEAST(savings, $2::bigint) * $1::numeric)::bigint AS n FROM citizens WHERE savings * $1::numeric >= 1 AND NOT closed ORDER BY id FOR UPDATE),
+    u AS (UPDATE citizens c SET savings = c.savings + o.n FROM o WHERE c.id = o.id RETURNING c.id, c.money, c.savings, o.n),
+    l AS (INSERT INTO ledger (citizen_id, delta, bank, balance, reason) SELECT id, n, n, money + savings, 'Interest from City Bank' FROM u RETURNING id AS at, citizen_id)
+    SELECT u.id, u.money, u.savings, u.n, l.at FROM u JOIN l ON l.citizen_id = u.id`, [rate, cap]);
+  for (const r of l) t.moved?.push({ id: r.id, money: Number(r.money), savings: Number(r.savings), at: Number(r.at) }); const sum = l.reduce((s, r) => s + Number(r.n), 0); if (sum) await treasury(t, -sum, 'bank'); return sum;
 }
 // The treasury is what the city really has. It never goes below zero: the state pays what is missing. Every change is counted by day and kind, for all citizens to read.
 export async function treasury(t, delta, kind = 'other') {
@@ -26,10 +47,11 @@ export async function treasury(t, delta, kind = 'other') {
 // What the running city knows about everyone's money. It is told by the records themselves, the moment a change is final, and never goes back to an
 // older amount, however many payments of one citizen are on their way at once.
 export class Purses {
-  constructor(db) { this.m = new Map(); db.onMoved = (l) => { for (const c of l) this.set(c.id, c.money, c.at); }; }
-  set(id, money, at) { const p = this.m.get(id); if (p && at >= p.at) { p.at = at; p.money = money; } }
-  async open(db, id) { if (!this.m.has(id)) this.m.set(id, { at: -1, money: 0 }); const [c] = await db.q('SELECT money, (SELECT coalesce(max(id), 0) FROM ledger WHERE citizen_id = $1) AS at FROM citizens WHERE id = $1', [id]); if (c) this.set(id, Number(c.money), Number(c.at)); }
+  constructor(db) { this.m = new Map(); db.onMoved = (l) => { for (const c of l) this.set(c.id, c.money, c.savings, c.at); }; }
+  set(id, money, savings, at) { const p = this.m.get(id); if (p && at >= p.at) Object.assign(p, { at, money, savings }); }
+  async open(db, id) { if (!this.m.has(id)) this.m.set(id, { at: -1, money: 0, savings: 0 }); const [c] = await db.q('SELECT money, savings, (SELECT coalesce(max(id), 0) FROM ledger WHERE citizen_id = $1) AS at FROM citizens WHERE id = $1', [id]); if (c) this.set(id, Number(c.money), Number(c.savings), Number(c.at)); }
   of(id) { return this.m.get(id)?.money ?? 0; }
+  bank(id) { return this.m.get(id)?.savings ?? 0; }
   close(id) { this.m.delete(id); }
 }
 
@@ -64,8 +86,8 @@ export const fee = (db, id, amount, reason, kind = 'fees') => db.tx(async (t) =>
 export const prize = (db, id, amount, reason) => db.tx(async (t) => { const money = await change(t, id, amount, reason); await treasury(t, -amount, 'events'); return money; });
 // a fine or a hospital bill takes what is there, never more
 export const feeUpTo = (db, id, amount, reason, kind = 'fines') => db.tx(async (t) => {
-  const [c] = await t.q('SELECT money FROM citizens WHERE id = $1 FOR UPDATE', [id]);
-  const a = Math.min(amount, c.money);
+  const [c] = await t.q('SELECT money, money + savings AS has FROM citizens WHERE id = $1 FOR UPDATE', [id]);
+  const a = Math.min(amount, Number(c.has));
   if (!a) return { money: c.money, paid: 0 };
   const money = await change(t, id, -a, reason); await treasury(t, a, kind);
   return { money, paid: a };
@@ -83,8 +105,8 @@ export const send = (db, from, to, amount, jobs = 0) => db.tx(async (t) => {
   const b = rows.find((r) => r.id === to), a = rows.find((r) => r.id === from);
   if (!b) throw new Refused('There is no citizen with that number');
   await mayGive(t, from, amount, jobs);
-  const fromMoney = await change(t, from, -amount, `Paid to ${b.name} (#${to})`);
-  const toMoney = await change(t, to, amount, `Received from ${a.name} (#${from})`);
+  const fromMoney = await change(t, from, -amount, `Paid to ${b.name} (#${to})`, 'bank');
+  const toMoney = await change(t, to, amount, `Received from ${a.name} (#${from})`, 'bank');
   return { fromMoney, toMoney, toName: b.name };
 });
 

@@ -62,7 +62,7 @@ export default {
       need(this.onDuty('police').some((q) => q !== p), 'The till is locked. The city is quiet tonight.'); need(now - p.robAt > 900000, 'The shops are watching you. Lie low for a while.'); need(now - this.tills[k] > 480000, 'The till is empty');
       return { act: 'Emptying the till', s: 8, r: 2.2, spot: () => TILLS[k], done: async () => {
         need(Date.now() - this.tills[k] > 480000, 'The till is empty'); this.tills[k] = Date.now(); p.robAt = Date.now(); const take = between(150, 350); // insured by the city, so no shopkeeper loses it
-        p.money = await this.db.tx(async (t) => { const c = await bank.change(t, p.id, take, 'Found some money'); await bank.treasury(t, -take, 'other'); return c; }); p.loot = { amount: take, at: Date.now() };
+        p.money = await this.db.tx(async (t) => { const c = await bank.change(t, p.id, take, 'Found some money', 'cash'); await bank.treasury(t, -take, 'other'); return c; }); p.loot = { amount: take, at: Date.now() };
         this.offence(p, CRIMES.rob.what, 0, CRIMES.rob.jail); this.toast(p, `You took ${take}. The police know. Stay free for ten minutes and it is yours.`, 'bad'); for (const q of this.onDuty('police')) { this.toast(q, `Shop robbery at Market Row: ${p.name} (#${p.id})`, 'call'); this.send(q, { t: 'mark', x: p.x, z: p.z, text: 'Shop robbery' }); }
       } };
     },

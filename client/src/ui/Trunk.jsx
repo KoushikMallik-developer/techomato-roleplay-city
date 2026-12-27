@@ -18,7 +18,7 @@ export function Trunk({ g }) {
   if (!t) return <Panel wide title="Trunk" onClose={close}><Wait>The trunk opens.</Wait></Panel>;
   if (t.search) return <Panel wide title={t.name} sub={SEARCH[t.search]} onClose={close}><Look items={t.items} max={t.space} /><p className="note">You can only look. The owner is told that you opened it, and it is written down.</p></Panel>;
   return <Panel wide title={t.name} sub={t.org ? 'Everybody in your team shares it, in all your vehicles.' : 'Your things stay in this car, wherever it is.'} onClose={close}>
-    <Stores a={{ title: 'Your bag', icon: 'bag', items: bag, max: carryOf(wear), to: t.puts ? 'in' : null }} b={{ title: t.org ? 'Shared store' : 'Trunk', icon: 'car', items: t.items, max: t.space, to: t.takes ? 'out' : null }} onMove={(item, n, to) => g.net.send({ t: 'trunkMove', key: t.key, item, n, to })} />
+    <Stores a={{ title: 'Your inventory', icon: 'bag', items: bag, max: carryOf(wear), to: t.puts ? 'in' : null }} b={{ title: t.org ? 'Shared store' : 'Trunk', icon: 'car', items: t.items, max: t.space, to: t.takes ? 'out' : null }} onMove={(item, n, to) => g.net.send({ t: 'trunkMove', key: t.key, item, n, to })} />
     {t.org && !t.takes && <p className="note">Trainees put things in. Taking them out needs the next rank.</p>}
     {t.log?.length > 0 && <><h3>Last changes</h3><ul className="ledger">{t.log.map((l, i) => <li key={i}><span>{GOODS[l.item].name}<small>{l.name} (#{l.id}), {ago(l.at)}</small></span><b className={l.n > 0 ? 'plus' : 'minus'}>{l.n > 0 ? `${l.n} in` : `${-l.n} out`}</b></li>)}</ul></>}</Panel>;
 }

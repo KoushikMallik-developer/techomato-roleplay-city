@@ -3,7 +3,7 @@ import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { city, enter, put, until, Client } from './helpers.js';
 import { PLACES } from '../shared/city.js'; import { knows } from '../server/game.js'; import { DOWN_MAY } from '../shared/care.js';
-const c = await city(); after(() => c.app.close()); const G = (k) => c.game.players.get(k.id), bad = (m) => m.t === 'toast' && m.kind === 'bad', cash = async (k) => Number((await c.db.q('SELECT money FROM citizens WHERE id = $1', [k.id]))[0].money), knock = (k) => { c.game.hurt(G(k), 500, null, 'Fell off a roof'); return G(k); }, near = (a, b) => put(c, a, b.x + 1, b.z);
+const c = await city(); after(() => c.app.close()); const G = (k) => c.game.players.get(k.id), bad = (m) => m.t === 'toast' && m.kind === 'bad', cash = async (k) => Number((await c.db.q('SELECT money + savings AS money FROM citizens WHERE id = $1', [k.id]))[0].money), knock = (k) => { c.game.hurt(G(k), 500, null, 'Fell off a roof'); return G(k); }, near = (a, b) => put(c, a, b.x + 1, b.z);
 test('three minutes, no way to cut them short, and everything else waits', async () => {
   const a = await enter(c, 'ann', 'Ann Down'); put(c, a, 40, 40); const w = a.wait('down'), p = knock(a), s = await w; assert.ok(s.left > 175 && s.left <= 180); assert.equal(s.why, 'Fell off a roof'); assert.equal(s.called, false);
   for (const m of [{ t: 'taxi', to: 'hospital' }, { t: 'pay', to: 1, amount: 1 }, { t: 'use', item: 'bread' }, { t: 'medikit' }, { t: 'hold', on: true, k: 'revive', id: a.id }]) await a.ask(m, bad);
