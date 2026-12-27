@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { hash2, SHOPS, ROADS, districtAt, near, along, AREA, LAND } from '../../../shared/world.js';
 import { shopKind } from '../../../shared/city.js';
 import { letters } from './materials.js';
+import { WELCOME } from '../../../shared/welcome.js';
 import { picture, POSTER } from './murals.js';
 
 const X = Math.PI / 2, M = () => new THREE.Matrix4(), WARM = '#ffae4a', UV = [[0, 0], [1, 0], [1, 1], [0, 1]], PARTY = ['#ff6a4a', '#ffc24a', '#5ad0ff', '#7dff9a', '#ff7ad0'], bulb = new THREE.OctahedronGeometry(0.06, 0).scale(1, 1.35, 1);
@@ -11,6 +12,13 @@ export const stain = (k, x, y, z, w, d, c) => k.quad('pool', [x - w / 2, y, z + 
 const shine = (k, x, y, z, w, h, c) => k.quad('pool', [x - w / 2, y - h / 2, z], [x + w / 2, y - h / 2, z], [x + w / 2, y + h / 2, z], [x - w / 2, y + h / 2, z], c, UV);
 // a string of lamps from a to b that hangs through
 export function string(k, a, b, sag, colours = null, gap = 0.75) { const L = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]), n = Math.max(4, Math.round(L / (k.lite ? gap * 2 : gap))); let q = null; for (let i = 0; i <= n; i++) { const t = i / n, p = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t - Math.sin(t * Math.PI) * sag, a[2] + (b[2] - a[2]) * t]; if (q) { k.quad('metal', q, p, [p[0], p[1] + 0.02, p[2]], [q[0], q[1] + 0.02, q[2]], '#15171a'); k.quad('metal', p, q, [q[0], q[1] + 0.02, q[2]], [p[0], p[1] + 0.02, p[2]], '#15171a'); } if (i && i < n) k.geo('glow', bulb, colours ? colours[i % colours.length] : WARM, M().setPosition(p[0], p[1] - 0.1, p[2])); q = p; } }
+// the square in front of the hotel: posts with strings of lamps between them, and a wall that says welcome
+export function welcome(k, i, j) {
+  const S = WELCOME.site; if (Math.round(S.x / AREA) !== i || Math.round(S.z / AREA) !== j) return; k.at(S.x, S.y + LAND, S.z, S.h); const P = WELCOME.posts, top = 5.4;
+  for (const [x, z] of P) { k.cyl('metal', x, 0, z, 0.16, 0.12, 0.5, '#22262a', 10); k.cyl('metal', x, 0.5, z, 0.07, 0.055, top - 0.4, '#22262a', 8); k.geo('metal', bulb.clone().scale(2, 2, 2), '#c9a24a', M().setPosition(x, top + 0.16, z)); }
+  for (const [a, b] of [[0, 1], [1, 2], [2, 3], [3, 0], [0, 2], [1, 3]]) string(k, [P[a][0], top, P[a][1]], [P[b][0], top, P[b][1]], a + 2 === b ? 0.5 : 0.8);
+  const w = WELCOME.sign; k.box('wall_stone', w.x, -0.3, w.z, w.w, w.h + 0.2, w.d, '#e4dac6', 'b'); k.box('wall_stone', w.x, w.h - 0.1, w.z, w.w + 0.24, 0.12, w.d + 0.2, '#cfc4b2'); for (const s of [1, -1]) k.at2(w.x, w.z + s * (w.d / 2 + 0.02), s > 0 ? 0 : Math.PI, () => { const l = letters('WELCOME', { face: 'fine' }), H = 0.72, W = Math.min(w.w - 0.8, H * l.ratio); k.quad('letters', [-W / 2, 0.24, 0], [W / 2, 0.24, 0], [W / 2, 0.24 + H, 0], [-W / 2, 0.24 + H, 0], '#8c3b2e', [[l.u0, l.v0], [l.u1, l.v0], [l.u1, l.v1], [l.u0, l.v1]]); }); stain(k, w.x, 0.07, w.z + 1.4, 9, 6, '#6e7030'); stain(k, -4, 0.09, 13, 24, 30, '#a87a4a'); stain(k, -20, 0.07, 13, 20, 26, '#4c5224'); stain(k, 9, 0.09, 10, 9, 22, '#7a5a38');
+}
 // between two lamps that stand across from each other, where there are shops on the avenue
 export function festoons(k, side, shops) {
   k.at(0, 0, 0); const l = side.lamps.filter((p) => p.big); for (let i = 0; i < l.length; i++) for (let j = i + 1; j < Math.min(l.length, i + 3); j++) { const p = l[i], q = l[j], d = Math.hypot(p.x - q.x, p.z - q.z); if (d < 12 || d > 18.5 || Math.cos(p.h) * Math.cos(q.h) + Math.sin(p.h) * Math.sin(q.h) > -0.9) continue; const n = shops.filter((s) => Math.hypot(s.x - p.x, s.z - p.z) < 34).length; if (n < 2) continue; const D = districtAt(p.x, p.z), gay = /Chandni|Kamal|Old Harbour|Palm|Marina|Mango/.test(D), a = [p.x, p.y + 7.2, p.z], b = [q.x, q.y + 7.2, q.z]; string(k, a, b, 0.9, gay ? PARTY : null); if (!k.lite && gay) { string(k, [a[0], a[1] - 0.8, a[2]], b, 1.5, PARTY); } }
