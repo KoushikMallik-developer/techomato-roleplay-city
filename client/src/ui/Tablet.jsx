@@ -10,7 +10,7 @@ import { state, set, useStore } from '../store.js';
 import { spotOf } from '../game.js';
 import { MapView } from './Map.jsx';
 import { Org, payOf } from './Orgs.jsx';
-import { Icon, InTablet, Money, Tabs, thumb, scene } from './parts.jsx';
+import { Icon, InTablet, Money, Tabs, thumb, carPic, scene } from './parts.jsx';
 
 const shut = () => set({ panel: null, target: null });
 const far = (g, q) => { const w = g.drive || g.walk; return Math.round(Math.hypot(q.x - w.x, q.z - w.z)); };
@@ -83,7 +83,7 @@ const SchoolFile = ({ f }) => <><h4>Diplomas</h4><Rows list={f.diplomas} none="N
 function Plates({ g, open }) {
   const [p, setP] = useState(''), c = useStore((s) => s.tab.car);
   return <div className="tpage mid"><Head title="Vehicles" sub="Every citizen's car has a plate." /><form className="platebox" onSubmit={(e) => { e.preventDefault(); g.net.send({ t: 'tabCar', plate: p }); }}><input value={p} onChange={(e) => setP(e.target.value.toUpperCase().slice(0, 14))} placeholder="TC 01 AB 0001" aria-label="Number plate" /><button className="btn" disabled={p.replace(/\W/g, '').length < 10}><Icon name="search" size={16} /> Look up</button></form>
-    {c && <div className="tbox carcard"><img src={thumb(`car_${c.type}`)} alt="" /><div><code className="plate">{c.plate}</code><h3>{CARS[c.type]?.name} <i className="sw" style={{ background: CAR_COLORS[c.color] }} /></h3><p>{c.towed ? 'Stands at Police Headquarters, towed.' : c.out ? 'Out in the city now.' : 'In the garage.'}</p><button className="rowlink" onClick={() => open('people', c.owner.id)}><Face q={c.owner} /><div><b>{c.owner.name} <s>#{c.owner.id}</s></b><small>{c.wanted ? <em className="warm">Wanted</em> : 'Owner'}, open the file</small></div></button></div></div>}</div>;
+    {c && <div className="tbox carcard"><img src={carPic(c.type, c.color)} alt="" /><div><code className="plate">{c.plate}</code><h3>{CARS[c.type]?.name} <i className="sw" style={{ background: CAR_COLORS[c.color] }} /></h3><p>{c.towed ? 'Stands at Police Headquarters, towed.' : c.out ? 'Out in the city now.' : 'In the garage.'}</p><button className="rowlink" onClick={() => open('people', c.owner.id)}><Face q={c.owner} /><div><b>{c.owner.name} <s>#{c.owner.id}</s></b><small>{c.wanted ? <em className="warm">Wanted</em> : 'Owner'}, open the file</small></div></button></div></div>}</div>;
 }
 function Wanted({ g, open }) { const d = useApp(g, 'wanted', 5000); return <div className="tpage"><Head title="Wanted" sub="Smaller things are forgotten after ten minutes, robberies after half an hour." /><div className="posters">{d?.list.map((q) => <button key={q.id} className={q.wanted.some((w) => w.jail) ? 'big' : ''} onClick={() => open('people', q.id)}><img src={thumb(`look_${q.look}`)} alt="" /><b>{q.name}</b><small>#{q.id}, {q.on ? 'in the city' : 'not in the city'}</small><span>{q.wanted.map((w) => w.what).join(', ')}</span></button>)}</div>{d && !d.list.length && <div className="tempty"><Icon name="check" size={40} /><p>Nobody is wanted. A quiet city.</p></div>}</div>; }
 /* ---------- case files ---------- */

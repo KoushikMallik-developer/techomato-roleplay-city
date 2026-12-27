@@ -4,7 +4,7 @@ import { FEES } from '../../../shared/jobs.js';
 import { MEDIKIT_MAX } from '../../../shared/care.js';
 import { CARS, CAR_COLORS } from '../../../shared/catalog.js';
 import { set, useStore } from '../store.js';
-import { Panel, Icon, Money, Key, thumb } from './parts.jsx';
+import { Panel, Icon, Money, Key, carPic } from './parts.jsx';
 
 const close = () => set({ panel: null, target: null, case: null, cured: null });
 const clock = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
@@ -33,5 +33,5 @@ export function Clinic({ g }) {
   const me = useStore((s) => s.me), bag = useStore((s) => s.bag) || {}, kit = useStore((s) => s.city?.medikit) || 120, docs = useStore((s) => s.city?.duty?.medical) || 0;
   return <Panel title="City Hospital" sub="Reception" onClose={close}><p>Your health is {me.hp} of 100.</p><div className="ways"><button disabled={!docs || me.hp >= 95} onClick={() => { g.net.send({ t: 'doctor' }); close(); }}><b>Ask for a doctor</b><span>{docs ? 'A citizen on duty examines and treats you. It is free.' : 'No doctor is on duty right now.'}</span></button><button disabled={me.money < FEES.clinic || me.hp >= 95} onClick={() => { g.net.send({ t: 'clinicVisit' }); close(); }}><b>Treatment machine <Money n={FEES.clinic} /></b><span>Scans and patches you up in a moment, day and night.</span></button><button disabled={me.money < kit || (bag.medikit || 0) >= MEDIKIT_MAX} onClick={() => g.net.send({ t: 'medikit' })}><b>Medikit <Money n={kit} /></b><span>Brings someone who is knocked out back to their feet. Only the hospital has it. You carry {bag.medikit || 0} of {MEDIKIT_MAX}.</span></button></div></Panel>;
 }
-export function Towed({ g }) { const cars = useStore((s) => s.me.cars).filter((c) => c.impounded); return <Panel title="Towed cars" sub="Police Headquarters" onClose={close}><ul className="calls">{cars.length ? cars.map((c) => <li key={c.id}><img src={thumb(`car_${c.type}`)} alt="" /><div><b>{CARS[c.type].name}</b><small>{CARS[c.type].kind}</small></div><i className="sw" style={{ background: CAR_COLORS[c.color] }} /><button className="btn small" onClick={() => g.net.send({ t: 'impounded', id: c.id })}>Get it back <Money n={FEES.impound} size={13} /></button></li>) : <li className="empty">None of your cars is here.</li>}</ul></Panel>; }
+export function Towed({ g }) { const cars = useStore((s) => s.me.cars).filter((c) => c.impounded); return <Panel title="Towed cars" sub="Police Headquarters" onClose={close}><ul className="calls">{cars.length ? cars.map((c) => <li key={c.id}><img src={carPic(c.type, c.color)} alt="" /><div><b>{CARS[c.type].name}</b><small>{CARS[c.type].kind}</small></div><i className="sw" style={{ background: CAR_COLORS[c.color] }} /><button className="btn small" onClick={() => g.net.send({ t: 'impounded', id: c.id })}>Get it back <Money n={FEES.impound} size={13} /></button></li>) : <li className="empty">None of your cars is here.</li>}</ul></Panel>; }
 export const wardLine = (me, n) => (me.dept === 'medical' && n !== undefined ? `Medicine in the hospital: ${n} doses.` : '');

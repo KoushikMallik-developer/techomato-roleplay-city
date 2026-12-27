@@ -32,3 +32,4 @@ function Framed({ title, sub, onClose, wide, children, foot }) {
 }
 export const Tabs = ({ list, value, onChange }) => <div className="tabs" role="tablist">{list.map(([k, t]) => <button key={k} role="tab" aria-selected={k === value} onClick={() => onChange(k)}>{t}</button>)}</div>;
 export const thumb = (n) => `/assets/ui/thumbs/${n}.webp`;
+export const carPic = (type, color) => thumb(Number.isInteger(color) ? `car_${type}_${color}` : `car_${type}`); // a car in its own paint
