@@ -7,7 +7,7 @@ import { city } from './helpers.js';
 import { Mute, dice } from './chaos.js';
 import { openDb } from '../server/db.js';
 import { Walker, Driver } from '../client/src/engine/body.js';
-import { ROADS, lane, tooDeep, standY, landY, groundAt, plotInfo } from '../shared/city.js';
+import { PLACES, SITES, ROADS, lane, toLocal, tooDeep, standY, landY, groundAt, plotInfo } from '../shared/city.js';
 import { homeGate } from '../shared/homes.js';
 import { CAR_SPEC, CAR_SIZE } from '../shared/catalog.js';
 import { carHeight } from '../server/systems/steps.js';
@@ -47,4 +47,8 @@ test('an old city moves onto the new map once, whole, and nothing in it is lost'
   const tx = g.db.tx; g.db.tx = (fn) => tx.call(g.db, async (t2) => { let n = 0; await fn({ ...t2, q: (...x) => { if (++n === 2) throw new Error('power cut'); return t2.q(...x); } }); }); await assert.rejects(g.newWorld()); g.db.tx = tx; assert.equal((await g.db.q('SELECT count(*)::int AS n FROM citizens WHERE y IS NOT NULL'))[0].n, 0); assert.equal(await all(), was);
   await g.newWorld(); assert.equal(await all(), was); const l = await g.db.q('SELECT id, x, y, z FROM citizens ORDER BY id'), gate = homeGate(idx); assert.ok(Math.hypot(l[0].x - gate.x, l[0].z - gate.z) < 0.1 && Math.abs(l[0].y - gate.y) < 0.1 && Math.abs(gate.y - plotInfo(idx).y) < 0.2, 'at their own gate'); assert.ok(l[1].y !== null && l[2].x === null, 'the others at the hotel, and who never came in stays new');
   await g.db.q('UPDATE citizens SET x = 1, z = 2 WHERE id = $1', [ids[0]]); delete g.conf.world; g.conf.world = (await g.db.q("SELECT value FROM settings WHERE key = 'world'"))[0].value; await g.newWorld(); assert.equal((await g.db.q('SELECT x FROM citizens WHERE id = $1', [ids[0]]))[0].x, 1, 'only once'); await a.app.close();
+});
+test('whoever leaves the hotel looks at the street, and a bus ride does not turn anybody round', async () => {
+  const c = await city({ game: { run: false } }), g = c.game, { id } = (await c.signUp('leaver', 'Lea Ver')).body, ws = new Mute(); await g.join(id, ws); const p = g.players.get(id), D = PLACES.hotel.door, sent = [], send = g.send; g.send = function (q, m) { if (q === p && m.t === 'fix') sent.push(m); return send.call(this, q, m); };
+  g.leaveRoom(p); assert.equal(sent.at(-1).h, D.h); const o = toLocal(SITES.hotel, D.x + Math.sin(D.h) * 5, D.z + Math.cos(D.h) * 5), d = toLocal(SITES.hotel, D.x, D.z); assert.ok(o[1] > d[1] + 4, 'away from the house'); p.h = 2; g.place(p, D.x, D.z); assert.equal(sent.at(-1).h, 2); await c.app.close();
 });

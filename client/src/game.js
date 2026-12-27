@@ -5,7 +5,7 @@ import { flipCoords } from './ui/Coords.jsx';
 import { bayAt, homeAt, openTo } from '../../shared/parking.js';
 import { CAR_SPEC, CAR_SIZE, CAR_COLORS, ITEM } from '../../shared/catalog.js';
 import { box, levelY } from '../../shared/build.js';
-import { DEPTS, TASKS, dayTime, carOf } from '../../shared/jobs.js';
+import { DEPTS, TASKS, dayTime, fleetOf } from '../../shared/jobs.js';
 import { WEAK_PACE } from '../../shared/care.js';
 import { Materials } from './engine/materials.js';
 import { CityView } from './engine/cityview.js';
@@ -15,6 +15,7 @@ import { Cars } from './engine/cars.js';
 import { plateOf } from '../../shared/tablet.js';
 import { People, Person, nameTag } from './engine/people.js';
 import { Clerks } from './play/clerks.js';
+import { Army } from './play/army.js';
 import { HomeView, Furniture } from './engine/homes.js';
 import { Rooms } from './engine/rooms.js';
 import { Walker, around, clearTo, turned, floorY } from './engine/body.js';
@@ -33,6 +34,7 @@ import { state, set, toast } from './store.js';
 import { oops, tellTo } from './oops.js';
 import { Inside, blink } from './play/inside.js';
 import { GarageRoom } from './play/garage.js';
+import { bootOf } from '../../shared/harm.js';
 import { hallOffer, pointNear } from './points.js';
 import { thingFor } from './play/things.js';
 
@@ -64,7 +66,7 @@ export class Game {
     this.goal = new Marker('#ffd35a', true); this.goal.root.visible = false; this.scene.add(this.goal.root); this.spray = new Spray(); this.scene.add(this.spray.root);
     this.pace = new Pace({ on: state.auto !== false, step: state.auto !== false ? state.pace?.[quality] || 0 : 0 }); this.quality = quality; this.usePace(); this.nights = new THREE.Group(); this.scene.add(this.nights); // the lamps are all in one group: by day it is switched off, so the graphics card does not work for them
     this.lamps = Array.from({ length: q.shadow ? 7 : 4 }, () => { const l = new THREE.PointLight(0xffd9a0, 0, 24, 1.6); this.nights.add(l); return l; }); this.beams = [-1, 1].map(() => { const l = new THREE.SpotLight(0xfff2dc, 0, 60, 0.5, 0.6, 1.3); this.nights.add(l, l.target); return l; });
-    this.city.onBlock = (i, j, on) => this.block(i, j, on); this.ui = set; this.traffic = new Traffic(this); this.clerks = new Clerks(this); this.chase = new Chase(); this.ball = new Ball(); this.scene.add(this.ball.root); this.stages = new Map(); this.voice = new Voice(this); if (socket) this.net = new Net((m) => this.on(m), (s, restart) => set({ link: s, ...(s === 'on' ? { restart: false } : restart ? { restart: true } : {}) })); tellTo((m) => { if (this.net?.ws.readyState === 1) this.net.ws.send(JSON.stringify(m)); }); if (this.net) this.net.mute = (m) => this.down && !DOWN_MAY.has(m.t) && !['ping', 'see'].includes(m.t); // knocked out: nothing but the call for a medic
+    this.city.onBlock = (i, j, on) => this.block(i, j, on); this.ui = set; this.traffic = new Traffic(this); this.clerks = new Clerks(this); this.army = new Army(this); this.chase = new Chase(); this.ball = new Ball(); this.scene.add(this.ball.root); this.stages = new Map(); this.voice = new Voice(this); if (socket) this.net = new Net((m) => this.on(m), (s, restart) => set({ link: s, ...(s === 'on' ? { restart: false } : restart ? { restart: true } : {}) })); tellTo((m) => { if (this.net?.ws.readyState === 1) this.net.ws.send(JSON.stringify(m)); }); if (this.net) this.net.mute = (m) => this.down && !DOWN_MAY.has(m.t) && !['ping', 'see'].includes(m.t); // knocked out: nothing but the call for a medic
   }
   say(t, k) { toast(t, k); if (k === 'bad') this.sound.bad(); }
 
@@ -138,7 +140,7 @@ export class Game {
   on_pieces(m) { const h = this.homeOf(m.plot); if (h) h.set(h.pieces.filter((p) => !m.gone.includes(p.id)).concat(m.added)); if ((m.plot === this.you.plot || m.plot === this.build?.idx) && h) set((s) => ({ plots: { ...s.plots, [m.plot]: { ...s.plots[m.plot], n: h.pieces.filter((p) => p.id > -1000).length } } })); }
   on_plotInfo(m) { const h = this.homeOf(m.idx); if (h?.meta) { Object.assign(h.meta, { name: m.name, lot: m.lot, owner: m.owner, ownerName: m.ownerName }); h.relock(m.locked); h.board(); } set((s) => ({ plots: { ...s.plots, [m.idx]: { ...s.plots[m.idx], owner: m.owner, ownerName: m.ownerName, name: m.name, locked: m.locked, lock: m.lock, mates: m.mates, guests: m.guests, build: m.build, tenant: m.tenant, tenantName: m.tenantName, tolet: m.tolet } } })); }
   on_push(m) { this.traffic.on_push(m); }
-  on_fix(m) { if (this.drive) { this.drive.moveTo(m.x, m.z, m.h, m.hard ? m.y : undefined); if (m.hard) this.yaw = m.h; return; } const w = this.walk; w.x = m.x; w.z = m.z; if (this.inside) { w.y = this.inside.y; w.vy = w.vx = w.vz = 0; w.air = false; if (m.hard) { w.h = m.h || 0; this.yaw = w.h; } return; } w.y = m.y ?? standY(m.x, m.z, w.y + 1); w.vy = w.vx = w.vz = 0; if (m.hard) this.city.update(m.x, m.z, 3); }
+  on_fix(m) { if (this.drive) { this.drive.moveTo(m.x, m.z, m.h, m.hard ? m.y : undefined); if (m.hard) this.yaw = m.h; return; } const w = this.walk; w.x = m.x; w.z = m.z; if (this.inside) { w.y = this.inside.y; w.vy = w.vx = w.vz = 0; w.air = false; if (m.hard) { w.h = m.h || 0; this.yaw = w.h; } return; } w.y = m.y ?? standY(m.x, m.z, w.y + 1); w.vy = w.vx = w.vz = 0; if (m.hard) { if (m.h !== undefined) this.yaw = w.h = m.h; /* out of a door, into the street */ this.city.update(m.x, m.z, 3); } }
   on_in(m) { this.ride = m.v; set({ car: { id: m.v, type: m.type, seat: m.seat, siren: false, cond: m.cond ?? 100 }, near: null }); if (m.seat === 0) { this.drive = this.traffic.start(m); this.yaw = m.h; } }
   on_out(m) { this.traffic.leave(); this.drive = null; this.ride = null; this.sound.engine(null); this.sound.skid(0); Object.assign(this.walk, { x: m.x, z: m.z, h: m.h, y: m.y ?? standY(m.x, m.z, this.walk.y + 1.5), sp: 0, vx: 0, vz: 0, vy: 0, air: false }); set({ car: null }); }
   on_hold(m) { this.holding = m.on ? { t: performance.now(), s: m.s, act: m.act } : null; set({ hold: this.holding }); }
@@ -172,6 +174,7 @@ export class Game {
   on_atm(m) { set({ atm: { i: m.i, k: performance.now() } }); if (m.i !== null) this.sound.call(); }
   on_reception(m) { set({ reception: m }); }
   on_store(m) { set({ store: m }); }
+  on_course(m) { this.army.on_course(m); } on_range(m) { this.army.on_range(m); } on_rangeHit(m) { this.army.on_rangeHit(m); } on_rangeBang(m) { this.army.on_rangeBang(m); } on_rangeDone(m) { this.army.on_rangeDone(m); } on_armyBoard(m) { set({ armyBoard: m }); }
   on_storeDone(m) { set({ storeDone: m }); this.sound.paid(); }
   on_ledger(m) { set({ ledger: m.list }); }
   // another dimension: the room is put up, everyone else disappears with the next picture from the server
@@ -204,13 +207,14 @@ export class Game {
   /* ---------- input ---------- */
   key(code, down) {
     this.keys[code] = down; if (code === 'KeyT' && this.voice.on) this.voice.push(down); if (!down) { if (code === 'KeyE' && this.eHold) { this.eHold = false; this.net.send({ t: 'hold', on: false }); } return; }
+    if (this.army.aim) { this.army.key(code); return; }
     if (this.build) { if (code === 'KeyB') this.closeBuild(); else if (!this.build.key(code) && code === 'Escape') this.closeBuild(); return; }
-    if (code === 'KeyE') this.use('E'); else if (code === 'KeyF') this.use('F'); else if (code === 'KeyG' && state.car?.seat === 0) { const c = this.cars.get(this.ride), on = !c?.siren; this.net.send({ t: 'siren', on }); set({ car: { ...state.car, siren: on } }); } else if (code === 'KeyB') this.openBuild(); else if (code === 'KeyO') flipCoords(); else if (code === 'KeyY' && state.near?.part && !this.ride) this.net.send({ t: 'door', v: state.near.part.id, n: state.near.part.n }); else if (code === 'KeyU' && this.ride) this.net.send({ t: 'belt', on: !state.car?.belt }); else if (['KeyW', 'KeyA', 'KeyS', 'KeyD'].includes(code)) this.emote = null;
+    if (code === 'KeyE') this.use('E'); else if (code === 'KeyF') this.use('F'); else if (code === 'KeyG' && state.car?.seat === 0) { const c = this.cars.get(this.ride), on = !c?.siren; this.net.send({ t: 'siren', on }); set({ car: { ...state.car, siren: on } }); } else if (code === 'KeyB') this.openBuild(); else if (code === 'KeyO') flipCoords(); else if (code === 'KeyY' && state.near?.part && !this.ride) this.net.send(this.inside ? { t: 'garageDoor', id: state.near.part.id, n: state.near.part.n } : { t: 'door', v: state.near.part.id, n: state.near.part.n }); else if (code === 'KeyU' && this.ride) this.net.send({ t: 'belt', on: !state.car?.belt }); else if (['KeyW', 'KeyA', 'KeyS', 'KeyD'].includes(code)) this.emote = null;
   }
   use(k) { const n = state.near; if (this.down) { if (k === 'E' && !state.me.downed.called) this.net.send({ t: 'callMedic' }); return; } if (k === 'F') { if (this.ride) this.net.send({ t: 'exit' }); else if (n?.car) this.net.send(n.car.send || { t: 'enter', v: n.car.id }); return; } if (!n?.e) return; if (n.e.kick) this.kick(); else if (n.e.hold) { this.eHold = true; this.net.send({ t: 'hold', on: true, ...(n.e.hold === true ? {} : n.e.hold) }); } else if (n.e.send) this.net.send(n.e.send); else if (n.e.panel) { set({ panel: n.e.panel, target: n.e.target ?? null }); document.exitPointerLock?.(); } }
   bag() { return state.bag; }
   play(e) { if (this.ride) return; this.emote = e; this.net.send({ t: 'emote', e }); }
-  look(dx, dy) { if (this.build) { this.build.turn(dx, dy); return; } this.yaw -= dx * 0.0024; this.pitch = Math.max(-0.35, Math.min(1.2, this.pitch + dy * 0.0021)); this.looked = performance.now(); }
+  look(dx, dy) { if (this.build) { this.build.turn(dx, dy); return; } if (this.army.aim) { this.army.turn(dx, dy); return; } this.yaw -= dx * 0.0024; this.pitch = Math.max(-0.35, Math.min(1.2, this.pitch + dy * 0.0021)); this.looked = performance.now(); }
   wheel(d) { if (this.build) this.build.zoom(d); else this.dist = Math.max(1.6, Math.min(11, this.dist * (d > 0 ? 1.12 : 0.89))); }
   openBuild() {
     if (this.ride || this.down) return; if (this.inside?.idx && state.plots[this.inside.idx]?.build) { document.exitPointerLock?.(); this.build = new Builder(this, this.inside.idx); set({ panel: null }); this.build.tell(); return; } if (state.dim) { this.say(this.inside?.idx ? 'Only whoever lives here can furnish it' : 'Go outside first', 'bad'); return; } const w = this.walk, at = plotAt(w.x, w.z), all = (state.me?.plots || []).map((q) => q.idx), own = all.filter((i) => !isFlat(i)), mate = (state.me?.homes || []).some((h) => h.plot === at && h.build), idx = mate || own.includes(at) ? at : own.length ? own.map((i) => [Math.hypot(w.x - plotInfo(i).x, w.z - plotInfo(i).z), i]).sort((a, b) => a[0] - b[0])[0][1] : null;
@@ -250,7 +254,7 @@ export class Game {
     const v = this.drive ? this.drive.v : 0, soon = Math.abs(v) > 4 ? [me.x + Math.sin(me.h) * v * 2.4, me.z + Math.cos(me.h) * v * 2.4] : null, all = this.city.update(me.x, me.z, this.ready ? 0 : 3, soon);
     if (this.ready) { const here = this.city.blocks.has(`${Math.round(me.x / P)},${Math.round(me.z / P)}`); this.jobs.run(here ? 3 : 12, here ? 8e5 : 4e6); } else if (!all) set({ loading: Math.min(80, 80 * (this.city.blocks.size / (2 * this.q.radius + 1) ** 2)) }); else this.warmUp(server);
     this.inside?.update(dt); this.others(dt, at); this.city.animate(server); if (this.ready) this.rooms.update(this.t, dt, this.city.blocks, me.x, me.z, [...(this.ride ? [] : [this.walk]), ...[...this.people.values()].filter((p) => !p.car).map((p) => p.o.root.position)]); for (const f of this.callFx.values()) f.update?.(this.t);
-    const hour = this.build?.day ? 11 : this.hourFix ?? state.city?.hour ?? dayTime(server); if (this.build) this.build.camera(this.cam, dt, this.keys); else this.camera(dt); this.city.look(this.cam, dt); this.sky.update(hour, this.build ? { x: this.build.info.x, y: this.build.y, z: this.build.info.z } : me, this.t); this.far.light(this.sky); this.cars3.frame(); this.inside?.glow?.(this.sky); if (this.far.steps && this.ready) this.far.work(1.5); if (Math.abs((this.wasNight ?? -1) - this.sky.night) > 0.01) { this.wasNight = this.sky.night; this.mats.setNight(this.sky.night); this.cars3.setNight(this.sky.night); this.trees.setNight(this.sky.night); }
+    const hour = this.build?.day ? 11 : this.hourFix ?? state.city?.hour ?? dayTime(server); if (this.build) this.build.camera(this.cam, dt, this.keys); else if (this.army.aim) this.army.view(this.cam, dt); else this.camera(dt); this.city.look(this.cam, dt); this.sky.update(hour, this.build ? { x: this.build.info.x, y: this.build.y, z: this.build.info.z } : me, this.t); this.far.light(this.sky); this.cars3.frame(); this.inside?.glow?.(this.sky); if (this.far.steps && this.ready) this.far.work(1.5); if (Math.abs((this.wasNight ?? -1) - this.sky.night) > 0.01) { this.wasNight = this.sky.night; this.mats.setNight(this.sky.night); this.cars3.setNight(this.sky.night); this.trees.setNight(this.sky.night); }
     this.lights(me); this.ball.update(dt); for (const s of this.stages.values()) s.update(server, this.sky.night); this.sound.music(this.party || 0, server); this.voice.update(); this.build?.update(this.cam); this.homesNear(dt, me); this.markers(me);
     if (this.t - (this.slow || -1) > 0.15) { this.slow = this.t; this.look4(me, hour); this.stagesNear(me); }
     if (this.t - this.sent > 0.1) { this.sent = this.t; this.tellServer(); }
@@ -261,7 +265,7 @@ export class Game {
     if (this.drive) { this.traffic.drive(dt, this.build ? 0 : f, this.build ? 0 : s, !!k.Space); this.yaw = this.chase.yaw(this.yaw, this.drive, dt, performance.now() - this.looked < 1400); return; }
     const lead = state.me?.cuffed && this.people.get(state.me.cuffed); if (lead && !this.ride) { const r = lead.o.root, w = this.walk, h = r.rotation.y, x = r.position.x - Math.sin(h) * 1.1 + Math.cos(h) * 0.4, z = r.position.z - Math.cos(h) * 1.1 - Math.sin(h) * 0.4, d = Math.hypot(x - w.x, z - w.z); w.sp = Math.min(6.4, d / Math.max(dt, 0.02)); const f = Math.min(1, 9 * dt); w.x += (x - w.x) * f; w.z += (z - w.z) * f; w.y = r.position.y; w.h = lerpA(w.h, h, f); w.sp = Math.min(6.4, (d * f) / Math.max(dt, 0.001)); return; }
     if (this.inside && !this.down && !this.build) { const m = Math.hypot(f, s), l = Math.max(1, m), sin = Math.sin(this.yaw), cos = Math.cos(this.yaw), stay = this.holding || !m; this.inside.step(this.walk, dt, stay ? { x: 0, z: 0 } : { x: (sin * f + cos * s) / l, z: (cos * f - sin * s) / l }, !!(k.ShiftLeft || k.ShiftRight) || Math.hypot(q.x, q.y) > 0.96, !!k.Space); this.foot = (this.foot || 0) + this.walk.sp * dt; if (this.foot > 0.78 && !this.walk.air) { this.foot = 0; this.sound.step(false); } return; }
-    if (this.ride || this.build || this.down) { this.walk.step(dt, { x: 0, z: 0 }, false, false, this.homes); return; }
+    if (this.ride || this.build || this.down || this.army.aim) { this.walk.step(dt, { x: 0, z: 0 }, false, false, this.homes); return; }
     const weak = state.me?.weak > 0, m = Math.hypot(f, s), l = Math.max(1, m), run = !weak && (!!(k.ShiftLeft || k.ShiftRight) || Math.hypot(q.x, q.y) > 0.96), sin = Math.sin(this.yaw), cos = Math.cos(this.yaw); // the camera looks along (sin, cos)
     const w = { x: ((sin * f + cos * s) / l) * (f || s ? 1 : 0), z: ((cos * f - sin * s) / l) * (f || s ? 1 : 0) }; if (weak) { w.x *= WEAK_PACE; w.z *= WEAK_PACE; } if (this.holding) { w.x = w.z = 0; } this.walk.step(dt, w, run, !!k.Space, this.homes, this.traffic.boxes(this.walk)); if (this.walk.landed > 3.4) { this.dip = Math.min(0.22, this.walk.landed * 0.03); this.sound.step(true); }
     this.foot = (this.foot || 0) + this.walk.sp * dt; if (this.foot > (this.walk.sp > 3 ? 1.5 : 0.78) && !this.walk.air) { this.foot = 0; this.sound.step(!['road', 'deck'].includes(surface(this.walk.x, this.walk.z, this.walk.y + 0.3, FEET).kind)); }
@@ -269,7 +273,7 @@ export class Game {
   disc1(p, o) { const out = []; this.discs(out, p, o); return out; }
   discs(out, p, o) { const L = o.T.L, r = o.T.W / 2; for (const q of [-(L / 2 - r), 0, L / 2 - r]) out.push({ x: p.x + Math.sin(o.root.rotation.y) * q, z: p.z + Math.cos(o.root.rotation.y) * q, r }); }
   moveName() {
-    if (this.down) return 'down'; const s = this.walk.sp; if (this.holding) return this.holding.act?.startsWith('Reviv') ? 'treat' : { aidbox: 'work', clinic: 'note', downed: 'treat', patrol: 'note', report: 'note', inspect: 'note', light: 'work', pothole: 'dig', debris: 'work', blaze: 'hose', parcel: 'work', leak: 'fix', powercut: 'work', meter: 'note', bins: 'sweep' }[this.calls.get(state.me?.task)?.kind] || 'work';
+    if (this.down) return 'down'; if (this.army.aim) return 'aimlong'; const s = this.walk.sp; if (this.holding) return this.holding.act?.startsWith('Reviv') ? 'treat' : { aidbox: 'work', clinic: 'note', downed: 'treat', patrol: 'note', report: 'note', inspect: 'note', light: 'work', pothole: 'dig', debris: 'work', blaze: 'hose', parcel: 'work', leak: 'fix', powercut: 'work', meter: 'note', bins: 'sweep', border: 'note', tracks: 'kneel', fence: 'fix', beacon: 'work', crossing: 'note' }[this.calls.get(state.me?.task)?.kind] || 'work';
     if (state.me?.cuffed) return 'cuffed'; if (state.me?.weak > 0) return 'weak'; return s > 3.2 ? 'run' : s > 0.25 ? 'walk' : this.emote || 'idle';
   }
   others(dt, at) {
@@ -277,7 +281,7 @@ export class Game {
       this.self.root.position.set(w.x, w.y, w.z); this.self.root.rotation.y = w.h; const a = this.moveName(), o = this.self; if (a !== o.a && a !== o.once) o.play(a); o.air = w.air && w.off > 0.12; if (this.voice.level !== undefined) o.speak(this.voice.level); this.self.update(dt, w.sp); }
     const crowd = (p, vis) => { const s = p.k.at(at); if (!s) return; const r = p.o.root, d = Math.hypot(r.position.x - s.x, r.position.z - s.z); p.sp = THREE.MathUtils.damp(p.sp || 0, dt > 0 ? Math.min(8, d / dt) : 0, 9, dt); r.position.set(s.x, this.inside ? s.y + this.inside.y : s.y, s.z); r.rotation.y = s.h; r.visible = vis; const a = p.a, gy = standY(s.x, s.z, s.y + 0.4); p.o.air = !this.inside && s.y > gy + 0.25 && Math.abs(s.y - (p.y0 ?? s.y)) > dt * 1.6; p.y0 = s.y; if (a !== p.o.a) p.o.play(a); if (vis) p.o.watch(this.cam, dt, p.sp); };
     for (const p of this.people.values()) crowd(p, !p.car);
-    this.clerks.update(dt, this.walk); this.sound.siren(this.traffic.others(dt));
+    this.clerks.update(dt, this.walk); this.army.update(dt, this.drive || this.walk); this.sound.siren(this.traffic.others(dt));
   }
   camera(dt) {
     const d = this.drive, r = !d && this.ride, me = d || this.walk, long = this.ride ? CAR_SIZE[state.car?.type]?.[1] || 5 : 0, want = this.ride ? long * 0.75 + this.dist * 0.75 + (d ? this.chase.reach(d, dt) : 0) : this.dist, up = this.ride ? 1.5 : 1.52, home = !this.inside && !this.ride && this.indoors(me), inside = !!this.inside || home || (!this.ride && roomAt(me.x, me.z)); const p = this.pitch + (inside ? 0.16 : 0) + (this.ride ? -0.02 : 0) - (d ? this.chase.tilt(d, dt) : 0); if (r) this.yaw = lerpA(this.yaw, me.h, Math.min(1, 1.5 * dt));
@@ -295,14 +299,14 @@ export class Game {
   }
   markers(me) {
     for (const k of this.marks) { const r = k.m.root; r.visible = !this.inside && Math.hypot(r.position.x - me.x, r.position.z - me.z) < 90 && !this.build; if (r.visible) k.m.update(this.t); }
-    const c = this.calls.get(state.me?.task), pin = this.pin && performance.now() < this.pin.until && !this.ride && !this.holding && Math.hypot(this.pin.x - me.x, this.pin.z - me.z) > 4 && !(c && c.step) ? this.pin : null; let g = null; if (pin) g = pin; else if (c) g = this.callSpot(c); else if (state.me?.labour?.at) g = state.me.labour.at; else if (state.me?.test && this.ride === state.me.test.car) g = state.me.test.next; else if (state.me?.race) g = state.me.race.next; else if (state.waypoint) g = state.waypoint; this.goalAt = g; this.goal.root.visible = !!g && !this.build && !this.inside; if (g) { const far = Math.hypot(g.x - me.x, g.z - me.z) > 9; this.goal.beam.visible = this.goal.pin.visible = far; this.goal.at(g.x, groundY(g), g.z); this.goal.update(this.t); } if (this.pin && (this.ride || !pin)) this.pin = null; if (state.waypoint && Math.hypot(state.waypoint.x - me.x, state.waypoint.z - me.z) < 6) set({ waypoint: null });
+    const c = this.calls.get(state.me?.task), pin = this.pin && performance.now() < this.pin.until && !this.ride && !this.holding && Math.hypot(this.pin.x - me.x, this.pin.z - me.z) > 4 && !(c && c.step) ? this.pin : null; let g = this.army.goal(); if (g) { /* the next point of the course goes first */ } else if (pin) g = pin; else if (c) g = this.callSpot(c); else if (state.me?.labour?.at) g = state.me.labour.at; else if (state.me?.test && this.ride === state.me.test.car) g = state.me.test.next; else if (state.me?.race) g = state.me.race.next; else if (state.waypoint) g = state.waypoint; this.goalAt = g; this.goal.root.visible = !!g && !this.build && !this.inside; if (g) { const far = Math.hypot(g.x - me.x, g.z - me.z) > 9; this.goal.beam.visible = this.goal.pin.visible = far; this.goal.at(g.x, groundY(g), g.z); this.goal.update(this.t); } if (this.pin && (this.ride || !pin)) this.pin = null; if (state.waypoint && Math.hypot(state.waypoint.x - me.x, state.waypoint.z - me.z) < 6) set({ waypoint: null });
     const on = this.holding && c?.kind === 'blaze'; this.spray.root.visible = !!on; if (on) { const w = this.walk; w.h = Math.atan2(c.x - w.x, c.z - w.z); this.spray.update(this.t, { x: w.x + Math.sin(w.h) * 0.5, y: w.y + 1.15, z: w.z + Math.cos(w.h) * 0.5 }, { x: c.x, y: groundY(c) + 1.2, z: c.z }); }
   }
   callSpot(c) { const t = c.id === state.me?.task && this.taskAt; return t ? { x: t[0], y: t[2], z: t[1] } : spotOf(c); }
   // what can be done here with E and F
   look4(me, hour) {
     let e = null, car = null, part = null; const s = state.me, near = (q, r) => Math.hypot(q.x - me.x, q.z - me.z) <= r, c = this.calls.get(s?.task);
-    if (this.inside && !this.down) { e = this.inside.offer(me); car = e?.drive || null; } else if (state.hall && !this.down) e = hallOffer(me, state);
+    if (this.army.aim || this.army.run) e = null; else if (this.inside && !this.down) { e = this.inside.offer(me); car = e?.drive || null; part = this.inside.part?.(me) || null; } else if (state.hall && !this.down) e = hallOffer(me, state);
     else if (!this.down && !this.build && s) {
       const st = c && TASKS[c.kind].steps[c.step]; const g = c && this.callSpot(c); if (st && !st.auto && near(g, st.r) && (!this.ride || st.car)) e = { label: st.act, hold: true };
       if (!e && this.drive && Math.abs(this.drive.v) < 1.5) { const v = this.cars.get(this.ride), o = v?.garage && bayAt(this.drive); if (o ? openTo(o.k, s.org?.id) : v?.garage && homeAt(this.drive, (s.plots || []).map((q) => q.idx)) !== null) e = { label: 'Put it into the garage', send: { t: 'carIn' } }; }
@@ -313,10 +317,10 @@ export class Game {
         for (const d of Object.keys(DEPTS)) if (!e && near(PLACES[d].duty, d === 'courier' ? 4 : 2.6)) e = s.dept === d ? { label: `${DEPTS[d].name} desk`, panel: 'jobs' } : s.dept ? null : { label: `Work here: ${DEPTS[d].role}`, panel: 'duty', target: d };
         if (!e && near(PLACES.dealer.duty, 5)) e = { label: 'Look at cars', panel: 'dealer' };
         if (!e) { let b = 3; for (const [id, p] of this.people) { const d = p.o.root.position.distanceTo(this.self.root.position); if (!p.car && d < b) { b = d; const q = this.who.get(id); e = p.o.a === 'down' ? (s.dept === 'medical' || state.bag?.medikit > 0 ? { label: `Revive ${q?.name || 'them'}`, hold: { k: 'revive', id } } : { label: `${q?.name || 'Someone'} is knocked out. A medikit helps`, panel: 'person', target: id }) : q?.wanted && s.dept === 'police' && !s.escort ? { label: `Arrest ${q.name}`, hold: { k: 'arrest', id } } : { label: `${q?.name || 'Citizen'} (#${id})`, panel: 'person', target: id }; } } }
-        let b = 4.6; for (const [id, q] of this.cars) { const p = q.o.root.position, d = Math.hypot(p.x - me.x, p.z - me.z) - q.o.T.L / 2 + 1.6 + (Math.abs(p.y - me.y) > 3 ? 99 : 0), mine = q.owner === this.you.id || (q.garage && s.lent?.includes(q.garage)) || s.test?.car === id || (s.dept && q.type === carOf(s.dept, s.post)); if (d < b && state.house === null && (q.d ? !q.r : mine)) { b = d; car = { id, label: q.d ? 'Get in as passenger' : 'Drive' }; } if (d < 3.4 && state.house === null && !this.inside) part = this.traffic.partNear(id, q, me, mine) || part; }
+        let b = 4.6; for (const [id, q] of this.cars) { const p = q.o.root.position, d = Math.hypot(p.x - me.x, p.z - me.z) - q.o.T.L / 2 + 1.6 + (Math.abs(p.y - me.y) > 3 ? 99 : 0), mine = q.owner === this.you.id || (q.garage && s.lent?.includes(q.garage)) || s.test?.car === id || (s.dept && q.type in fleetOf(s.dept, s.post)); if (d < b && state.house === null && (q.d ? !q.r : mine)) { b = d; car = { id, label: q.d ? 'Get in as passenger' : 'Drive' }; } if (d < 3.4 && state.house === null && !this.inside) part = this.traffic.partNear(id, q, me, mine) || part; }
       }
     }
-    if (part?.n === 5 && e?.panel === 'trunk') part = null; // the lid opens with the window of the trunk
+    if (part && part.n === bootOf(part.type) && e?.panel === 'trunk') part = null; // the lid opens with the window of the trunk
     const key = JSON.stringify([e, car, part]); if (key !== this.nearKey) { this.nearKey = key; set({ near: e || car || part ? { e, car, part } : null }); } const place = state.dim ? state.dimName || this.inside?.name : state.house !== null ? state.houseName : signName(roomAt(me.x, me.z)?.sign) || placeName(me.x, me.z), kmh = this.drive ? Math.round(Math.abs(this.drive.v) * 3.6) : null; if (place !== state.place || Math.abs(hour - state.hour) > 0.016 || kmh !== state.kmh) set({ place, hour, kmh });
   }
   tellServer() { if (!this.net || this.down || state.me?.cuffed) return; const d = this.drive, w = this.walk; if (this.ride && !d) return; if (d) this.net.send({ t: 'mv', v: 1, x: +d.x.toFixed(2), y: +d.y.toFixed(2), z: +d.z.toFixed(2), h: +(d.h % 6.28319).toFixed(3), sp: +d.v.toFixed(2), st: +(d.steer / 0.45).toFixed(2), ...(d.skid > 0.45 && { k: 1 }) }); else this.net.send({ t: 'mv', x: +w.x.toFixed(2), y: +(w.y - (this.inside?.y || 0)).toFixed(2), z: +w.z.toFixed(2), h: +(w.h % 6.28319).toFixed(3), a: this.moveName(), sp: +w.sp.toFixed(2) }); }

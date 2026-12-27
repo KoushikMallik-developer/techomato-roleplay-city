@@ -11,6 +11,7 @@ import { Kit } from './kit.js';
 import { GEN } from './furniture.js';
 import { signTexture } from './materials.js';
 import { whole, bytesOf } from './jobs.js';
+import { grab } from './grab.js';
 
 const LH = PLOT.levelH, T = 0.2;
 const FR = '#f1efe9';
@@ -56,8 +57,8 @@ const leafKit = (c = '#ffffff') => { const k = new Kit(); if (c === 'glass') { k
   const in2 = c === '#ffffff' ? '#d9d5cc' : new THREE.Color(c).multiplyScalar(0.72); k.soft('gloss', 0.43, 0.02, 0, 0.86, 2.06, 0.05, 0.01, c); for (const [y, h] of [[0.18, 0.75], [1.08, 0.82]]) for (const z of [-0.026, 0.026]) k.box('gloss', 0.43, y, z, 0.62, h, 0.012, in2); for (const z of [-0.06, 0.06]) k.box('metal', 0.77, 1.0, z, 0.12, 0.025, 0.03, '#c9a24a'); return k; };
 
 export class Furniture {
-  constructor({ base = '', load } = {}) { this.base = base; this.load = load || (async (u) => (await fetch(u)).arrayBuffer()); this.g = new GLTFLoader(); this.g.setMeshoptDecoder(MeshoptDecoder); this.m = new Map(); }
-  get(id) { if (!this.m.has(id)) this.m.set(id, (async () => { const s = (await this.g.parseAsync(await this.load(`${this.base}/assets/furniture/${id}.glb`), '')).scene; s.traverse((o) => { if (o.isMesh) { if (/picture_frame.*_glass/.test(o.material.name)) o.visible = false; o.castShadow = o.receiveShadow = true; o.userData.shared = true; if (o.material.alphaTest || /leaves/.test(o.material.name)) { o.material.side = THREE.DoubleSide; o.material.alphaTest ||= 0.4; } } }); return s; })()); return this.m.get(id); }
+  constructor({ base = '', load } = {}) { this.base = base; this.load = load || grab; this.g = new GLTFLoader(); this.g.setMeshoptDecoder(MeshoptDecoder); this.m = new Map(); }
+  get(id) { if (!this.m.has(id)) { const p = (async () => { const s = (await this.g.parseAsync(await this.load(`${this.base}/assets/furniture/${id}.glb`), '')).scene; s.traverse((o) => { if (o.isMesh) { if (/picture_frame.*_glass/.test(o.material.name)) o.visible = false; o.castShadow = o.receiveShadow = true; o.userData.shared = true; if (o.material.alphaTest || /leaves/.test(o.material.name)) { o.material.side = THREE.DoubleSide; o.material.alphaTest ||= 0.4; } } }); return s; })(); this.m.set(id, p); p.catch(() => this.m.delete(id)); } return this.m.get(id); }
 }
 // a single piece as its own object: used for the build ghost and the catalogue pictures
 export async function pieceObject(p, { mats, furn, trees }) {

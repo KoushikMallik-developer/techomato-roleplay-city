@@ -201,4 +201,9 @@ INSERT INTO ledger (citizen_id, delta, bank, balance, reason) SELECT id, savings
 ALTER TABLE citizens ADD COLUMN card smallint NOT NULL DEFAULT 0, ADD COLUMN pin text, ADD COLUMN pin_bad smallint NOT NULL DEFAULT 0, ADD COLUMN pin_until timestamptz;
 INSERT INTO notices (citizen_id, title, body) SELECT id, 'Your money: cash and a bank account', 'From now on you carry cash and have an account at City Bank. Nothing is missing: you have ' || money || ' in cash' || CASE WHEN savings > 0 THEN ' and your ' || savings || ' of savings are on your account' ELSE '' END || '. Wages go to the account. Shops take your cash first, and your account pays the rest. For cash machines, City Bank gives you a free card with a PIN.' FROM citizens WHERE NOT closed;
 `,
+// 21: the best a citizen has done at something, like the training course of the army or its shooting range
+`
+CREATE TABLE records (citizen_id int NOT NULL REFERENCES citizens(id) ON DELETE CASCADE, kind text NOT NULL, best int NOT NULL, at timestamptz NOT NULL DEFAULT now(), PRIMARY KEY (citizen_id, kind));
+CREATE INDEX records_kind ON records (kind, best);
+`,
 ];

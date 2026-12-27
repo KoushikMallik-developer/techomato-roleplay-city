@@ -10,6 +10,8 @@ export class Sound {
   skid(k) { if (!this.c) return; if (!this.tyre) { if (k < 0.2) return; const c = this.c, w = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(); w.buffer = this.noise; w.loop = true; f.type = 'bandpass'; f.frequency.value = 1150; f.Q.value = 3.2; g.gain.value = 0; w.connect(f).connect(g).connect(this.out); w.start(); this.tyre = { f, g }; } const t = this.c.currentTime; this.tyre.g.gain.setTargetAtTime(k > 0.2 ? Math.min(0.3, k * 0.32) : 0, t, k > 0.2 ? 0.04 : 0.09); this.tyre.f.frequency.setTargetAtTime(900 + k * 420, t, 0.06); }
   // a car door, bonnet or boot. shut: it falls into its lock
   door(shut, far = 0) { const v = Math.max(0, 1 - far / 26) * 0.4; if (v < 0.02) return; if (shut) { this.hit(150, 190, v); this.hit(60, 1500, v * 0.5, 'bandpass'); } else { this.hit(45, 2300, v * 0.4, 'bandpass'); setTimeout(() => this.hit(170, 420, v * 0.3), 90); } }
+  // a shot on the range. v: 1 in your own lane, less from further away
+  shot(v) { if (v < 0.03) return; this.hit(55, 3800, v * 0.42, 'bandpass'); this.hit(150, 900, v * 0.5); this.hit(520, 260, v * 0.28); }
   click() { this.hit(40, 2600, 0.16, 'bandpass'); }
   knock(v) { this.hit(120, 700, Math.min(0.35, v * 0.03), 'bandpass'); }
   siren(near) { if (!this.c) return; const t = this.c.currentTime; this.sir.g.gain.setTargetAtTime(near * 0.07, t, 0.12); this.sir.o.frequency.setTargetAtTime(680 + 420 * (0.5 + 0.5 * Math.sin(t * 2.6)), t, 0.03); }

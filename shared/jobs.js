@@ -8,6 +8,7 @@ export const DEPTS = {
   medical: { name: 'Medical', full: 'City Hospital', role: 'Paramedic', uniform: 'medic', car: 'ambulance', color: '#c8381f', posts: { street: 'Paramedic: ambulance and street', ward: 'Doctor or nurse: reception and treatment room' }, ranks: ['Trainee', 'Paramedic', 'Senior paramedic', 'Team leader', 'Chief medic'], blurb: 'Bring hurt citizens back on their feet, treat them at the hospital and keep the first-aid boxes full.' },
   police: { name: 'Police', full: 'Police Headquarters', role: 'Officer', uniform: 'police', car: 'police', color: '#1f4fa8', ranks: ['Cadet', 'Constable', 'Sergeant', 'Inspector', 'Chief'], blurb: 'Patrol the streets, answer citizens who call, fine speeding drivers and arrest robbers.' },
   fire: { name: 'Fire', full: 'Fire Station', role: 'Firefighter', uniform: 'fire', car: 'firetruck', color: '#d9621e', ranks: ['Probationer', 'Firefighter', 'Crew leader', 'Station officer', 'Fire chief'], blurb: 'Get the engine to a fire before it spreads and put it out.' },
+  army: { name: 'Army', full: 'Army Base', role: 'Soldier', uniform: 'army', car: 'army_jeep', fleet: { army_jeep: 0, army_truck: 2, army_carrier: 3 }, color: '#5f6b3c', ranks: ['Recruit', 'Soldier', 'Corporal', 'Sergeant', 'Major'], blurb: 'Guard the border in the hills and along the coast, answer alarms from the towers, and train at the base.' },
   gov: { name: 'Government', full: 'City Hall', role: 'City clerk', uniform: 'gov', car: 'gov', color: '#2f5d3a', ranks: ['Clerk', 'Officer', 'Senior officer', 'Department head', 'City secretary'], blurb: 'Decide what citizens apply for, check the bills of the city, and inspect homes and buildings.' },
   roads: { name: 'Roads & Traffic', full: 'Roads & Traffic Depot', role: 'Road engineer', uniform: 'roads', car: 'service', color: '#b8730a', ranks: ['Helper', 'Technician', 'Engineer', 'Site manager', 'Chief engineer'], blurb: 'Fix broken traffic lights, fill potholes, clear the road and help drivers whose car broke down.' },
   utility: { name: 'Water & Power', full: 'Water & Power Works', role: 'Technician', uniform: 'roads', car: 'utility', color: '#2f6f8f', ranks: ['Helper', 'Technician', 'Engineer', 'Shift leader', 'Chief engineer'], blurb: 'Bring the lights back after a power cut, close burst pipes and read the meters.' },
@@ -23,6 +24,11 @@ export const TASKS = {
   patrol: { dept: 'police', title: 'Patrol', pay: 240, steps: [{ act: 'Check the area', hold: 2.5, r: 5, near: 60 }] },
   report: { dept: 'police', title: 'Citizen needs police', pay: 160, steps: [{ act: 'Take the statement', hold: 4, r: 4 }] },
   blaze: { dept: 'fire', title: 'Fire', pay: 260, steps: [{ act: 'Put out the fire', hold: 7, r: 13, near: 45 }] },
+  border: { dept: 'army', title: 'Border patrol', pay: 230, steps: [{ act: 'Look over the border', hold: 3, r: 7, near: 140 }] },
+  tracks: { dept: 'army', title: 'Footprints at the border', pay: 180, steps: [{ act: 'Look at the footprints', hold: 2.5, r: 3.4 }] },
+  fence: { dept: 'army', title: 'Fence down', pay: 170, steps: [{ act: 'Mend the fence', hold: 6, r: 4, near: 140 }] },
+  beacon: { dept: 'army', title: 'Border light out', pay: 150, steps: [{ act: 'Repair the light', hold: 5, r: 3.4, near: 140 }] },
+  crossing: { dept: 'army', title: 'Somebody at the border', pay: 220, steps: [{ act: 'Check their papers', hold: 3, r: 5 }] },
   light: { dept: 'roads', title: 'Broken traffic light', pay: 170, steps: [{ act: 'Repair the signal', hold: 5, r: 4, near: 40 }] },
   pothole: { dept: 'roads', title: 'Pothole', pay: 140, steps: [{ act: 'Fill the pothole', hold: 5, r: 3.5, near: 40 }] },
   debris: { dept: 'roads', title: 'Load on the road', pay: 130, steps: [{ act: 'Clear the road', hold: 4, r: 3.5, near: 40 }] },
@@ -38,6 +44,8 @@ export const TASKS = {
   freight: { dept: 'courier', title: 'Goods for a shop', pay: 130, steps: [{ act: 'Load the goods', to: 'yard', hold: 2.5, r: 5 }, { act: 'Hand them over in the shop', hold: 2, r: 4 }] },
   supplies: { dept: 'courier', title: 'Hospital supplies', pay: 150, steps: [{ act: 'Pick up the supplies', to: 'duty', hold: 2, r: 5 }, { act: 'Hand them in at the hospital store', hold: 2, r: 3 }] },
 };
+// every vehicle of a service, with the rank from which one may take it
+export const fleetOf = (dept, post) => DEPTS[dept].fleet || (carOf(dept, post) ? { [carOf(dept, post)]: 0 } : {});
 export const carOf = (dept, post) => DEPTS[dept].cars?.[post] || DEPTS[dept].car; // null: this service has no car
 export const BUS_FARE = 4;
 export const cabFare = (m) => 10 + Math.round(m * 0.06);
