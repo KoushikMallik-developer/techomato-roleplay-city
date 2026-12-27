@@ -12,7 +12,7 @@ import { around } from '../engine/body.js';
 
 const flats = (harm) => ['tyreFL', 'tyreFR', 'tyreRL', 'tyreRR'].reduce((n, id) => n + part(harm, id), 0);
 export const specOf = (type, cond, harm = 0, weak = CRASH.weak) => { const n = flats(harm); return { ...CAR_SPEC[type], vmax: CAR_SPEC[type].vmax * slowOf(cond, weak) * (n ? 0.6 : 1), power: strength(cond, { ...CRASH, weak }), hold: 1 - 0.13 * n }; };
-const TALL = { city: 1.57, hatch: 1.53, evhatch: 1.56, compact: 1.52, sedan: 1.5, eighties: 1.48, family: 1.48, coupe: 1.35, taxi: 1.52, school: 1.57, micro: 1.68, grand: 1.84, offroad: 1.86, pickup: 1.86, suv: 1.74, big: 1.88, seven: 1.75, mini: 1.68, evsuv: 1.7, tall: 1.67, police: 1.9, classic: 1.62, van: 2.05, courier: 2.05, ambulance: 2.8, firetruck: 3.1, service: 2.2, utility: 2.2, bus: 3.2, auto: 1.75, lorry: 3, army_truck: 2.9, minitruck: 1.85, army_jeep: 1.85, scooter: 1.1, bike: 1.1 };
+const TALL = { city: 1.57, hatch: 1.53, evhatch: 1.56, compact: 1.52, sedan: 1.5, eighties: 1.48, family: 1.48, coupe: 1.35, taxi: 1.52, school: 1.57, micro: 1.68, grand: 1.84, offroad: 1.86, pickup: 1.86, suv: 1.74, big: 1.88, seven: 1.75, mini: 1.68, evsuv: 1.7, tall: 1.67, police: 1.9, classic: 1.62, van: 2.05, courier: 2.05, ambulance: 2.8, firetruck: 3.1, service: 2.2, utility: 2.2, bus: 3.2, auto: 1.75, lorry: 3, army_truck: 3, minitruck: 1.85, army_jeep: 1.95, army_carrier: 2.2, scooter: 1.1, bike: 1.1 };
 const GROUND = {};
 export class Traffic {
   constructor(game) { this.g = game; this.fx = new Effects(game.scene); this.loose = new Loose({ scene: game.scene, mats: game.mats, amber: game.cars3.mat.amber }); this.met = new Map(); this.send = 0; this.blow = null; this.shove = new Map(); this.shake = 0; this.list = []; }
