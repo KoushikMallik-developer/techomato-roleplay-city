@@ -24,16 +24,16 @@ export class Traffic {
   start(m) { const d = new Driver(m, specOf(m.type, m.cond ?? 100, this.g.cars.get(m.v)?.harm, this.g.carWeak), CAR_SIZE[m.type]); this.met.clear(); this.shove.clear(); this.blow = null; this.back = 0; return d; }
 
   // we get out: the car goes on from where we saw it
-  leave() { const g = this.g, d = g.drive, m = g.cars.get(g.ride)?.m; if (!d || !m) return; m.ex = d.x - m.x; m.ez = d.z - m.z; m.eh = 0; }
+  leave() { this.g.sound.road?.(0, 0); const g = this.g, d = g.drive, m = g.cars.get(g.ride)?.m; if (!d || !m) return; m.ex = d.x - m.x; m.ez = d.z - m.z; m.eh = 0; }
 
   /* ---------- your own car, once a frame ---------- */
   drive(dt, gas, turn, hand) {
     const g = this.g, d = g.drive, near = []; d.bump = 0; const reach = 9 + d.speed * 0.12;
     for (const [id, c] of g.cars) { if (id === g.ride || !c.m || c.o.gone) continue; const q = c.m; if (Math.abs(q.x - d.x) > reach + q.L || Math.abs(q.z - d.z) > reach + q.L) continue; q.id = id; q.free = !q.driven; q.quiet = (this.met.get(id) || 0) > g.t + 0.3; near.push(q); }
     d.step(dt, gas, turn, hand, near, g.homes, (kind, dv, k, o, out) => this.hit(kind, dv, k, o, out));
-    if (d.bump > 1.4) { g.sound.bump(d.bump); this.shake = Math.min(1, this.shake + d.bump * 0.07); } if (g.t - this.send > 0.1) this.flush(); if (d.wet > 1.4 && g.t - (this.wetAt || -9) > 3) { this.wetAt = g.t; g.net?.send({ t: 'wet' }); }
+    if (d.bump > 1.4) { g.sound.bump(d.bump); if (d.bump > 3) g.pad?.thud?.(d.bump); this.shake = Math.min(1, this.shake + d.bump * 0.07); } if (g.t - this.send > 0.1) this.flush(); if (d.wet > 1.4 && g.t - (this.wetAt || -9) > 3) { this.wetAt = g.t; g.net?.send({ t: 'wet' }); }
     const c = g.cars.get(g.ride); if (c) { this.up = (this.up ?? 0) + (paved(d.x, d.z) - (this.up ?? 0)) * (1 - Math.exp(-12 * dt)); c.o.root.position.set(d.x, d.y + this.up, d.z); c.o.root.rotation.y = d.h; c.o.update(dt, d.v, d.steer / 0.45, c.siren, g.t, d); }
-    if (d.power === 0 || !d.t.voice) g.sound.engine(null); else g.sound.engine(d.v, d.gas > 0.1, d.rpm, d.t.voice); g.sound.skid?.(d.skid); this.marks('me', d, d.wheels.map((w) => [w.x, w.g, w.z, w.slip * Math.min(1, d.speed / 6)]), d.t); this.back = d.v < -1 ? this.back + dt : 0;
+    if (d.power === 0 || !d.t.voice) g.sound.engine(null); else g.sound.engine(d.v, d.gas > 0.1 && d.shift <= 0, d.rpm, d.t.voice); g.sound.road?.(d.speed, d.air ? 0 : d.wheels.some((w) => ROUGH[w.kind]) ? 1 : 0); g.pad?.feel?.(d, this.shake); g.sound.skid?.(d.skid); this.marks('me', d, d.wheels.map((w) => [w.x, w.g, w.z, w.slip * Math.min(1, d.speed / 6)]), d.t); this.back = d.v < -1 ? this.back + dt : 0;
   }
   hit(kind, dv, k, o, out) {
     const g = this.g, d = g.drive; if (dv > 2.2) this.fx.crash(k.px, d.y + 0.55, k.pz, k.nx, k.nz, dv); if (dv > 2.6 && (!this.blow || dv > this.blow.f)) this.blow = { f: dv, p: kind === 'land' ? 8 : partOf(d, k.px, k.pz) };
@@ -69,6 +69,15 @@ export class Chase {
   yaw(yaw, d, dt, free) { if (free || Math.abs(d.v) < 1.2) return yaw; const slide = d.speed > 5 && d.v > 0 ? Math.max(-0.6, Math.min(0.6, Math.atan2(d.vl, d.v))) * 0.6 : 0, want = d.h + slide + d.st * Math.min(0.1, d.speed * 0.008); return yaw + turnTo(want - yaw) * (1 - Math.exp(-(2 + Math.min(3, d.speed * 0.16)) * dt)); }
   // on a slope the view tips with the road
   tilt(d, dt) { this.lift += (Math.max(-0.35, Math.min(0.35, d.air ? this.lift : Math.atan(d.pitch))) * 0.75 - this.lift) * (1 - Math.exp(-3 * dt)); return this.lift; }
-  // sets back a little when the car pulls away, comes closer under braking. Metres
-  reach(d, dt) { const acc = dt > 0 ? (d.v - (this.v ?? d.v)) / dt : 0; this.v = d.v; this.a += (Math.max(-9, Math.min(9, acc)) - this.a) * (1 - Math.exp(-3.5 * dt)); return this.a * 0.07 + Math.min(1.5, Math.abs(d.v) * 0.035); }
+  // sets back when the car pulls away and with speed, comes closer under braking. Metres
+  reach(d, dt) { const acc = dt > 0 ? (d.v - (this.v ?? d.v)) / dt : 0; this.v = d.v; this.a += (Math.max(-11, Math.min(9, acc)) - this.a) * (1 - Math.exp(-3.2 * dt)); return this.a * 0.1 + Math.min(1.9, Math.abs(d.v) * 0.042); }
+  // everything else the view does by itself. out: how far the picture is moved (x to the right, y up), how far it leans, how wide it is, and what it looks at, metres ahead and to the side
+  feel(d, dt, t, shock = 0) {
+    const o = (this.o ||= { x: 0, y: 0, lean: 0, fov: 58, ahead: 0, side: 0, drop: 0 }), v = d.speed, f = (k) => 1 - Math.exp(-k * dt), two = d.t.wheels === 2, lat = Math.max(-9, Math.min(9, d.v * d.w));
+    o.fov += (57 + 21 * (1 - Math.exp(-((v / 36) ** 1.5))) + Math.max(-2, Math.min(2.5, this.a * 0.35)) - o.fov) * f(4); // wider with speed, and for a moment when it pulls
+    o.lean += (lat * (two ? 0.006 : 0.0026) - o.lean) * f(3.5); o.side += ((d.st * Math.min(1.5, v * 0.06) + Math.max(-1.6, Math.min(1.6, d.vl * 0.12))) - o.side) * f(2.6); o.ahead += (Math.min(3, Math.max(0, d.v) * 0.075) - o.ahead) * f(2); o.drop += (Math.min(0.32, v * 0.0085) - o.drop) * f(1.6);
+    const rough = d.air ? 0 : Math.max(0, ...d.wheels.map((w) => ROUGH[w.kind] || 0)) * Math.min(1, v / 14) * (d.t.rough < 0.8 ? 0.6 : 1), fast = Math.max(0, Math.min(1, (v - 20) / 42)) ** 1.6, k = fast * 0.022 + rough * 0.03 + d.skid * Math.min(1, v / 10) * 0.009, n = (a, b, c) => Math.sin(t * a) * 0.5 + Math.sin(t * b + 1.7) * 0.3 + Math.sin(t * c + 4.1) * 0.2;
+    o.x = n(31, 53, 87) * k + Math.sin(t * 71) * shock * 0.09; o.y = n(37, 61, 97) * k * 1.3 + Math.sin(t * 83 + 1) * shock * 0.09; return o;
+  }
 }
+const ROUGH = { grass: 1, dirt: 0.9, gravel: 0.8, sand: 0.7 };

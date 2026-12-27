@@ -38,7 +38,7 @@ const OWN = {
   taxi: { m: 1180, pull: 5.2 },
   school: { m: 960, pull: 4.6, voice: 1.08 },
   auto: { m: 420, pull: 3.4, wheels: 3, drive: 'r', cg: 0.56, soft: 1.1, grip: 0.9, brake: 0.8, turn: 0.82, gears: 4, low: 0.5, tough: 1.3, voice: 1.3 },
-  cycle: { m: 92, pull: 2.1, wheels: 2, drive: 'r', cg: 0.7, grip: 0.9, brake: 0.62, turn: 0.72, gears: 1, low: 0.9, tough: 1.35, voice: 0 },
+  cycle: { m: 102, pull: 2.1, wheels: 2, drive: 'r', cg: 0.7, grip: 0.9, brake: 0.62, turn: 0.72, gears: 1, low: 0.9, tough: 1.35, voice: 0 },
   scooter: { m: 185, pull: 5.1, wheels: 2, drive: 'r', cg: 0.6, grip: 0.98, brake: 0.88, turn: 0.7, gears: 1, low: 0.8, tough: 1.3, voice: 1.55 },
   bike: { m: 215, pull: 6.4, wheels: 2, drive: 'r', cg: 0.6, grip: 1.02, brake: 0.96, turn: 0.62, gears: 5, tough: 1.25, voice: 1.24 },
   cruiser: { m: 390, pull: 7.2, wheels: 2, drive: 'r', cg: 0.55, grip: 0.98, brake: 0.94, turn: 0.52, gears: 5, rough: 1.2, tough: 1.1, voice: 0.62 },
@@ -51,10 +51,11 @@ const OWN = {
 };
 // where the axles are, metres from the middle: [front, rear], and the distance between left and right wheels
 const AXLES = { cycle: [0.575, -0.52, 0.3], scooter: [0.6, -0.64, 0.3], bike: [0.66, -0.65, 0.3], cruiser: [0.8, -0.72, 0.3], sport: [0.68, -0.68, 0.3], army_truck: [2.62, -2.02, 2.04], army_jeep: [1.2, -1.14, 1.57], army_carrier: [1.7, -1.52, 2.24], micro: [1.14, -1.08, 1.5], grand: [1.45, -1.38, 1.65], offroad: [1.2, -1.14, 1.57], pickup: [1.62, -1.58, 1.65], city: [1.11, -1.1, 1.44], school: [1.11, -1.1, 1.44], hatch: [1.21, -1.2, 1.54], tall: [1.15, -1.14, 1.46], eighties: [1.05, -1.04, 1.33], evhatch: [1.23, -1.22, 1.58], compact: [1.22, -1.14, 1.51], taxi: [1.22, -1.14, 1.51], sedan: [1.36, -1.27, 1.56], family: [1.44, -1.35, 1.59], gov: [1.44, -1.35, 1.59], classic: [1.31, -1.22, 1.53], mini: [1.21, -1.15, 1.57], suv: [1.43, -1.34, 1.66], police: [1.43, -1.34, 1.66], seven: [1.5, -1.36, 1.59], big: [1.43, -1.36, 1.66], evsuv: [1.35, -1.28, 1.6], coupe: [1.36, -1.27, 1.63], van: [1.72, -1.5, 1.71], courier: [1.72, -1.5, 1.71], ambulance: [2, -1.75, 1.8], service: [2, -1.75, 1.8], utility: [2, -1.75, 1.8], firetruck: [2.85, -2.35, 2.1], bus: [3.05, -3, 2.1] };
+const LIVELY = 1.15; // everything with gears on more than two wheels pulls this much harder than its numbers above say
 const made = new Map();
 export function handling(type, size = CAR_SIZE[type] || [1.9, 4.6]) {
   if (made.has(type)) return made.get(type);
-  const [W, L] = size, ax = AXLES[type] || [L * 0.3, -L * 0.29, W - 0.32], h = { ...D, ...OWN[type], W, L, front: ax[0], rear: ax[1], track: ax[2] };
+  const [W, L] = size, ax = AXLES[type] || [L * 0.3, -L * 0.29, W - 0.32], h = { ...D, ...OWN[type], W, L, front: ax[0], rear: ax[1], track: ax[2] }; if (h.wheels > 2 && h.gears > 1) h.pull *= LIVELY;
   if (!OWN[type]) h.m = W * L * 145;
   h.I = (h.m * (W * W + L * L)) / 11; // how hard it is to spin round
   made.set(type, h); return h;

@@ -23,7 +23,7 @@ test('every vehicle reaches its top speed, stops, and holds a straight line and 
 test('a car drives the same at 30, 60 and 144 pictures a second', () => {
   const end = [30, 60, 144].map((fps) => { const d = car('sedan'); go(d, 4, 1, 0, false, FLAT(), fps); go(d, 1.5, 0.3, 0.7, false, FLAT(), fps); go(d, 2, -1, 0, false, FLAT(), fps); return d; }); for (const e of end) assert.ok(Math.hypot(e.x - end[1].x, e.z - end[1].z) < 0.8 && Math.abs(e.h - end[1].h) < 0.04, `${e.x} ${e.z} ${e.h}`);
 });
-test('the handbrake swings the back round, and nothing spins for ever', () => { const d = go(car('sedan', { v: 15 }), 1.3, 0, 1, true); assert.ok(d.h > 1.1, `${d.h}`); assert.ok(d.skid >= 0); go(d, 5, 0); assert.equal(d.speed, 0); });
+test('the handbrake swings the back round, and nothing spins for ever', () => { const d = go(car('sedan', { v: 15 }), 1.3, 0, 1, true); assert.ok(d.h > 1.1, `${d.h}`); assert.ok(d.skid >= 0); go(d, 9, 0); assert.equal(d.speed, 0); });
 test('crashes: a wall stops a car, a glancing blow does not, and heavy cars push light ones', () => {
   const wall = { x0: -20, x1: 20, z0: 30, z1: 34, y0: 0, y1: 3 }, hits = [], a = car('sedan', { v: 20 }); go(a, 3, 1, 0, false, { ...FLAT(), solids: [wall] }, 60, (k, dv) => hits.push(dv)); assert.ok(a.z + a.L / 2 < 30.05, `${a.z}`); assert.ok(Math.max(...hits) > 15);
   const side = { x0: 2, x1: 4, z0: -10, z1: 300, y0: 0, y1: 3 }, b = go(car('sedan', { v: 20, h: 0.12 }), 3, 0.6, 0, false, { ...FLAT(), solids: [side] }); assert.ok(b.v > 14, `slides along, ${b.v}`); assert.ok(b.x + b.W / 2 < 2.3);

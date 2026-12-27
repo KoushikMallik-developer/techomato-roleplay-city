@@ -4,7 +4,7 @@ import { bootOf } from './harm.js';
 // things that fit in. The city staff can make all of them bigger or smaller together
 export const SPACE = {
   eighties: 26, city: 26, micro: 28, hatch: 30, tall: 30, compact: 36, evhatch: 26, sedan: 40, mini: 42, van: 150, classic: 34, seven: 36, suv: 50, family: 46, evsuv: 48, offroad: 40, pickup: 100, big: 60, grand: 56, coupe: 15, super: 8,
-  scooter: 5, bike: 3, cruiser: 10, sport: 2, cycle: 0, truck: 300, helicopter: 30, boat: 20, yacht: 100,
+  scooter: 5, bike: 3, cruiser: 10, sport: 2, cycle: 2, truck: 300, helicopter: 30, boat: 20, yacht: 100,
 };
 export const ORG_SPACE = 200; // one store for all vehicles of a service
 export const spaceOf = (type, percent = 100) => Math.round(((SPACE[type] ?? 30) * percent) / 100);
