@@ -4,15 +4,19 @@ import * as THREE from 'three';
 export function geometry(d) {
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(d.pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(d.nor, 4, true)); g.setAttribute('tone', new THREE.BufferAttribute(d.col, 4, true)); g.setAttribute('surf', new THREE.BufferAttribute(d.surf, 4, true)); g.setAttribute('uv', new THREE.BufferAttribute(d.uv, 2, true)); g.setIndex(new THREE.BufferAttribute(d.idx, 1)); g.computeBoundingSphere(); if (d.shown !== undefined && d.shown < d.idx.length) { const o = new THREE.BufferGeometry(); for (const [k, a] of Object.entries(g.attributes)) o.setAttribute(k, a); o.setIndex(g.index); o.boundingSphere = new THREE.Sphere(g.boundingSphere.center.clone(), g.boundingSphere.radius + 1.2); g.userData.open = o; g.setDrawRange(0, d.shown); } return g;
 }
-const VERT = `
-attribute vec4 tone; attribute vec4 surf; uniform float uLights[16]; uniform vec3 uPaint; uniform float uDent[8]; uniform vec2 uHalf; varying vec4 vTone; varying vec3 vSurf; varying vec3 vGlow; varying vec3 vOn;
+// how the skin gives way where it was hit. The number plates use it as well, so they stay where the bumper is
+export const BEND = `
+uniform float uDent[8]; uniform vec2 uHalf;
 float dented = 0.0;
 float rough1(vec3 p) { return fract(sin(dot(p, vec3(12.99, 78.23, 37.72))) * 43758.55); }
 vec3 bend(vec3 p, inout vec3 n) {
   vec3 o = vec3(0.0); float bent = 0.0; /* the same for what lies behind the skin, so that nothing pokes through it */ vec3 q = abs(p.x) * uHalf.y > abs(p.z) * uHalf.x ? vec3(sign(p.x), p.y, p.z) : vec3(p.x, p.y, sign(p.z)); float r = rough1(floor(q * 5.0 + 0.5));
   for (int i = 0; i < 8; i++) { float k = uDent[i]; if (k > 0.01) { float a = float(i) * 0.785398; vec2 s = vec2(sin(a), cos(a)); float m = max(abs(s.x), abs(s.y)); vec2 c = s / m * uHalf; float d = length(vec3((p.x - c.x) / 0.95, (p.z - c.y) / 0.95, (p.y - 0.62) / 0.75)); float f = max(0.0, 1.0 - d / (0.9 + k * 0.12)); float w = f * f * (3.0 - 2.0 * f) * (1.0 + 0.55 * step(abs(dot(p.xz, s)), dot(abs(c), abs(s)) - 0.09)) * (0.03 + 0.03 * k * k) * (0.55 + r * 0.9); o -= vec3(s.x, (0.42 - r) * -0.6, s.y) * w; bent = max(bent, w / 0.3); } }
   dented = min(1.0, bent * 1.6); if (bent > 0.0) n = normalize(n + (vec3(r, rough1(p.zxy * 3.0), rough1(p.yzx)) - 0.5) * bent * 0.9); return p + o;
-}
+}`;
+const VERT = `
+attribute vec4 tone; attribute vec4 surf; uniform float uLights[16]; uniform vec3 uPaint; varying vec4 vTone; varying vec3 vSurf; varying vec3 vGlow; varying vec3 vOn;
+${BEND}
 // the parts of a vehicle: doors, bonnet and so on. Only one that stands open or is broken needs their places
 #ifdef PARTS
 uniform mat4 uPart[16]; uniform vec4 uCut; uniform float uGlass[16]; uniform vec4 uLamp; varying vec2 vPart;

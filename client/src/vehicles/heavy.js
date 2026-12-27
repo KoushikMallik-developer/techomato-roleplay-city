@@ -1,6 +1,6 @@
 // Big vehicles with an upright front: the cab of a truck, the body behind it, and a whole bus. One closed skin each, with real openings for doors and glass.
 import { Mesh, M, tint, of, lerp, clamp, curve, LIGHT } from './mesh.js';
-import { ring, lid } from './ring.js';
+import { ring, lid, arch } from './ring.js';
 import { arc, round } from './shell.js';
 import { PART } from './openings.js';
 import { handle, seat, steering, wheelhouse } from './parts.js';
@@ -18,7 +18,7 @@ export function hull(k, o) {
     look(fn) { if (q === 0) sh.openings(() => fn(new Mesh(0))); }, draw(fn) { sh.count(() => fn(k)); },
     P: r.P, at: (z, y, off = 0) => sh.point(...r.S(z, y), off), x: (z, y) => r.P(...r.S(z, y))[0],
     // the lid on top, a little arched
-    roof(m, crown = 0.05, back = LINING) { const e = (u) => { const p = r.P(Math.abs(u) * 1.5, 1); return [p[0] * Math.sign(u || 1), p[1], p[2]]; }, b = (u) => { const p = r.P(5 - Math.abs(u) * 1.5, 1); return [p[0] * Math.sign(u || 1), p[1], p[2]]; }, l = lid({ side: (w) => r.P(lerp(3.5, 1.5, w), 1), front: e, back: b, bump: (u, w) => crown * (1 - u * u) * Math.sin(Math.PI * clamp(w, 0, 1)) ** 0.5, us: q ? [0] : [-0.8, -0.5, 0, 0.5, 0.8], ws: q ? [0.12, 0.88] : [0.05, 0.15, 0.5, 0.85, 0.95] }); l.shell.panel(k, l.shell.dense([[-1, 0], [1, 0], [1, 1], [-1, 1]], q ? (q === 2 ? 1 : 0.3) : g ? 0.2 : 0.1), m, { gap: 0, fold: 0, back: q < 2 ? back : null }); H.top = (x, z) => l.P(clamp(x / W2, -1, 1), clamp((z - o.z0) / (o.z1 + nose(o.y1) - o.z0), 0, 1))[1]; return l; },
+    roof(m, crown = 0.05, back = LINING) { const e = (u) => { const p = r.P(Math.abs(u) * 1.5, 1); return [p[0] * Math.sign(u || 1), p[1], p[2]]; }, b = (u) => { const p = r.P(5 - Math.abs(u) * 1.5, 1); return [p[0] * Math.sign(u || 1), p[1], p[2]]; }, l = lid({ side: (w) => r.P(lerp(3.5, 1.5, w), 1), front: e, back: b, bump: (u, w) => crown * (1 - u * u) * arch(w), us: q ? [0] : [-0.8, -0.5, 0, 0.5, 0.8], ws: q ? [0.12, 0.88] : [0.05, 0.15, 0.5, 0.85, 0.95] }); l.shell.panel(k, l.shell.dense([[-1, 0], [1, 0], [1, 1], [-1, 1]], q ? (q === 2 ? 1 : 0.3) : g ? 0.2 : 0.1), m, { gap: 0, fold: 0, back: q < 2 ? back : null }); H.top = (x, z) => l.P(clamp(x / W2, -1, 1), clamp((z - o.z0) / (o.z1 + nose(o.y1) - o.z0), 0, 1))[1]; return l; },
     // half of the skin in one piece. foot: [z, y] along the lower edge from front to back. screen, rear: half windows at the middle, as [x, y] from the lower to the upper end. holes: outlines [z, y]
     skin(m, { foot, screen = null, rear = null, holes = [], back = INNER }) {
       const a = [r.F0(0, o.y0), ...F([[0, o.y0], [W2 * 0.7, o.y0]]).slice(1), ...sh.path(foot, step, ([z, y]) => r.S(z, y)), ...L2(4, 5, 3).map((u) => [u, r.R(0, o.y0)[1]])], up2 = rear ? sh.path(rear, step, ([x, y]) => r.R(x, y)) : [], down = screen ? [...sh.path(screen, step, ([x, y]) => r.F0(x, y))].reverse() : [];

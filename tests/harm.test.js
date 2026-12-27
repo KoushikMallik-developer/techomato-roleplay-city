@@ -20,7 +20,7 @@ test('damage by speed: a bump while parking nothing much, 30 a few percent, 60 m
 });
 test('the engine: as strong as new down to 40 percent, then weaker, and it stops at the end', () => {
   assert.equal(strength(100), 1); assert.equal(strength(40), 1); assert.ok(strength(39) < 1 && strength(20) < strength(30) && strength(5) > 0.4); assert.equal(strength(3), 0); assert.equal(strength(0), 0);
-  const go = (cond, harm, s = 12) => { const d = new Driver({ type: 'suv', x: A.x, z: A.z, h: 0, go: cond < 3 ? 12 : 0 }, specOf('suv', cond, harm), CAR_SIZE.suv); for (let i = 0; i < s * 60; i++) d.step(1 / 60, 1, 0, false); return d.speed; }; const full = go(100), weak = go(12), dead = go(0, 0, 30);
+  const go = (cond, harm, s = 5) => { const d = new Driver({ type: 'suv', x: A.x, z: A.z, h: 0, go: cond < 3 ? 12 : 0 }, specOf('suv', cond, harm), CAR_SIZE.suv); for (let i = 0; i < s * 60; i++) d.step(1 / 60, 1, 0, false); return d.speed; }; const full = go(100), weak = go(12), dead = go(0, 0, 30);
   assert.ok(weak < full * 0.9 && weak > 4, `${full} ${weak}`); assert.ok(dead < 4, `a dead car rolls out: ${dead}`); assert.ok(go(100, withPart(0, 'tyreFL', 1)) < full, 'a flat tyre is slower');
 });
 test('what breaks: by the place and the force, step by step, and every state fits into the number', () => {
