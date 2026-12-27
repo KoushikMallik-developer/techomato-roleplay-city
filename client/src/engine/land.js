@@ -80,10 +80,10 @@ export function* streets(k, i, j, lite) {
 // the edges of a bridge: a beam or, near the ground, a wall; a parapet on both sides; pillars
 function bridge(k, r, a, b, fa, fb, lite) {
   const w = r.half + r.walk, top = r.walk ? LAND : 0, m = along(r, (a + b) / 2, Q), g = groundAt(m.x, m.z), high = m.y - g, wet = waterLevel(m.x, m.z) !== null, wall = high < 4 && !wet, D = wall ? high + 1.2 : r.air ? 1.5 : 1.1, c = r.air ? HWAY : CONC, W = w + 0.4;
-  const q = (o1, y1, o2, y2, col = c, mat = 'floor_concrete') => k.quad(mat, up(fa(o1), y1), up(fb(o1), y1), up(fb(o2), y2), up(fa(o2), y2), col);
+  const q = (o1, y1, o2, y2, col = c, mat = 'wall_plaster_white') => k.quad(mat, up(fa(o1), y1), up(fb(o1), y1), up(fb(o2), y2), up(fa(o2), y2), col);
   for (const s of [1, -1]) for (const [ra, rb] of rails(r, a, b, s)) {
-    const whole = ra === a && rb === b, ga = ra === a ? fa : (o) => cross(r, ra, o), gb = rb === b ? fb : (o) => cross(r, rb, o), f = (o1, y1, o2, y2, col) => { const [p1, h1, p2, h2] = s > 0 ? [o1, y1, o2, y2] : [-o2, y2, -o1, y1]; k.quad('floor_concrete', up(ga(p1), h1), up(gb(p1), h1), up(gb(p2), h2), up(ga(p2), h2), col); };
-    f(w, top + 0.95, w, top, c); f(W, top + 0.95, w, top + 0.95, '#d6d2c8'); f(W, 0, W, top + 0.95, c); if (!whole) for (const [g, e] of [[ga, -1], [gb, 1]]) { const q1 = up(g(w * s), top), q2 = up(g(W * s), top), q3 = up(g(W * s), top + 0.95), q4 = up(g(w * s), top + 0.95); if (e * s > 0) k.quad('floor_concrete', q1, q2, q3, q4, c); else k.quad('floor_concrete', q2, q1, q4, q3, c); }
+    const whole = ra === a && rb === b, ga = ra === a ? fa : (o) => cross(r, ra, o), gb = rb === b ? fb : (o) => cross(r, rb, o), f = (o1, y1, o2, y2, col) => { const [p1, h1, p2, h2] = s > 0 ? [o1, y1, o2, y2] : [-o2, y2, -o1, y1]; k.quad('wall_plaster_white', up(ga(p1), h1), up(gb(p1), h1), up(gb(p2), h2), up(ga(p2), h2), col); };
+    f(w, top + 0.95, w, top, c); f(W, top + 0.95, w, top + 0.95, '#d6d2c8'); f(W, 0, W, top + 0.95, c); if (!whole) for (const [g, e] of [[ga, -1], [gb, 1]]) { const q1 = up(g(w * s), top), q2 = up(g(W * s), top), q3 = up(g(W * s), top + 0.95), q4 = up(g(w * s), top + 0.95); if (e * s > 0) k.quad('wall_plaster_white', q1, q2, q3, q4, c); else k.quad('wall_plaster_white', q2, q1, q4, q3, c); }
   }
   for (const s of [1, -1]) { const f = (o1, y1, o2, y2, col, mat) => (s > 0 ? q(o1, y1, o2, y2, col, mat) : q(-o2, y2, -o1, y1, col, mat)); f(W, -D, W, 0, c); if (!lite) f(W + 0.03, -0.35, W + 0.03, -0.12, r.air ? '#c8381f' : '#8f8a80'); }
   if (!wall) q(W - 0.6, -D, -W + 0.6, -D, '#a7a399'), q(W, -D * 0.45, W - 0.6, -D, '#b3afa5'), q(-W + 0.6, -D, -W, -D * 0.45, '#b3afa5');

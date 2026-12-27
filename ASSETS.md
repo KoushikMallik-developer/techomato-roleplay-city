@@ -140,6 +140,8 @@ Also Poly Haven, CC0, the same files as in Techomato GameHub: `sky/day.hdr` (Mod
 - All buildings, streets, lamps, traffic lights, trees, roofs, kitchens, bathrooms, televisions, lamps and pools: drawn by the code in `client/src/engine`.
 - Hats, glasses, bags, food and tools: drawn by the code in `client/src/engine/wear.js` and `things.js`. Clothes colours are laid over the original clothes.
 - Grass, bark, paving (`pave_bond`, `pave_slab`, `pave_sett`), dark brick, ceiling and roof tile textures: generated. The leafy twigs `leaf_a` and `leaf_b` are drawn by `tests/visual/leaves.py`.
+- `siding`, `shingle` and `ashlar` (wooden boards, roof shingles, cut stone): generated.
+- The map (`map/land.jpg`) and the far view (`map/far.*`): worked out by `tools/world`.
 - `road_c`: made from the asphalt photo texture above.
 - Sounds: made in the browser while you play. There are no sound files.
 - Small pictures in the menus: rendered from the game itself with `tests/visual/thumbs.js` and `places.js`. The app icon is drawn for this game.
