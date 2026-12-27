@@ -11,9 +11,9 @@ export const ROLE_TEXT = {
 };
 const from = (rank, ...rights) => Object.fromEntries(rights.map((k) => [k, ROLES[rank]]));
 export const RIGHTS = {
-  ...from('mod', 'reports', 'see', 'log', 'odd', 'warn', 'mute', 'unmute', 'ban', 'unban', 'rename', 'renameHome', 'goto', 'bring', 'send', 'heal', 'jail', 'unjail', 'kick', 'event'),
+  ...from('mod', 'reports', 'see', 'log', 'odd', 'warn', 'mute', 'unmute', 'ban', 'unban', 'rename', 'renameHome', 'goto', 'bring', 'send', 'heal', 'jail', 'unjail', 'kick', 'event', 'coords'),
   ...from('smod', 'licence', 'wanted', 'carFix'),
-  ...from('senior', 'money', 'item', 'car', 'carGone', 'job', 'jobOut', 'city:boost', 'city:hour'),
+  ...from('senior', 'money', 'item', 'car', 'carGone', 'job', 'jobOut', 'jump', 'city:boost', 'city:hour'),
   ...from('chief', 'role', 'staff', 'link', 'banForever', 'lead', 'plot', 'announce', 'cityRules', 'gov', 'city:treasury', 'city:prices', 'city:care', 'city:homes', 'city:cars', 'city:noLead', 'city:staffDay'),
   ...from('owner', 'city:tellOwner'),
 };

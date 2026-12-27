@@ -1,6 +1,7 @@
 // The game in the browser: draws the city, moves you, and shows what the server says about everyone else.
 import * as THREE from 'three';
 import { parkSigns } from './play/parks.js';
+import { flipCoords } from './ui/Coords.jsx';
 import { bayAt, homeAt, openTo } from '../../shared/parking.js';
 import { P, PLACES, LAND, SPAWN, INNER, plotInfo, plotsOfBlock, plotAt, placeName, landY, toLocal, roomAt } from '../../shared/city.js';
 import { CAR_SPEC, CAR_SIZE, CAR_COLORS } from '../../shared/catalog.js';
@@ -190,7 +191,7 @@ export class Game {
   key(code, down) {
     this.keys[code] = down; if (code === 'KeyT' && this.voice.on) this.voice.push(down); if (!down) { if (code === 'KeyE' && this.eHold) { this.eHold = false; this.net.send({ t: 'hold', on: false }); } return; }
     if (this.build) { if (code === 'KeyB') this.closeBuild(); else if (!this.build.key(code) && code === 'Escape') this.closeBuild(); return; }
-    if (code === 'KeyE') this.use('E'); else if (code === 'KeyF') this.use('F'); else if (code === 'KeyG' && state.car?.seat === 0) { const c = this.cars.get(this.ride), on = !c?.siren; this.net.send({ t: 'siren', on }); set({ car: { ...state.car, siren: on } }); } else if (code === 'KeyB') this.openBuild(); else if (['KeyW', 'KeyA', 'KeyS', 'KeyD'].includes(code)) this.emote = null;
+    if (code === 'KeyE') this.use('E'); else if (code === 'KeyF') this.use('F'); else if (code === 'KeyG' && state.car?.seat === 0) { const c = this.cars.get(this.ride), on = !c?.siren; this.net.send({ t: 'siren', on }); set({ car: { ...state.car, siren: on } }); } else if (code === 'KeyB') this.openBuild(); else if (code === 'KeyO') flipCoords(); else if (['KeyW', 'KeyA', 'KeyS', 'KeyD'].includes(code)) this.emote = null;
   }
   use(k) { const n = state.near; if (this.down) { if (k === 'E' && !state.me.downed.called) this.net.send({ t: 'callMedic' }); return; } if (k === 'F') { if (this.ride) this.net.send({ t: 'exit' }); else if (n?.car) this.net.send({ t: 'enter', v: n.car.id }); return; } if (!n?.e) return; if (n.e.kick) this.kick(); else if (n.e.hold) { this.eHold = true; this.net.send({ t: 'hold', on: true, ...(n.e.hold === true ? {} : n.e.hold) }); } else if (n.e.send) this.net.send(n.e.send); else if (n.e.panel) { set({ panel: n.e.panel, target: n.e.target ?? null }); document.exitPointerLock?.(); } }
   bag() { return state.bag; }

@@ -95,7 +95,7 @@ export class Game {
     const first = c.x === null;
     const p = { id, ws, name: c.name, look: c.look, hp: Math.max(20, c.hp), plot: null, plots: new Set(), dim: 0, in: null, x: first ? SPAWN.x + (Math.random() - 0.5) * 10 : c.x, z: first ? SPAWN.z + Math.random() * 4 : c.z, y: 0, h: 0, a: 'idle', sp: 0, fresh: true, budget: 10, moved: Date.now(), dept: null, done, garage, wanted: Array.isArray(c.wanted) ? c.wanted : [], car: null, seat: 0, task: null, downed: 0, chat: [], queue: Promise.resolve(), fast: 0, seen: Date.now() };
     const purses = this.purses; Object.defineProperty(p, 'money', { enumerable: true, get: () => purses.of(id), set(v) { if (purses.open_) purses.m.get(id).money = v; } }); // only the bank changes it. Tests may
-    p.newHere = first; this.unstick(p); await this.hook('join', p, c); const kept = this.kept.get(id); if (kept) Object.assign(p, kept.o); this.kept.delete(id); if (this.stopping) throw new Refused('The city is restarting');
+    p.newHere = first; this.unstick(p); await this.hook('join', p, c); { const [n] = await this.db.q('SELECT name, muted_until, banned_until > now() AS banned FROM citizens WHERE id = $1', [id]); if (n?.banned) throw new Refused('Removed from the city'); if (n) { p.name = n.name; p.mutedUntil = n.muted_until ? +new Date(n.muted_until) : 0; } } const kept = this.kept.get(id); if (kept) Object.assign(p, kept.o); this.kept.delete(id); if (this.stopping) throw new Refused('The city is restarting');
     this.players.set(id, p); ws.enter?.(id);
     if (id > this.pop) await this.countCity();
     this.send(p, { t: 'hello', now: Date.now(), you: { ...this.card(p), address: p.plot === null ? null : homeInfo(p.plot).address, x: p.x, z: p.z }, city: this.cityInfo(), people: [...this.players.values()].map((q) => this.card(q)), broken: [...this.broken], first, ...this.extra(p) });
@@ -183,8 +183,8 @@ export class Game {
     if (x === p.x && z === p.z) return; if (this.players.get(p.id) === p) this.place(p, x, z, p.h); else { p.x = x; p.z = z; }
   }
   // puts someone somewhere in the open city. A room they were in is left behind
-  place(p, x, z, h = 0) { if (p.in) this.outOfRoom(p); this.put(p, x, z, h); }
-  put(p, x, z, h = 0) { if (p.car) this.getOut(p); p.x = x; p.z = z; p.y = 0; p.fresh = true; p.air = p.base = null; p.hold = null; p.h = h; p.budget = 5; this.send(p, { t: 'fix', x, y: 0, z, h, hard: true }); }
+  place(p, x, z, h = 0, y = 0) { if (p.in) this.outOfRoom(p); this.put(p, x, z, h, y); }
+  put(p, x, z, h = 0, y = 0) { if (p.car) this.getOut(p); p.x = x; p.z = z; p.y = y; p.fresh = true; p.air = p.base = null; p.hold = null; p.h = h; p.budget = 5; this.send(p, { t: 'fix', x, y, z, h, hard: true }); }
 
   /* ---------- cars ---------- */
   addCar(o) { const v = { id: this.nextId++, v: 0, st: 0, siren: false, seats: Array(SEATS[o.type] || 2).fill(null), used: Date.now(), color: 0, ...o }; v.y ??= heightAt(v.x, v.z); this.cars.set(v.id, v); if (v.garage) (this.outs ||= new Map()).set(v.garage, v); return v; }
@@ -299,7 +299,7 @@ export class Game {
       if (c.kind === 'downed') { const v = this.players.get(c.who); if (!v?.downed) { this.endCall(c, 'They are fine now'); continue; } c.x = v.x; c.z = v.z; }
       if (c.kind === 'clinic') { const v = this.players.get(c.who); if (!v || v.downed || v.hp >= 95 || dist(v, PLACES.medical.counter) > 34) this.endCall(c, 'The patient left'); else { c.x = v.x; c.z = v.z; } }
       if (c.kind === 'report' && !this.players.has(c.who)) this.endCall(c, 'The caller left');
-      if (c.kind === 'breakdown') { const v = this.cars.get(c.car); if (!v || v.cond >= 60) this.endCall(c, 'It runs again'); else { c.x = v.x; c.z = v.z; } }
+      if (c.kind === 'breakdown') { const v = this.cars.get(c.car); if (!v) this.endCall(c, 'The owner has called the car home'); else if (v.cond >= 60) this.endCall(c, 'It runs again'); else { c.x = v.x; c.z = v.z; } }
     }
   }
 
@@ -370,8 +370,10 @@ export class Game {
     if (ok) { const [pl] = await this.db.q('UPDATE plots SET name = $2 WHERE citizen_id = $1 AND idx = (SELECT home FROM citizens WHERE id = $1) RETURNING idx', [r.citizen_id, r.body]); if (!pl) return; const c = await this.plotData(pl.idx); c.name = r.body; this.tellPlot(c); }
     await this.tell(r.citizen_id, ok ? 'Your home has a name' : 'Your home name was turned down', ok ? `City Hall approved it: ${r.body}` : 'City Hall did not approve that name. You can ask for another one.');
   }
+  // is there such a home? To be asked before anything is worked out from a number that came from a page
+  isHome(idx) { return Number.isInteger(idx) && idx >= 0 && (idx < this.plotCount || isFlat(idx)); }
   async plotData(idx) {
-    if (!Number.isInteger(idx) || idx < 0 || (idx >= this.plotCount && !isFlat(idx))) return null;
+    if (!this.isHome(idx)) return null;
     if (!this.plots.has(idx)) this.plots.set(idx, (async () => { const mates = await this.db.q('SELECT k.citizen_id AS id, k.build, c.name FROM homekeys k JOIN citizens c ON c.id = k.citizen_id WHERE k.plot = $1 ORDER BY c.id', [idx]), [o] = await this.db.q('SELECT p.idx, p.name, p.locked, c.id AS owner, c.name AS owner_name FROM plots p LEFT JOIN citizens c ON c.id = p.citizen_id WHERE p.idx = $1', [idx]); if (!o) return isFlat(idx) ? { idx, name: null, locked: false, owner: null, ownerName: null, mates: [], pieces: [] } : null; return { idx, name: o.name, locked: o.locked, owner: o.owner, ownerName: o.owner_name, mates, pieces: await bank.loadPieces(this.db, idx) }; })());
     const d = await this.plots.get(idx);
     if (d) this.plots.set(idx, d); else this.plots.delete(idx);
@@ -391,7 +393,7 @@ const LISTS = new Set(['list', 'ids', 'p', 'offer', 'a', 'set', 'rules', 'words'
 export const sound = (m) => { if (!m || typeof m !== 'object' || Array.isArray(m) || typeof m.t !== 'string') return false; for (const k in m) { const v = m[k]; if (v && typeof v === 'object' && !LISTS.has(k)) return false; if (typeof v === 'string' && v.length > 4000) return false; if (typeof v === 'number' && NUMBERED.has(k) && Math.abs(v) > 2147483647) return false; } return true; };
 const HOLDS = {}; // what E can do besides a job: filled by the systems
 const ACTIONS = {
-  async plots(p, m) { if (!Array.isArray(m.ids)) return; for (const idx of m.ids.slice(0, 60)) { if (isFlat(idx) ? p.dim !== flatDim(idx) : !(dist(p, homeInfo(idx)) < SIGHT)) continue; const d = await this.plotData(idx); if (!d) continue; (p.knows ||= new Set()).add(idx); this.send(p, { t: 'plot', d: this.plotFor(p, d) }); } },
+  async plots(p, m) { if (!Array.isArray(m.ids)) return; for (const idx of m.ids.slice(0, 60)) { if (!this.isHome(idx)) continue; if (isFlat(idx) ? p.dim !== flatDim(idx) : !(dist(p, homeInfo(idx)) < SIGHT)) continue; const d = await this.plotData(idx); if (!d) continue; (p.knows ||= new Set()).add(idx); this.send(p, { t: 'plot', d: this.plotFor(p, d) }); } },
   async place(p, m) {
     const d = await this.ownPlot(p, m), list = Array.isArray(m.list) ? m.list.slice(0, 200).map(cleanPiece) : [], tenant = this.leaseOn(d.idx)?.tenant || null;
     need(list.length && list.every(Boolean), 'That cannot be placed');
@@ -430,7 +432,7 @@ const ACTIONS = {
   },
 
   enter(p, m) {
-    need(!p.car, 'You are already in a car'); const v = this.cars.get(m.v); need(v && dist(p, v) < 6, 'Walk up to the car first');
+    need(!p.car, 'You are already in a car'); const v = this.cars.get(m.v); need(v && dist(p, v) < 6, 'Walk up to the car first'); need(!v.recall, 'Its owner is calling it home');
     const mine = v.owner === p.id || v.keys?.has(p.id) || v.work === p.id || (v.dept && v.dept === p.dept);
     const seat = !v.seats[0] && mine ? 0 : v.seats[0] ? v.seats.findIndex((s, i) => i && !s) : -1; need(seat >= 0, v.seats[0] ? 'The car is full' : 'This car is locked');
     v.seats[seat] = p.id; p.car = v.id; p.seat = seat; p.x = v.x; p.z = v.z; p.h = v.h; p.y = v.y; p.budget = 6; p.hold = null; v.used = Date.now(); this.send(p, { t: 'in', v: v.id, seat, x: v.x, y: v.y, z: v.z, h: v.h, go: v.free && !seat ? +v.v.toFixed(1) : 0, type: v.type, cond: v.cond === undefined ? undefined : Math.round(v.cond) }); this.hookNow('boarded', p, v);

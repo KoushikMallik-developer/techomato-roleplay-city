@@ -2,6 +2,7 @@
 // So a car is in exactly one place: in its owner's garage, out in the city, or towed.
 import * as city from './city.js';
 import { homeGate, isFlat } from './homes.js';
+import { CARS } from './catalog.js';
 const { PLACES, STOPS = [] } = city;
 
 // the new city brings its own car parks. Until then they are the kerbs in front of places everybody knows
@@ -14,14 +15,17 @@ function kerbs() {
     taken.push(...spots); const bays = spots.map((s, i) => ({ n: i + 1, ...s, len: 6.4, wid: 2.7 })), k = side * (ROAD_HALF + 1.1); return { id, name, ...(byX ? { x: nx + k, z: mid } : { x: mid, z: nz + k }), bays, size: bays.length, kind: 'public', sign: true };
   }).filter((p) => p.bays.length > 2);
 }
-export const PARKINGS = (PLACES.parkings?.length ? PLACES.parkings : kerbs()).map((k) => ({ kind: 'public', ...k, id: String(k.id) }));
+export const PARKINGS = (PLACES.parkings?.length ? PLACES.parkings : kerbs()).map((k) => ({ kind: 'public', for: 'car', ...k, id: String(k.id) }));
 export const PARK = Object.fromEntries(PARKINGS.map((k) => [k.id, k]));
+// cars and everything else on wheels, 'air' for the pads at the airport, 'boat' for the berths in the harbour. Each kind comes out and goes in only at its own places
+export const kindOf = (type) => CARS[type]?.for || 'car';
+export const GOES = { car: 'a car park, or home', air: 'the pads at the airport', boat: 'the harbour' };
 // public ones are for everyone; the others belong to an organisation, and the impound lot only gives towed cars back
 export const openTo = (k, org = null) => !!k && (k.kind === 'public' || k.kind === org);
 
 const away = (a, b) => Math.hypot(a.x - b.x, a.z - b.z), level = (a, b) => a.y === undefined || b.y === undefined || Math.abs(a.y - b.y) < 1.8; // the same floor
 const OPEN = PARKINGS.filter((k) => openTo(k));
-export const nearestPark = (q) => OPEN.reduce((a, b) => (away(b, q) < away(a, q) ? b : a));
+export const nearestPark = (q, what = 'car') => (OPEN.some((k) => k.for === what) ? OPEN.filter((k) => k.for === what) : OPEN).reduce((a, b) => (away(b, q) < away(a, q) ? b : a));
 
 /* ---------- bays ---------- */
 // every bay by its place on the ground, so that looking one up costs the same however many there are

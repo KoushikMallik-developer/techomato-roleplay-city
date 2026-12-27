@@ -12,6 +12,11 @@ import { CARE_CONF } from '../../shared/care.js';
 import { roleOf } from '../auth.js';
 import { carRow } from './parking.js';
 import { CAR_CONF } from '../../shared/parking.js';
+import { asText, readText } from '../../shared/coords.js';
+import { hold } from '../../shared/edge.js';
+import { inCell, plotAt } from '../../shared/city.js';
+import { heightAt, surface } from '../../shared/ground.js';
+import { footing, walled } from './steps.js';
 import { give } from './goods.js';
 import { act, staff, log, lines, notAbove, reason, targetOf, used, within } from './staff.js';
 import { need, line, whole, dist } from './util.js';
@@ -117,6 +122,13 @@ export default {
       need(typeof m.what === 'string' && Object.hasOwn(CITY, m.what), 'No such setting');
       await act(this, p, `city:${m.what}`, async () => { const [note, about = null, worth = 0] = await CITY[m.what].call(this, p, m); await log(this, p, about, `city: ${m.what}`, note, worth); });
       this.dutyChanged(); this.toast(p, 'Done', 'good'); if (m.what in STAFF_CONF) await this.act(p, { t: 'admStaff' }); else await this.admHome(p);
+    },
+    // to a position that was typed or pasted in: on the ground, a bridge or a floor there, never into a wall or a room
+    async admJump(p, m) {
+      await act(this, p, 'jump', async () => {
+        const q = readText(m.at); need(q, 'Write it like this: 812.4, -305.2, 14.6, 90'); need(!p.downed && !p.cuffed && !(p.jail > 0), 'Not right now'); const [hx, hz] = hold(q.x, q.z, this.rings); need(!inCell(q.x, q.z) && Math.hypot(hx - q.x, hz - q.z) < 0.6, 'That is outside of the city'); const idx = plotAt(q.x, q.z); if (idx >= 0) await this.plotData(idx); const f = footing(this, q.x, q.z, (q.y ?? heightAt(q.x, q.z)) + 0.6), y = Number.isFinite(f) ? f : heightAt(q.x, q.z, q.y); need(!walled(this, q.x, q.z, y), 'There is a wall right there. Try a metre beside it.'); const w = surface(q.x, q.z, y + 0.5, {}).water; need(!(w > y + 0.6), 'That is under water');
+        this.place(p, q.x, q.z, q.h ?? p.h, y); await log(this, p, null, 'jump', asText({ x: q.x, y, z: q.z, h: q.h ?? p.h }));
+      }); if (this.players.get(p.id) === p) this.toast(p, 'You are there', 'good');
     },
     // read only. Nothing in the game changes or removes a line.
     async admLog(p, m) {
