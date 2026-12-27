@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { city } from './helpers.js';
 import { Mute, dice } from './chaos.js';
 import { Walker, Driver } from '../client/src/engine/body.js';
-import { SPAWN, SITES, plotInfo, toWorld, solidsNear, someStreet, laneAt, landY, groundOf, PLACES, tooDeep } from '../shared/city.js';
+import { SPAWN, SITES, plotInfo, toWorld, toLocal, solidsNear, someStreet, laneAt, landY, groundOf, PLACES, tooDeep } from '../shared/city.js';
 import { homeShape } from '../shared/build.js';
 import { BLUEPRINTS } from '../shared/blueprints.js';
 import { CAR_SPEC, CAR_SIZE } from '../shared/catalog.js';
@@ -61,9 +61,9 @@ test('up the stairs of a home and off the roof again, seen by the server all the
   for (const [x, z] of [[0, 16], [1, 8], [1, 3.5], [-2, -1], [-3, -4.4], [-5, -4.6], [-5, 0]]) go(x, z); assert.ok(top > 3.1, `upstairs, ${top}`); for (let k = 0; k < 12; k++) go(-6 + (k * 7) % 12, 6 - (k * 5) % 13, 2.5); go(0, 19, 2.9); assert.deepEqual(box.fixes.slice(0, 1), []);
 });
 test('a thin wall holds from both sides, also in many small steps and in two', async () => {
-  const p = await join(), walls = [-2, -1, 0, 1, 2].flatMap((i) => [-2, -1, 0, 1, 2].flatMap((j) => blockPlan(i, j).solid)).filter((s) => !s.loose && !s.carOnly && s.y0 < 0.5 && s.y1 > 2.5 && Math.min(s.x1 - s.x0, s.z1 - s.z0) < 0.35 && Math.max(s.x1 - s.x0, s.z1 - s.z0) > 5); assert.ok(walls.length > 20, `${walls.length} walls`); let tried = 0;
+  const p = await join(), walls = ['cityhall', 'police', 'hospital', 'hotel', 'school', 'fire', 'roads', 'station', 'fbi', 'bank'].flatMap((id) => { const S = SITES[id], y = S.y + 0.12; return solidsNear(S.x, S.z, 40).filter((s) => !s.loose && !s.carOnly && s.y0 < y + 0.4 && s.y1 > y + 2.5 && Math.min(s.W, s.L) < 0.35 && Math.max(s.W, s.L) > 5); }); assert.ok(walls.length > 20, `${walls.length} walls`); let tried = 0;
   for (const s of walls.slice(0, 60)) for (const side of [-1, 1]) for (const step of [0.02, 0.05, 0.08, 0.15, 0.3]) {
-    const thinX = s.x1 - s.x0 < s.z1 - s.z0, mid = thinX ? (s.x0 + s.x1) / 2 : (s.z0 + s.z1) / 2, half = (thinX ? s.x1 - s.x0 : s.z1 - s.z0) / 2, along = thinX ? (s.z0 + s.z1) / 2 : (s.x0 + s.x1) / 2, at = (d) => (thinX ? [mid + side * d, along] : [along, mid + side * d]); g.place(p, ...at(half + 0.35)); ahead += 3000; let d = half + 0.35; const y = 0.12;
-    for (let k = 0; k < 200 && d > -half - 0.4; k++) { d -= step; ahead += 100; const [x, z] = at(d); g.move(p, { x, y, z, h: 0, sp: 1, a: 'walk' }); } const now = (thinX ? p.x - mid : p.z - mid) * side; assert.ok(now > 0, `through a wall in steps of ${step}: ${JSON.stringify(s)} ${now}`); tried++;
+    const thinX = s.W < s.L, half = Math.min(s.W, s.L) / 2, at = (d) => toWorld(s, thinX ? side * d : 0, thinX ? 0 : side * d), depth = () => { const q = toLocal(s, p.x, p.z); return q[thinX ? 0 : 1] * side; }, y = Math.max(s.y0, landY(...at(half + 0.35))) + 0.02; g.place(p, ...at(half + 0.35), 0, y); ahead += 3000; let d = half + 0.35;
+    for (let k = 0; k < 200 && d > -half - 0.4; k++) { d -= step; ahead += 100; const [x, z] = at(d); g.move(p, { x, y: p.y, z, h: 0, sp: 1, a: 'walk' }); } assert.ok(depth() > 0, `through a wall in steps of ${step}: ${JSON.stringify(s)} ${depth()}`); tried++;
   } assert.ok(tried > 200);
 });
