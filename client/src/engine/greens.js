@@ -7,7 +7,7 @@ import { yardOf } from '../../../shared/dressing.js';
 import { trodden, parkAt } from '../../../shared/parks.js';
 
 const pick = (l, f) => l[Math.min(l.length - 1, Math.floor(f * l.length))];
-const LEAF = [0xffffff, 0xf2f6e0, 0xe4efd0, 0xfaf6dc, 0xdcebd2], FALL = [0xffc890, 0xffb070, 0xffdc80], GRASS = [0xffffff, 0xe8f0c8, 0xd8e8b8, 0xf4f0d0], SHORT = [0x8fa06c, 0x869a62, 0x9aa86e, 0x7f9460], OLD = ['oak', 'neem', 'maple'];
+const LEAF = [0xffffff, 0xf2f6e0, 0xe4efd0, 0xfaf6dc, 0xdcebd2], FALL = [0xffc890, 0xffb070, 0xffdc80], GRASS = [0xffffff, 0xe8f0c8, 0xd8e8b8, 0xf4f0d0], SHORT = [0xa8bd7e, 0x9db572, 0xb4c482, 0x94ac6c], OLD = ['oak', 'neem', 'maple'];
 // every street has its own kind of tree, so that streets look different from each other
 export function kindOf(t) {
   if (t.grows) return t.grows === 'gulmohar' ? 'bloom' : t.grows === 'autumn' ? 'maple' : t.grows;
