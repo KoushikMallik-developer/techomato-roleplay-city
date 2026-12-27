@@ -52,11 +52,11 @@ export class Kit {
   }
   // add any three.js geometry, optionally turned and moved first
   geo(mat, g, color = '#ffffff', m = null) {
-    const p = this.part(mat), P = g.attributes.position, N = g.attributes.normal, U = g.attributes.uv, pa = P.array, na = N.array, c = tint(color), e = m ? m.elements : null, w = m ? NM.getNormalMatrix(m).elements : null, k = g.index ? g.index.count : P.count; p.room(P.count, k); const n = p.nv;
+    const p = this.part(mat), P = g.attributes.position, N = g.attributes.normal, U = g.attributes.uv, S = g.attributes.color?.array, pa = P.array, na = N.array, c = tint(color), e = m ? m.elements : null, w = m ? NM.getNormalMatrix(m).elements : null, k = g.index ? g.index.count : P.count; p.room(P.count, k); const n = p.nv;
     for (let i = 0; i < P.count; i++) {
       let x = pa[i * 3], y = pa[i * 3 + 1], z = pa[i * 3 + 2], nx = na[i * 3], ny = na[i * 3 + 1], nz = na[i * 3 + 2];
       if (e) { const X = e[0] * x + e[4] * y + e[8] * z + e[12], Y = e[1] * x + e[5] * y + e[9] * z + e[13]; z = e[2] * x + e[6] * y + e[10] * z + e[14]; x = X; y = Y; const A = w[0] * nx + w[3] * ny + w[6] * nz, B = w[1] * nx + w[4] * ny + w[7] * nz, C = w[2] * nx + w[5] * ny + w[8] * nz, l = Math.sqrt(A * A + B * B + C * C) || 1; nx = A / l; ny = B / l; nz = C / l; }
-      this.v(p, x, y, z, nx, ny, nz, U ? U.array[i * 2] : 0, U ? U.array[i * 2 + 1] : 0, c.r, c.g, c.b);
+      this.v(p, x, y, z, nx, ny, nz, U ? U.array[i * 2] : 0, U ? U.array[i * 2 + 1] : 0, S ? S[i * 3] : c.r, S ? S[i * 3 + 1] : c.g, S ? S[i * 3 + 2] : c.b);
     }
     const I = p.idx, f = p.ni; if (g.index) { const a = g.index.array; for (let i = 0; i < k; i++) I[f + i] = n + a[i]; } else for (let i = 0; i < k; i++) I[f + i] = n + i; p.ni += k; return this;
   }

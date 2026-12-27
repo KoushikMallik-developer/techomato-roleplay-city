@@ -5,6 +5,7 @@ import { ORGS, isOrg, openWork, NEEDS, TOP, AUTO, LEAD_RANK, SHIFT, salaryOf, OP
 import { wageFor } from '../../../shared/government.js';
 import { CAR_SPEC } from '../../../shared/catalog.js';
 import { PLACES } from '../../../shared/city.js';
+import { metres } from '../map/places.js';
 import { state, set, useStore } from '../store.js';
 import { Panel, Icon, Money, Tabs, scene, Portrait } from './parts.jsx';
 
@@ -21,11 +22,13 @@ function Ladder({ d, rank, done }) {
   return <div className="ladder"><ol>{DEPTS[d].ranks.map((r, k) => <li key={r} className={k < rank ? 'past' : k === rank ? 'now' : ''}><i>{k < rank ? <Icon name="check" size={13} /> : k + 1}</i><span>{r}</span></li>)}</ol><div className="track"><b style={{ width: `${((rank + f) / TOP) * 100}%` }} /></div><small>{next ? (done >= next ? `${done} jobs done. Your leader can confirm ${DEPTS[d].ranks[rank + 1]} now.` : `${done} ${done === 1 ? 'job' : 'jobs'} done, ${next - done} more to become ${DEPTS[d].ranks[rank + 1]}.`) : `${done} jobs done. This is the highest rank.`}</small></div>;
 }
 // nothing on duty: where you work, who is looking for people, and what is open to everyone
+// how far a workplace is from here, so the nearest stand first
+const off = (g, d) => { const q = PLACES[d]?.duty || PLACES[d]?.door; return q && g.walk ? Math.hypot(q.x - g.walk.x, q.z - g.walk.z) : Infinity; };
 export function Work({ g }) {
   const me = useStore((s) => s.me), city = useStore((s) => s.city), mine = me.org?.id, duty = city?.duty || {}, orgs = city?.orgs || {}, D = mine && DEPTS[mine];
   return <Panel wide title="Work" sub="Join an organisation and rise through its ranks, or start open work right away." onClose={close}>
     {mine && <section className="myorg" style={{ '--c': D.color, '--pic': `url(${scene(mine)})` }}><div><small>You work here</small><h3>{D.full}</h3><p>{titleOf(mine, me.org.rank, me.org.lead)}. Salary <Money n={salaryOf(me.org.rank, me.org.lead)} size={13} /> for every {SHIFT} minutes on duty.</p><div className="rowbtns"><Go g={g} d={mine} /><button className="btn small ghost" onClick={() => set({ panel: 'org', target: mine })}>Your team{me.org.apps > 0 && <kbd className="hot">{me.org.apps}</kbd>}</button></div></div></section>}
-    <h3>{mine ? 'Other organisations' : 'Organisations'}</h3><div className="services">{Object.keys(ORGS).filter((d) => d !== mine).map((d) => { const v = DEPTS[d], o = orgs[d] || { n: 0 }; return <article key={d} style={{ '--c': v.color }}><img src={scene(d)} alt="" /><h3>{v.name}</h3><small>{o.lead ? `Led by ${o.lead.name}` : 'Looking for a leader'}</small><p>{v.blurb}</p><div className="row"><span>{o.n} {o.n === 1 ? 'member' : 'members'}</span><span>{duty[d] || 0} on duty</span></div><div className="row"><button className="btn small" onClick={() => set({ panel: 'org', target: d })}>{o.lead && o.mode !== 'open' ? 'Look and apply' : 'Look and join'}</button></div></article>; })}</div>
+    <h3>{mine ? 'Other organisations' : 'Organisations'}</h3><div className="services">{Object.keys(ORGS).filter((d) => d !== mine).map((d) => [d, off(g, d)]).sort((a, b) => a[1] - b[1]).map(([d, m]) => { const v = DEPTS[d], o = orgs[d] || { n: 0 }; return <article key={d} style={{ '--c': v.color }}><img src={scene(d)} alt="" /><h3>{v.name}</h3><small>{Number.isFinite(m) ? `${metres(m)} away. ` : ''}{o.lead ? `Led by ${o.lead.name}` : 'Looking for a leader'}</small><p>{v.blurb}</p><div className="row"><span>{o.n} {o.n === 1 ? 'member' : 'members'}</span><span>{duty[d] || 0} on duty</span></div><div className="row"><button className="btn small" onClick={() => set({ panel: 'org', target: d })}>{o.lead && o.mode !== 'open' ? 'Look and apply' : 'Look and join'}</button></div></article>; })}</div>
     <h3>Open work</h3><p className="note">No application needed, not even on your first day.</p><div className="services two">{Object.keys(DEPTS).filter((d) => !isOrg(d)).map((d) => { const v = DEPTS[d]; return <article key={d} style={{ '--c': v.color }}><img src={scene(d)} alt="" /><h3>{v.name}</h3><small>{v.full}</small><p>{v.blurb}</p><div className="row"><span>{duty[d] ? `${duty[d]} on duty` : 'Nobody on duty'}</span><span>{v.ranks[rankOfMe(me, d)]}</span></div><div className="row"><Go g={g} d={d} /></div></article>; })}</div></Panel>;
 }
 // at the desk of a service, before a shift
