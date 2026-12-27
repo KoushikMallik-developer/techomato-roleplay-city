@@ -11,7 +11,7 @@ globalThis.self??=globalThis; globalThis.window??=globalThis;
 globalThis.ImageData=ImageData;
 const mkc=()=>{const c=createCanvas(64,64);c.addEventListener=()=>{};c.style={};return c};
 globalThis.document={createElement:mkc,createElementNS:mkc};
-export function renderer(W,H){const canvas=glCanvas(W,H);canvas.addEventListener??=()=>{};canvas.removeEventListener??=()=>{};canvas.style??={};const r=new THREE.WebGLRenderer({canvas,antialias:true});r.setSize(W,H,false);return r}
+export function renderer(W,H,o={}){const canvas=glCanvas(W,H);canvas.addEventListener??=()=>{};canvas.removeEventListener??=()=>{};canvas.style??={};const r=new THREE.WebGLRenderer({canvas,antialias:true,...o});r.setSize(W,H,false);return r}
 export async function shot(r,file){const g=r.getContext();const W=g.drawingBufferWidth,H=g.drawingBufferHeight;const px=new Uint8Array(W*H*4);g.readPixels(0,0,W,H,g.RGBA,g.UNSIGNED_BYTE,px);await sharp(px,{raw:{width:W,height:H,channels:4}}).flip().removeAlpha().png().toFile(file)}
 export function hdr(p){const b=fs.readFileSync(p);const d=new RGBELoader().parse(b.buffer.slice(b.byteOffset,b.byteOffset+b.length));const t=new THREE.DataTexture(d.data,d.width,d.height,THREE.RGBAFormat,d.type);t.mapping=THREE.EquirectangularReflectionMapping;t.minFilter=t.magFilter=THREE.LinearFilter;t.flipY=true;t.needsUpdate=true;return t}
 // image decode for GLTFLoader: decode to a canvas

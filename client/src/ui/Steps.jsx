@@ -19,7 +19,7 @@ export const STEPS = [
   ['talk', 'Say hello to somebody', (h) => (h === 'keys' ? <>Press <Key k="Enter" /> and write. People near you can read it.</> : 'Open the chat and write. People near you can read it.'), (s) => s.chat.some((m) => m.id === s.you?.id)],
 ];
 export function Steps() {
-  const how = useStore((s) => s.how), work = useStore((s) => !!s.me.task), id = useStore((s) => `${s.you?.id} ${s.steps}`), [done, setDone] = useState(read), next = done && STEPS.find(([k]) => !done.includes(k));
+  const how = useStore((s) => s.how), work = useStore((s) => !!(s.me.task || s.me.jail || s.me.escort || s.me.downed)), id = useStore((s) => `${s.you?.id} ${s.steps}`), [done, setDone] = useState(read), next = done && STEPS.find(([k]) => !done.includes(k));
   const ready = useStore((s) => (done ? STEPS.filter(([k, , , f]) => !done.includes(k) && f(s)).map(([k]) => k).join() : '')); // a word, so it only counts when it changes
   useEffect(() => { setDone(read()); }, [id]);
   useEffect(() => { if (!ready || !done) return; const l = [...done, ...ready.split(',')]; localStorage.setItem(K(), JSON.stringify(l)); setDone(l); }, [ready]);
