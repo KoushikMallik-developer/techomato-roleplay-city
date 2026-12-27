@@ -152,4 +152,12 @@ CREATE INDEX oddities_at ON oddities (at DESC);
 CREATE TABLE carkeys (car bigint NOT NULL REFERENCES cars(id) ON DELETE CASCADE, citizen_id int NOT NULL REFERENCES citizens(id) ON DELETE CASCADE, at timestamptz NOT NULL DEFAULT now(), PRIMARY KEY (car, citizen_id));
 CREATE INDEX carkeys_citizen ON carkeys (citizen_id);
 `,
+// 16: the trunk of every car, one store for the vehicles of each service, and who moved what
+`
+CREATE TABLE trunk (car bigint NOT NULL REFERENCES cars(id) ON DELETE CASCADE, item text NOT NULL, qty int NOT NULL CHECK (qty > 0), PRIMARY KEY (car, item));
+CREATE TABLE orgtrunk (org text NOT NULL, item text NOT NULL, qty int NOT NULL CHECK (qty > 0), PRIMARY KEY (org, item));
+CREATE TABLE trunklog (id bigserial PRIMARY KEY, car bigint REFERENCES cars(id) ON DELETE CASCADE, org text, citizen_id int NOT NULL REFERENCES citizens(id), item text NOT NULL, n int NOT NULL, at timestamptz NOT NULL DEFAULT now());
+CREATE INDEX trunklog_car ON trunklog (car, id);
+CREATE INDEX trunklog_org ON trunklog (org, id);
+`,
 ];

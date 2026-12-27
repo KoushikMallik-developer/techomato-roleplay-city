@@ -47,4 +47,4 @@ export const GATE = 9;
 export function homeAt(q, lives = []) { for (const idx of lives) if (away(homeGate(idx), q) < GATE || (!isFlat(idx) && city.plotAt(q.x, q.z) === idx)) return idx; return null; }
 
 export const PARKED = { freeDays: 3, off: 15 * 60000, alone: 3 * 60000, sit: 5 * 60000 }; // off: the owner has gone. alone: empty in a bay. sit: with a driver who does nothing
-export const CAR_CONF = { carFee: [0, 500], carsOut: [1, 5] };
+export const CAR_CONF = { carFee: [0, 500], carsOut: [1, 5], trunk: [50, 300] };
