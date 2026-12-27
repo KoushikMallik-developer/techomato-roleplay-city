@@ -1,0 +1,6 @@
+import { $, click, type, until, wait, photo } from './screen.js';
+import { sharp, fs } from './headless.js'; import { channels } from '../../client/src/engine/figure/make.js';
+await until(() => $('.gate')); const t = '.gate input:not([type=checkbox]):not([type=radio])'; await type(t, 'Asha Rao', 0); await type(t, 'asharao', 1); await type(t, 'long password 1', 2); await click('.gate input[type=checkbox]'); await click('.gate button', 'Become a citizen'); await until(() => $('.hud'), 60); await wait(6);
+const P = Object.values(G).find((v) => v?.crew && v.near), me = [...P.all].find((p) => p.fine); const names = [...P.near.at]; console.log('level', me.level, me.from, 'close', me.close, me.wasNear, 'near', JSON.stringify(names.map(([k, e]) => [k, e.n, e.use, !!e.done])), 'wait', P.near.wait.length, 'full', P.near.full, 'head', JSON.stringify(me.mat.userData.u.uHead.value));
+const { styleOf } = await import('../../client/src/engine/figure/style.js'); const st = styleOf(me.code, me.things); console.log('wants', JSON.stringify(st.fine), JSON.stringify(st.pics).slice(0, 200), me.code); for (const k of st.fine) await P.crew.picture(`${P.near.dir}/${k}`, P.near.size).then((x) => console.log(k, 'fine', x.length), (e) => console.log(k, 'FAILED', e.stack?.slice(0, 500)));
+process.exit(0);

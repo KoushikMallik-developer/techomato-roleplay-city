@@ -117,7 +117,7 @@ The platform gives `PORT` and `DATABASE_URL`. Tables are made at the first start
 - `server/`: Node.js with WebSockets, and PostgreSQL. With no `DATABASE_URL` it uses PGlite, which is PostgreSQL inside Node, so nothing has to be installed. The server decides everything: money, numbers, plots, jobs, positions.
 - `client/`: React for the screens, three.js for the 3D city.
 - `public/assets/`: models and pictures. [ASSETS.md](ASSETS.md) lists where each one comes from.
-- `docs/DESIGN.md`: how the city works and what comes next.
+- `docs/DESIGN.md`: how the city works and what comes next. `docs/handover/SYSTEM_DESIGN.md`: how the program works, for whoever goes on with it.
 - `tests/`: `npm test`. `tests/visual/` draws the game without a browser and has its own packages.
 
 Why Node.js: the browser and the server share one set of building and street rules, so they can never disagree about them.

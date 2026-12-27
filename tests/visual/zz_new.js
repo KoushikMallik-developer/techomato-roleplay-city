@@ -1,0 +1,10 @@
+import { server, actor } from './world.js'; import * as C from '../../shared/city.js'; const T = performance.now(), log = (...a) => console.log(((performance.now() - T) / 1000).toFixed(0) + ' s', ...a.map((x) => typeof x === 'string' ? x : JSON.stringify(x)));
+console.log('start');
+const S = await server(), A = await actor(S.base, 'newbie', 'Nisha Newcomer', 'citizen_f2'); await A.do('g.hourFix = 15; await run(1)');
+log('starts', await A.do('return [state.place, state.near, state.me.money, state.toasts.map((t) => t.text), g.walk.x, g.walk.z]')); await A.do("await snap('n1_room')");
+const at = await S.do("const p = G.players.get(1); const { SETS } = await import('/home/claude/copy/shared/homes.js'); const s = SETS[p.in.set]; return [p.in.set, s.x + s.spots.out.x, s.z + s.spots.out.z]"); log('room', at);
+log('to the door', await A.do(`const d = await go(${at[1]}, ${at[2]}, 0.8, 20, false); await run(0.4); await snap('n2_door'); return [d, state.near]`));
+log('out', await A.do(`g.net.send({ t: 'roomOut' }); await run(2); return [state.dim, state.toasts.slice(-2).map((t) => t.text), g.walk.x, g.walk.y, g.walk.z]`));
+await A.do("await until(() => g.city.jobs.list.length === 0, 15); await run(2); await snap('n3_out')");
+const way = C.routeTo(C.SPAWN, C.PLACES.store.door); log('way', way.length); log('ran', await A.do(`const t = performance.now(); let n = 0; for (const q of ${JSON.stringify(way.filter((_, i) => i % 2))}) { await go(q.x, q.z, 7, 15); if (++n === 6) await snap('n4_way'); } const d = await go(${C.PLACES.store.door.x}, ${C.PLACES.store.door.z}, 2, 25); await run(1); await snap('n5_store'); return [d, (performance.now() - t) / 1000, state.near, state.place, state.me.food, state.me.drink]`));
+A.stop(); S.stop(); process.exit(0);
