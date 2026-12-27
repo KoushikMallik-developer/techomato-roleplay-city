@@ -4,7 +4,7 @@ import { WebSocketServer } from 'ws';
 import { openDb } from './db.js';
 import { Game } from './game.js';
 import * as auth from './auth.js';
-import { Limiter, Turnstile, addressOf, atHome, group, hopsOf } from './visitors.js';
+import { Limiter, Turnstile, addressOf, atHome, group, judge, trustOf, vouched } from './visitors.js';
 import { Refused } from './bank.js';
 import { HEADERS, file } from './files.js';
 import { Links, sameWord } from './links.js';
@@ -15,15 +15,15 @@ export async function startApp({ port = 3000, host = '0.0.0.0', db: dbOpts, log 
   if (link && link.length < 16) throw new Error('LINK_SECRET is too short: use at least 16 letters and numbers');
   const db = await openDb(dbOpts);
   const game = await new Game(db, { log, mail, ...gameOpts }).start(gameOpts?.run !== false);
-  const signUps = new Limiter(limits.signUps ?? 15, 3600e3), tries = new Limiter(limits.tries ?? 10, 600e3), mails = new Limiter(limits.mails ?? 5, 3600e3), wide = new Limiter(limits.wide ?? 60, 600e3), guesses = new Limiter(limits.guesses ?? 30, 1800e3), turn = new Turnstile(), crowded = new Refused('Many people are at the gate right now. Try again in a moment.'), hops = hopsOf(behindProxy);
+  const signUps = new Limiter(limits.signUps ?? 15, 3600e3), tries = new Limiter(limits.tries ?? 10, 600e3), mails = new Limiter(limits.mails ?? 5, 3600e3), wide = new Limiter(limits.wide ?? 60, 600e3), guesses = new Limiter(limits.guesses ?? 30, 1800e3), turn = new Turnstile(), crowded = new Refused('Many people are at the gate right now. Try again in a moment.'), trust = trustOf(behindProxy);
   // X-Forwarded-* is only believed when TRUST_PROXY says that a proxy stands in front, because anyone can send those headers
   // the same goes for a door of this city, which proves itself with the shared secret
-  const isDoor = (req) => sameWord(req.headers['x-door'], link), believed = (req) => hops > 0 || isDoor(req);
-  const ip = (req) => (isDoor(req) ? String(req.headers['x-forwarded-for'] || '').slice(0, 60) || '?' : group(addressOf(req, hops)));
+  const isDoor = (req) => sameWord(req.headers['x-door'], link), believed = (req) => isDoor(req) || vouched(req, trust);
+  const ip = (req) => (isDoor(req) ? String(req.headers['x-forwarded-for'] || '').slice(0, 60) || '?' : group(addressOf(req, trust)));
   // behind a proxy that does not say where people come from, everybody looks the same, so there is more room
   let hinted = false; const room = (req) => {
     if (isDoor(req)) return req.headers['x-room'] === '1' ? 10 : 1; if (!req.headers['x-forwarded-for'] || !atHome(ip(req))) return 1;
-    if (!hops && !hinted) { hinted = true; log('Players seem to come through a proxy. Set TRUST_PROXY=1 so that each of them counts for themselves, not all as one'); } return 10;
+    if (!hinted) { hinted = true; log('The city cannot tell players apart, so all of them count as one. The owner finds the right value for TRUST_PROXY under Admin, Overview'); } return 10;
   };
   const secure = (req) => believed(req) && req.headers['x-forwarded-proto'] === 'https';
   const sameSite = (req) => { const o = req.headers.origin; if (!o) return false; try { return new URL(o).host === req.headers.host; } catch { return false; } };
@@ -32,6 +32,8 @@ export async function startApp({ port = 3000, host = '0.0.0.0', db: dbOpts, log 
 
   async function api(req, res, url) {
     if (url === '/api/me') { const id = await auth.whoIs(db, req); const [c] = id ? await db.q('SELECT id, name, look FROM citizens WHERE id = $1', [id]) : []; return json(res, 200, { me: c || null, city: { pop: game.pop, online: game.players.size, minAge: game.conf.minAge, rules: game.conf.rules, mail: game.mail.on } }); }
+    // for the owner alone: does the city see where people come from? What a door saw, it says itself
+    if (url === '/api/gate') { const id = await auth.whoIs(db, req), [c] = id ? await db.q('SELECT id, username, username_key, role FROM citizens WHERE id = $1', [id]) : []; if (!c || auth.roleOf(c) !== 'owner') return json(res, 403, { error: 'Only for the owner' }); return json(res, 200, isDoor(req) ? JSON.parse(String(req.headers['x-seen'] || 'null')) : judge(req, trust)); }
     if (req.method !== 'POST') return json(res, 405, { error: 'Not allowed' });
     if (!sameSite(req)) return json(res, 403, { error: 'Wrong site' });
     if (url === '/api/logout') { await auth.closeSession(db, req); return json(res, 200, { ok: true }, { 'Set-Cookie': auth.cookieFor('', secure(req)) }); }

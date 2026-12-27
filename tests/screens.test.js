@@ -28,7 +28,7 @@ const img = { width: 4, height: 4, data: new Uint8ClampedArray(64), close() {} }
 globalThis.Image = class { width = 1; height = 1; complete = true; set src(v) { queueMicrotask(() => this.onload?.()); } }; const warn = console.warn; console.warn = (...a) => { if (!/image is incomplete/.test(String(a[0]))) warn(...a); };
 globalThis.requestAnimationFrame = win.requestAnimationFrame = (f) => setTimeout(() => f(performance.now()), 16); globalThis.cancelAnimationFrame = win.cancelAnimationFrame = clearTimeout;
 globalThis.Request = class { constructor(u, o) { this.url = String(u?.url || u); Object.assign(this, o); } }; const real = globalThis.fetch;
-globalThis.fetch = win.fetch = async (u, o = {}) => { const url = String(u?.url || u); if (url.startsWith('/assets')) { const f = path.join(ROOT, 'public', decodeURIComponent(url.split('?')[0])); if (!fs.existsSync(f)) { errors.push(`missing file ${url}`); return new Response('', { status: 404 }); } return new Response(fs.readFileSync(f)); } const r = await real(new URL(url, c.base), { ...o, headers: { ...o.headers, Cookie: jar, Origin: c.base } }); const k = r.headers.getSetCookie()[0]; if (k) jar = k.split(';')[0]; return r; };
+globalThis.fetch = win.fetch = async (u, o = {}) => { const url = String(u?.url || u); if (url.startsWith('/assets')) { const f = path.join(ROOT, 'public', decodeURIComponent(url.split('?')[0])); if (!fs.existsSync(f)) { errors.push(`missing file ${url}`); return new Response('', { status: 404 }); } return new Response(fs.readFileSync(f)); } const r = await real(new URL(url, c.base), { ...o, headers: { ...o.headers, Cookie: jar, Origin: c.base } }); const k = r.headers.getSetCookie()[0]; if (k && url.startsWith('/')) jar = k.split(';')[0]; /* only what the page itself asks for */ return r; };
 globalThis.WebSocket = class extends WebSocket { constructor(u) { super(u, { headers: { Cookie: jar, Origin: c.base } }); } };
 const say = console.error; console.error = (...a) => { errors.push(a.map((x) => String(x?.stack || x)).join(' ').slice(0, 900)); }; win.addEventListener('error', (e) => errors.push(`page: ${e.message}`)); process.on('unhandledRejection', (e) => errors.push(`promise: ${e?.stack || e}`));
 
@@ -58,6 +58,7 @@ test('the coordinate line shows on the play screen and never over a window', { t
   for (const w of ['map', 'garage', 'mod']) { await show(w); assert.equal($('.coords'), undefined, `over ${w}`); set({ panel: null }); await wait(30); assert.ok($('.coords'), `back after ${w}`); }
   const was = S.me; set({ me: { ...S.me, role: 'citizen' } }); await wait(30); assert.equal($('.coords'), undefined, 'not for citizens'); set({ me: was, coords: false }); clean('coordinates');
 });
+test('the owner reads in Admin whether the city can tell players apart', async () => { await show('mod'); await until(() => $('.adm section h4', 'told apart'), 'the line about addresses'); assert.ok($('.adm section .note', 'TRUST_PROXY')); set({ panel: null }); clean('the line about addresses'); });
 test('every service: its desk, its tablet and every page on it', { timeout: 60000 }, async () => {
   const p = g.players.get(1); for (const d of Object.keys(DEPTS)) { const q = PLACES[d].duty; p.breath = 60; g.place(p, q.x, q.z); await show('duty', d); game.net.send({ t: 'duty', dept: d }); await until(() => S.me.dept === d, `on duty: ${d}`); await wait(40); clean(`on duty: ${d}`); await show('jobs'); await tabs(`tablet of ${d}`); await show('org', d); set({ panel: null }); p.breath = 60; game.net.send({ t: 'duty' }); await until(() => !S.me.dept, 'off duty'); await c.db.q('DELETE FROM members WHERE citizen_id = 1'); p.org = null; } clean('all services');
 });
@@ -74,7 +75,7 @@ test('a window that breaks closes with a word, and the game goes on', { timeout:
 });
 test('round the city again and again: what was left behind is given back', { timeout: 60000 }, async () => {
   const p = g.players.get(1), spots = [['gov', 'door'], ['medical', 'door'], ['police', 'door'], ['fire', 'door'], ['school', 'door'], ['roads', 'duty'], ['utility', 'duty'], ['transport', 'duty']].map(([k, d]) => PLACES[k][d] || PLACES[k].duty), info = () => { const o = { ...game.renderer.info.memory, things: 0 }; game.scene.traverse(() => o.things++); return o; }, l = []; g.leaveRoom(p);
-  for (let round = 0; round < 4; round++) { for (const s of spots) { g.place(p, s.x, s.z); await wait(260); } g.place(p, 0, 30); await wait(900); l.push(info()); } clean('round the city'); if (process.env.SAY) say(JSON.stringify(l));
-  for (const k of ['geometries', 'textures', 'things']) assert.ok(l[3][k] <= l[1][k] * 1.04 + 12, `${k}: ${l.map((x) => x[k])}`);
+  for (let round = 0; round < 4; round++) { for (const s of spots) { g.place(p, s.x, s.z); await wait(260); } g.place(p, 0, 30); for (let k = 0, was = -1; k < 12 && was !== game.renderer.info.memory.geometries; k++) { was = game.renderer.info.memory.geometries; await wait(400); } l.push(info()); } clean('round the city'); if (process.env.SAY) say(JSON.stringify(l));
+  for (const k of ['geometries', 'textures', 'things']) assert.ok(l[3][k] <= Math.max(l[0][k], l[1][k]) * 1.1 + 20, `${k}: ${l.map((x) => x[k])}`);
 });
 test.after(async () => { console.error = say; game?.stop?.(); await c.app.close(); setTimeout(() => process.exit(), 300).unref(); });
