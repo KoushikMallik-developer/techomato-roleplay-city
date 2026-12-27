@@ -15,6 +15,6 @@ const own = sky.update.bind(sky); for (const n of process.argv[2]?.split(',') ||
   const h = hour ?? [8.6, 9.4, 10.2, 11, 12, 13, 14, 15, 15.8, 16.4].map((t) => { own(t, new THREE.Vector3(...L), 60); const d = sky.u.sunDir.value, f = Math.sin(q.h) * d.x + Math.cos(q.h) * d.z, e = Math.cos(q.h) * d.x - Math.sin(q.h) * d.z; return [t, -Math.abs(f - 0.55) + Math.min(0.25, Math.abs(e)) - (d.y < 0.35 ? 0.15 : 0)]; }).sort((a, b) => b[1] - a[1])[0][0];
   let k = 0; while (!city.update(L[0], L[2], 9) && k++ < 400); await mats.ready(); await new Promise((e) => setTimeout(e, 250)); k = 0; while (!city.update(L[0], L[2], 9) && k++ < 400); await mats.ready();
   cam.position.set(...P); cam.lookAt(...L); own(h, new THREE.Vector3(...L), 60); mats.setNight(sky.night); city.trees?.setNight?.(sky.night); city.animate?.(1000.4); far.light(sky); for (let i = 0; i < 2; i++) far.paint(r, scene, cam);
-  const f = `/tmp/shots/pl_${n}.png`; await shot(r, f); if (!process.env.TRY) await sharp(f).resize(n === 'city' ? 1440 : 960).webp({ quality: n === 'city' ? 80 : 74 }).toFile(`${ROOT}/assets/ui/${n === 'city' ? '' : 'place/'}${n}.webp`); console.log(n);
+  const f = `/tmp/shots/pl_${n}.png`; await shot(r, f); if (!process.env.TRY) await (n === 'city' ? sharp(f).resize(1440).normalise({ lower: 0.5, upper: 99.7 }).modulate({ saturation: 1.35 }).linear(1.08, -9) : sharp(f).resize(960)).webp({ quality: n === 'city' ? 80 : 74 }).toFile(`${ROOT}/assets/ui/${n === 'city' ? '' : 'place/'}${n}.webp`); console.log(n);
 }
 process.exit(0);
