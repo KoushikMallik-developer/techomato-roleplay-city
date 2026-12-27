@@ -1,13 +1,13 @@
 // Ranks of the city staff: every rank against every tool, nobody reaches up, and nothing slips through between two moments.
 import { test, after } from 'node:test'; import assert from 'node:assert';
-import { city, enter, bad, until } from './helpers.js';
+import { city, enter, bad, until, caught } from './helpers.js';
 import { RIGHTS, ROLES, WHY, can, level, mayGive } from '../shared/ranks.js'; import { TOOLKIT } from '../server/systems/admin.js'; import { POWERS } from '../server/systems/safety.js'; import { account, roleOf } from '../server/auth.js'; import { CARS } from '../shared/catalog.js'; import { GOODS } from '../shared/goods.js';
 const c = await city(); after(() => c.app.close()); const G = (k) => c.game.players.get(k.id), NAMES = ['owner', 'chief', 'senior', 'smod', 'mod', 'citizen'], P = {};
 P.owner = await enter(c, 'olive', 'Olive Owner'); for (const [r, n] of [['chief', 'Chad Chief'], ['senior', 'Ada Admin'], ['smod', 'Sia Senior'], ['mod', 'Mo Mod'], ['citizen', 'Cy Citizen']]) P[r] = await enter(c, `u_${r}`, n);
 const t1 = await enter(c, 'target', 'Tar Get'), setRole = (id, r) => c.db.q('UPDATE citizens SET role = $2 WHERE id = $1', [id, r]), inDb = async (id) => (await c.db.q('SELECT role FROM citizens WHERE id = $1', [id]))[0].role;
 const did = async (k, m) => { try { await c.game.act(G(k), m); return null; } catch (e) { return e.message; } }, give = async (k, id, role, note = 'A good reason') => { const no = await did(k, { t: 'modAct', what: 'role', id, role, note }); return { kind: no ? 'bad' : 'good', text: no }; };
 // what is still on the way from earlier orders arrives first, then the answer to this one
-const read = async (k, m, t) => { await new Promise((r) => setTimeout(r, 120)); return k.ask(m, t); };
+const read = async (k, m, t) => { await caught(k); return k.ask(m, t); };
 
 test('the owner makes a chief admin, a chief admin makes everyone below, and nobody goes further', async () => {
   assert.equal((await give(P.owner, P.chief.id, 'chief')).kind, 'good'); await until(() => G(P.chief).role === 'chief'); for (const r of ['senior', 'smod', 'mod']) assert.equal((await give(P.chief, P[r].id, r)).kind, 'good');

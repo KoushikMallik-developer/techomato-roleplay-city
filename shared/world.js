@@ -159,7 +159,8 @@ export function near(i, j) { const k = key(i, j); let q = squares.get(k); if (!q
 const isDeckAt = (r, s) => r.decks.some((d) => s >= d[0] - 0.01 && s <= d[1] + 0.01);
 // where a pillar of a bridge stands: not on a road below it
 export const PILLAR = { r: 0.95 }, pillarGap = (r) => (r.air ? 30 : 24);
-export function pillarsOf(r, s) { const o = along(r, s, {}), w = r.half + r.walk, list = r.half > 6 ? [-0.55, 0.55] : [0]; return list.map((f) => { const x = o.x + o.dz * w * f, z = o.z - o.dx * w * f; return { x, z, y: o.y }; }).filter((p) => { const q = roadNear(p.x, p.z, 30, (e) => e !== r && !e.air); return !q || q.d > q.r.half + 1.4 || isDeckAt(q.r, q.s); }); }
+const LOOK = {}, overLane = (p) => { for (let k = 0; k < 8; k++) { const o = surface(p.x + Math.sin(k * 0.785) * 1.2, p.z + Math.cos(k * 0.785) * 1.2, p.y - 1.2, LOOK); if ((o.kind === 'road' || o.kind === 'deck') && o.y < p.y - 2) return true; } return false; }; // also not in a lane of another bridge
+export function pillarsOf(r, s) { const o = along(r, s, {}), w = r.half + r.walk, list = r.half > 6 ? [-0.55, 0.55] : [0]; return list.map((f) => { const x = o.x + o.dz * w * f, z = o.z - o.dx * w * f; return { x, z, y: o.y }; }).filter((p) => { const q = roadNear(p.x, p.z, 30, (e) => e !== r && !e.air); return (!q || q.d > q.r.half + 1.4 || isDeckAt(q.r, q.s)) && !overLane(p); }); }
 // where a bridge has a parapet between s0 and s1 on one side: not where another road joins it, and not where a flyover still lies level with the street
 export function rails(r, s0, s1, side) {
   const key = `${s0},${s1},${side}`, had = (r.rl ||= new Map()).get(key); if (had) return had; const out = [], n = Math.max(1, Math.round((s1 - s0) / 2.5)), w = r.half + r.walk; let from = null;
