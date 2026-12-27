@@ -2,7 +2,8 @@
 // Each browser moves its own car. Everything it says about a crash is held against the speeds the server measured, and the damage is worked out here.
 import { touch, slide, push, partOf, landing } from '../../shared/physics.js';
 import { handling } from '../../shared/vehicles.js';
-import { HARD, breakParts, crashOf, crewLoss, fitTo, lossOf } from '../../shared/harm.js';
+import { isTwo } from '../../shared/catalog.js';
+import { FALLS, HARD, breakParts, breakTwo, crashOf, crewLoss, fitTo, lossOf, throws } from '../../shared/harm.js';
 import { roomAt, inBox } from '../../shared/city.js';
 import { hold } from '../../shared/edge.js';
 import { surface, heightAt, nearestRoad, solidsNear } from '../../shared/ground.js';
@@ -24,7 +25,7 @@ const methods = {
   crashed(v, f, part, hard = 1) {
     const t = size(v), T = crashOf(this.conf), t0 = Date.now(), loss = lossOf(f, t.tough, hard, T), one = v.hit && t0 - v.hit.at < 1600 ? v.hit : (v.hit = { at: t0, loss: 0, f: 0 }), more = Math.max(0, loss - one.loss), harder = f > one.f; one.loss = Math.max(one.loss, loss);
     if (more > 0) this.wearDown(v, more); if (harder) { const was = one.f; one.f = f; for (const [seat, id] of v.seats.entries()) { const p = id && this.players.get(id); if (p) this.shaken(p, crewLoss(f * Math.sqrt(hard), p.belt, T) - crewLoss(was * Math.sqrt(hard), p.belt, T), seat); } }
-    if (harder && v.cond !== undefined) v.harm = fitTo(v.type, breakParts(v.harm, f * Math.sqrt(hard * t.tough), part, ((v.dents || 0) >> (part * 2)) & 3)); const l = levelOf(f * Math.sqrt(t.tough * hard)); if (!l || !harder || part === 8) return; let d = v.dents || 0;
+    if (harder && v.cond !== undefined) v.harm = fitTo(v.type, isTwo(v.type) ? breakTwo(v.harm, f * Math.sqrt(hard), part) : breakParts(v.harm, f * Math.sqrt(hard * t.tough), part, ((v.dents || 0) >> (part * 2)) & 3)); if (harder && throws(v.type, f * Math.sqrt(hard), part)) this.throwOff(v); const l = levelOf(f * Math.sqrt(t.tough * hard)); if (!l || !harder || part === 8) return; let d = v.dents || 0;
     const was = (d >> (part * 2)) & 3, now = Math.min(3, Math.max(l, was + (l > 1 || Math.random() < 0.4 ? 1 : 0))); d = (d & ~(3 << (part * 2))) | (now << (part * 2)); if (l > 1) for (const q of [(part + 1) % 8, (part + 7) % 8]) if (((d >> (q * 2)) & 3) < l - 1) d = (d & ~(3 << (q * 2))) | ((l - 1) << (q * 2)); v.dents = d;
   },
   // a driver told that they hit another car. Whoever hits something is slowed or turned by it themselves, so the blow counts once their own car shows it
@@ -39,6 +40,10 @@ const methods = {
   shaken(p, n) { n = Math.round(n); if (!(n > 0) || p.downed || p.in) return; p.hp -= n; if (p.hp <= 0) this.knockOut(p, 'You were hurt in a crash'); this.me(p); this.send(p, { t: 'hit' }); },
   // a car that is told to go faster than the driver could make it, by a push
   shoved(v, jx, jz, x, z) { const t = size(v); v.used = Date.now(); if (v.seats[0]) { v.lim = (v.lim ?? 60) + Math.hypot(jx, jz) / t.m; return; } const o = (v.free ||= { vx: 0, vz: 0, w: 0, m: t.m, I: t.I, W: t.W, L: t.L }); Object.assign(o, { x: v.x, y: v.y ?? heightAt(v.x, v.z), z: v.z, h: v.h }); push(o, jx, jz, x, z); const s = Math.hypot(o.vx, o.vz); if (s > 32) { o.vx *= 32 / s; o.vz *= 32 / s; } },
+  // two wheels: everybody on it falls off, and it lies on its side until somebody picks it up
+  throwOff(v, loss = 0) {
+    v.over = true; const now = Date.now(); for (const id of [...v.seats]) { const p = id && this.players.get(id); if (!p) continue; if (loss) this.shaken(p, loss); if (p.car !== v.id) continue; p.fallen = now + FALLS.ms; this.getOut(p); p.a = 'down'; } if (v.free) v.free.roll = false;
+  },
   // the driver got out while it was moving
   rollOn(v) { if (Math.abs(v.v) < 1 || Math.abs(v.v) > (v.real ?? 0) + 4) return; const t = size(v), s = Math.min(Math.abs(v.v), 32) * Math.sign(v.v); v.free = { x: v.x, y: v.y ?? heightAt(v.x, v.z), z: v.z, h: v.h, vx: Math.sin(v.h) * s, vz: Math.cos(v.h) * s, w: 0, m: t.m, I: t.I, W: t.W, L: t.L, roll: true }; },
 };

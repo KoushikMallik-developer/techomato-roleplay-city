@@ -55,6 +55,10 @@ export class Pad {
     const c = m.chart; if (lx || ly) { c.pan(-lx * dt * 900, -ly * dt * 900); this.focus = false; } const z = v(RT) - v(LT) - ry; if (Math.abs(z) > 0.05) c.zoom(Math.exp(z * dt * 2.2), c.w / 2, c.h / 2, true); if (hit(X)) m.home?.(); if (!hit(A) || this.focus) { if (lx || ly) { this.was = now; return true; } return false; } m.tap?.(); this.was = now; return true;
   }
   constructor(game) { this.g = game; this.was = []; this.again = 0; }
+  // the controller shakes: a blow at once, and while driving what the wheels do, ten times a second
+  shake(strong, weak, ms) { if (state.how !== 'pad') return; const m = this.read()?.vibrationActuator; try { m?.playEffect?.('dual-rumble', { duration: ms, strongMagnitude: Math.min(1, strong), weakMagnitude: Math.min(1, weak) })?.catch?.(() => {}); } catch { /* not every controller can */ } }
+  thud(v) { this.shake(v / 14, v / 9, 140 + Math.min(260, v * 16)); this.thudAt = performance.now() + 220; if (state.how === 'touch') try { navigator.vibrate?.(Math.min(140, v * 9)); } catch { /* not every phone can */ } }
+  feel(d) { const t = performance.now(); if (t < (this.thudAt || 0) || t < (this.feltAt || 0)) return; this.feltAt = t + 100; const off = d.air ? 0 : d.wheels.reduce((n, w) => n + (['grass', 'dirt', 'gravel', 'sand'].includes(w.kind) ? 1 : 0), 0) / d.wheels.length, v = Math.min(1, d.speed / 16), a = off * v * 0.34, b = d.skid * v * 0.4 + (d.gas > 0.1 ? d.rpm * 0.05 : 0); if (a + b > 0.05) this.shake(a, b, 130); }
   read() { let l = []; try { l = [...(navigator.getGamepads?.() || [])]; } catch { /* the page may not be allowed to */ } return l.find((p) => p?.connected && p.buttons.length >= 10) || null; }
   root() { return document.querySelector('.veil .panel, .veil .tablet, .veil .device') || document.querySelector('.knock section') || document.querySelector('.build') || document.querySelector('.gate'); }
   spots(root) { return [...root.querySelectorAll(REACH)].map((el) => { const r = el.getBoundingClientRect(); return { el, x: r.x + r.width / 2, y: r.y + r.height / 2, w: r.width }; }).filter((q) => q.w > 0); }

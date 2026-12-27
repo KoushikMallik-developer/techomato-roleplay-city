@@ -1,7 +1,7 @@
 // Damage: a share of the health by the force of the crash, never everything at once. Doors, bonnet and boot: who may open what, and that none of them can trap or block anybody.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { CAR_SIZE, CAR_SPEC, CARS, SEATS } from '../shared/catalog.js';
+import { CAR_SIZE, CAR_SPEC, CARS, SEATS, isTwo } from '../shared/catalog.js';
 import { CRASH, HARD, PARTS, breakParts, broken, crewLoss, doorOf, doorsOf, fitTo, inWorld, isOpen, loadOf, lookOf, lossOf, partOf, placesOf, standAt, swings, strength, withPart } from '../shared/harm.js';
 import { handling } from '../shared/vehicles.js';
 import { Driver } from '../client/src/drive/driver.js';
@@ -71,7 +71,7 @@ test('what a driver tells about a crash is held against how the car moved: no sm
 
 test('harm: the vehicles of the services have doors and lockers of their own, within reach', () => {
   const near = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]); for (const t of Object.keys(CAR_SPEC)) for (const i of doorsOf(t)) { const [w, l] = CAR_SIZE[t]; for (const [x, z] of placesOf(i, [w, l], t)) { assert.ok(Math.abs(x) > w / 2 + 0.3 || Math.abs(z) > l / 2 + 0.3, `${t} ${i}: inside the vehicle`); assert.ok(Math.abs(x) < w / 2 + 1 && Math.abs(z) < l / 2 + 1, `${t} ${i}`); } assert.ok(near(placesOf(i, [w, l], t)[0], standAt(i, [w, l], t)) < 0.01); }
-  for (const [t, n] of Object.entries(SEATS)) for (let s = 0; s < n; s++) assert.ok(doorsOf(t).includes(doorOf(t, s)), `${t} seat ${s}`);
+  for (const [t, n] of Object.entries(SEATS)) for (let s = 0; s < n; s++) assert.ok(isTwo(t) || doorsOf(t).includes(doorOf(t, s)), `${t} seat ${s}`);
   assert.equal(doorOf('bus', 0), 0); assert.equal(doorOf('bus', 17), 2); assert.equal(doorOf('ambulance', 2), 2); assert.ok(!swings('bus', 0) && swings('ambulance', 2) && !swings('firetruck', 4)); assert.equal(placesOf(4, CAR_SIZE.firetruck, 'firetruck').length, 8);
   const h = withPart(withPart(0, 'doorRL', 2), 'headL', 1); assert.equal(partOf(fitTo('coupe', h), 'doorRL'), 0); assert.equal(partOf(fitTo('coupe', h), 'headL'), 1); assert.equal(partOf(fitTo('sedan', h), 'doorRL'), 2);
 });

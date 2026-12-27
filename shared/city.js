@@ -173,6 +173,11 @@ function bigParts(i, j) {
   } }
   return [...(shared.get(i * 4096 + j)?.values() || [])];
 }
+// how far above the ground its paving is drawn at a place: whatever stands there is lifted by as much, so that no tyre or shoe sinks in
+export function paved(x, z) {
+  const p = W.padAt(x, z); if (p?.t !== 'site') return 0; const g = ground[p.id]; if (!g) return 0; if (!shared && isBig(g.site)) bigParts(0, 0); const [u, v] = toLocal(p, x, z); let up = 0; g.plan.pave.forEach((q, n) => { if (Math.abs(u - q.x) <= q.w / 2 && Math.abs(v - q.z) <= q.d / 2) up = Math.max(up, layer(q, n)); }); return up;
+}
+export const layer = (q, n) => 0.006 + (q.n === undefined ? n * 0.004 : q.n * 0.014);
 const plans = new Map();
 export function blockPlan(i, j) {
   const key = i * 4096 + j; let q = plans.get(key); if (q) return q; if (plans.size > 1400) for (const k of plans.keys()) { plans.delete(k); if (plans.size <= 1000) break; }

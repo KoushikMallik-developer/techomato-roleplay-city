@@ -1,0 +1,12 @@
+// Two wheels in the running game: riders sit, lean and hold on, a crash throws them off, and it is picked up again. Pictures riders_*.png
+import { server, actor } from './world.js'; import { laneAt, someStreet, SITES, toWorld } from '../../shared/city.js';
+const L = laneAt(someStreet(SITES.cityhall)), at = (x, z) => toWorld(L, x, z).join(', '), T = process.env.TYPE || 'bike';
+const S = await server(), [A, B] = await Promise.all([actor(S.base, 'asha', 'Asha Rao', 'citizen_f2'), actor(S.base, 'dev', 'Dev Malik', 'citizen_m1')]); const ids = await S.do("const l = [...G.players.values()]; return ['Asha', 'Dev'].map((n) => l.find((p) => p.name.startsWith(n)).id)");
+await S.do(`const p = G.players.get(${ids[0]}), q = G.players.get(${ids[1]}); const v = G.addCar({ type: '${T}', x: ${L.x}, y: ${L.y}, z: ${L.z}, h: ${L.h}, owner: ${ids[0]}, cond: 100, color: 1 }); globalThis.V = v; G.place(p, ${at(-1.2, 0)}); G.place(q, ${at(3, 1.5)});`);
+const show = (n, y, p = 0.12, d = 1.6) => `g.yaw = ${L.h + y}; g.pitch = ${p}; g.dist = ${d}; await run(0.2); g.yaw = ${L.h + y}; await run(0.05); await snap('${n}')`;
+console.log('beside', await A.do(`g.hourFix = 14; await run(1); ${show('riders_0', 0.6)}; return JSON.stringify(state.near)`)); await A.do(`await press('KeyF'); await until(() => g.drive, 5); await run(0.8); ${show('riders_still', 2.3)}`);
+console.log('B', await B.do(`g.hourFix = 14; await run(1); g.yaw = ${L.h - 1.6}; g.pitch = 0.1; await run(0.3); await snap('riders_other'); return JSON.stringify([...g.people.values()].map((p) => [p.car, p.seat, p.o.root.visible, !!p.o.rides]))`));
+await A.do(`g.keys.KeyW = true; await run(2.2); g.keys.KeyA = true; await run(0.35); ${show('riders_lean', 2.6)}; g.keys.KeyA = false`); console.log('v', await A.do('return [g.drive?.v, g.drive?.roll]'));
+await A.do('g.keys.KeyW = false; g.keys.KeyS = true; await run(2.5); g.keys.KeyS = false; await run(0.5)'); await S.do("V.hit = null; G.crashed(V, 11, 0)"); console.log(await A.do(`await run(0.9); g.yaw = ${L.h + 1.9}; g.pitch = 0.3; g.dist = 3; await run(0.1); await snap('riders_fall'); await run(1); await snap('riders_up'); await run(1.5); return JSON.stringify([g.ride, g.drive, state.me.hp, state.near, g.self.a, [...g.cars.values()].map((c) => [c.type, c.o.lying, c.harm])])`)); console.log(await S.do('return [V.over, V.seats, V.harm, V.cond]'));
+for (const x of [A, B, S]) x.stop?.();
+process.exit(0);

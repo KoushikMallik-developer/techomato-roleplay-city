@@ -27,7 +27,7 @@ const methods = {
   // the car with this number in the garage where p is, and its bay
   inGarage(p, id) { if (!isGarage(p.in?.set)) return null; const o = this.players.get(p.in.owner), i = o ? o.garage.findIndex((c) => c.id === id) : -1, c = o?.garage[i], s = SETS[p.in.set], b = s.bays[i % GAR.page]; return c && b && !c.impounded && !this.outCar(c.id) && Math.floor(i / GAR.page) === (p.in.level || 0) ? { c, o, v: { type: c.type, x: s.x + b.x, z: s.z + b.z, h: b.h } } : null; },
   // everything on it as new: condition, dents, parts, doors shut. The load in the boot stays
-  makeWhole(v) { if (v.cond !== undefined) v.cond = 100; v.dents = 0; v.harm = 0; v.hit = null; v.dying = null; v.wore = v.cond; v.open = loadOf(v.open) << 6; v.shut = v.hands = null; },
+  makeWhole(v) { v.over = false; if (v.cond !== undefined) v.cond = 100; v.dents = 0; v.harm = 0; v.hit = null; v.dying = null; v.wore = v.cond; v.open = loadOf(v.open) << 6; v.shut = v.hands = null; },
 };
 export default {
   methods,
