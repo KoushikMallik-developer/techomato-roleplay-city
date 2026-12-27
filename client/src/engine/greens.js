@@ -3,29 +3,31 @@
 import { PLOT, LAND, hash2, toWorld, districtAt, toSea, padAt, surface, hasHouse } from '../../../shared/world.js';
 import { groundOf, houseKind } from '../../../shared/city.js';
 import { yardOf } from '../../../shared/dressing.js';
+import { trodden } from '../../../shared/parks.js';
 
 const pick = (l, f) => l[Math.min(l.length - 1, Math.floor(f * l.length))];
-const LEAF = [0xffffff, 0xf2f6e0, 0xe4efd0, 0xfaf6dc, 0xdcebd2], FALL = [0xffc890, 0xffb070, 0xffdc80], GRASS = [0xffffff, 0xe8f0c8, 0xd8e8b8, 0xf4f0d0], OLD = ['oak', 'neem', 'maple'];
+const LEAF = [0xffffff, 0xf2f6e0, 0xe4efd0, 0xfaf6dc, 0xdcebd2], FALL = [0xffc890, 0xffb070, 0xffdc80], GRASS = [0xffffff, 0xe8f0c8, 0xd8e8b8, 0xf4f0d0], SHORT = [0x8fa06c, 0x869a62, 0x9aa86e, 0x7f9460], OLD = ['oak', 'neem', 'maple'];
 // every street has its own kind of tree, so that streets look different from each other
 export function kindOf(t) {
-  if (t.grows) return t.grows === 'gulmohar' ? 'bloom' : t.grows;
-  const r = hash2(Math.round(t.x * 2), Math.round(t.z * 2), 601), sea = toSea(t.x, t.z); if (t.road === undefined) return sea < 150 && r < 0.6 ? 'palm' : pick(['oak', 'maple', 'neem', 'oak', 'bloom', 'maple'], r);
+  if (t.grows) return t.grows === 'gulmohar' ? 'bloom' : t.grows === 'autumn' ? 'maple' : t.grows;
+  const r = hash2(Math.round(t.x * 2), Math.round(t.z * 2), 601), sea = toSea(t.x, t.z); if (t.road === undefined) return sea < 150 && t.y < 40 && r < 0.6 ? 'palm' : (r * 7) % 1 < Math.min(0.85, (t.y - 90) / 110) ? 'pine' : r > 0.975 ? 'bloom' : pick(['oak', 'maple', 'neem', 'oak', 'neem', 'maple'], (r * 11) % 1);
   if (sea < 330) return r < 0.88 ? 'palm' : 'bloom'; const s = hash2(t.road, 1, 602), d = districtAt(t.x, t.z); if (d === 'Rajpath' || d === 'Lotus Bank') return s < 0.6 ? 'maple' : 'oak'; const own = pick(['oak', 'maple', 'neem', 'oak', 'maple', 'neem', 'bloom', 'oak', 'maple', 'neem'], s); return r < 0.86 ? own : pick(OLD, r * 7 % 1);
 }
 const SIZE = { oak: 1, maple: 1, neem: 0.98, pine: 1, palm: 1.15, bloom: 1.12 };
-export function tree(o, t, n = kindOf(t)) { const r = hash2(Math.round(t.x * 5), Math.round(t.z * 5), 603), c = t.grows === 'gulmohar' ? pick([0xff9a48, 0xffa858, 0xf98a3c], r) : n === 'maple' && r < 0.12 ? pick(FALL, r * 8) : n === 'bloom' ? pick([0xffffff, 0xfff0f4, 0xffffff, 0xffffff], r) : pick(LEAF, r); (o[n] ||= []).push(t.x, t.y, t.z, r * 6.28, t.s * SIZE[n] * 0.92, 0.92 + ((r * 13) % 1) * 0.2, c, 0); if (n !== 'palm' && n !== 'pine') (o.fall ||= []).push(t.x, t.y, t.z, 0, t.s * SIZE[n], 1, n === 'bloom' ? 0xffc8d8 : pick([0x8a7a2e, 0xb9772e, 0x7a8a34, 0xc99a3a], (r * 23) % 1), r); }
+export function tree(o, t, n = kindOf(t)) { const r = hash2(Math.round(t.x * 5), Math.round(t.z * 5), 603), c = t.grows === 'autumn' ? pick(FALL, (r * 7) % 1) : t.grows === 'gulmohar' ? pick([0xff9a48, 0xffa858, 0xf98a3c], r) : n === 'maple' && r < 0.12 ? pick(FALL, r * 8) : n === 'bloom' ? pick([0xffffff, 0xfff0f4, 0xffffff, 0xffffff], r) : pick(LEAF, r); (o[n] ||= []).push(t.x, t.y, t.z, r * 6.28, t.s * SIZE[n] * 0.92, 0.92 + ((r * 13) % 1) * 0.2, c, t.road !== undefined || t.pit || t.strip ? 0.35 : t.park ? 0.2 : 0); if (n !== 'palm' && n !== 'pine') (o.fall ||= []).push(t.x, t.y, t.z, 0, t.s * SIZE[n], 1, n === 'bloom' ? 0xffc8d8 : pick([0x8a7a2e, 0xb9772e, 0x7a8a34, 0xc99a3a], (r * 23) % 1), r); }
 // Short grass right before the eye. Lawns are far too large to fill them with tufts, so only the ground around the player has any: patches of 6 metres that
 // are filled one by one as somebody comes near
 const PATCH = 6, S = {};
 export class Turf {
-  constructor(herd, lite, built) { Object.assign(this, { herd, built, on: new Map(), reach: lite ? 7 : 17, step: lite ? 0.75 : 0.46, last: null, v: 0 }); }
+  constructor(herd, lite, built) { Object.assign(this, { herd, built, on: new Map(), reach: lite ? 7 : 17, step: lite ? 0.75 : 0.4, last: null, v: 0 }); }
   // is this a place where short grass grows? Returns how high the ground is there, or null
   at(x, z) {
+    if (trodden(x, z)) return null;
     const p = padAt(x, z); if (!p) { surface(x, z, Infinity, S); return S.kind === 'grass' && S.water === null && !S.deck ? S.y : null; } if (p.carpark || p.t === 'shop' || (p.t === 'site' && p.id !== 'garden')) return null;
     const dx = x - p.x, dz = z - p.z, c = Math.cos(p.h), s = Math.sin(p.h), u = dx * c - dz * s, w = dx * s + dz * c; if (p.t === 'site') return groundOf(p.id).plan.pave.some((q) => Math.abs(u - q.x) < q.w / 2 + 0.1 && Math.abs(w - q.z) < q.d / 2 + 0.1) ? null : p.y + LAND; if (p.t === 'plot' && !hasHouse(p)) return this.built(p.idx) ? null : p.y + LAND; const kind = houseKind(p), Y = yardOf(p, kind); if (!Y) return kind === 'brownstone' && w < p.d / 2 - 21.2 ? p.y + LAND : null;
     if ((w > Y.back - 0.2 && w < Y.face + 0.2 && u > Y.x0 - 0.2 && u < Y.x1 + 0.2) || (u > Y.drive[0] - 0.2 && u < Y.drive[2] + 0.2 && w > Y.drive[1] - 6) || (Math.abs(u - Y.door) < 0.85 && w > Y.face - 0.3 && w < p.d / 2)) return null; return p.y + LAND;
   }
-  fill(i, j) { const l = [], n = Math.round(PATCH / this.step); for (let a = 0; a < n; a++) for (let b = 0; b < n; b++) { const q = hash2(i * 97 + a, j * 89 + b, 604), x = (i + (a + q) / n) * PATCH, z = (j + (b + ((q * 37) % 1)) / n) * PATCH, y = this.at(x, z); if (y !== null) l.push(x, y - 0.01, z, q * 40, 0.1 + ((q * 17) % 1) * 0.075, 1, pick(GRASS, (q * 5) % 1), 0); } return l; }
+  fill(i, j) { const l = [], n = Math.round(PATCH / this.step); for (let a = 0; a < n; a++) for (let b = 0; b < n; b++) { const q = hash2(i * 97 + a, j * 89 + b, 604), x = (i + (a + q) / n) * PATCH, z = (j + (b + ((q * 37) % 1)) / n) * PATCH, y = this.at(x, z); if (y !== null) l.push(x, y - 0.01, z, q * 40, 0.085 + ((q * 17) % 1) * 0.07, 1, pick(SHORT, (q * 5) % 1), 0); } return l; }
   update(x, z, dt) {
     if (this.last) this.v += (Math.hypot(x - this.last[0], z - this.last[1]) / Math.max(dt, 0.004) - this.v) * 0.2; this.last = [x, z]; if (this.v > 14) return; const R = this.reach, m = Math.ceil(R / PATCH), I = Math.floor(x / PATCH), J = Math.floor(z / PATCH), far = (i, j) => Math.hypot((i + 0.5) * PATCH - x, (j + 0.5) * PATCH - z);
     for (const [k, [i, j]] of this.on) if (far(i, j) > R + 9) { this.on.delete(k); this.herd.drop(k); } let best = null, d = R + 2; for (let i = I - m; i <= I + m; i++) for (let j = J - m; j <= J + m; j++) { const q = far(i, j); if (q < d && !this.on.has(`turf ${i},${j}`)) { d = q; best = [i, j]; } } if (!best) return false; const k = `turf ${best[0]},${best[1]}`; this.on.set(k, best); this.herd.put(k, { grass: this.fill(...best) }); return true;

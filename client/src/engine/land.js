@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { AREA, LAND, STEP, N, BULB, KINDS, netSlowly, near, along, groundAt, waterAt, waterLevel, riverAt, lakeAt, toSea, landUse, padAt, hash2, roadNear, PILLAR, pillarsOf, pillarGap, rails } from '../../../shared/world.js';
 import { noise } from '../../../shared/terrain.js';
 import { lanesOf, MEDIAN } from '../../../shared/lanes.js';
+import { parkAt } from '../../../shared/parks.js';
 
 const KERB = '#c9c5bb', WALK = '#ffffff', YELLOW = '#e3b23a', WHITE = '#eceae2', CONC = '#c3bfb5', HWAY = '#dcd8ce', TAR = '#b4b6bd';
 const ease = (a, b, v) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -28,7 +29,7 @@ export function landMaterial(mats) {
 const GREEN = [new THREE.Color('#b9cf8b'), new THREE.Color('#a6bf78'), new THREE.Color('#cbd79b')], WOOD = new THREE.Color('#7d9160'), FIELD = [new THREE.Color('#d9c988'), new THREE.Color('#b8c47c'), new THREE.Color('#c9b98a'), new THREE.Color('#a4b86c')], PALE = new THREE.Color('#ffffff'), SNOW = new THREE.Color('#ffffff'), t0 = new THREE.Color();
 // colour and mixture of a place: c gets the tint, o gets [earth, sand, rock]
 export function lookOf(x, z, y, steep, c, o) {
-  const use = landUse(x, z), a = noise(x / 70, z / 70, 90) * 0.5 + 0.5; o[0] = 0.08 * a; o[1] = 0; o[2] = 0; c.copy(GREEN[0]).lerp(a < 0.5 ? GREEN[1] : GREEN[2], Math.abs(a - 0.5) * 1.4);
+  const park = parkAt(x, z), use = park ? 'meadow' : landUse(x, z), a = noise(x / 70, z / 70, 90) * 0.5 + 0.5; o[0] = 0.08 * a; o[1] = 0; o[2] = 0; c.copy(GREEN[0]).lerp(a < 0.5 ? GREEN[1] : GREEN[2], Math.abs(a - 0.5) * 1.4);
   if (use === 'forest') { c.lerp(WOOD, 0.75); o[0] = 0.25 + 0.2 * a; } else if (use === 'field') { const u = x * 0.94 + z * 0.34, v = z * 0.94 - x * 0.34, k = Math.floor(hash2(Math.floor(u / 130), Math.floor(v / 90), 92) * 4); c.copy(FIELD[k]); o[0] = [0.55, 0.12, 0.8, 0.1][k]; }
   else if (use === 'city') { c.setRGB(2.1, 2.1, 2.15); o[0] = 0; o[2] = 1; return c; }
   const r = ease(0.55, 1.05, steep + (a - 0.5) * 0.2) * 0.95, hi = ease(330, 430, y + (a - 0.5) * 60); o[2] = Math.max(r, hi * 0.9); c.lerp(PALE, o[2] * 0.6); if (y > 440) { const s = ease(440, 520, y + (a - 0.5) * 50) * (1 - ease(0.9, 1.5, steep)); if (s > 0) { o[1] = s * 0.2; o[2] *= 1 - s; o[0] = 0; c.lerp(SNOW, s); c.multiplyScalar(1 + s * 2.2); } }
