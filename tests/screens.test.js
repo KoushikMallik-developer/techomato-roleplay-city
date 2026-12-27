@@ -81,7 +81,7 @@ test('a window that breaks closes with a word, and the game goes on', { timeout:
 });
 test('round the city again and again: what was left behind is given back', { timeout: 60000 }, async () => {
   const p = g.players.get(1), spots = [['gov', 'door'], ['medical', 'door'], ['police', 'door'], ['fire', 'door'], ['school', 'door'], ['roads', 'duty'], ['utility', 'duty'], ['transport', 'duty']].map(([k, d]) => PLACES[k][d] || PLACES[k].duty), info = () => { const o = { ...game.renderer.info.memory, things: 0 }; game.scene.traverse(() => o.things++); return o; }, l = []; g.leaveRoom(p);
-  for (let round = 0; round < 4; round++) { for (const s of spots) { g.place(p, s.x, s.z); await wait(260); } g.place(p, 0, 30); for (let k = 0, was = -1; k < 12 && was !== game.renderer.info.memory.geometries; k++) { was = game.renderer.info.memory.geometries; await wait(400); } l.push(info()); } clean('round the city'); if (process.env.SAY) say(JSON.stringify(l));
+  for (let round = 0; round < 4; round++) { for (const s of spots) { g.place(p, s.x, s.z); await wait(260); } g.place(p, 0, 30); for (let k = 0, was = -1; k < 30 && (was !== game.renderer.info.memory.geometries || game.city.jobs.list.length); k++) { was = game.renderer.info.memory.geometries; await wait(400); } l.push(info()); } clean('round the city'); if (process.env.SAY) say(JSON.stringify(l));
   for (const k of ['geometries', 'textures', 'things']) assert.ok(l[3][k] <= Math.max(l[0][k], l[1][k]) * 1.1 + 20, `${k}: ${l.map((x) => x[k])}`);
 });
 test.after(async () => { console.error = say; game?.stop?.(); await c.app.close(); setTimeout(() => process.exit(), 300).unref(); });

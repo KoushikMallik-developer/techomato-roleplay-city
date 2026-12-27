@@ -164,4 +164,33 @@ CREATE INDEX trunklog_org ON trunklog (org, id);
 `
 ALTER TABLE citizens ADD COLUMN y real;
 `,
+// 18: own pins on the map, and whether friends may see where you are
+`
+CREATE TABLE pins (id bigserial PRIMARY KEY, citizen_id int NOT NULL REFERENCES citizens(id) ON DELETE CASCADE, name text NOT NULL, x real NOT NULL, z real NOT NULL, at timestamptz NOT NULL DEFAULT now());
+CREATE INDEX pins_citizen ON pins (citizen_id);
+ALTER TABLE citizens ADD COLUMN map_share boolean NOT NULL DEFAULT false;
+`,
+// 19: clothes are things now. Whoever came before keeps what their look had painted on, as clothes of their own; what they bought and wear stays on.
+`
+UPDATE citizens SET wear = '{"t":"leather","l":"cargo","s":"hightops"}'::jsonb || wear WHERE look = 'citizen_m1';
+UPDATE citizens SET wear = '{"t":"top4","l":"jeans_worn","s":"sneakers"}'::jsonb || wear WHERE look = 'citizen_m2';
+UPDATE citizens SET wear = '{"t":"denim","l":"jeans","s":"sneakers"}'::jsonb || wear WHERE look = 'citizen_m3';
+UPDATE citizens SET wear = '{"t":"track","l":"jeans_dark","s":"runners"}'::jsonb || wear WHERE look = 'citizen_m4';
+UPDATE citizens SET wear = '{"t":"tweed","l":"suitpants","s":"formals"}'::jsonb || wear WHERE look = 'citizen_m5';
+UPDATE citizens SET wear = '{"t":"shirt","l":"jeans_dark","s":"loafers"}'::jsonb || wear WHERE look = 'citizen_m6';
+UPDATE citizens SET wear = '{"t":"zip","l":"joggers","s":"runners"}'::jsonb || wear WHERE look = 'citizen_m7';
+UPDATE citizens SET wear = '{"t":"argyle","l":"jeans_dark","s":"ankleboots"}'::jsonb || wear WHERE look = 'citizen_m8';
+UPDATE citizens SET wear = '{"t":"kurta","l":"pajama","s":"loafers"}'::jsonb || wear WHERE look = 'citizen_m9';
+UPDATE citizens SET wear = '{"t":"suit_check","l":"suitpants","s":"formals"}'::jsonb || wear WHERE look = 'citizen_m10';
+UPDATE citizens SET wear = '{"t":"blazer","l":"jeans_dark","s":"heels"}'::jsonb || wear WHERE look = 'citizen_f1';
+UPDATE citizens SET wear = '{"t":"leather","l":"capris","s":"boots"}'::jsonb || wear WHERE look = 'citizen_f2';
+UPDATE citizens SET wear = '{"t":"tee_print","l":"jeans_worn","s":"ankleboots"}'::jsonb || wear WHERE look = 'citizen_f3';
+UPDATE citizens SET wear = '{"t":"polo","l":"jeans_slim","s":"formals"}'::jsonb || wear WHERE look = 'citizen_f4';
+UPDATE citizens SET wear = '{"t":"shirt_short","l":"jeans","s":"loafers"}'::jsonb || wear WHERE look = 'citizen_f5';
+UPDATE citizens SET wear = '{"t":"tunic","l":"chinos","s":"formals"}'::jsonb || wear WHERE look = 'citizen_f6';
+UPDATE citizens SET wear = '{"t":"kurti_1","l":"pajama","s":"loafers"}'::jsonb || wear WHERE look = 'citizen_f7';
+UPDATE citizens SET wear = '{"t":"dress","s":"boots"}'::jsonb || wear WHERE look = 'citizen_f8';
+UPDATE citizens SET wear = '{"t":"zip","l":"shorts","s":"sneakers"}'::jsonb || wear WHERE look = 'citizen_f9';
+UPDATE citizens SET wear = '{"t":"cardigan","l":"jeans_slim_4","s":"loafers"}'::jsonb || wear WHERE look = 'citizen_f10';
+`,
 ];

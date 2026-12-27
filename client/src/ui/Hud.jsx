@@ -14,6 +14,7 @@ import Touch, { MenuButton } from './Touch.jsx';
 import { Icon, Money, Key, Mark, money } from './parts.jsx';
 import { Glyph } from './glyphs.jsx';
 import { Vitals } from './Vitals.jsx';
+import { Steps } from './Steps.jsx';
 
 const clock = (h) => { const m = Math.floor((h % 1) * 60 / 5) * 5, H = Math.floor(h) % 24; return `${H % 12 || 12}:${String(m).padStart(2, '0')} ${H < 12 ? 'AM' : 'PM'}`; };
 // short news stands at the bottom right, above the car. On a small screen, beside an open window or while building it comes to the top, where nothing hides it
@@ -22,7 +23,7 @@ export const newsLow = (s) => !s.slim && !s.panel && !s.build && !s.deal?.live;
 export default function Hud({ g }) {
   const build = useStore((s) => s.build), me = useStore((s) => s.me), car = useStore((s) => !!s.car), low = useStore(newsLow), says = useStore((s) => s.typing), words = useStore((s) => s.chat.length > 0 || !!s.me?.task); if (!me) return null;
   return <div className={`hud ${build ? 'building' : ''} ${car ? 'riding' : ''} ${says ? 'talking' : ''}`}>{safely([['readout', <Readout />]])}{!build && <><i className="shade top" />{words && <i className="shade left" />}<i className="shade low" />
-    <div className="corner tl">{safely([['chat', <Chat g={g} />], ['task', <Task g={g} />], ['bound', <Bound g={g} />], ['driving test', <TestCard g={g} />]])}</div>
+    <div className="corner tl">{safely([['chat', <Chat g={g} />], ['task', <Task g={g} />], ['first steps', <Steps />], ['bound', <Bound g={g} />], ['driving test', <TestCard g={g} />]])}</div>
     <div className="corner tr">{safely([['city', <Who />], ['keys', <Keys g={g} />], ['lesson', <LessonCard g={g} />]])}</div>
     <div className="corner bl"><div className="mapcol">{safely([['small map', <MiniMap g={g} />], ['health', <Vitals />]])}</div>{safely([['place and money', <Self g={g} />]])}</div>
     <div className="corner br">{safely([...(low ? [['toasts', <Toasts />]] : []), ['speed', <Speed g={g} />]])}</div>
@@ -91,7 +92,7 @@ function Speed({ g }) {
 }
 
 /* ---------- middle ---------- */
-function Prompt() { const n = useStore((s) => s.near), h = useStore((s) => s.hold), car = useStore((s) => s.car); if (h) return null; const l = []; if (n?.e) l.push(['E', n.e.label, n.e.hold]); if (n?.car && !car) l.push(['F', n.car.label]); return l.length ? <div className="prompt">{l.map(([k, t, hold]) => <span key={k}><Key k={k} />{t}{hold && <small>Hold</small>}</span>)}</div> : null; }
+function Prompt() { const n = useStore((s) => s.near), h = useStore((s) => s.hold), car = useStore((s) => s.car); if (h) return null; const l = []; if (n?.e) l.push(['E', n.e.label, n.e.hold]); if (n?.car && !car) l.push(['F', n.car.label]); if (n?.part && !car) l.push(['Y', n.part.label]); return l.length ? <div className="prompt">{l.map(([k, t, hold]) => <span key={k}><Key k={k} />{t}{hold && <small>Hold</small>}</span>)}</div> : null; }
 function Hold() { const h = useStore((s) => s.hold); if (!h) return null; return <div className="hold" key={h.t}><span className="ring"><svg viewBox="0 0 64 64"><circle cx="32" cy="32" r="28" /><circle className="go" cx="32" cy="32" r="28" pathLength="100" style={{ animationDuration: `${h.s}s` }} /></svg><Key k="E" /></span><b>{h.act}</b><small>Keep holding</small></div>; }
 function Paid() { const p = useStore((s) => s.paid), [on, setOn] = useState(false); useEffect(() => { if (!p) return; setOn(true); const t = setTimeout(() => setOn(false), 3800); return () => clearTimeout(t); }, [p]); return on ? <div className="paid" key={p.k}><small>{p.title}</small><b>+₹{money(p.net)}</b><span>₹{money(p.tax)} tax paid to the city{p.cut && `. The treasury is low, so wages are at ${p.cut * 100}%`}</span></div> : null; }
 function Hit() { const h = useStore((s) => s.hitAt); return h ? <div className="hit" key={h} /> : null; }

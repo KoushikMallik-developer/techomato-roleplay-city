@@ -12,7 +12,8 @@ export async function city(o = {}) {
   const app = await startApp({ port: 0, host: '127.0.0.1', db: { memory: true, ...o.db }, log: o.log || ((...a) => { if (/fail/.test(String(a[0]))) console.error(...a); }), limits: { signUps: 1e6, tries: 1e6, mails: 1e6, ...o.limits }, game: o.game, mail: o.mail, link: o.link, ...(o.behindProxy && { behindProxy: o.behindProxy }) });
   app.game.purses.open_ = !o.strict; // a test may hand out money by hand: k.money = n
   const base = `http://127.0.0.1:${app.port}`;
-  const post = async (p, body, h = {}) => { const r = await fetch(base + p, { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: base, ...h }, body: JSON.stringify(body) }); return { status: r.status, body: await r.json(), cookie: r.headers.getSetCookie()[0]?.split(';')[0], raw: r.headers.getSetCookie()[0] }; };
+  const again = (go) => go().catch((e) => { if (e.message !== 'fetch failed') throw e; return go(); }); // a test that thinks for longer than five seconds finds its old connection closed
+  const post = async (p, body, h = {}) => { const r = await again(() => fetch(base + p, { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: base, ...h }, body: JSON.stringify(body) })); return { status: r.status, body: await r.json(), cookie: r.headers.getSetCookie()[0]?.split(';')[0], raw: r.headers.getSetCookie()[0] }; };
   const signUp = (u, name = 'Test Citizen', more = {}) => post('/api/register', { username: u, password: 'correct horse', name, look: 'citizen_m1', agree: true, ...more });
   return { app, base, post, signUp, game: app.game, db: app.db };
 }
