@@ -5,6 +5,10 @@ import { DEFAULTS } from '../shared/safety.js';
 DEFAULTS.lots = 0; // no auctions unless a test wants them
 DEFAULTS.gifts = 0; // and money passes freely, unless a test is about just that
 
+// a test that thinks for longer than five seconds finds its old connection closed, so every request is tried once more
+const net = globalThis.fetch; globalThis.fetch = (...a) => net(...a).catch((e) => { if (e.message !== 'fetch failed') throw e; return net(...a); });
+// instead of a fixed wait: everything the city had to say to these people so far has arrived, however busy the computer is
+export const caught = async (...ks) => { for (let n = 0; n < 2; n++) { await new Promise((r) => setTimeout(r, 40)); await Promise.all(ks.map((k) => k.ask({ t: 'ledger' }, 'ledger', 15000))); } };
 export const URL_ = process.env.TEST_DATABASE_URL;
 export async function city(o = {}) {
   if (!o.db && process.env.TEST_ALL_POSTGRES) o = { ...o, db: { url: URL_ } }; // every test against a real PostgreSQL: run them one at a time
@@ -12,8 +16,7 @@ export async function city(o = {}) {
   const app = await startApp({ port: 0, host: '127.0.0.1', db: { memory: true, ...o.db }, log: o.log || ((...a) => { if (/fail/.test(String(a[0]))) console.error(...a); }), limits: { signUps: 1e6, tries: 1e6, mails: 1e6, ...o.limits }, game: o.game, mail: o.mail, link: o.link, ...(o.behindProxy && { behindProxy: o.behindProxy }) });
   app.game.purses.open_ = !o.strict; // a test may hand out money by hand: k.money = n
   const base = `http://127.0.0.1:${app.port}`;
-  const again = (go) => go().catch((e) => { if (e.message !== 'fetch failed') throw e; return go(); }); // a test that thinks for longer than five seconds finds its old connection closed
-  const post = async (p, body, h = {}) => { const r = await again(() => fetch(base + p, { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: base, ...h }, body: JSON.stringify(body) })); return { status: r.status, body: await r.json(), cookie: r.headers.getSetCookie()[0]?.split(';')[0], raw: r.headers.getSetCookie()[0] }; };
+  const post = async (p, body, h = {}) => { const r = await fetch(base + p, { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: base, ...h }, body: JSON.stringify(body) }); return { status: r.status, body: await r.json(), cookie: r.headers.getSetCookie()[0]?.split(';')[0], raw: r.headers.getSetCookie()[0] }; };
   const signUp = (u, name = 'Test Citizen', more = {}) => post('/api/register', { username: u, password: 'correct horse', name, look: 'citizen_m1', agree: true, ...more });
   return { app, base, post, signUp, game: app.game, db: app.db };
 }

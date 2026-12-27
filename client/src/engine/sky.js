@@ -1,6 +1,7 @@
 // Sun, sky, fog and reflections through the day.
 import * as THREE from 'three';
 import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
+import { again } from './grab.js';
 
 const lerp = THREE.MathUtils.lerp, C = (h) => new THREE.Color(h);
 // hour: [sky top, horizon, sun colour, sun strength, ambient strength]
@@ -26,7 +27,7 @@ export class Sky {
         #include <colorspace_fragment>
       }`.replace(/; #include/g, ';\n#include') }));
     this.dome.renderOrder = -10; this.dome.frustumCulled = false; scene.add(this.dome);
-    this.env = {}; const load = loadHdr || ((f) => new RGBELoader().loadAsync(`${base}/assets/sky/${f}.hdr`)); const pm = new THREE.PMREMGenerator(renderer);
+    this.env = {}; const load = loadHdr || ((f) => again(() => new RGBELoader().loadAsync(`${base}/assets/sky/${f}.hdr`))); const pm = new THREE.PMREMGenerator(renderer);
     this.ready = Promise.all(['day', 'sunset', 'night'].map(async (f) => { const t = await load(f); t.mapping = THREE.EquirectangularReflectionMapping; this.env[f] = pm.fromEquirectangular(t).texture; t.dispose(); })).then(() => { pm.dispose(); this.was = null; });
   }
   update(hour, focus, t = 0) {
