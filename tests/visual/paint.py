@@ -128,7 +128,7 @@ def paint(html, w, h, png=None, scale=1, **o):
     bg = Image.open(png).convert('RGBA').resize(ui.size) if png else Image.new('RGBA', ui.size, '#17181c')
     if html.startswith('<!--') and 'knocked' in html[:60]: bg = bg.convert('L').point(lambda v: int(v * .52)).convert('RGBA')
     if 'class="hud' in html: # the engine knows no text-shadow: the same soft shadow, made from the shape of the words
-        a = ui.getchannel('A').point(lambda v: 255 if v > 200 else 0)
+        a = ui.getchannel('A').point(lambda v: 255 if v > 250 else 0)
         for r, k, dy in ((1.1, .8, 1), (5, .42, 0)): sh = Image.new('RGBA', ui.size, (0, 0, 0, 0)); sh.putalpha(ImageChops.offset(a.filter(ImageFilter.GaussianBlur(r * scale)), 0, dy).point(lambda v: int(v * k))); bg.alpha_composite(sh)
     bg.alpha_composite(ui); return bg.convert('RGB')
 if __name__ == '__main__':
