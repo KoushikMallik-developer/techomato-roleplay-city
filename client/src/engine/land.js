@@ -1,7 +1,7 @@
 // The ground itself: fields, hills and mountains, streets with their kerbs and corners, bridges, flyovers and water.
 // All of it is worked out from shared/world.js, one square of 96 metres at a time.
 import * as THREE from 'three';
-import { AREA, LAND, STEP, N, BULB, KINDS, netSlowly, near, along, groundAt, waterAt, waterLevel, riverAt, lakeAt, toSea, landUse, padAt, hash2, roadNear, PILLAR, pillarsOf, pillarGap } from '../../../shared/world.js';
+import { AREA, LAND, STEP, N, BULB, KINDS, netSlowly, near, along, groundAt, waterAt, waterLevel, riverAt, lakeAt, toSea, landUse, padAt, hash2, roadNear, PILLAR, pillarsOf, pillarGap, rails } from '../../../shared/world.js';
 import { noise } from '../../../shared/terrain.js';
 
 const KERB = '#c9c5bb', WALK = '#ffffff', YELLOW = '#e3b23a', WHITE = '#eceae2', CONC = '#c3bfb5', HWAY = '#dcd8ce';
