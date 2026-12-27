@@ -6,7 +6,10 @@ import { heightAt } from '../../shared/ground.js';
 
 const { LAND, PLOT, plotAt, plotInfo, toLocal, solidsNear, groundAt, standY } = city;
 export const RUN = 6.4; // how fast a person runs, m/s, as in client/src/drive/walker.js
-const TALL = 1.6, KNEE = 0.5, JUMP = 1.5, EPS = 0.06; // nobody jumps over what is TALL
+const TALL = 1.6, KNEE = 0.5, JUMP = 1.5; // nobody jumps over what is TALL
+// Whoever really walks stays 0.3 m away from every wall, and a car more than that. So each box counts as this much bigger on every side: where two pieces of a wall
+// only touch each other, or leave a crack, there is no way through. Entering, leaving and passing use the same size, or a thin wall could be crossed in two steps
+const GROW = 0.12;
 // solid things between two points, high enough to stop a person (or a car) at both ends of the step. Every box is turned by its own angle
 function between(g, a, b, r, clear, head, light = false) {
   const cx = (a.x + b.x) / 2, cz = (a.z + b.z) / 2, dx = Math.abs(a.x - b.x) / 2 + r, dz = Math.abs(a.z - b.z) / 2 + r, lo = Math.max(a.y, b.y) + clear, hi = Math.min(a.y, b.y) + head, out = [];
@@ -15,33 +18,34 @@ function between(g, a, b, r, clear, head, light = false) {
 }
 const own = (s, x, z) => { const a = x - s.x, b = z - s.z; return [a * s.c - b * s.s, a * s.s + b * s.c]; }; // a point as the box sees it: across, along
 const within = (s, x, z, e) => { const [u, v] = own(s, x, z); return Math.abs(u) < s.W / 2 - e && Math.abs(v) < s.L / 2 - e; };
-// how deep somebody may be in the edge of a box before they count as in it. Entering and leaving use the same depth, or a thin wall could be crossed in two steps
-const skin = (s) => Math.min(EPS, s.W / 4, s.L / 4);
 // does the straight line from a to b pass through a box?
 function through(s, ax, az, bx, bz) {
-  const e = skin(s), [au, av] = own(s, ax, az), [bu, bv] = own(s, bx, bz); let t0 = 0, t1 = 1;
+  const e = -GROW, [au, av] = own(s, ax, az), [bu, bv] = own(s, bx, bz); let t0 = 0, t1 = 1;
   for (const [o, d, k] of [[au, bu - au, s.W / 2 - e], [av, bv - av, s.L / 2 - e]]) { if (Math.abs(d) < 1e-9) { if (Math.abs(o) >= k) return false; continue; } const u = (-k - o) / d, v = (k - o) / d; t0 = Math.max(t0, Math.min(u, v)); t1 = Math.min(t1, Math.max(u, v)); if (t0 >= t1) return false; }
   return true;
 }
-const corners = (s) => { const w = s.W / 2 + EPS, l = s.L / 2 + EPS; return [[-w, -l], [w, -l], [w, l], [-w, l]].map(([u, v]) => [s.x + u * s.c + v * s.s, s.z - u * s.s + v * s.c]); };
+const corners = (s) => { const w = s.W / 2 + GROW + 0.03, l = s.L / 2 + GROW + 0.03; return [[-w, -l], [w, -l], [w, l], [-w, l]].map(([u, v]) => [s.x + u * s.c + v * s.s, s.z - u * s.s + v * s.c]); };
 // true when the way from a to b is free, or when someone could have walked round the corner within reach metres. A few messages may be missing in between
 export function freeWay(l, a, b, reach) {
   const open = (ax, az, bx, bz) => !l.some((s) => through(s, ax, az, bx, bz)); if (open(a.x, a.z, b.x, b.z)) return true; const pts = [];
-  for (const s of l) if (through(s, a.x, a.z, b.x, b.z)) for (const [x, z] of corners(s)) if (Math.hypot(x - a.x, z - a.z) + Math.hypot(b.x - x, b.z - z) <= reach && !l.some((q) => within(q, x, z, 0))) pts.push([x, z]);
+  for (const s of l) if (through(s, a.x, a.z, b.x, b.z)) for (const [x, z] of corners(s)) if (Math.hypot(x - a.x, z - a.z) + Math.hypot(b.x - x, b.z - z) <= reach && !l.some((q) => within(q, x, z, -GROW))) pts.push([x, z]);
   for (const [x, z] of pts) if (open(a.x, a.z, x, z) && open(x, z, b.x, b.z)) return true;
   for (const [x, z] of pts) for (const [u, v] of pts) if ((x !== u || z !== v) && Math.hypot(x - a.x, z - a.z) + Math.hypot(u - x, v - z) + Math.hypot(b.x - u, b.z - v) <= reach && open(a.x, a.z, x, z) && open(x, z, u, v) && open(u, v, b.x, b.z)) return true;
   return false;
 }
-// may this person or car get from where it is to (m.x, m.z)? y is the height that was agreed on already. Whatever somebody stands in already does not hold them
+// may this person or car get from where it is to (m.x, m.z)? y is the height that was agreed on already. Whatever somebody stands in already does not hold them.
+// How high somebody gets over things counts from where they last stood (p.base), so a jump is not added to a jump
 export function mayStep(g, p, m, y, reach, car = false) {
-  const a = { x: p.x, z: p.z, y: p.y }, b = { x: m.x, z: m.z, y }, l = between(g, a, b, reach > 6 ? 6 : reach, car ? 0.8 : TALL, car ? 1.2 : 1.3).filter((s) => !within(s, a.x, a.z, skin(s))); if (!l.length) return true;
-  return !l.some((s) => within(s, b.x, b.z, skin(s))) && freeWay(l, a, b, reach);
+  const a = { x: p.x, z: p.z, y: p.y }, b = { x: m.x, z: m.z, y }, top = Math.max(p.y, y), clear = car ? 0.8 : Math.max(0.15, (p.base ?? top) + TALL - top), l = between(g, a, b, reach > 6 ? 6 : reach, clear, car ? 1.2 : 1.3).filter((s) => !within(s, a.x, a.z, -GROW)); if (!l.length) return true;
+  return !l.some((s) => within(s, b.x, b.z, -GROW)) && freeWay(l, a, b, reach);
 }
 // the highest thing somebody can stand on here that is not above lim. Infinity: a home nobody has looked at yet, so nothing is known
 export function footing(g, x, z, lim) {
   const R = 0.45; let y = Math.max(groundAt(x, z), standY(x, z, lim - 0.6)); const up = (t) => { if (t <= lim && t > y) y = t; };
   for (const [a, b] of [[R, 0], [-R, 0], [0, R], [0, -R]]) up(standY(x + a, z + b, lim - 0.6)); // the edge of a step or of a bridge
-  for (const s of between(g, { x, z, y: 0 }, { x, z, y: 0 }, R, -1e5, 1e5, true)) up(s.y1); // also a bench or a crate that a car could push away
+  const l = between(g, { x, z, y: 0 }, { x, z, y: 0 }, R, -1e5, 1e5, true); // also a bench or a crate that a car could push away
+  // not on a sill or a ledge with the wall going on right above it: nobody climbs a house from window to window
+  for (const s of l) if (s.y1 > y && s.y1 <= lim) { const [u, v] = own(s, x, z), a = Math.max(0.05 - s.W / 2, Math.min(s.W / 2 - 0.05, u)), b = Math.max(0.05 - s.L / 2, Math.min(s.L / 2 - 0.05, v)), px = s.x + a * s.c + b * s.s, pz = s.z - a * s.s + b * s.c; if (!l.some((q) => q !== s && !q.loose && q.y0 < s.y1 + 0.5 && q.y1 > s.y1 + 0.9 && within(q, px, pz, 0))) up(s.y1); }
   const idx = plotAt(x, z); if (idx < 0) return y; const d = g.plots.get(idx); if (!d || typeof d.then === 'function') return g.owned.has(idx) ? Infinity : y; if (!d.pieces?.length) return y;
   const base = plotInfo(idx).y + LAND; if (d.stepsOf !== d.pieces) { d.stepsOf = d.pieces; d.steps = homeShape(d.pieces); } const [u, v] = toLocal(plotInfo(idx), x, z), on = (b) => u > b[0] - R && u < b[2] + R && v > b[1] - R && v < b[3] + R;
   for (const f of d.steps.floors) if (on(f.b)) up(f.y + base); for (const r of d.steps.ramps) if (on(r.b)) up(Math.min(rampY(r, u, v) + 0.5, r.y + PLOT.levelH) + base); for (const s of d.steps.solid) if (on([s.x0, s.z0, s.x1, s.z1])) up(s.y1 + base);

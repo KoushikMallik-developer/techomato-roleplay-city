@@ -4,11 +4,11 @@ import assert from 'node:assert/strict';
 import { city } from './helpers.js';
 import { Mute, dice } from './chaos.js';
 import { Walker, Driver } from '../client/src/engine/body.js';
-import { SPAWN, SITES, plotInfo, toWorld, toLocal, solidsNear, someStreet, laneAt, landY, groundOf, PLACES, tooDeep } from '../shared/city.js';
+import { SPAWN, SITES, plotInfo, toWorld, toLocal, solidsNear, someStreet, laneAt, landY, groundOf, PLACES, tooDeep, standY } from '../shared/city.js';
 import { homeShape } from '../shared/build.js';
 import { BLUEPRINTS } from '../shared/blueprints.js';
 import { CAR_SPEC, CAR_SIZE } from '../shared/catalog.js';
-import { RUN, freeWay } from '../server/systems/steps.js';
+import { RUN, freeWay, mayStep } from '../server/systems/steps.js';
 
 const real = Date.now; let ahead = 0; Date.now = () => 1.8e12 + ahead;
 const c = await city({ game: { run: false } }), g = c.game; test.after(async () => { Date.now = real; await c.app.close(); });
@@ -75,4 +75,17 @@ test('getting out of a car never ends behind a wall, not in the city and not in 
   } assert.ok(tried > 500 && beside > tried * 0.8, `${beside} of ${tried} found room beside the car`); const f = laneAt(someStreet(SITES.hotel)); out(f.x, f.z, f.h, 0); assert.ok(Math.hypot(p.x - f.x, p.z - f.z) > 1 && toLocal(f, p.x, p.z)[0] < -1, 'in the open: at the driver’s door');
   const idx = await g.givePlot(q.id), data = await g.plotData(idx), { pieces } = BLUEPRINTS[0]; data.pieces = pieces.map((k, id) => ({ id: id + 1, ...k })); data.locked = true; const w = homeShape(data.pieces, true).solid.filter((s) => s.y0 < 0.5 && s.y1 - s.y0 > 2.5 && Math.max(s.x1 - s.x0, s.z1 - s.z0) > 1.5), at = plotInfo(idx), y = at.y + 0.27; assert.ok(w.length > 3);
   for (const s of w) for (const side of [-1, 1]) { const flat = s.x1 - s.x0 > s.z1 - s.z0, mu = (s.x0 + s.x1) / 2, mv = (s.z0 + s.z1) / 2, [cx, cz] = toWorld(at, flat ? mu : mu + side * 1.2, flat ? mv + side * 1.2 : mv); for (const h of [0, Math.PI / 2, Math.PI, -Math.PI / 2]) { out(cx, cz, h, 0, y); assert.ok(g.mayPass({ ...p, id: p.id, x: cx, z: cz, y }, { x: p.x, z: p.z, y }), 'through the wall of a locked home'); } }
+});
+test('two pieces of a wall that only touch, or leave a crack, are one wall', () => {
+  const box = (x, z, W, L) => ({ x, z, W, L, c: 1, s: 0 }), cross = (l, z, from = -0.5, to = 0.5, reach = 1.4) => freeWay(l, { x: from, z }, { x: to, z }, reach);
+  for (const gap of [0, 0.05, 0.2]) { const l = [box(0, -5 - gap / 2, 0.2, 10), box(0, 5 + gap / 2, 0.2, 10)]; for (let z = -0.3; z <= 0.3; z += 0.01) { assert.ok(!cross(l, z), `a crack of ${gap} at ${z}`); assert.ok(!cross(l, z, -0.5, 0.13, 6), 'nor in two steps'); } }
+  const L = [box(0, 5.1, 0.2, 10), box(3, 0, 6, 0.2)]; for (let k = 0; k <= 60; k++) assert.ok(!freeWay(L, { x: 0.5, z: 0.6 }, { x: -0.6, z: -0.3 + k * 0.01 }, 1.5), 'a corner'); // and a door stays a door
+  const door = [box(0, -5.5, 0.2, 10), box(0, 5.5, 0.2, 10)]; for (let z = -0.2; z <= 0.2; z += 0.05) assert.ok(cross(door, z), 'a door of one metre');
+});
+test('no wall of the prison, the police and the FBI has a crack to slip through', () => {
+  const g = { plots: new Map(), owned: new Set(), odd() {} }, seen = new Set(), bad = []; let n = 0;
+  for (const id of ['prison', 'police', 'fbi']) { const S = SITES[id]; for (const s of solidsNear(S.x, S.z, Math.hypot(S.w, S.d) / 2 + 4, [])) { const long = Math.max(s.W, s.L), D = Math.min(s.W, s.L) / 2 + 0.35, k = `${s.x} ${s.z} ${s.y0}`; if (seen.has(k) || s.loose || s.carOnly || s.y1 - s.y0 < 2 || long < 1) continue; seen.add(k);
+    const pt = (a, c) => { const [u, v] = s.L >= s.W ? [c, a] : [a, c]; return { x: s.x + u * s.c + v * s.s, z: s.z - u * s.s + v * s.c }; }; for (const e of [-1, 1]) { const row = []; for (let q = -9; q <= 9; q++) { const a = pt(e * (long / 2) + q * 0.04, D), b = pt(e * (long / 2) + q * 0.04, -D); a.y = standY(a.x, a.z, s.y0 + 0.5); b.y = standY(b.x, b.z, s.y0 + 0.5); row.push(Math.abs(a.y - b.y) > 0.7 || a.y > s.y0 + 1.2 ? null : mayStep(g, a, b, b.y, D * 2.4 + 0.4)); n++; } // open, but shut on both sides of it: a hole narrower than a person
+      if (/xo{1,11}x/.test(row.map((r) => (r === null ? '-' : r ? 'o' : 'x')).join(''))) bad.push(`${id} ${s.x.toFixed(1)}, ${s.z.toFixed(1)}`); } } }
+  assert.ok(n > 5000); assert.deepEqual(bad, []);
 });
