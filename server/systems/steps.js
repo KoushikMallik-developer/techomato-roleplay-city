@@ -33,16 +33,19 @@ export function freeWay(l, a, b, reach) {
   for (const [x, z] of pts) for (const [u, v] of pts) if ((x !== u || z !== v) && Math.hypot(x - a.x, z - a.z) + Math.hypot(u - x, v - z) + Math.hypot(b.x - u, b.z - v) <= reach && open(a.x, a.z, x, z) && open(x, z, u, v) && open(u, v, b.x, b.z)) return true;
   return false;
 }
-// may this person or car get from where it is to (m.x, m.z)? y is the height that was agreed on already. Whatever somebody stands in already does not hold them
+// may this person or car get from where it is to (m.x, m.z)? y is the height that was agreed on already. Whatever somebody stands in already does not hold them.
+// How high somebody gets over things counts from where they last stood (p.base), so a jump is not added to a jump
 export function mayStep(g, p, m, y, reach, car = false) {
-  const a = { x: p.x, z: p.z, y: p.y }, b = { x: m.x, z: m.z, y }, l = between(g, a, b, reach > 6 ? 6 : reach, car ? 0.8 : TALL, car ? 1.2 : 1.3).filter((s) => !within(s, a.x, a.z, -GROW)); if (!l.length) return true;
+  const a = { x: p.x, z: p.z, y: p.y }, b = { x: m.x, z: m.z, y }, top = Math.max(p.y, y), clear = car ? 0.8 : Math.max(0.15, (p.base ?? top) + TALL - top), l = between(g, a, b, reach > 6 ? 6 : reach, clear, car ? 1.2 : 1.3).filter((s) => !within(s, a.x, a.z, -GROW)); if (!l.length) return true;
   return !l.some((s) => within(s, b.x, b.z, -GROW)) && freeWay(l, a, b, reach);
 }
 // the highest thing somebody can stand on here that is not above lim. Infinity: a home nobody has looked at yet, so nothing is known
 export function footing(g, x, z, lim) {
   const R = 0.45; let y = Math.max(groundAt(x, z), standY(x, z, lim - 0.6)); const up = (t) => { if (t <= lim && t > y) y = t; };
   for (const [a, b] of [[R, 0], [-R, 0], [0, R], [0, -R]]) up(standY(x + a, z + b, lim - 0.6)); // the edge of a step or of a bridge
-  for (const s of between(g, { x, z, y: 0 }, { x, z, y: 0 }, R, -1e5, 1e5, true)) up(s.y1); // also a bench or a crate that a car could push away
+  const l = between(g, { x, z, y: 0 }, { x, z, y: 0 }, R, -1e5, 1e5, true); // also a bench or a crate that a car could push away
+  // not on a sill or a ledge with the wall going on right above it: nobody climbs a house from window to window
+  for (const s of l) if (s.y1 > y && s.y1 <= lim) { const [u, v] = own(s, x, z), a = Math.max(0.05 - s.W / 2, Math.min(s.W / 2 - 0.05, u)), b = Math.max(0.05 - s.L / 2, Math.min(s.L / 2 - 0.05, v)), px = s.x + a * s.c + b * s.s, pz = s.z - a * s.s + b * s.c; if (!l.some((q) => q !== s && !q.loose && q.y0 < s.y1 + 0.5 && q.y1 > s.y1 + 0.9 && within(q, px, pz, 0))) up(s.y1); }
   const idx = plotAt(x, z); if (idx < 0) return y; const d = g.plots.get(idx); if (!d || typeof d.then === 'function') return g.owned.has(idx) ? Infinity : y; if (!d.pieces?.length) return y;
   const base = plotInfo(idx).y + LAND; if (d.stepsOf !== d.pieces) { d.stepsOf = d.pieces; d.steps = homeShape(d.pieces); } const [u, v] = toLocal(plotInfo(idx), x, z), on = (b) => u > b[0] - R && u < b[2] + R && v > b[1] - R && v < b[3] + R;
   for (const f of d.steps.floors) if (on(f.b)) up(f.y + base); for (const r of d.steps.ramps) if (on(r.b)) up(Math.min(rampY(r, u, v) + 0.5, r.y + PLOT.levelH) + base); for (const s of d.steps.solid) if (on([s.x0, s.z0, s.x1, s.z1])) up(s.y1 + base);
