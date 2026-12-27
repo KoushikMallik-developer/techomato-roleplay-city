@@ -11,6 +11,7 @@ import { Materials } from './engine/materials.js';
 import { CityView } from './engine/cityview.js';
 import { Pace, STEPS } from './engine/pace.js';
 import { Sky } from './engine/sky.js';
+import { Lens } from './engine/lens.js';
 import { Cars } from './engine/cars.js';
 import { plateOf } from '../../shared/tablet.js';
 import { People, Person, nameTag } from './engine/people.js';
@@ -67,7 +68,7 @@ export class Game {
     Object.assign(this, { homes: new Map(), people: new Map(), cars: new Map(), calls: new Map(), who: new Map(), callFx: new Map(), keys: {}, stick: { x: 0, y: 0, gas: null }, yaw: 0, pitch: 0.24, dist: 5.2, t: 0, sent: 0, looked: 0, money: 0, sound: new Sound(state.sound) });
     this.marks = Object.entries(DEPTS).map(([d, v]) => ({ d, m: new Marker(v.color) })); this.marks.push({ d: 'dealer', m: new Marker('#c8381f') }); for (const k of this.marks) { const q2 = PLACES[k.d].duty; k.m.at(q2.x, groundY(q2), q2.z); this.scene.add(k.m.root); }
     this.goal = new Marker('#ffd35a', true); this.goal.root.visible = false; this.scene.add(this.goal.root); this.spray = new Spray(); this.scene.add(this.spray.root);
-    this.pace = new Pace({ on: state.auto !== false, step: state.auto !== false ? state.pace?.[quality] || 0 : 0 }); this.quality = quality; this.usePace(); this.nights = new THREE.Group(); this.scene.add(this.nights); // the lamps are all in one group: by day it is switched off, so the graphics card does not work for them
+    this.lens = quality === 'low' ? null : new Lens(this.renderer, { blur: quality === 'high' && !PHONE }); this.pace = new Pace({ on: state.auto !== false, step: state.auto !== false ? state.pace?.[quality] || 0 : 0 }); this.quality = quality; this.usePace(); this.nights = new THREE.Group(); this.scene.add(this.nights); // the lamps are all in one group: by day it is switched off, so the graphics card does not work for them
     this.lamps = Array.from({ length: q.shadow ? 7 : 4 }, () => { const l = new THREE.PointLight(0xffd9a0, 0, 24, 1.6); this.nights.add(l); return l; }); this.beams = [-1, 1].map(() => { const l = new THREE.SpotLight(0xfff2dc, 0, 60, 0.5, 0.6, 1.3); this.nights.add(l, l.target); return l; });
     this.city.onBlock = (i, j, on) => this.block(i, j, on); this.ui = set; this.traffic = new Traffic(this); this.clerks = new Clerks(this); this.army = new Army(this); this.chase = new Chase(); this.ball = new Ball(); this.scene.add(this.ball.root); this.stages = new Map(); this.voice = new Voice(this); if (socket) this.net = new Net((m) => this.on(m), (s, restart) => set({ link: s, ...(s === 'on' ? { restart: false } : restart ? { restart: true } : {}) })); tellTo((m) => { if (this.net?.ws.readyState === 1) this.net.ws.send(JSON.stringify(m)); }); if (this.net) this.net.mute = (m) => this.down && !DOWN_MAY.has(m.t) && !['ping', 'see'].includes(m.t); // knocked out: nothing but the call for a medic
   }
@@ -230,6 +231,7 @@ export class Game {
   /* ---------- smooth frames ---------- */
   usePace() {
     const s = STEPS[this.pace.step], q = this.q; this.shadowEvery = s.shadow; this.renderer.shadowMap.autoUpdate = s.shadow === 1; if (this.sky) { const on = q.shadow > 0 && s.shadow > 0; if (this.sky.sun.castShadow !== on) this.sky.sun.castShadow = on; }
+    if (this.lens) this.lens.on = this.pace.step < 2; // the glow, the beams and the blur go before the picture gets much coarser
     this.ratio = q.ratio * s.ratio; if (this.w) this.resize(this.w, this.h);
   }
   // while the loading screen is up: everything that would stop the picture later is done now. One thing per frame
@@ -246,7 +248,7 @@ export class Game {
     // one small shape of every material, so that its program is built. Once with the lamps of the night, once without
     const g = new THREE.Group(), tri = new THREE.PlaneGeometry(0.01, 0.01), n = tri.attributes.position.count; tri.setAttribute('color', new THREE.BufferAttribute(new Float32Array(n * 3).fill(1), 3)); for (const name of names) { const m = new THREE.Mesh(tri, this.mats.get(name)); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; g.add(m); const b = m.clone(); b.receiveShadow = false; g.add(b); } if (this.people3.near) g.add(this.people3.speck()); g.position.copy(this.cam.position); g.position.y -= 40; this.scene.add(g);
     for (const [i, t] of ['hatch', 'suv'].entries()) { const c = this.cars3.make(t, '#888888', { text: 'TC 01 AA 0001' }); c.root.position.set(i * 3, 0, 0); c.show?.(i ? 2 : 1); if (c.halo) c.halo.visible = c.pool.visible = true; g.add(c.root); } const was = this.nights.visible, off = []; this.scene.traverse((m) => { if (m.frustumCulled && (m.isMesh || m.isPoints)) { m.frustumCulled = false; off.push(m); } }); yield 0.55;
-    for (const on of [true, false]) { this.nights.visible = on; this.renderer.compile?.(this.scene, this.cam); this.renderer.compile?.(this.far.scene, this.cam); yield on ? 0.65 : 0.8; this.far.light(this.sky); if (on && this.far.lamps) this.far.lamps.visible = true; this.far.paint(this.renderer, this.scene, this.cam); yield on ? 0.75 : 0.95; }
+    for (const on of [true, false]) { this.nights.visible = on; this.renderer.compile?.(this.scene, this.cam); this.renderer.compile?.(this.far.scene, this.cam); yield on ? 0.65 : 0.8; this.far.light(this.sky); if (on && this.far.lamps) this.far.lamps.visible = true; this.show(0.016, this.walk, false); this.show(0.016, this.walk, false); yield on ? 0.75 : 0.95; }
     for (const m of off) m.frustumCulled = true; this.nights.visible = was; g.removeFromParent(); tri.dispose();
   }
   /* ---------- every frame ---------- */
@@ -255,7 +257,7 @@ export class Game {
   mirror(on) { if (on) { this.keys = {}; this.booth = this.studio(); return this.booth; } this.booth?.leave(); this.booth = null; return null; }
   resize(w, h) { this.w = w; this.h = h; this.renderer.setPixelRatio(Math.min(globalThis.devicePixelRatio || 1, this.q.ratio) * (this.ratio / this.q.ratio)); this.renderer.setSize(w, h, false); this.cam.aspect = w / h; this.cam.updateProjectionMatrix(); if (this.city) this.city.tall = h * this.renderer.getPixelRatio(); }
   start() { let last = performance.now(), n = 0, at = last; const loop = (now) => { this.raf = requestAnimationFrame(loop); if (this.pace.frame(now - last) && this.ready) { this.usePace(); const p = { ...state.pace, [this.quality]: this.pace.step }; set({ pace: p, step: this.pace.step }); try { localStorage.setItem('tc_pace', JSON.stringify(p)); } catch { /* private window */ } } const dt = Math.min(0.1, (now - last) / 1000); last = now; n++; if (now - at > 1000) { if (Math.abs(state.fps - n) > 3 || state.readout) set({ fps: n, slowest: Math.round(this.pace.worst), work: this.work && { ...this.work }, step: this.pace.step }); this.work = { game: 0, draw: 0 }; n = 0; at = now; } try { this.frame(dt); } catch (e) { oops('picture', e); } }; this.raf = requestAnimationFrame(loop); }
-  stop() { cancelAnimationFrame(this.raf); faces.get = null; this.booth = null; this.studio3?.dispose(); this.people3.dispose(); this.voice.off(); this.net?.close(); this.sound.c?.close(); this.renderer.dispose(); }
+  stop() { cancelAnimationFrame(this.raf); faces.get = null; this.booth = null; this.studio3?.dispose(); this.people3.dispose(); this.voice.off(); this.lens?.dispose(); this.sky.heaven.dispose(); this.net?.close(); this.sound.c?.close(); this.renderer.dispose(); }
   frame(dt) {
     const t0 = performance.now(); this.t += dt; this.pad?.update(dt); if (!this.walk) return; const server = (this.net ? this.net.now() : Date.now()) / 1000, at = server * 1000 - DELAY; this.move(dt); const me = this.drive || this.walk;
     if (this.ride && !this.drive) { const c = this.cars.get(this.ride)?.m; if (c) Object.assign(this.walk, { x: c.x, z: c.z, h: c.h, y: this.cars.get(this.ride).o.root.position.y }); }
@@ -267,7 +269,13 @@ export class Game {
     this.lights(me); this.ball.update(dt); for (const s of this.stages.values()) s.update(server, this.sky.night); this.sound.music(this.party || 0, server); this.voice.update(); this.build?.update(this.cam); this.homesNear(dt, me); this.markers(me);
     if (this.t - (this.slow || -1) > 0.15) { this.slow = this.t; this.look4(me, hour); this.stagesNear(me); }
     if (this.t - this.sent > 0.1) { this.sent = this.t; this.tellServer(); }
-    this.people3.tick(); const t1 = performance.now(); if (this.shadowEvery > 1) this.renderer.shadowMap.needsUpdate = (this.n = (this.n || 0) + 1) % this.shadowEvery === 0; if (this.booth) this.booth.frame(dt, this.w, this.h); else this.far.paint(this.renderer, this.scene, this.cam, this.cam.position.z > 4600); if (this.work) { this.work.game = Math.max(this.work.game, t1 - t0); this.work.draw = Math.max(this.work.draw, performance.now() - t1); }
+    this.people3.tick(); const t1 = performance.now(); if (this.shadowEvery > 1) this.renderer.shadowMap.needsUpdate = (this.n = (this.n || 0) + 1) % this.shadowEvery === 0; if (this.booth) this.booth.frame(dt, this.w, this.h); else this.show(dt, me, this.cam.position.z > 4600); if (this.work) { this.work.game = Math.max(this.work.game, t1 - t0); this.work.draw = Math.max(this.work.draw, performance.now() - t1); }
+  }
+  // the city through the lens (engine/lens.js), or straight on the screen. away: inside a room outside the city
+  show(dt, me, away) {
+    const draw = () => this.far.paint(this.renderer, this.scene, this.cam, away), L = this.lens; if (!L) return draw(); L.still = !state.blur || away || !!this.build; let own = null;
+    if (L.blur) { const car = this.ride && this.cars.get(this.ride)?.o.root; own = this.ownBox ||= { m: new THREE.Matrix4(), box: new THREE.Vector3() }; if (car) { const [w, l] = CAR_SIZE[state.car?.type] || [1.9, 4.6]; car.updateWorldMatrix(true, false); own.m.copy(car.matrixWorld); own.box.set(w / 2 + 0.25, 3, l / 2 + 0.3); } else { own.m.makeTranslation(me.x, (me.y || 0) + 1, me.z); own.box.set(0.8, 1.3, 0.8); } }
+    L.paint(draw, this.cam, this.sky, dt, own);
   }
   move(dt) {
     const k = this.keys, q = this.stick, lim = (v) => Math.max(-1, Math.min(1, v)), s = lim((k.KeyA || k.ArrowLeft ? 1 : 0) - (k.KeyD || k.ArrowRight ? 1 : 0) - (this.drive ? q.x * Math.sqrt(Math.abs(q.x)) : q.x)); let f = lim((k.KeyW || k.ArrowUp ? 1 : 0) - (k.KeyS || k.ArrowDown ? 1 : 0) + (this.drive ? 0 : q.y)); if (this.drive && q.gas !== null) f = lim(q.gas); if (q.x || q.y) this.emote = null;

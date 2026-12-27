@@ -98,10 +98,10 @@ export class Far {
   }
   // a square of the real city came or went
   square(i, j, on) { const a = i + SIDE / 2, b = j + SIDE / 2; if (a < 0 || b < 0 || a >= SIDE || b >= SIDE) return; const v = on ? 255 : 0, k = b * SIDE + a; if (this.data[k] !== v) { this.data[k] = v; this.mask.needsUpdate = true; } }
-  // the sky is the first thing of all
-  sky(sky) { sky.dome.material.depthTest = false; this.scene.add(sky.dome); }
+  // the sky goes behind the far land
+  sky(sky) { this.scene.add(sky.dome); }
   // the light of this moment. sky: engine/sky.js
-  light(sky) { const o = this.own, I = sky.scene.environmentIntensity; o.uSunDir.value.copy(sky.u.sunDir.value); o.uSun.value.copy(sky.sun.color).multiplyScalar(sky.sun.intensity / Math.PI); o.uSky.value.copy(sky.fill.color).multiplyScalar(sky.fill.intensity / Math.PI + I * 0.52); o.uLow.value.copy(sky.fill.groundColor).multiplyScalar(sky.fill.intensity / Math.PI + I * 0.3); o.uNight.value = sky.night; if (this.top) { this.top.value.copy(sky.u.top.value); this.haze.value.copy(sky.u.low.value); } if (this.lamps) this.lamps.visible = sky.night > 0.05; }
+  light(sky) { const o = this.own, I = sky.scene.environmentIntensity; o.uSunDir.value.copy(sky.u.sunDir.value); o.uSun.value.copy(sky.sun.color).multiplyScalar(sky.sun.intensity / Math.PI); o.uSky.value.copy(sky.fill.color).multiplyScalar(sky.fill.intensity / Math.PI + I * 0.52); o.uLow.value.copy(sky.fill.groundColor).multiplyScalar(sky.fill.intensity / Math.PI + I * 0.3); o.uNight.value = sky.night; if (this.top) { this.top.value.copy(sky.zenith || sky.u.top.value); this.haze.value.copy(sky.horizon || sky.u.low.value); } if (this.lamps) this.lamps.visible = sky.night > 0.05; }
   // the farther a wood is, the fewer of its trees are drawn. They stand in the list in a mixed order, so it grows thin evenly
   thin(p) { if (this.seen && this.seen.distanceToSquared(p) < 400) return; (this.seen ||= new THREE.Vector3()).copy(p); for (const w of this.woods) { const d = w.b.distanceToPoint(p); w.m.visible = d < 3600; w.g.instanceCount = Math.ceil(w.n * Math.min(1, ((this.small ? 260 : 600) / Math.max(d, 1)) ** 0.9)); } }
   // the whole picture: first what is far, then the scene on top of it. away: inside a room outside the city, where only the sky is needed

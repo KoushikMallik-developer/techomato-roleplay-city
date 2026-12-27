@@ -1,6 +1,9 @@
 // Small movements that need nobody: birds far up, steam over the grates downtown, leaves that fall. Every way is worked out in the shader from the clock alone.
 import * as THREE from 'three';
 import { spread } from './herd.js';
+import { HAZE } from './haze.js';
+import { landY } from '../../../shared/world.js';
+import { parkAt } from '../../../shared/parks.js';
 
 // soft puffs that rise, grow and fade. Each point knows the middle of its puff (position) and its corner
 export function stockAir(herd, mats, time, lite) {
@@ -25,4 +28,22 @@ export class Birds {
   }
   // x, z: where the player is, y: the ground there. sea: how far away the sea is
   update(x, y, z, sea, night) { const m = this.u.uMid.value; if (Math.hypot(x - m.x, z - m.z) > 210) { m.set(Math.round(x / 160) * 160, y, Math.round(z / 160) * 160); this.u.uGull.value = sea < 420 ? 1 : 0; } this.u.uDay.value = 1 - night; this.mesh.visible = night < 0.75; }
+}
+// what floats in the air around the camera: dust and pollen that glitter against the sun by day, fireflies over the grass of the parks at night. The same
+// points go round and round in a box that moves with the camera, all of it worked out on the graphics card
+const BOX = [26, 9, 26];
+export class Motes {
+  constructor(root, time, n = 420) {
+    const s = new Float32Array(n * 4), g = new THREE.BufferGeometry(); for (let i = 0; i < n; i++) s.set([(i * 0.7548777) % 1, (i * 0.5698403) % 1, (i * 0.3819660) % 1, (i * 0.6180340) % 1], i * 4); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3)); g.setAttribute('seed', new THREE.BufferAttribute(s, 4));
+    this.u = { uTime: time, uH: { value: 700 }, uNight: { value: 0 }, uGreen: { value: 0 }, uGround: { value: 0 }, uSun: { value: new THREE.Vector3(0, 1, 0) }, uTint: { value: new THREE.Color('#ffe9c4') } }; this.n = 0; this.mid = new THREE.Vector3();
+    const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: this.u, vertexShader: `attribute vec4 seed; uniform float uTime, uH, uNight, uGreen, uGround; uniform vec3 uSun, uTint; varying vec3 vC; varying float vS; void main() {
+        vec3 b = vec3(${BOX.map((v) => v.toFixed(1)).join(', ')}), way = vec3(0.35, 0.05, 0.16) * uTime + 0.5 * vec3(sin(uTime * 0.31 + seed.w * 40.0), sin(uTime * 0.23 + seed.x * 40.0) * 0.6, cos(uTime * 0.27 + seed.y * 40.0)); vec3 mid = vec3(cameraPosition.x, uGround + 4.2, cameraPosition.z), p = mid + b * (fract(seed.xyz + (way - mid) / b) - 0.5); float fly = step(0.66, seed.w) * uGreen * uNight;
+        if (uNight > 0.5) { p.y = uGround + 0.35 + seed.y * 1.7 + 0.25 * sin(uTime * 0.9 + seed.x * 30.0); p.xz += 0.6 * vec2(sin(uTime * 0.7 + seed.z * 30.0), cos(uTime * 0.6 + seed.y * 30.0)); }
+        vec4 v = viewMatrix * vec4(p, 1.0); float d = -v.z; vec3 q = abs(p - mid) / b; float edge = 1.0 - smoothstep(0.36, 0.5, max(q.x, q.z)), blink = pow(max(0.0, sin(uTime * (1.1 + seed.x) + seed.z * 60.0)), 3.0), face = pow(max(0.0, dot(normalize(p - cameraPosition), uSun)), 5.0);
+        vC = uNight > 0.5 ? vec3(0.72, 1.0, 0.28) * fly * blink * edge * 3.0 : uTint * (0.05 + 0.75 * face) * edge * (1.0 - uNight * 2.0) * smoothstep(0.6, 2.0, d); vS = uNight > 0.5 ? 1.0 : 0.0; float size = uNight > 0.5 ? 0.13 : 0.011 + 0.016 * seed.w * seed.w; gl_PointSize = clamp(uH * size / max(d, 0.1), 1.4, uNight > 0.5 ? 26.0 : 9.0); gl_Position = dot(vC, vec3(1.0)) < 0.01 ? vec4(2.0, 2.0, 2.0, 1.0) : projectionMatrix * v; }`, fragmentShader: `varying vec3 vC; varying float vS; void main() { float a = max(0.0, 1.0 - length(gl_PointCoord - 0.5) * 2.0); gl_FragColor = vec4(vC * mix(a, a * a * 0.8 + pow(a, 8.0) * 2.5, vS), 1.0); }` });
+    this.mesh = new THREE.Points(g, m); this.mesh.frustumCulled = false; this.mesh.name = 'motes'; root.add(this.mesh);
+  }
+  look(cam, h, dt, night) {
+    const p = cam.position, u = this.u; u.uH.value = h / (2 * Math.tan((cam.fov * Math.PI) / 360)); u.uNight.value = night; if (this.n-- <= 0) { this.n = 20; this.ground = landY(p.x, p.z); this.want = parkAt(p.x, p.z) ? 1 : 0; if (this.new === undefined) { this.new = false; u.uGreen.value = this.want; } } u.uSun.value.set(HAZE[0], HAZE[1], HAZE[2]); if (Math.abs(u.uGround.value - this.ground) > 6) u.uGround.value = this.ground; u.uGround.value += (this.ground - u.uGround.value) * Math.min(1, dt * 2); u.uGreen.value += (this.want - u.uGreen.value) * Math.min(1, dt); this.mesh.visible = p.y - this.ground < 30 && (night < 0.5 || u.uGreen.value > 0.02);
+  }
 }
