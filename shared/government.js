@@ -9,6 +9,7 @@ export const POLICY = {
   support: { name: 'Citizen support', unit: '', min: 0, max: 60, step: 5, def: 0, help: 'Paid to everyone in the city, once each city day' },
   pay_medical: { name: 'Medical pay', unit: '%', min: 60, max: 150, step: 5, def: 100 },
   pay_police: { name: 'Police pay', unit: '%', min: 60, max: 150, step: 5, def: 100 },
+  pay_army: { name: 'Army pay', unit: '%', min: 60, max: 150, step: 5, def: 100 },
   pay_fire: { name: 'Fire pay', unit: '%', min: 60, max: 150, step: 5, def: 100 },
   pay_gov: { name: 'Government pay', unit: '%', min: 60, max: 150, step: 5, def: 100 },
   pay_roads: { name: 'Roads & Traffic pay', unit: '%', min: 60, max: 150, step: 5, def: 100 },

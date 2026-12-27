@@ -2,8 +2,9 @@
 // Everything here only looks good. What is solid (the trunks) is in shared/roadside.js.
 import { PLOT, LAND, hash2, toWorld, districtAt, toSea, padAt, surface, hasHouse } from '../../../shared/world.js';
 import { groundOf, houseKind } from '../../../shared/city.js';
+import { noise } from '../../../shared/terrain.js';
 import { yardOf } from '../../../shared/dressing.js';
-import { trodden } from '../../../shared/parks.js';
+import { trodden, parkAt } from '../../../shared/parks.js';
 
 const pick = (l, f) => l[Math.min(l.length - 1, Math.floor(f * l.length))];
 const LEAF = [0xffffff, 0xf2f6e0, 0xe4efd0, 0xfaf6dc, 0xdcebd2], FALL = [0xffc890, 0xffb070, 0xffdc80], GRASS = [0xffffff, 0xe8f0c8, 0xd8e8b8, 0xf4f0d0], SHORT = [0x8fa06c, 0x869a62, 0x9aa86e, 0x7f9460], OLD = ['oak', 'neem', 'maple'];
@@ -27,10 +28,16 @@ export class Turf {
     const dx = x - p.x, dz = z - p.z, c = Math.cos(p.h), s = Math.sin(p.h), u = dx * c - dz * s, w = dx * s + dz * c; if (p.t === 'site') return groundOf(p.id).plan.pave.some((q) => Math.abs(u - q.x) < q.w / 2 + 0.1 && Math.abs(w - q.z) < q.d / 2 + 0.1) ? null : p.y + LAND; if (p.t === 'plot' && !hasHouse(p)) return this.built(p.idx) ? null : p.y + LAND; const kind = houseKind(p), Y = yardOf(p, kind); if (!Y) return kind === 'brownstone' && w < p.d / 2 - 21.2 ? p.y + LAND : null;
     if ((w > Y.back - 0.2 && w < Y.face + 0.2 && u > Y.x0 - 0.2 && u < Y.x1 + 0.2) || (u > Y.drive[0] - 0.2 && u < Y.drive[2] + 0.2 && w > Y.drive[1] - 6) || (Math.abs(u - Y.door) < 0.85 && w > Y.face - 0.3 && w < p.d / 2)) return null; return p.y + LAND;
   }
-  fill(i, j) { const l = [], n = Math.round(PATCH / this.step); for (let a = 0; a < n; a++) for (let b = 0; b < n; b++) { const q = hash2(i * 97 + a, j * 89 + b, 604), x = (i + (a + q) / n) * PATCH, z = (j + (b + ((q * 37) % 1)) / n) * PATCH, y = this.at(x, z); if (y !== null) l.push(x, y - 0.01, z, q * 40, 0.085 + ((q * 17) % 1) * 0.07, 1, pick(SHORT, (q * 5) % 1), 0); } return l; }
+  // tufts in patches: thick here, thin or none there, short on lawns, and higher grass with weeds where nobody mows
+  fill(i, j) {
+    const o = { grass: [] }, n = Math.round(PATCH / this.step); for (let a = 0; a < n; a++) for (let b = 0; b < n; b++) {
+      const q = hash2(i * 97 + a, j * 89 + b, 604), x = (i + (a - 0.4 + q * 1.8) / n) * PATCH, z = (j + (b - 0.4 + ((q * 37) % 1) * 1.8) / n) * PATCH, thick = noise(x / 3.1, z / 3.1, 611) + 0.5 * noise(x / 0.9, z / 0.9, 612); if ((q * 91) % 1 > 0.42 + thick * 0.75) continue; const y = this.at(x, z); if (y === null) continue;
+      const open = !padAt(x, z) && !parkAt(x, z), tall = open ? noise(x / 9, z / 9, 613) + 0.4 * noise(x / 2.3, z / 2.3, 614) : -1, r = (q * 17) % 1; if (tall > 0.16 && (q * 53) % 1 < 0.5) { const k = tall > 0.36 && r < 0.4 ? 'wild' : 'meadow'; (o[k] ||= []).push(x, y - 0.02, z, q * 40, 0.24 + r * 0.24 + tall * 0.3, 0.8 + ((q * 29) % 1) * 0.5, pick(GRASS, (q * 5) % 1), 0); } else o.grass.push(x, y - 0.01, z, q * 40, (0.07 + r * 0.075) * (1 + Math.max(0, thick) * 0.6), 0.75 + ((q * 29) % 1) * 0.6, pick(SHORT, (q * 5) % 1), 0); }
+    return o;
+  }
   update(x, z, dt) {
     if (this.last) this.v += (Math.hypot(x - this.last[0], z - this.last[1]) / Math.max(dt, 0.004) - this.v) * 0.2; this.last = [x, z]; if (this.v > 14) return; const R = this.reach, m = Math.ceil(R / PATCH), I = Math.floor(x / PATCH), J = Math.floor(z / PATCH), far = (i, j) => Math.hypot((i + 0.5) * PATCH - x, (j + 0.5) * PATCH - z);
-    for (const [k, [i, j]] of this.on) if (far(i, j) > R + 9) { this.on.delete(k); this.herd.drop(k); } let best = null, d = R + 2; for (let i = I - m; i <= I + m; i++) for (let j = J - m; j <= J + m; j++) { const q = far(i, j); if (q < d && !this.on.has(`turf ${i},${j}`)) { d = q; best = [i, j]; } } if (!best) return false; const k = `turf ${best[0]},${best[1]}`; this.on.set(k, best); this.herd.put(k, { grass: this.fill(...best) }); return true;
+    for (const [k, [i, j]] of this.on) if (far(i, j) > R + 9) { this.on.delete(k); this.herd.drop(k); } let best = null, d = R + 2; for (let i = I - m; i <= I + m; i++) for (let j = J - m; j <= J + m; j++) { const q = far(i, j); if (q < d && !this.on.has(`turf ${i},${j}`)) { d = q; best = [i, j]; } } if (!best) return false; const k = `turf ${best[0]},${best[1]}`; this.on.set(k, best); this.herd.put(k, this.fill(...best)); return true;
   }
   clear() { for (const k of this.on.keys()) this.herd.drop(k); this.on.clear(); }
 }
