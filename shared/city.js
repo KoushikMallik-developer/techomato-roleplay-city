@@ -33,7 +33,7 @@ export const ringOfPlot = (idx) => { const p = W.PLOTS[idx]; return 2 + Math.rou
 
 /* ---------- public places ---------- */
 // what stands on the ground of a site. Places without an entry have a plan of their own name
-const PLAN = { mall: 'plaza', college: 'plaza', showroom: 'plaza', harbour: 'plaza', heliport: 'plaza', courier: 'plaza', airport: 'plaza', army: 'plaza', gang_red: 'plaza', gang_purple: 'plaza', gang_yellow: 'plaza', gang_blue: 'plaza', gang_green: 'plaza' };
+const PLAN = { mall: 'plaza', college: 'plaza', showroom: 'plaza', harbour: 'plaza', heliport: 'plaza', airport: 'plaza', army: 'plaza', gang_red: 'plaza', gang_purple: 'plaza', gang_yellow: 'plaza', gang_blue: 'plaza', gang_green: 'plaza' };
 export const SITE_NAMES = {
   cityhall: 'City Hall', hospital: 'City Hospital', police: 'Police Headquarters', roads: 'Roads & Traffic Depot', fire: 'Fire Station', market: 'Market Row', dealer: 'Motor House', bank: 'City Bank', school: 'City School', sports: 'Sports Ground', works: 'Water & Power Works', station: 'Bus & Taxi Station',
   hotel: 'Neelkamal Hotel', flats: 'Surya Heights', store: 'Chandni General Store', agency: 'Naya Ghar Estates', gunshop: 'Shergarh Arms', fbi: 'FBI Office', courier: 'Courier Centre', college: 'City College', mall: 'Sunder Mall', offices: 'Trade Centre', garden: 'Lotus Garden', showroom: 'Marine Drive Motors', harbour: 'City Harbour', heliport: 'City Heliport', airport: 'City Airport', army: 'Army Base',
@@ -59,7 +59,7 @@ export const PLACES = {
   police: { ...spots('police', 'police'), drop: at('police', 16, 4), garage: cars('police', [[14, 26], [20, 26], [26, 26], [32, 26]]) },
   fire: { ...spots('fire', 'fire'), garage: cars('fire', [[0, 22], [12, 22], [24, 22]]) },
   roads: { ...spots('roads', 'roads'), tip: at('roads', -12, 24), garage: cars('roads', [[6, 24], [14, 24], [22, 24], [30, 24]]) },
-  courier: { site: 'courier', yard: at('courier', 14, 10), duty: at('courier', 0, 20), door: at('courier', 0, 30), garage: cars('courier', [[-20, 26]]) },
+  courier: { ...spots('courier', 'courier'), yard: at('courier', 14, 14), garage: cars('courier', [[-26, 26], [-22, 26], [-18, 26], [-14, 26]]) },
   dealer: { ...spots('dealer', 'dealer'), garage: cars('dealer', [[26, 25], [32, 25]]) },
   bank: spots('bank', 'bank'), school: { ...spots('school', 'school'), garage: cars('school', [[24, 4], [30, 4]]) }, sports: { ...spots('sports', 'club') }, utility: { ...spots('works', 'works'), garage: cars('works', [[2, -8], [7, -8], [12, -8]]) },
   transport: { ...spots('station', 'station'), garage: cars('station', [[-26, 16], [-19, 16], [-12, 16], [-5, 16]]), rank: cars('station', [[6, 12], [12, 12], [18, 12], [24, 12], [30, 12]]) },
@@ -81,6 +81,16 @@ export const SPAWN = { ...at('hotel', -4, 27, Math.PI) };
     const bays = carpark(p).bays.map((b) => ({ n: b.n, ...of(p, b), len: b.len, wid: b.wid, charge: !!b.charge, wheel: !!b.wheel }));
     return { id: p.carpark, kind: 'public', name: n > 1 ? `${street} ${n}` : street, x: p.x, z: p.z, y: p.y + LAND, h: p.h, w: p.w, d: p.d, bays, size: bays.length, busy: W.landUse(p.x, p.z) === 'city' };
   });
+}
+
+/* ---------- cash machines: in the street beside car parks in every district, and inside some public places ---------- */
+// x, z: where somebody stands in front of it. box: the machine itself
+PLACES.atms = [...['hotel', 'medical', 'store', 'transport'].map((id) => ({ id: `in-${id}`, name: SITE_NAMES[PLACES[id].site], ...PLACES[id].atm, inside: true }))];
+{
+  const lots = PLACES.parkings, far = (p) => PLACES.atms.every((q) => Math.hypot(q.x - p.x, q.z - p.z) > 330), add = (p) => { const b = spotOn(p, 6.6, p.d / 2 - 0.55), s = spotOn(p, 6.6, p.d / 2 + 0.55); PLACES.atms.push({ id: `at-${p.id}`, name: p.name, x: s.x, z: s.z, y: s.y, h: p.h + Math.PI, box: { ...b, h: p.h } }); };
+  function spotOn(p, u, v) { const [x, z] = toWorld(p, u, v); return { x, z, y: p.y }; }
+  for (const d of W.DISTRICT_NAMES) { const l = lots.filter((p) => W.districtAt(p.x, p.z) === d && p.w > 20); if (!l.length) continue; const x = l.reduce((a, p) => a + p.x, 0) / l.length, z = l.reduce((a, p) => a + p.z, 0) / l.length; l.sort((a, b) => a.busy === b.busy ? Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z) : a.busy ? -1 : 1); const a = l.find(far); if (a) add(a); }
+  for (const p of lots) if (p.busy && p.w > 20 && PLACES.atms.length < 44 && far(p)) add(p);
 }
 
 /* ---------- bus lines: loops through the city that keep their stops on the left ---------- */
@@ -107,11 +117,11 @@ export { lightAt, hasLights } from './roadside.js';
 // trees, lamps and signs beside the streets, without the ones that would stand in a bus stop or in front of a public place
 const sides = new Map();
 export function roadside(i, j) {
-  const key = i * 4096 + j; let o = sides.get(key); if (o) return o; if (sides.size > 900) sides.clear(); const a = bySide(i, j), x = i * P, z = j * P, stops = STOPS.filter((s) => Math.abs(s.x - x) < P && Math.abs(s.z - z) < P), gates = [...GROUNDS.map((g) => at(g.id, 0, g.site.d / 2 + 1)), ...PLACES.parkings.map((p) => ({ x: p.x + Math.sin(p.h) * (p.d / 2 + 2.5), z: p.z + Math.cos(p.h) * (p.d / 2 + 2.5) }))].filter((g) => Math.abs(g.x - x) < P && Math.abs(g.z - z) < P);
+  const key = i * 4096 + j; let o = sides.get(key); if (o) return o; if (sides.size > 900) sides.clear(); const a = bySide(i, j), x = i * P, z = j * P, stops = STOPS.filter((s) => Math.abs(s.x - x) < P && Math.abs(s.z - z) < P), gates = [...GROUNDS.map((g) => at(g.id, 0, g.site.d / 2 + 1)), ...PLACES.parkings.map((p) => ({ x: p.x + Math.sin(p.h) * (p.d / 2 + 2.5), z: p.z + Math.cos(p.h) * (p.d / 2 + 2.5) }))].filter((g) => Math.abs(g.x - x) < P && Math.abs(g.z - z) < P), cash = PLACES.atms.filter((g) => g.box && Math.abs(g.x - x) < P && Math.abs(g.z - z) < P);
   // gates of homes and the way into every yard stay free
   const yards = []; for (let u = i - 1; u <= i + 1; u++) for (let v = j - 1; v <= j + 1; v++) { const q = W.near(u, v); for (const p of [...q.plots, ...q.houses]) yards.push(p); } const ahead = (p) => yards.some((q) => { const [u, v] = toLocal(q, p.x, p.z); return Math.abs(u) < 1.9 && v > 0 && v < q.d / 2 + 9; });
   const inLane = (p) => { const k = W.surface(p.x, p.z, (p.y ?? 0) + 1, S).kind; return k === 'road' || k === 'deck'; };
-  const free = (p) => stops.every((s) => Math.hypot(s.shelter.x - p.x, s.shelter.z - p.z) > 4.2) && gates.every((g) => Math.hypot(g.x - p.x, g.z - p.z) > 6) && !ahead(p) && !inLane({ x: p.x, z: p.z, y: p.y ?? p.y0 }), pick = (l) => l.filter(free);
+  const free = (p) => stops.every((s) => Math.hypot(s.shelter.x - p.x, s.shelter.z - p.z) > 4.2) && gates.every((g) => Math.hypot(g.x - p.x, g.z - p.z) > 6) && cash.every((g) => Math.hypot(g.x - p.x, g.z - p.z) > 1.9) && !ahead(p) && !inLane({ x: p.x, z: p.z, y: p.y ?? p.y0 }), pick = (l) => l.filter(free);
   o = { ...a, trees: pick(a.trees), lamps: pick(a.lamps), poles: pick(a.poles), things: pick(a.things), signs: pick(a.signs), solid: pick(a.solid) };
   sides.set(key, o); return o;
 }
@@ -131,6 +141,7 @@ export function blockPlan(i, j) {
     const loose = new Map(); for (const p of plan.props) { const [x, z] = toWorld(site, p.x, p.z), o = { ...p, x, z, y: site.y + LAND + (p.y || 0), h: site.h + (p.r * Math.PI) / 2, site }; loose.set(p, o); q.props.push(o); } for (const b of plan.solid) { const o = boxAt(site, b); if (b.loose) o.loose = loose.get(b.loose); q.solid.push(o); }
   }
   for (const s of STOPS) if (Math.round(s.shelter.x / P) === i && Math.round(s.shelter.z / P) === j) { const p = { ...s.shelter, r: 0 }; q.props.push(p); const c = Math.cos(p.h), n = Math.sin(p.h); q.solid.push(sized(p.t === 'shelter' ? { x: p.x - n * 0.5, z: p.z - c * 0.5, h: p.h, W: 3.4, L: 0.12, y0: p.y, y1: p.y + 2.4 } : { x: p.x, z: p.z, h: p.h, W: 0.16, L: 0.16, y0: p.y, y1: p.y + 3 })); }
+  for (const a of PLACES.atms) if (a.box && Math.round(a.box.x / P) === i && Math.round(a.box.z / P) === j) { q.props.push({ t: 'cashpoint', r: 0, ...a.box }); q.solid.push(sized({ x: a.box.x, z: a.box.z, h: a.box.h, W: 1.15, L: 0.8, y0: a.box.y, y1: a.box.y + 2.35 })); }
   for (const b of roadside(i, j).solid) q.solid.push(sized({ ...b }));
   const lot = (p, kind) => { for (const [x0, z0, x1, z1, top, low = 0, small] of lotShape(p, kind)) q.solid.push(boxAt(p, { x0, z0, x1, z1, y0: low ? LAND + low : -0.5, y1: LAND + top, low: !!small })); };
   for (const p of near.shops) lot(p, shopKind(p)); for (const p of near.houses) lot(p, houseKind(p));

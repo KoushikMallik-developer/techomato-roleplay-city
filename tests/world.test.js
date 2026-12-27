@@ -1,6 +1,6 @@
 // The world is drawn by a program and kept as data. This checks the whole of it: plots, streets, water, bridges, and that one can get everywhere.
 import { test } from 'node:test'; import assert from 'node:assert/strict';
-import * as C from '../shared/city.js'; import { hold, BORDER } from '../shared/edge.js'; import { PARKINGS, PARK, bayAt } from '../shared/parking.js';
+import * as C from '../shared/city.js'; import * as W from '../shared/world.js'; import { hold, BORDER } from '../shared/edge.js'; import { PARKINGS, PARK, bayAt } from '../shared/parking.js';
 const all = [...Array(C.PLOTS_MAX).keys()].map((n) => C.plotInfo(n)), some = (l, n) => l.filter((_, i) => i % n === 0);
 
 test('10,000 plots, each found from its middle, level, dry, and off the road', () => {
@@ -41,4 +41,16 @@ test('car parks: enough of them, with room, apart from each other and from walls
     for (const b of p.bays) { assert.ok(b.wid >= 2.8 && b.len >= 5.5); for (const [u, v] of [[0, 0], [-1.4, -2.7], [1.4, -2.7], [1.4, 2.7], [-1.4, 2.7]]) { const [x, z] = C.toWorld({ x: b.x, z: b.z, h: b.h }, u, v), o = C.roadNear(x, z, 40); assert.ok(!o || o.d > o.r.half + o.r.walk, `${p.name} bay ${b.n} lies on ${o?.r.name}`); } const hit = C.solidsNear(b.x, b.z, 1).filter((o) => !o.loose && o.W && C.inBox(o, b.x, b.z, 0.9)); assert.equal(hit.length, 0, `${p.name} bay ${b.n}`); assert.ok(Math.abs(C.landY(b.x, b.z) - b.y) < 0.05, `${p.name} bay ${b.n} lies on the ground`); }
     // from the lot straight out to the street nothing is in the way
     for (let u = p.d / 2 - 4; u < p.d / 2 + 3; u += 0.5) for (const w of [-1.6, 1.6]) { const x = p.x + Math.sin(p.h) * u + Math.cos(p.h) * w, z = p.z + Math.cos(p.h) * u - Math.sin(p.h) * w; assert.equal(C.solidsNear(x, z, 1).filter((o) => !o.loose && o.W && C.inBox(o, x, z, 0.8)).length, 0, `way out of ${p.name}`); } }
+});
+test('no road ends in the open: a dead end has a place to turn, meets a flyover, or leaves the city, and no two streets lie side by side', () => {
+  const air = W.ROADS.filter((r) => r.air), loose = [], twice = [];
+  for (const n of W.JUNCTIONS) { if (n.e.length !== 1) continue; const r = n.e[0], near = W.roadNear(n.x, n.z, 30, (q) => q !== r && !q.air); if (near && near.d < r.half + near.r.half + 3) loose.push(`${r.name} ${n.x | 0} ${n.z | 0} stops ${near.d.toFixed(0)} m short of ${near.r.name}`); else if (!n.bulb && !['dirt', 'highway'].includes(r.kind) && !air.some((q) => [q.p[0], q.p.at(-1)].some((e) => Math.hypot(e[0] - n.x, e[1] - n.z) < 3))) loose.push(`${r.name} ${n.x | 0} ${n.z | 0}`); }
+  for (const r of W.ROADS) { if (r.air) continue; let run = 0; for (let s = 4; s < r.len - 4 && run < 36; s += 4) { const a = W.along(r, s, {}), o = W.roadNear(a.x, a.z, 30, (q) => q !== r && !q.air), b = o && W.along(o.r, o.s, {}); run = o && o.d < r.half + o.r.half - 0.3 && Math.abs(a.dx * b.dx + a.dz * b.dz) > 0.6 && ![r.a, r.b].some((j) => Math.hypot(j.x - a.x, j.z - a.z) < 22) ? run + 4 : 0; } if (run >= 36) twice.push(`${r.name} beside another`); }
+  assert.deepEqual(loose, []); assert.deepEqual(twice, []);
+});
+test('cash machines in every district, and a counter with room for the receptionist and the visitor in every office', () => {
+  const m = C.PLACES.atms, blocked = (x, z, y) => C.solidsNear(x, z, 0.3).some((s) => !s.low && C.inBox(s, x, z, 0.12) && s.y1 > y + 0.6 && s.y0 < y + 1.5); assert.ok(m.length >= 25); assert.equal(new Set(m.map((a) => a.id)).size, m.length);
+  assert.ok(new Set(m.map((a) => C.districtAt(a.x, a.z))).size >= 22, 'in most districts'); for (const a of m) { assert.ok(Number.isFinite(a.y + a.h) && a.name, a.id); assert.ok(!blocked(a.x, a.z, a.y), `somebody can stand at ${a.name}`); assert.ok(!C.onRoad(a.x, a.z), `${a.name} is on the road`); const x = a.x + Math.sin(a.h) * 1.1, z = a.z + Math.cos(a.h) * 1.1; if (a.box) assert.ok(blocked(x, z, a.y), `the machine of ${a.name} is in front`); }
+  for (const k of ['gov', 'medical', 'police', 'fire', 'roads', 'courier', 'dealer', 'bank', 'school', 'sports', 'utility', 'transport', 'hotel', 'agency', 'fbi']) { const r = C.PLACES[k].reception, near = (d) => C.solidsNear(r.x + Math.sin(r.h) * d, r.z + Math.cos(r.h) * d, 0.3).some((s) => C.inBox(s, r.x + Math.sin(r.h) * d, r.z + Math.cos(r.h) * d, 0.05) && s.y1 > r.y + 0.6 && s.y0 < r.y + 1.5); assert.ok(!near(0), `${k}: nobody can stand behind the counter`); assert.ok(near(1.05) || near(1.3), `${k}: no counter in front`); assert.ok([1.8, 2.2, 2.5].some((d) => !near(d)), `${k}: no room for a visitor`); }
+  for (const k of ['gov', 'medical', 'police', 'fire', 'roads', 'courier', 'school', 'utility', 'transport', 'fbi']) for (const s of ['door', 'reception', 'duty', 'lockers', 'office', 'meeting', 'storage', 'garage']) assert.ok(C.PLACES[k][s], `${k}.${s}`);
 });
