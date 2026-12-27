@@ -41,5 +41,5 @@ export function MapView({ g, around, marks = [], label }) {
 // a home and the streets around it, for cards and lists
 export function Spot({ x, z, plot = null, k = 0.75, label }) {
   const ref = useRef(null); useEffect(() => { const c = ref.current, d = Math.min(2, window.devicePixelRatio || 1), w = c.clientWidth || 120, h = c.clientHeight || 120, q = (c.width = w * d, c.height = h * d, c.getContext('2d')); if (!q) return; q.setTransform(d, 0, 0, d, 0, 0); ground(q, { x, z, k }, w, h, 'dark'); q.translate(w / 2, h / 2); if (plot !== null) { q.rotate(-plotInfo(plot).h); q.fillStyle = '#d63d22'; q.strokeStyle = '#fff'; q.lineWidth = 2; const a = PLOT.w * k, b = PLOT.d * k; q.fillRect(-a / 2, -b / 2, a, b); q.strokeRect(-a / 2, -b / 2, a, b); } }, [x, z, plot, k]);
-  return <canvas ref={ref} role="img" aria-label={label} style={{ width: 120, height: 120, display: 'block', borderRadius: 12 }} />;
+  return <canvas ref={ref} role="img" aria-label={label} className="spot" />;
 }
