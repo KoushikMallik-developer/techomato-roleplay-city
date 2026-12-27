@@ -6,7 +6,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { LAND, PLOT } from '../../../shared/city.js';
 import { ITEM, PAINTS } from '../../../shared/catalog.js';
-import { pieceY, homeShape } from '../../../shared/build.js';
+import { box, pieceY, homeShape } from '../../../shared/build.js';
 import { Kit } from './kit.js';
 import { GEN } from './furniture.js';
 import { signTexture } from './materials.js';
@@ -93,6 +93,8 @@ export class HomeView {
     for (const o of old) for (const q of [o.g, o.roof]) { q.removeFromParent(); q.traverse((m) => { if (m.isInstancedMesh) m.dispose(); else if (m.isMesh && !m.userData.shared) m.geometry.dispose(); }); }
     this.show(this.cut, true);
   }
+  // ceilings, roofs and hanging lamps, as boxes in the measures of the plot. The camera stays below and beside them
+  get lids() { if (this.lidsOf !== this.pieces) { this.lidsOf = this.pieces; this._lids = this.pieces.flatMap((p) => { const i = ITEM[p.t], y = pieceY(this.pieces, p); if (i.kind === 'roof' || (i.kind === 'floor' && p.l > 0)) { const b = box(p); return [{ x0: b[0], z0: b[1], x1: b[2], z1: b[3], y0: y - 0.42, y1: y + 0.6 }]; } const w = i.hang && i.size[0] / 2 + 0.12; return w ? [{ x0: p.x - w, x1: p.x + w, z0: p.z - w, z1: p.z + w, y0: y - 0.15, y1: y + i.size[2] }] : []; }); } return this._lids; }
   // hide everything above level `cut`, and its roof
   show(cut, force) { if (cut === this.cut && !force) return; this.cut = cut; for (const o of this.levels) { o.g.visible = o.l <= cut; o.roof.visible = o.l < cut; } }
   power(on) { if (this.off === !on && this.offV === this.v) return; this.off = !on; this.offV = this.v; darken(this.root, this.mats, !on); }

@@ -7,10 +7,12 @@ export { Walker } from '../drive/walker.js';
 export { Driver } from '../drive/driver.js';
 export const STEP = 0.45; // what a person walks up without jumping
 // the walls and furniture of a home as turned boxes in the city, worked out once for every change of the home
+// a box in the measures of a plot, as a turned box in the city
+export function turned(p, b, c = Math.cos(p.h), s = Math.sin(p.h)) { const y = p.y + LAND, [x, z] = toWorld(p, (b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2), W = b.x1 - b.x0, L = b.z1 - b.z0; return { ...(b.low && { low: true }), x, z, h: p.h, W, L, c, s, ex: (Math.abs(c) * W + Math.abs(s) * L) / 2, ez: (Math.abs(s) * W + Math.abs(c) * L) / 2, y0: b.y0 + y, y1: b.y1 + y }; }
 const homeWalls = new WeakMap();
 function wallsOf(idx, shape) {
-  let l = homeWalls.get(shape); if (l) return l; const p = plotInfo(idx), c = Math.cos(p.h), s = Math.sin(p.h), y = p.y + LAND;
-  l = shape.solid.map((b) => { const [x, z] = toWorld(p, (b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2), W = b.x1 - b.x0, L = b.z1 - b.z0; return { ...(b.low && { low: true }), x, z, h: p.h, W, L, c, s, ex: (Math.abs(c) * W + Math.abs(s) * L) / 2, ez: (Math.abs(s) * W + Math.abs(c) * L) / 2, y0: b.y0 + y, y1: b.y1 + y }; }); homeWalls.set(shape, l); return l;
+  let l = homeWalls.get(shape); if (l) return l; const p = plotInfo(idx), c = Math.cos(p.h), s = Math.sin(p.h);
+  l = shape.solid.map((b) => turned(p, b, c, s)); homeWalls.set(shape, l); return l;
 }
 // everything solid near a point. homes: Map(plot -> {shape}) from the home views
 const REACH = Math.hypot(PLOT.w, PLOT.d) / 2;

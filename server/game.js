@@ -202,6 +202,7 @@ export class Game {
   streetBeside(x, z) { const o = roadNear(x, z, 9000, (r) => !r.air && r.kind !== 'highway' && r.kind !== 'dirt'), { r } = o, e = Math.min(14, r.len / 2), s = Math.max((r.t0 || 0) + 2, Math.min(r.len - (r.t1 || 0) - 2, Math.max(e, Math.min(r.len - e, o.s)))); return pavementAt({ r, s, way: o.side }); }
   // behind the wheel or on another seat
   sit(p, v, seat) {
+    if (seat === 0) v.last = p.id; // who drove it last, for the police
     v.seats[seat] = p.id; p.car = v.id; p.seat = seat; p.x = v.x; p.z = v.z; p.h = v.h; p.y = v.y; p.budget = 6; p.hold = null; v.used = Date.now(); this.send(p, { t: 'in', v: v.id, seat, x: v.x, y: v.y, z: v.z, h: v.h, go: v.free && !seat ? +v.v.toFixed(1) : 0, type: v.type, cond: v.cond === undefined ? undefined : Math.round(v.cond) }); this.hookNow('boarded', p, v);
   }
   // puts someone somewhere in the open city. A room they were in is left behind

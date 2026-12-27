@@ -38,7 +38,7 @@ export class GarageRoom extends Inside {
   offer(me) {
     if (this.near(me, 'out', 1.2)) return { label: 'Go outside', send: { t: 'roomOut' } }; if (this.pages > 1 && this.near(me, 'lift', 1.2)) { const n = (this.level + 1) % this.pages; return { label: `Lift: to floor ${n + 1} of ${this.pages}`, send: { t: 'garageLevel', level: n } }; } if (this.near(me, 'board', 1.2)) return { label: this.mine ? 'Your garage: invite a friend' : 'Your visit', panel: 'room' };
     let best = null, d = 1.5; for (const c of this.cars) { const s = Math.sin(c.h), k = Math.cos(c.h), x = me.x - c.x, z = me.z - c.z, u = Math.max(0, Math.abs(x * k - z * s) - c.o.T.W / 2), v = Math.max(0, Math.abs(x * s + z * k) - c.o.T.L / 2), e = Math.hypot(u, v); if (e < d) { d = e; best = c; } }
-    if (!best) return null; const n = CARS[best.type]?.name || 'car'; return this.mine || state.me.lent?.includes(best.id) ? { label: `Drive out with the ${n}`, send: { t: 'garageOut', id: best.id } } : { label: `${n}, ${CAR_COLORS[best.color] ? 'no key for it' : ''}`.replace(/, $/, ''), panel: 'room' };
+    if (!best) return null; const n = CARS[best.type]?.name || 'car'; return this.mine || state.me.lent?.includes(best.id) ? { label: `Trunk of the ${n}`, panel: 'trunk', target: { car: best.id }, drive: { id: `g${best.id}`, label: 'Drive out', send: { t: 'garageOut', id: best.id } } } : { label: `${n}, ${CAR_COLORS[best.color] ? 'no key for it' : ''}`.replace(/, $/, ''), panel: 'room' };
   }
   dispose() { this.clear(); this.fixed.traverse((o) => { if (o.isMesh) { o.geometry.dispose(); o.material.dispose(); } }); super.dispose(); }
 }
