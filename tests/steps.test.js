@@ -59,3 +59,10 @@ test('up the stairs of a home and off the roof again, seen by the server all the
   const go = (x, z, s = 12) => { const [tx, tz] = at(x, z); for (let i = 0; i < s * 60; i++) { const dx = tx - w.x, dz = tz - w.z, l = Math.hypot(dx, dz); if (l < 0.25) return; w.step(1 / 60, { x: dx / l, z: dz / l }, s < 3, s < 3 && i === 3, homes); ahead += 1000 / 60; if (ahead - last > 100) { last = ahead; box.send(tell(w)); top = Math.max(top, p.y); } } };
   for (const [x, z] of [[0, 16], [1, 8], [1, 3.5], [-2, -1], [-3, -4.4], [-5, -4.6], [-5, 0]]) go(x, z); assert.ok(top > 3.1, `upstairs, ${top}`); for (let k = 0; k < 12; k++) go(-6 + (k * 7) % 12, 6 - (k * 5) % 13, 2.5); go(0, 19, 2.9); assert.deepEqual(box.fixes.slice(0, 1), []);
 });
+test('a thin wall holds from both sides, also in many small steps and in two', async () => {
+  const p = await join(), walls = [-2, -1, 0, 1, 2].flatMap((i) => [-2, -1, 0, 1, 2].flatMap((j) => blockPlan(i, j).solid)).filter((s) => !s.loose && !s.carOnly && s.y0 < 0.5 && s.y1 > 2.5 && Math.min(s.x1 - s.x0, s.z1 - s.z0) < 0.35 && Math.max(s.x1 - s.x0, s.z1 - s.z0) > 5); assert.ok(walls.length > 20, `${walls.length} walls`); let tried = 0;
+  for (const s of walls.slice(0, 60)) for (const side of [-1, 1]) for (const step of [0.02, 0.05, 0.08, 0.15, 0.3]) {
+    const thinX = s.x1 - s.x0 < s.z1 - s.z0, mid = thinX ? (s.x0 + s.x1) / 2 : (s.z0 + s.z1) / 2, half = (thinX ? s.x1 - s.x0 : s.z1 - s.z0) / 2, along = thinX ? (s.z0 + s.z1) / 2 : (s.x0 + s.x1) / 2, at = (d) => (thinX ? [mid + side * d, along] : [along, mid + side * d]); g.place(p, ...at(half + 0.35)); ahead += 3000; let d = half + 0.35; const y = 0.12;
+    for (let k = 0; k < 200 && d > -half - 0.4; k++) { d -= step; ahead += 100; const [x, z] = at(d); g.move(p, { x, y, z, h: 0, sp: 1, a: 'walk' }); } const now = (thinX ? p.x - mid : p.z - mid) * side; assert.ok(now > 0, `through a wall in steps of ${step}: ${JSON.stringify(s)} ${now}`); tried++;
+  } assert.ok(tried > 200);
+});

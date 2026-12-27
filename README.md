@@ -95,7 +95,7 @@ The folder has a `Dockerfile`. Make an app from it, link a PostgreSQL database, 
 | Setting | Value |
 |---|---|
 | Health check path | `/health` |
-| Environment | `TRUST_PROXY=1` |
+| Environment | `TRUST_PROXY=1` (the number of proxies in front of the game: 2 when another one, such as Cloudflare, stands before the first) |
 | Instances | 1 |
 
 The platform gives `PORT` and `DATABASE_URL`. Tables are made at the first start. Keep it at **one instance**, because the live city is held in that program's memory. For more players, raise `DOORS` instead. Without `DATABASE_URL` the city is written to `/app/data`, so give that folder a volume.

@@ -4,21 +4,27 @@ import { WebSocketServer } from 'ws';
 import { openDb } from './db.js';
 import { Game } from './game.js';
 import * as auth from './auth.js';
+import { Limiter, Turnstile, addressOf, atHome, group, hopsOf } from './visitors.js';
 import { Refused } from './bank.js';
 import { HEADERS, file } from './files.js';
 import { Links, sameWord } from './links.js';
 import { seeFrom } from './crowd.js';
 
 
-export async function startApp({ port = 3000, host = '0.0.0.0', db: dbOpts, log = console.log, middleware = null, behindProxy = process.env.TRUST_PROXY === '1', game: gameOpts, mail, limits = {}, link = process.env.LINK_SECRET } = {}) {
+export async function startApp({ port = 3000, host = '0.0.0.0', db: dbOpts, log = console.log, middleware = null, behindProxy = process.env.TRUST_PROXY, game: gameOpts, mail, limits = {}, link = process.env.LINK_SECRET } = {}) {
   if (link && link.length < 16) throw new Error('LINK_SECRET is too short: use at least 16 letters and numbers');
   const db = await openDb(dbOpts);
   const game = await new Game(db, { log, mail, ...gameOpts }).start(gameOpts?.run !== false);
-  const signUps = new auth.Limiter(limits.signUps ?? 12, 3600e3), tries = new auth.Limiter(limits.tries ?? 10, 600e3), mails = new auth.Limiter(limits.mails ?? 5, 3600e3);
-  // X-Forwarded-* is only believed when TRUST_PROXY=1, because anyone can send those headers
+  const signUps = new Limiter(limits.signUps ?? 15, 3600e3), tries = new Limiter(limits.tries ?? 10, 600e3), mails = new Limiter(limits.mails ?? 5, 3600e3), wide = new Limiter(limits.wide ?? 60, 600e3), guesses = new Limiter(limits.guesses ?? 30, 1800e3), turn = new Turnstile(), crowded = new Refused('Many people are at the gate right now. Try again in a moment.'), hops = hopsOf(behindProxy);
+  // X-Forwarded-* is only believed when TRUST_PROXY says that a proxy stands in front, because anyone can send those headers
   // the same goes for a door of this city, which proves itself with the shared secret
-  const believed = (req) => behindProxy || sameWord(req.headers['x-door'], link);
-  const ip = (req) => (believed(req) && String(req.headers['x-forwarded-for'] || '').split(',')[0].trim()) || req.socket.remoteAddress || '?';
+  const isDoor = (req) => sameWord(req.headers['x-door'], link), believed = (req) => hops > 0 || isDoor(req);
+  const ip = (req) => (isDoor(req) ? String(req.headers['x-forwarded-for'] || '').slice(0, 60) || '?' : group(addressOf(req, hops)));
+  // behind a proxy that does not say where people come from, everybody looks the same, so there is more room
+  let hinted = false; const room = (req) => {
+    if (isDoor(req)) return req.headers['x-room'] === '1' ? 10 : 1; if (!req.headers['x-forwarded-for'] || !atHome(ip(req))) return 1;
+    if (!hops && !hinted) { hinted = true; log('Players seem to come through a proxy. Set TRUST_PROXY=1 so that each of them counts for themselves, not all as one'); } return 10;
+  };
   const secure = (req) => believed(req) && req.headers['x-forwarded-proto'] === 'https';
   const sameSite = (req) => { const o = req.headers.origin; if (!o) return false; try { return new URL(o).host === req.headers.host; } catch { return false; } };
   const json = (res, code, body, extra) => { res.writeHead(code, { ...HEADERS, 'Content-Type': 'application/json', 'Cache-Control': 'no-store', ...extra }); res.end(JSON.stringify(body)); };
@@ -31,15 +37,17 @@ export async function startApp({ port = 3000, host = '0.0.0.0', db: dbOpts, log 
     if (url === '/api/logout') { await auth.closeSession(db, req); return json(res, 200, { ok: true }, { 'Set-Cookie': auth.cookieFor('', secure(req)) }); }
     const b = await bodyOf(req);
     if (url === '/api/register') {
-      if (!signUps.hit(ip(req))) return json(res, 429, { error: 'Too many new citizens from here, try again later' });
-      const { id } = await auth.register(db, b, game.conf); await game.countCity(); if (b.email) auth.askConfirm(db, game.mail, id, String(b.name), String(b.email).trim()).catch((e) => log('mail failed', e.message));
-      return json(res, 200, { id }, { 'Set-Cookie': auth.cookieFor(await auth.openSession(db, id), secure(req)) });
+      if (!signUps.hit(ip(req), signUps.max * room(req))) return json(res, 429, { error: 'Too many new citizens from here, try again later' });
+      const { id } = await turn.through(() => auth.register(db, b, game.conf), crowded); await game.countCity(); if (b.email) auth.askConfirm(db, game.mail, id, String(b.name), String(b.email).trim()).catch((e) => log('mail failed', e.message));
+      return json(res, 200, { id }, { 'Set-Cookie': [auth.cookieFor(await auth.openSession(db, id), secure(req)), await auth.knownFor(db, id, secure(req))] });
     }
     if (url === '/api/login') {
       const key = `${ip(req)}|${String(b?.username ?? '').trim().toLowerCase().slice(0, 40)}`;
-      if (!tries.hit(key)) return json(res, 429, { error: 'Too many tries, wait ten minutes' });
-      const id = await auth.login(db, b); tries.clear(key);
-      return json(res, 200, { id }, { 'Set-Cookie': auth.cookieFor(await auth.openSession(db, id), secure(req)) });
+      if (!tries.hit(key) || !wide.hit(ip(req), wide.max * room(req))) return json(res, 429, { error: 'Too many tries, wait ten minutes' });
+      // many addresses guessing at one account: from then on only a device that was here before gets a try
+      const name = key.slice(key.indexOf('|') + 1); if (!guesses.hit(name) && !(await auth.isKnown(db, req, name))) return json(res, 429, { error: 'Somebody is trying to guess the password of this account. Sign in from a device you used before, ask for a new password by mail, or wait half an hour.' });
+      const id = await turn.through(() => auth.login(db, b), crowded); tries.clear(key); guesses.clear(name);
+      return json(res, 200, { id }, { 'Set-Cookie': [auth.cookieFor(await auth.openSession(db, id), secure(req)), await auth.knownFor(db, id, secure(req))] });
     }
     // the answer is the same whether or not such a citizen exists
     if (url === '/api/forgot') { if (!mails.hit(ip(req)) || !mails.hit(`to ${String(b?.who ?? '').trim().toLowerCase().slice(0, 200)}`)) return json(res, 429, { error: 'You asked a few times already. Try again in an hour.' }); auth.forgot(db, game.mail, b?.who).catch((e) => log('mail failed', e.message)); return json(res, 200, { ok: true }); }
@@ -53,6 +61,7 @@ export async function startApp({ port = 3000, host = '0.0.0.0', db: dbOpts, log 
   // whatever goes wrong with one visitor stays with that visitor: the city goes on for everyone else
   const server = http.createServer((req, res) => { try { answer(req, res); } catch (e) { log('request failed', e); if (!res.headersSent) json(res, 500, { error: 'Something went wrong' }); else res.destroy(); } });
   function answer(req, res) {
+    if (secure(req)) res.setHeader('Strict-Transport-Security', 'max-age=15552000');
     const url = (req.url || '/').split('?')[0];
     if (url === '/health') { db.q('SELECT 1 AS ok').then(() => json(res, 200, { ok: true, online: game.players.size }), () => json(res, 503, { ok: false })); return; }
     if (url.startsWith('/api/')) { api(req, res, url).catch((e) => { if (e instanceof Refused) json(res, 400, { error: e.message }); else { log('request failed', url, e); if (!res.headersSent) json(res, 500, { error: 'Something went wrong' }); } }); return; }

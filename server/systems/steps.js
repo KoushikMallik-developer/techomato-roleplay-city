@@ -15,9 +15,11 @@ function between(g, a, b, r, clear, head, light = false) {
   return out;
 }
 const within = (s, x, z, e) => x > s.x0 + e && x < s.x1 - e && z > s.z0 + e && z < s.z1 - e;
+// how deep somebody may be in the edge of a box before they count as in it. Entering and leaving use the same depth, or a thin wall could be crossed in two steps
+const skin = (s) => Math.min(EPS, (s.x1 - s.x0) / 4, (s.z1 - s.z0) / 4);
 // does the straight line from a to b pass through a box?
 function through(s, ax, az, bx, bz) {
-  const e = Math.min(EPS, (s.x1 - s.x0) / 4, (s.z1 - s.z0) / 4); let t0 = 0, t1 = 1;
+  const e = skin(s); let t0 = 0, t1 = 1;
   for (const [o, d, lo, hi] of [[ax, bx - ax, s.x0 + e, s.x1 - e], [az, bz - az, s.z0 + e, s.z1 - e]]) { if (Math.abs(d) < 1e-9) { if (o <= lo || o >= hi) return false; continue; } const u = (lo - o) / d, v = (hi - o) / d; t0 = Math.max(t0, Math.min(u, v)); t1 = Math.min(t1, Math.max(u, v)); if (t0 >= t1) return false; }
   return true;
 }
@@ -31,8 +33,8 @@ export function freeWay(l, a, b, reach) {
 }
 // may this person or car get from where it is to (m.x, m.z)? y is the height that was agreed on already. Whatever somebody stands in already does not hold them
 export function mayStep(g, p, m, y, reach, car = false) {
-  const a = { x: p.x, z: p.z, y: p.y }, b = { x: m.x, z: m.z, y }, l = between(g, a, b, reach > 6 ? 6 : reach, car ? 0.8 : TALL, car ? 1.2 : 1.3).filter((s) => !within(s, a.x, a.z, 0)); if (!l.length) return true;
-  return !l.some((s) => within(s, b.x, b.z, 0.15)) && freeWay(l, a, b, reach);
+  const a = { x: p.x, z: p.z, y: p.y }, b = { x: m.x, z: m.z, y }, l = between(g, a, b, reach > 6 ? 6 : reach, car ? 0.8 : TALL, car ? 1.2 : 1.3).filter((s) => !within(s, a.x, a.z, skin(s))); if (!l.length) return true;
+  return !l.some((s) => within(s, b.x, b.z, skin(s))) && freeWay(l, a, b, reach);
 }
 // the highest thing somebody can stand on here that is not above lim. Infinity: a home nobody has looked at yet, so nothing is known
 export function footing(g, x, z, lim) {
