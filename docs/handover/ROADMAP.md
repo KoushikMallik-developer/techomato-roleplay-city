@@ -6,8 +6,8 @@ Each part is finished when: it works on computer, phone and controller; the serv
 
 ## 1. Quality of what is live
 
-- [ ] Driving feel: weight, steering, grip and drifting, camera, sound, controller vibration
-- [ ] Wheels stand on every kind of ground, nobody stands inside a vehicle
+- [ ] Driving feel, second round after a try in a real browser: the first round (weight, steering, drifting, camera, sound, vibration) is in
+- [x] Wheels stand on every kind of ground, nobody stands inside a vehicle
 - [ ] Hair and faces up close
 - [ ] First street outside the hotel, river banks, beach, harbour edge, mountains, uneven grass
 - [ ] Fuel stations: light at night, pumps up close, more detail

@@ -1,0 +1,164 @@
+# 3D vehicles and driving: handover
+
+For whoever works on the vehicles next: a person or an AI, on any computer. State of 27 December 2026. Where this file and the code differ, the code is right.
+
+## The quality that is wanted
+
+The Suryon **Norvik** (`suv`) is the standard. A vehicle is finished when it holds beside the Norvik from the same places: front, side and rear at eye level, close to a wheel, a headlamp and a door, at night with lights on, and from the driver's seat. Name its three weakest points from your own pictures, repair them, and show old beside new.
+
+Rules that hold for every vehicle:
+
+- Our own designs with invented names. No real maker, badge, grille, lamp pattern or exact shape, and no real maker's name anywhere in the repository. Look every new name up on the web first.
+- One invented maker stands for one kind of car and is never mixed with another (see "The makers").
+- Indian number plates with a made-up region code. No red cross: first aid is a white cross on green.
+- One crash never breaks a whole vehicle, never more than 40 percent. No explosions, no gore.
+- Smooth pictures first: no added lights, one material for all solid parts, simple versions at a distance.
+- The server decides about damage, falls and money. The browser may only move its own vehicle, and is checked.
+
+## Files
+
+| File | What it does |
+|---|---|
+| `shared/catalog.js` | `BRANDS`, `CARS` (for sale), `WORK_CARS`, `CAR_SIZE` [width, length], `SEATS`, `CAR_COLORS`, `isTwo()` |
+| `shared/vehicles.js` | How each type drives: `OWN` (numbers) and `AXLES` (front, rear, track) |
+| `shared/physics.js` | `Vehicle` (with a driver), `slide()` (nobody at the wheel), `touch()` and `strike()` (crashes) |
+| `shared/harm.js` | Damage table `CRASH`, parts, doors (`FORMS`), falls (`FALLS`) |
+| `shared/trunk.js` | How much fits into each trunk, and where one stands for it |
+| `shared/ground.js` | Height, slope and kind of ground at a place |
+| `server/systems/roads.js` | Crashes, pushes, falling off, vehicles that roll on, water |
+| `server/systems/doors.js` | Who may open what, automatic closing, garage doors, `makeWhole()`, belt and helmet |
+| `server/systems/steps.js` | Checks every movement, also of vehicles |
+| `client/src/vehicles/` | The models and how they are shown (below) |
+| `client/src/drive/play.js` | Your own vehicle and everybody else's, sound, marks; `Chase` is the camera while driving |
+| `client/src/drive/driver.js` | The physics put into the streets of the city |
+| `client/src/drive/motion.js` | Other people's vehicles between two messages from the server |
+| `client/src/engine/audio.js` | Engine, wind, tyres, doors. All made in code |
+
+In `client/src/vehicles/`:
+
+| File | What it does |
+|---|---|
+| `mesh.js` | Collects points. Materials `M`, lamps `LIGHT`, basic shapes (box, soft, tube, lathe, plate, net). No three.js, so it runs in a worker |
+| `shell.js` | The skin P(u, v): cut into panels with gaps, holes and folded edges |
+| `ring.js` | A closed body from one half: `F` front, `S` side, `R` rear |
+| `car.js` | One description `s` becomes a whole car. `derive()` makes another car from an existing one |
+| `cockpit.js`, `parts.js`, `openings.js` | Driver's place; wheels, seats, lamps, grilles, mirrors; doors, engine bay, boot |
+| `models.js`, `norvik.js`, `cars.js`, `tough.js` | The cars. `BUILD` in `models.js` is the list of all models |
+| `makers.js`, `badges.js` | The face and the badge of each maker |
+| `kits.js` | What police, taxi, school and others put on an ordinary car |
+| `heavy.js`, `trucks.js`, `civic.js`, `army.js` | Heavy vehicles: fire engine, bus, ambulance, works truck, army |
+| `skin.js`, `bikes.js` | Soft bodies along a line, and everything on two wheels |
+| `make.js`, `worker.js` | Builds one model in one level of detail |
+| `material.js`, `street.js`, `plates.js` | Paint, glass, dents and doors in the shader; reflections; number plates |
+| `show.js` | `Garage` (loads models, decides who gets full detail) and `Vehicle3` (one vehicle in the scene) |
+
+## How a model is built
+
+Everything is numbers in metres: x to the left, y up, z forwards, 0 in the middle between the ends, on the ground. There are no model files to download.
+
+1. `car(k, s)` reads the description `s`: `prof` (width by height), `nose` and `tail` (how far front and back reach by height), `belt` (lower window line), `sill`, `cab` (roof and pillars), `windows`, `doors` (where the doors divide), `axle`, `wheels`, `face(k, c)` (lamps and mouth), `extra(k, c)` (what only this car has).
+2. The skin is cut into panels. A lamp or a grille cuts a real hole, so never lay a lamp on top of the paint.
+3. Every point carries its material: colour, share of the owner's paint, roughness, metal, clear lacquer, lamp number and part number. A whole vehicle is one draw call for solid things and one for glass.
+4. Doors and lids are parts (`PART` in `openings.js`) that the shader turns about their hinges. Only a vehicle with something open or broken gets a material of its own.
+
+**Levels of detail:** 0 near (up to 96,000 triangles), 3 near for phones and for all but the nearest few (up to 13,500, big vehicles 18,500), 1 across the street, 2 far (4,400). `k.q` is the level and `k.lite` is true for 3. `Garage` gives level 0 only to the nearest `rich` vehicles. `tests/vehicles.test.js` holds the limits.
+
+**Two wheels:** the parts `body`, `fork` (turns with the handlebar), `crank` (pedals), `stand`, `mirrorL` and `mirrorR` are separate meshes. `fork: [y, z, rake]` is the steering axis. `rider` says where seat, hands and feet are, and `Person.ride()` in `client/src/engine/people.js` puts a citizen there.
+
+## Adding a vehicle
+
+1. Description in `cars.js` (or `tough.js`, `bikes.js`, a heavy file). Start with `derive(SUV, [width, height, length], { … })`, then change windows, roof line, face and wheels, so that its outline is its own.
+2. Lists in `shared/catalog.js`: `CARS` or `WORK_CARS`, `CAR_SIZE`, `SEATS`. In `shared/vehicles.js`: `OWN` and `AXLES`. In `shared/trunk.js`: `SPACE`. In `client/src/drive/play.js`: `TALL`. For doors that open in an unusual way: `FORMS` in `shared/harm.js`.
+3. Vehicles in the air or on water also get `for: 'air'` or `for: 'boat'`, so that they are stored at the airport or the harbour.
+4. Pictures for the menus: in `tests/visual` run `node thumbs.js cars <type>` and `node thumbs.js carcolors <type>`, and look at them.
+5. Tests: `node --test tests/vehicles.test.js tests/drive.test.js tests/steps.test.js tests/harm.test.js`, then `npm run check`.
+
+Existing type names never change, because owned vehicles keep their type.
+
+## Picture tools
+
+All in `tests/visual`, run with Node. They need no browser. Pictures land in `/tmp/shots`.
+
+| Command | Shows |
+|---|---|
+| `node garage.js suv 0 front,rear,side,wheel` | One model in one level of detail from fixed places. `COLOR=#24476b` sets the paint |
+| `node cars.js …`, `node showcase.js …` | Cars in a real street, and the nine fixed views used for the Norvik |
+| `node doors.js` | Two players: doors, boot, damage (`TYPE=van`) |
+| `node riders.js`, `node twoup.js` | Riding, leaning, falling, and every two-wheeler with a passenger |
+| `node ground.js` | Tyres and shoes on eight kinds of ground |
+| `node drive.js`, `node crash.js` | Drives real roads and crashes, and says whether the server pulled anybody back |
+| `node lot.js` | A full car park, `node frames.js` measures the time for one picture |
+
+## Doors, trunk, damage
+
+- **Doors:** `v.open` is one number: bits 0 to 3 doors, 4 bonnet, 5 boot, 6 and 7 how full the boot looks. The owner, somebody with a key and whoever works with the vehicle may open them. They close by themselves, an open door bends or tears off when somebody drives into it.
+- **Trunk:** `rearOf()` is the place for it, `bootOf()` says whether it is in front or behind. The lid opens while somebody looks into the trunk.
+- **Damage:** `v.cond` is 0 to 100. Loss = 0.045 × (speed lost in m/s)² × hardness × `tough`, at most 40 for one crash. Everything within 1.6 seconds is one crash. `v.dents` has two bits for each of eight places, `v.harm` the broken parts. Below 40 percent the engine gets weaker, below 3 it stops.
+- **Falling off:** `throws()` decides: 6.2 m/s from the front, 4.6 from the side, 8.5 on landing. The server puts everybody beside the vehicle, they lie for 2.6 seconds, and `v.over` keeps it on its side until somebody picks it up. The belt key puts a helmet on (only its effect exists, it is not seen yet).
+- **Repair:** `makeWhole(v)`. Storing, recalling and a restart do the same. Staff can change crash loss, its limit, injuries and the weak point in Admin.
+
+## How driving works
+
+The browser moves its own vehicle 120 times a second with `Vehicle` and tells the server ten times a second. Each wheel has a spring, a load and a tyre. Numbers for each type in `OWN`:
+
+| Number | Meaning | Feel |
+|---|---|---|
+| `m` | Weight in kg | Who pushes whom in a crash |
+| `pull` | Start in m/s². Vehicles with gears on more than two wheels get 15 percent more (`LIVELY`) | Quick or lazy |
+| `grip` | 1 = ordinary tyre on dry road | Speed in bends |
+| `brake` | 1 = ordinary brakes | |
+| `turn` | Largest steering angle in radians. Falls with speed by itself | Agile in town |
+| `cg` | Height of the weight in metres | How much it leans and dives |
+| `soft` | Softness of the springs | Floating or tight |
+| `gears`, `low` | Number of gears, and the speed of the first one as a share of the top speed | Sound and kicks |
+| `loose` | How much driven wheels may spin | Power slides |
+| `drive` | `f`, `r` or `a` | Pushes over the front, or swings its tail |
+| `rough` | How much grass, sand and mud trouble it, 0 = not at all | |
+| `tough` | Damage it takes, 1 = a car, less is stronger | |
+| `voice` | Pitch of the engine, 0 = silent | |
+
+In `physics.js`: `tyre()` is the grip by slip angle (most at about ten degrees, less beyond, so a slide starts gently and can be caught). The view and the front wheels help a little against spinning (`lead` and "a hand on the wheel"). The handbrake locks the rear wheels at 70 percent of their grip. A vehicle wedged between two things gives way after 1.2 seconds.
+
+The camera (`Chase` in `play.js`): `yaw` looks where the vehicle is heading, `reach` sets back when it pulls away, `feel` does the wider view at speed (57 to 78 degrees), leaning in bends, looking ahead, and shaking by speed, rough ground, slides and crashes. A controller vibrates with `Pad.feel` and `Pad.thud` in `client/src/input.js`.
+
+**Against cheating:** the server allows a speed that grows with `pull` × 1.7 a second up to the top speed × 1.12, checks walls and heights, compares told speed with the way made, and works out crashes that the browser keeps quiet about. If you make vehicles faster, change `OWN` and `CARS`, never these limits, and run `tests/steps.test.js` and `tests/harm.test.js`.
+
+## The makers
+
+| Maker | Kind | Models now |
+|---|---|---|
+| Suryon | Everyday, wide range | Zivano, Zivano E, Zerino, Brivano, Norvik, Norvik E, Trivana, two classics |
+| Vajrak | Tough | Rudrak, Torvak (pickup), Gravorn, Kargano (van) |
+| Orvanta | Modern city cars | Belvira, Arvelon |
+| Selvano | Young, sharp | Tovari |
+| Harukai | Neat saloons | Elvaro, Solvaro |
+| Kaizuro | Long-lasting | Marvano |
+| Bergwald | Sporty luxury | Velandro |
+| Hohenfeld, Highmoor, Kestria, Zephrane | Comfort, luxury off-roaders, super cars, light super cars with doors upwards | none yet; the model `super` is a start |
+| Tejvon | Scooters and motorcycles | Savelo, Turvano, Zarvik |
+| Rajvana | Heavy cruisers | Dhurvak |
+| Pavanta | Cycles | Chalvi |
+
+The names of the last three makers and their models are a proposal the owner may still change. They stand only in `shared/catalog.js` and `badges.js`.
+
+## Open, in a sensible order
+
+1. **Driving feel, second round.** Try it with a keyboard, a controller and a phone in a real browser, which was not possible so far. Then: engines of other people's vehicles nearby, a sound for each kind (diesel, electric, motorcycle), gravel and water under the tyres, a view from the driver's seat, a horn.
+2. **Van:** the lower front and the sides are plain. **Super car:** lining for the front boot, edges of the rear lid.
+3. **Different outlines within one brand:** height, bonnet length and roof line are still too much alike from the front.
+4. **Helmet** on the head of riders, a side bag or top case that opens, seat box of the scooter.
+5. **Fuel.** The column `cars.tank` (0 to 100) exists. Plan: the server counts down by distance, about an hour of real driving on one tank, warning in time, an empty vehicle can be pushed or filled from a can, organisation vehicles fill up free at their base, cycles use nothing, electric cars charge. `BUILD[type].cap` is the place of the fuel cap [z, y] on the left side. A switch and a factor in Admin. The stations are `PLACES.stations`.
+6. **Organisation vehicles:** fast pursuit car, police motorcycle, prisoner van, two dark FBI cars with hidden lights, doctor's car, ladder truck, tow truck, road repair truck, City Hall car, school bus, delivery van, lorry, small truck. Share bodies and use `kits.js`.
+7. **Auto-rickshaw** (`auto`: numbers exist, three wheels work in the physics, no model).
+8. **Boats:** `skin.js` is made for hulls. Rowing boat, fishing boat, speedboat, jet ski, police boat, one or two yachts to walk around on, a ferry. They need physics of their own (floating, waves, drift), berths at the harbour, a hull that slowly takes water when damaged. The world needs length, width and depth of each for its berths.
+9. **Helicopters:** hovering help on by default, a height limit and the city border, pads at the airport, damage that forces a landing. The server's height check in `carHeight` must learn them. The owner wants no planes that fly.
+10. **Luxury and super cars:** three or four for each luxury maker, doors that open upwards, a showroom of their own.
+11. **Objects:** food and small things look too simple up close (bread, sandwich, fruit, sunglasses), then furniture, tools and shop goods.
+
+## Things that went wrong before
+
+- `B.about()` in the figures resets the arms: hands are placed after the head has turned (`holding` in `people.js`).
+- Paving of public places is drawn in layers up to 5 cm above the ground. `paved(x, z)` in `shared/city.js` lifts vehicles and people onto it. New paving must go through `layer()`.
+- Parked vehicles of the scenery get their solid body from `CAR_SIZE` in `shared/plans.js`. Don't write their size by hand.
+- A flat piece laid on a curved skin flickers. Cut the panel out of the same shell instead.
+- More than 16 pictures in one material breaks on some graphics cards (`tests/cards.test.js`).
