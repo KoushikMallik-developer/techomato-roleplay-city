@@ -3,6 +3,7 @@
 // The server and the browser both use this file, so a plot, a road or a hospital door is in the same place for everyone.
 import * as W from './world.js';
 import { groundPlan } from './plans.js';
+import { GANGS, GARAGE } from './gangs.js';
 import { ROOMS, roomShape } from './rooms.js';
 import { roadside as bySide } from './roadside.js';
 import { avoid } from './gates.js';
@@ -35,7 +36,7 @@ export const ringOfPlot = (idx) => { const p = W.PLOTS[idx]; return 2 + Math.rou
 
 /* ---------- public places ---------- */
 // what stands on the ground of a site. Places without an entry have a plan of their own name
-const PLAN = { mall: 'plaza', college: 'plaza', showroom: 'plaza', harbour: 'plaza', heliport: 'plaza', airport: 'plaza', gang_red: 'plaza', gang_purple: 'plaza', gang_yellow: 'plaza', gang_blue: 'plaza', gang_green: 'plaza' };
+const PLAN = { mall: 'plaza', college: 'plaza', showroom: 'plaza', harbour: 'plaza', heliport: 'plaza', airport: 'plaza' };
 export const SITE_NAMES = {
   cityhall: 'City Hall', hospital: 'City Hospital', police: 'Police Headquarters', roads: 'Roads & Traffic Depot', fire: 'Fire Station', market: 'Market Row', dealer: 'Motor House', bank: 'City Bank', school: 'City School', sports: 'Sports Ground', works: 'Water & Power Works', station: 'Bus & Taxi Station',
   hotel: 'Neelkamal Hotel', flats: 'Surya Heights', store: 'Chandni General Store', agency: 'Naya Ghar Estates', gunshop: 'Shergarh Arms', fbi: 'FBI Office', courier: 'Courier Centre', college: 'City College', mall: 'Sunder Mall', offices: 'Trade Centre', garden: 'Lotus Garden', showroom: 'Marine Drive Motors', harbour: 'City Harbour', heliport: 'City Heliport', airport: 'City Airport', army: 'Army Base',
@@ -63,6 +64,7 @@ const base = (() => { const id = 'army', q = (x, z, h = 0) => at(id, x, z, h), h
 }; })();
 export const PLACES = {
   army: base,
+  ...Object.fromEntries(Object.keys(GANGS).map((id) => { const s = spots(id, id); return [id, { ...s, desk: s.duty, garage: cars(id, GARAGE), gate: at(id, 0, 27, Math.PI) }]; })),
   gov: { ...spots('cityhall', 'cityhall'), garage: cars('cityhall', [[-30, 34], [-24, 34]], Math.PI / 2) },
   medical: { ...spots('hospital', 'hospital'), drop: at('hospital', 16, 6), garage: cars('hospital', [[14, 26], [20, 26], [26, 26], [32, 26]]) },
   police: { ...spots('police', 'police'), drop: at('police', 16, 4), garage: cars('police', [[14, 26], [20, 26], [26, 26], [32, 26]]) },

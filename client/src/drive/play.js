@@ -2,7 +2,7 @@
 import { surface, heightAt } from '../../../shared/ground.js';
 import { CAR_SIZE, CAR_SPEC } from '../../../shared/catalog.js';
 import { slowOf } from '../../../shared/goods.js';
-import { CRASH, OPENS, doorsOf, inWorld, isOpen, loadOf, lookOf, partOf as part, standAt, strength } from '../../../shared/harm.js';
+import { CRASH, OPENS, doorsOf, inWorld, isOpen, loadOf, lookOf, nameOf, partOf as part, placesOf, strength } from '../../../shared/harm.js';
 import { partOf, push } from '../../../shared/physics.js';
 import { Driver } from './driver.js';
 import { Motion } from './motion.js';
@@ -12,15 +12,14 @@ import { around } from '../engine/body.js';
 
 const flats = (harm) => ['tyreFL', 'tyreFR', 'tyreRL', 'tyreRR'].reduce((n, id) => n + part(harm, id), 0);
 export const specOf = (type, cond, harm = 0, weak = CRASH.weak) => { const n = flats(harm); return { ...CAR_SPEC[type], vmax: CAR_SPEC[type].vmax * slowOf(cond, weak) * (n ? 0.6 : 1), power: strength(cond, { ...CRASH, weak }), hold: 1 - 0.13 * n }; };
-const LIDS = ['door', 'door', 'door', 'door', 'bonnet', 'boot'];
-const TALL = { city: 1.57, hatch: 1.53, evhatch: 1.56, compact: 1.52, sedan: 1.5, eighties: 1.48, family: 1.48, coupe: 1.35, taxi: 1.52, school: 1.57, micro: 1.68, grand: 1.84, offroad: 1.86, pickup: 1.86, suv: 1.74, big: 1.88, seven: 1.75, mini: 1.68, evsuv: 1.7, tall: 1.67, police: 1.9, classic: 1.62, van: 2.05, courier: 2.05, ambulance: 2.8, firetruck: 3.1, service: 2.3, utility: 2.3, bus: 3.2, auto: 1.75, lorry: 3, army_truck: 2.9, minitruck: 1.85, army_jeep: 1.85, scooter: 1.1, bike: 1.1 };
+const TALL = { city: 1.57, hatch: 1.53, evhatch: 1.56, compact: 1.52, sedan: 1.5, eighties: 1.48, family: 1.48, coupe: 1.35, taxi: 1.52, school: 1.57, micro: 1.68, grand: 1.84, offroad: 1.86, pickup: 1.86, suv: 1.74, big: 1.88, seven: 1.75, mini: 1.68, evsuv: 1.7, tall: 1.67, police: 1.9, classic: 1.62, van: 2.05, courier: 2.05, ambulance: 2.8, firetruck: 3.1, service: 2.2, utility: 2.2, bus: 3.2, auto: 1.75, lorry: 3, army_truck: 2.9, minitruck: 1.85, army_jeep: 1.85, scooter: 1.1, bike: 1.1 };
 const GROUND = {};
 export class Traffic {
   constructor(game) { this.g = game; this.fx = new Effects(game.scene); this.loose = new Loose({ scene: game.scene, mats: game.mats, amber: game.cars3.mat.amber }); this.met = new Map(); this.send = 0; this.blow = null; this.shove = new Map(); this.shake = 0; this.list = []; }
   // a row about a car from the server
   row(c, now, x, z, h, v, st, flags, driver, dents, y, open = 0, harm = 0) { c.m ||= new Motion(c.type, CAR_SIZE[c.type]); c.m.H = TALL[c.type] || 1.45; c.m.add(now, x, z, h, v, st, !!driver); c.m.y = y; c.siren = !!(flags & 1); c.slides = !!(flags & 2); c.o.dent?.(dents || 0); if (open !== (c.open || 0) || harm !== (c.harm || 0) || c.stated === undefined) { const g = this.g, shut = (c.open || 0) & ~open & 63, opened = open & ~(c.open || 0) & 63; if (c.stated && (shut || opened)) { const p = g.cam.position; g.sound.door?.(!!shut, Math.hypot(p.x - x, p.z - z)); } if (g.ride !== undefined && c === g.cars.get(g.ride) && g.drive && flats(harm) !== flats(c.harm)) g.drive.tune(specOf(c.type, c.health ?? 100, harm, this.g.carWeak)); c.open = open; c.harm = harm; c.o.state?.(open & 63, lookOf(harm), loadOf(open), c.stated === undefined); c.stated = true; } }
   // the door or lid somebody on foot stands at
-  partNear(id, c, me, mine) { const m = c.m; if (!m || Math.abs(m.v || 0) > 1) return null; let best = null, b = 1.25; for (const n of doorsOf(c.type)) { const s = inWorld(m, standAt(n, CAR_SIZE[c.type])), d = Math.hypot(s.x - me.x, s.z - me.z), open = !!isOpen(c.open, n); if (d > b || !(mine || open) || part(c.harm, OPENS[n]) > 1) continue; b = d; best = { id, n, open, label: `${open ? 'Close' : 'Open'} the ${LIDS[n]}` }; } return best; }
+  partNear(id, c, me, mine) { const m = c.m; if (!m || Math.abs(m.v || 0) > 1) return null; let best = null, b = 1.25; for (const n of doorsOf(c.type)) { const d = Math.min(...placesOf(n, CAR_SIZE[c.type], c.type).map((a) => { const s = inWorld(m, a); return Math.hypot(s.x - me.x, s.z - me.z); })), open = !!isOpen(c.open, n); if (d > b || !(mine || open) || part(c.harm, OPENS[n]) > 1) continue; b = d; best = { id, n, open, label: `${open ? 'Close' : 'Open'} the ${nameOf(c.type, n)}` }; } return best; }
   start(m) { const d = new Driver(m, specOf(m.type, m.cond ?? 100, this.g.cars.get(m.v)?.harm, this.g.carWeak), CAR_SIZE[m.type]); this.met.clear(); this.shove.clear(); this.blow = null; this.back = 0; return d; }
 
   // we get out: the car goes on from where we saw it

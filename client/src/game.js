@@ -14,6 +14,7 @@ import { Sky } from './engine/sky.js';
 import { Cars } from './engine/cars.js';
 import { plateOf } from '../../shared/tablet.js';
 import { People, Person, nameTag } from './engine/people.js';
+import { Clerks } from './play/clerks.js';
 import { HomeView, Furniture } from './engine/homes.js';
 import { Rooms } from './engine/rooms.js';
 import { Walker, around, clearTo, turned, floorY } from './engine/body.js';
@@ -63,7 +64,7 @@ export class Game {
     this.goal = new Marker('#ffd35a', true); this.goal.root.visible = false; this.scene.add(this.goal.root); this.spray = new Spray(); this.scene.add(this.spray.root);
     this.pace = new Pace({ on: state.auto !== false, step: state.auto !== false ? state.pace?.[quality] || 0 : 0 }); this.quality = quality; this.usePace(); this.nights = new THREE.Group(); this.scene.add(this.nights); // the lamps are all in one group: by day it is switched off, so the graphics card does not work for them
     this.lamps = Array.from({ length: q.shadow ? 7 : 4 }, () => { const l = new THREE.PointLight(0xffd9a0, 0, 24, 1.6); this.nights.add(l); return l; }); this.beams = [-1, 1].map(() => { const l = new THREE.SpotLight(0xfff2dc, 0, 60, 0.5, 0.6, 1.3); this.nights.add(l, l.target); return l; });
-    this.city.onBlock = (i, j, on) => this.block(i, j, on); this.ui = set; this.traffic = new Traffic(this); this.chase = new Chase(); this.ball = new Ball(); this.scene.add(this.ball.root); this.stages = new Map(); this.voice = new Voice(this); if (socket) this.net = new Net((m) => this.on(m), (s, restart) => set({ link: s, ...(s === 'on' ? { restart: false } : restart ? { restart: true } : {}) })); tellTo((m) => { if (this.net?.ws.readyState === 1) this.net.ws.send(JSON.stringify(m)); }); if (this.net) this.net.mute = (m) => this.down && !DOWN_MAY.has(m.t) && !['ping', 'see'].includes(m.t); // knocked out: nothing but the call for a medic
+    this.city.onBlock = (i, j, on) => this.block(i, j, on); this.ui = set; this.traffic = new Traffic(this); this.clerks = new Clerks(this); this.chase = new Chase(); this.ball = new Ball(); this.scene.add(this.ball.root); this.stages = new Map(); this.voice = new Voice(this); if (socket) this.net = new Net((m) => this.on(m), (s, restart) => set({ link: s, ...(s === 'on' ? { restart: false } : restart ? { restart: true } : {}) })); tellTo((m) => { if (this.net?.ws.readyState === 1) this.net.ws.send(JSON.stringify(m)); }); if (this.net) this.net.mute = (m) => this.down && !DOWN_MAY.has(m.t) && !['ping', 'see'].includes(m.t); // knocked out: nothing but the call for a medic
   }
   say(t, k) { toast(t, k); if (k === 'bad') this.sound.bad(); }
 
@@ -74,7 +75,7 @@ export class Game {
     set({ you: m.you, rules: m.rules, account: m.account, medicine: m.medicine, bag: m.bag, wear: m.you.wear || {}, deal: null, lots: m.lots || [], pins: m.pins || [], share: !!m.share, mapSee: null, dim: 0, city: m.city, people: Object.fromEntries(this.who), car: null, events: m.events || [], match: m.match || null, voice: { can: m.voice, on: false, open: this.voice.open, live: false, talkers: [] }, lesson: null }); if (this.voice.on) { this.voice.off(); } this.city.broken = new Set(m.broken); this.on_shops({ list: m.shops }); this.city.setOut(m.out); this.dark = new Set(m.dark);
     if (!this.walk || m.first) { this.walk = new Walker(m.you.x, m.you.z, m.first ? SPAWN.h : 0, m.you.y); this.yaw = m.first ? SPAWN.h : 0; } else Object.assign(this.walk, { x: m.you.x, z: m.you.z, y: m.you.y ?? standY(m.you.x, m.you.z), sp: 0 }); if (!this.self) { this.self = new Person(this.people3, null, [], { fine: true }); this.scene.add(this.self.root); } this.self.dress(m.you.look, clothesFor(m.you)); this.self.hold(m.you.h); for (const h of this.homes.keys()) this.askPlots([h]); if (m.first) set({ help: true });
   }
-  on_me(m) { if (this.you && m.plot !== undefined && m.plot !== this.you.plot) { this.you.plot = m.plot; this.you.address = m.plots.find((q) => q.idx === m.plot)?.address || null; set({ you: { ...this.you } }); } const up = m.money - this.money; this.money = m.money; const was = state.me; if (was && was.role !== m.role) set({ mod: null, admHome: null, admList: null, admSee: null, admLog: null, admStaff: null, admOdd: null, resetLink: null }); set({ me: m, moneyUp: was && up ? { v: up, k: performance.now() } : state.moneyUp || null }); if (this.you && this.you.dept !== m.dept) { this.you.dept = m.dept; if (m.dept && state.panel === 'duty') set({ panel: 'jobs' }); this.redress(); } if (this.you && !!this.you.vest !== !!m.labour) { this.you.vest = m.labour ? 1 : 0; this.redress(); } this.litter(m.labour?.at); if (!!m.downed !== !!this.down) { this.down = !!m.downed; document.body?.classList?.toggle('knocked', this.down); if (this.down) { document.exitPointerLock?.(); set({ panel: null, target: null, typing: false, near: null, hold: null, desk: null, case: null, theory: null, deal: null }); this.closeBuild(); this.keys = {}; this.eHold = false; this.holding = null; this.stick.x = this.stick.y = 0; this.stick.gas = null; } this.voice.gate(); } }
+  on_me(m) { if (this.you && m.plot !== undefined && m.plot !== this.you.plot) { this.you.plot = m.plot; this.you.address = m.plots.find((q) => q.idx === m.plot)?.address || null; set({ you: { ...this.you } }); } const up = m.funds - this.money; this.money = m.funds; const was = state.me; if (was && was.role !== m.role) set({ mod: null, admHome: null, admList: null, admSee: null, admLog: null, admStaff: null, admOdd: null, resetLink: null }); set({ me: m, moneyUp: was && up ? { v: up, k: performance.now() } : state.moneyUp || null }); if (this.you && this.you.dept !== m.dept) { this.you.dept = m.dept; if (m.dept && state.panel === 'duty') set({ panel: 'jobs' }); this.redress(); } if (this.you && !!this.you.vest !== !!m.labour) { this.you.vest = m.labour ? 1 : 0; this.redress(); } this.litter(m.labour?.at); if (!!m.downed !== !!this.down) { this.down = !!m.downed; document.body?.classList?.toggle('knocked', this.down); if (this.down) { document.exitPointerLock?.(); set({ panel: null, target: null, typing: false, near: null, hold: null, desk: null, case: null, theory: null, deal: null }); this.closeBuild(); this.keys = {}; this.eHold = false; this.holding = null; this.stick.x = this.stick.y = 0; this.stick.gas = null; } this.voice.gate(); } }
   on_city(m) { const { t: _, ...city } = m; set({ city }); }
   redress() { if (this.you && this.self) { this.self.dress(this.you.look, clothesFor(this.you)); this.self.hold(this.you.h); } }
   on_who(m) { this.who.set(m.who.id, m.who); const p = this.people.get(m.who.id); if (p) { p.o.dress(m.who.look, clothesFor(m.who)); p.o.hold(m.who.h); this.tag(p, m.who); } else if (m.who.id === this.you?.id) { const n = this.you.look !== m.who.look; Object.assign(this.you, { look: m.who.look, wear: m.who.wear, team: m.who.team, h: m.who.h }); this.redress(); if (n) set({ you: { ...this.you } }); } set({ people: Object.fromEntries(this.who) }); }
@@ -168,6 +169,10 @@ export class Game {
   get carWeak() { return state.city?.carWeak; }
   on_belt(m) { if (state.car) set({ car: { ...state.car, belt: m.on } }); this.sound.click?.(); }
   on_cond(m) { if (this.drive && m.v === this.ride) { this.drive.tune(specOf(state.car.type, m.c, this.cars.get(m.v)?.harm, state.city?.carWeak)); set({ car: { ...state.car, cond: m.c } }); } }
+  on_atm(m) { set({ atm: { i: m.i, k: performance.now() } }); if (m.i !== null) this.sound.call(); }
+  on_reception(m) { set({ reception: m }); }
+  on_store(m) { set({ store: m }); }
+  on_storeDone(m) { set({ storeDone: m }); this.sound.paid(); }
   on_ledger(m) { set({ ledger: m.list }); }
   // another dimension: the room is put up, everyone else disappears with the next picture from the server
   on_dim(m) {
@@ -271,7 +276,7 @@ export class Game {
     if (this.self) { const w = this.walk; this.self.root.visible = !this.ride && !(this.build) && this.dist > 0.9; this.self.root.position.set(w.x, w.y, w.z); this.self.root.rotation.y = w.h; const a = this.moveName(), o = this.self; if (a !== o.a && a !== o.once) o.play(a); o.air = w.air && w.off > 0.12; if (this.voice.level !== undefined) o.speak(this.voice.level); this.self.update(dt, w.sp); }
     const crowd = (p, vis) => { const s = p.k.at(at); if (!s) return; const r = p.o.root, d = Math.hypot(r.position.x - s.x, r.position.z - s.z); p.sp = THREE.MathUtils.damp(p.sp || 0, dt > 0 ? Math.min(8, d / dt) : 0, 9, dt); r.position.set(s.x, this.inside ? s.y + this.inside.y : s.y, s.z); r.rotation.y = s.h; r.visible = vis; const a = p.a, gy = standY(s.x, s.z, s.y + 0.4); p.o.air = !this.inside && s.y > gy + 0.25 && Math.abs(s.y - (p.y0 ?? s.y)) > dt * 1.6; p.y0 = s.y; if (a !== p.o.a) p.o.play(a); if (vis) p.o.watch(this.cam, dt, p.sp); };
     for (const p of this.people.values()) crowd(p, !p.car);
-    this.sound.siren(this.traffic.others(dt));
+    this.clerks.update(dt, this.walk); this.sound.siren(this.traffic.others(dt));
   }
   camera(dt) {
     const d = this.drive, r = !d && this.ride, me = d || this.walk, long = this.ride ? CAR_SIZE[state.car?.type]?.[1] || 5 : 0, want = this.ride ? long * 0.75 + this.dist * 0.75 + (d ? this.chase.reach(d, dt) : 0) : this.dist, up = this.ride ? 1.5 : 1.52, home = !this.inside && !this.ride && this.indoors(me), inside = !!this.inside || home || (!this.ride && roomAt(me.x, me.z)); const p = this.pitch + (inside ? 0.16 : 0) + (this.ride ? -0.02 : 0) - (d ? this.chase.tilt(d, dt) : 0); if (r) this.yaw = lerpA(this.yaw, me.h, Math.min(1, 1.5 * dt));
@@ -316,5 +321,5 @@ export class Game {
   tellServer() { if (!this.net || this.down || state.me?.cuffed) return; const d = this.drive, w = this.walk; if (this.ride && !d) return; if (d) this.net.send({ t: 'mv', v: 1, x: +d.x.toFixed(2), y: +d.y.toFixed(2), z: +d.z.toFixed(2), h: +(d.h % 6.28319).toFixed(3), sp: +d.v.toFixed(2), st: +(d.steer / 0.45).toFixed(2), ...(d.skid > 0.45 && { k: 1 }) }); else this.net.send({ t: 'mv', x: +w.x.toFixed(2), y: +(w.y - (this.inside?.y || 0)).toFixed(2), z: +w.z.toFixed(2), h: +(w.h % 6.28319).toFixed(3), a: this.moveName(), sp: +w.sp.toFixed(2) }); }
 }
 const PAID = new Set(['taxi', 'bus', 'auto', 'courier', 'minitruck', 'lorry', 'school']); // yellow number plates
-const LIVERY = { taxi: '#e2b21a', utility: '#2f6f8f', gov: '#1e1e22', courier: '#e8e8e4', school: '#e0a51c' };
+const LIVERY = { police: '#17191d', taxi: '#e2b21a', utility: '#2f6f8f', gov: '#1e1e22', courier: '#e8e8e4', school: '#e0a51c' };
 export { SPAWN };

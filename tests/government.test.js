@@ -6,7 +6,7 @@ import { THEORY, STAND_JOBS, wageFor, COUNCIL, LICENCE, STAND_FEE } from '../sha
 import { COURSE } from '../server/systems/licences.js';
 
 let c; before(async () => { c = await city(); }); after(() => c.app.close());
-const G = (k) => c.game.players.get(k.id), at = (k, q) => put(c, k, q.x, q.z), cash = async (k) => (await c.db.q('SELECT money FROM citizens WHERE id = $1', [k.id]))[0].money;
+const G = (k) => c.game.players.get(k.id), at = (k, q) => put(c, k, q.x, q.z), cash = async (k) => (await c.db.q('SELECT money + savings AS money FROM citizens WHERE id = $1', [k.id]))[0].money;
 const worked = (k, n) => c.db.q("INSERT INTO service (citizen_id, dept, done) VALUES ($1, 'roads', $2) ON CONFLICT (citizen_id, dept) DO UPDATE SET done = $2", [k.id, n]);
 const until = async (f, ms = 4000) => { const t = Date.now(); while (!(await f())) { if (Date.now() - t > ms) throw new Error('waited in vain'); await new Promise((r) => setTimeout(r, 25)); } };
 const H = 3600e3, gov = (k) => k.ask({ t: 'cityhall' }, 'gov');

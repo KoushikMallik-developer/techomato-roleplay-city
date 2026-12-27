@@ -2,7 +2,7 @@
 
 ## The idea
 
-A roleplay city where the players are the city. There are no computer people: nobody walks, drives, calls or buys in this city unless a real citizen does it. If you call the police, a person comes. When nobody is on duty, machines and screens do the least that is needed, so one citizen alone can still earn, eat, heal, travel and take the driving test.
+A roleplay city where the players are the city. There are no computer people but one receptionist in each office: nobody else walks, drives, calls or buys in this city unless a real citizen does it. If you call the police, a person comes. When nobody is on duty, machines and screens do the least that is needed, so one citizen alone can still earn, eat, heal, travel and take the driving test.
 
 ## Playable now
 
@@ -79,7 +79,13 @@ A quick answer pays up to 30% more. Every ten active minutes on duty also pay a 
 
 **Driving.** Every type has its own weight, engine, gears, grip, brakes and springs (`shared/vehicles.js`), and one piece of physics moves them all, on every device in steps of 1/120 of a second (`shared/physics.js`). The browser drives your own car with it, so the wheel answers at once. The server uses the same shapes and weights, limits how fast a car can gain speed, keeps it out of buildings, and works out every crash itself (`server/systems/roads.js`): how hard it can have been, how far the other car is pushed, dents in eight places, wear. Repairing a car takes the dents out. A car left while it moves rolls on. Cones, bins, crates and café chairs fly when they are hit, and stand again later. What is under a wheel comes from `shared/ground.js`: height, slope, grip and water. In deep water a crane puts the car back on the nearest road, in need of repair. `node tests/visual/drive.js` and `node tests/visual/crash.js` drive in the running game.
 
-**City Bank.** Savings grow by 1% a real day up to 50,000. Loans depend on how much you have worked, cost 5% once, and a fifth of every wage pays them back.
+**Cash and the bank.** A citizen carries cash and has an account at City Bank. Wages, rents, takings and everything else that comes in goes to the account. Whoever pays a shop, a fee or a fine pays with the cash first, and the card pays the rest from the account (`change` in `server/bank.js`). Trades between two people are cash only, a transfer to a citizen number goes from account to account. Every line of the statement says how much of it moved on the account, so cash and account can both be added up at any time. The account grows by 1% a real day, counted up to 50,000, and the interest is in the statement. Loans depend on how much you have worked, cost 5% once, and a fifth of every wage pays them back.
+
+**Bank card and cash machines.** The counter gives everyone a free card with a PIN of four digits, kept like a password. The 35 cash machines (`PLACES.atms` and the one in the bank) ask for it once, for as long as you stand there: cash in and out, transfers, bills and the last changes. Three wrong PINs keep the card out for 15 minutes, also for someone who leaves and comes back. A card can be blocked from the wallet; a new PIN at the bank opens it again.
+
+**Receptions.** Each office and headquarters has one receptionist (`shared/reception.js`), the only people in the city who are not players. They open the windows of their place, say who is on duty, call someone from the team, and pass a message to the leader. They never treat, revive, fine or arrest: that is work for citizens. The server knows them only as places, so nobody can hurt or rob them and they never count as citizens. What they say is written, there is no service behind it.
+
+**General store.** The city's own shop, always open and never for rent: a basket, and one payment at the self checkout. It asks 15% more than the shops, so renting one stays worth it. The staff set the percentage and what is on the shelves. It sells only things that do something.
 
 **Water & Power.** Its people repair cable boxes, close burst pipes and read meters. While a cable box is broken, the lamps, windows and homes of that block are dark. A home costs a small bill each city day while its owner is in the city, paid by itself. An unpaid bill of 300 turns off the lights at home.
 

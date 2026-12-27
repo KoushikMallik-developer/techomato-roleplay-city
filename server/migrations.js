@@ -193,4 +193,12 @@ UPDATE citizens SET wear = '{"t":"dress","s":"boots"}'::jsonb || wear WHERE look
 UPDATE citizens SET wear = '{"t":"zip","l":"shorts","s":"sneakers"}'::jsonb || wear WHERE look = 'citizen_f9';
 UPDATE citizens SET wear = '{"t":"cardigan","l":"jeans_slim_4","s":"loafers"}'::jsonb || wear WHERE look = 'citizen_f10';
 `,
+// 20: every line of a statement says how much of it was on the bank account; the rest was cash. What is on the accounts today becomes the first such line,
+// so nobody's money changes. And the bank card, with its PIN kept like a password.
+`
+ALTER TABLE ledger ADD COLUMN bank bigint NOT NULL DEFAULT 0;
+INSERT INTO ledger (citizen_id, delta, bank, balance, reason) SELECT id, savings, savings, money + savings, 'Your savings, now your bank account' FROM citizens WHERE savings <> 0;
+ALTER TABLE citizens ADD COLUMN card smallint NOT NULL DEFAULT 0, ADD COLUMN pin text, ADD COLUMN pin_bad smallint NOT NULL DEFAULT 0, ADD COLUMN pin_until timestamptz;
+INSERT INTO notices (citizen_id, title, body) SELECT id, 'Your money: cash and a bank account', 'From now on you carry cash and have an account at City Bank. Nothing is missing: you have ' || money || ' in cash' || CASE WHEN savings > 0 THEN ' and your ' || savings || ' of savings are on your account' ELSE '' END || '. Wages go to the account. Shops take your cash first, and your account pays the rest. For cash machines, City Bank gives you a free card with a PIN.' FROM citizens WHERE NOT closed;
+`,
 ];
