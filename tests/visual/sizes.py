@@ -41,9 +41,9 @@ def shown(x, y, w, h, clip):
         if w <= 0 or h <= 0: return None
     return x, y, w, h
 def check(html, w, h, mode, size=1, safe=None):
-    k = 'knocked ' if 'knocked' in html[:60] else ''; slim = mode == 't' or w < 940 or h < 540
-    page = re.sub(r'^<!--.*?-->', f"<!--{k}{'slim ' if slim else ''}{'touch' if mode == 't' else ''}-->", html); doc = paint.layout(page, w, h, size=size, **({'safe': safe} if safe else {}))
-    out = {'text': [], 'press': [], 'row': mode == 't' and w < 560}; root = doc.pages[0]._page_box; walk(root, [], None, [], out); bad = []
+    k = 'knocked ' if 'knocked' in html[:60] else ''; slim = mode == 't' or w < 940 or h < 540; rem = min(40, max(14, min(h * .0148, w * .00834))) * size; tight = slim and (w - sum((safe or {}).get(q, 0) for q in 'lr')) / rem < (24 if h > w else 55) # as input.js does it
+    page = re.sub(r'^<!--.*?-->', f"<!--{k}{'slim ' if slim else ''}{'tight ' if tight else ''}{'touch' if mode == 't' else ''}-->", html); doc = paint.layout(page, w, h, size=size, **({'safe': safe} if safe else {}))
+    out = {'text': [], 'press': [], 'row': slim}; root = doc.pages[0]._page_box; walk(root, [], None, [], out); bad = []
     if len(doc.pages) > 1: pass # a page that scrolls (the door) is longer than the screen
     long_page = 'class="gate"' in html
     def side_ok(chain): return any(SIDE & set(cls(q)) for q in chain)
@@ -95,7 +95,7 @@ def job(a):
     except Exception as e: return n, args, [f'could not be laid out: {type(e).__name__} {str(e)[:80]}']
 if __name__ == '__main__':
     pre, only = (sys.argv[1] if len(sys.argv) > 1 else 's'), (sys.argv[2] if len(sys.argv) > 2 else ''); t0 = time.time()
-    k, n_, t = [sorted(f[:-5] for f in os.listdir('/tmp/shots') if f.endswith('.html') and re.match(rf'{pre}{m}_', f) and only in f) for m in ('', 'n', 't')]
+    k, n_, t = [sorted(f[:-5] for f in os.listdir('/tmp/shots') if f.endswith('.html') and re.match(rf'{pre}{m}_', f) and any(q in f for q in only.split(','))) for m in ('', 'n', 't')]
     part, of = map(int, os.environ.get('PART', '1/1').split('/')); jobs = [(n, s) for s in (SIZES + BIG + NOTCH if os.environ.get('FULL') else QUICK) for n in (t if s[2] == 't' else n_ if s[0] < 940 or s[1] < 540 else k)][part - 1::of]; found, n = {}, 0
     with ProcessPoolExecutor(os.cpu_count()) as p:
         for name_, args, bad in p.map(job, jobs, chunksize=6):
