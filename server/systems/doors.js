@@ -1,6 +1,6 @@
 // Doors, bonnets and boots: who may open what, and when they fall shut again. The state is one number for each car, the same for everyone.
 import { CAR_SIZE } from '../../shared/catalog.js';
-import { OPENS, canOpen, doorOf, doorsOf, inWorld, isOpen, loadOf, nameOf, partAt, partOf, placesOf, standAt, swings, withPart } from '../../shared/harm.js';
+import { OPENS, bootOf, canOpen, doorOf, doorsOf, inWorld, isOpen, loadOf, nameOf, partAt, partOf, placesOf, standAt, swings, withPart } from '../../shared/harm.js';
 import { touch } from '../../shared/physics.js';
 import { mayStep } from './steps.js';
 import { need, whole } from './util.js';
@@ -18,7 +18,7 @@ const methods = {
   // how full the boot looks to everyone, 0 to 3. Nobody else learns what is in it
   bootLook(v, n) { v.open = ((v.open || 0) & 63) | (Math.max(0, Math.min(3, n | 0)) << 6); },
   // is its boot open, and is this person standing at it?
-  atBoot(p, v) { return !!isOpen(v.open, 5) && this.atPart(p, v, 5); },
+  atBoot(p, v) { const n = bootOf(v.type); return !!isOpen(v.open, n) && this.atPart(p, v, n); },
   // everything on it as new: condition, dents, parts, doors shut. The load in the boot stays
   makeWhole(v) { if (v.cond !== undefined) v.cond = 100; v.dents = 0; v.harm = 0; v.hit = null; v.dying = null; v.wore = v.cond; v.open = loadOf(v.open) << 6; v.shut = v.hands = null; },
 };
@@ -27,7 +27,7 @@ export default {
   boarded(g, p, v) { g.passDoor(v, p.seat); },
   tick(g, now) {
     // a lid stands open while somebody looks into that trunk, and falls shut after them
-    for (const p of g.players.values()) { const o = p.trunk, v = o && !p.in && (o.org ? g.cars.get(o.v) : g.outCar(o.car)); if (!v || !canOpen(v.type)) continue; if (!isOpen(v.open, 5)) g.setDoor(v, 5, true, 1500); else if (!v.hands?.[5]) v.shut[5] = now + 1500; }
+    for (const p of g.players.values()) { const o = p.trunk, v = o && !p.in && (o.org ? g.cars.get(o.v) : g.outCar(o.car)); if (!v || !canOpen(v.type)) continue; const n = bootOf(v.type); if (!isOpen(v.open, n)) g.setDoor(v, n, true, 1500); else if (!v.hands?.[n]) v.shut[n] = now + 1500; }
     for (const v of g.cars.values()) {
       const open = (v.open || 0) & 63; if (!open) continue; const fast = Math.abs(v.v) > 2.5 || v.free;
       for (let i = 0; i < 6; i++) if ((open >> i) & 1) {
