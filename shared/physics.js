@@ -18,7 +18,7 @@ export function touch(a, b) {
   for (let k = 0; k < 4; k++) {
     const ux = k === 0 ? sa : k === 1 ? ca : k === 2 ? sb : cb, uz = k === 0 ? ca : k === 1 ? -sa : k === 2 ? cb : -sb;
     const ra = (Math.abs(sa * ux + ca * uz) * a.L + Math.abs(ca * ux - sa * uz) * a.W) / 2, rb = (Math.abs(sb * ux + cb * uz) * b.L + Math.abs(cb * ux - sb * uz) * b.W) / 2, d = dx * ux + dz * uz, o = ra + rb - Math.abs(d);
-    if (o <= 0) return null; if (o < best - 1e-9) { best = o; const g = d < 0 ? -1 : 1; nx = ux * g; nz = uz * g; }
+    if (o <= 0) return null; if (k === 3 && b.low && o < 0.75 && best < o) best = Infinity; /* along a parapet of many pieces: the end of the next piece is no wall across the road */ if (o < best - 1e-9) { best = o; const g = d < 0 ? -1 : 1; nx = ux * g; nz = uz * g; }
   }
   // the middle of the corners that stick into the other box
   corners(a, sa, ca, A1); corners(b, sb, cb, B1); let n = 0, px = 0, pz = 0;
@@ -41,7 +41,7 @@ export function push(o, jx, jz, px, pz) { o.vx += jx / o.m; o.vz += jz / o.m; o.
 const S1 = { x: 0, z: 0, h: 0, W: 0, L: 0 };
 // solid things come as x0..x1, z0..z1, or turned: x, z, h, W, L
 export const asBox = (s) => { if (s.W !== undefined) return s; S1.x = (s.x0 + s.x1) / 2; S1.z = (s.z0 + s.z1) / 2; S1.W = s.x1 - s.x0; S1.L = s.z1 - s.z0; return S1; };
-export const blocks = (s, g = 0) => s.y1 > g + HULL[0] && s.y0 < g + HULL[1];
+export const blocks = (s, g = 0, up = 0) => s.y1 > g + HULL[0] + (s.roof || s.under ? up : 0) && s.y0 < g + HULL[1];
 
 /* ---------- a car with nobody at the wheel, sliding after a push or rolling to a stop ---------- */
 // o: { x, z, h, vx, vz, w, m, I, W, L }, and y, vy with a landscape. roll: it is out of gear, so it goes on forwards more easily. surface: from ground.js, for hills and drops. Returns false once it stands still
@@ -88,7 +88,7 @@ export class Vehicle {
     // engine and gears
     const back = vf < 0.5 && gas < 0, top = this.tops[this.gear - 1]; if (this.shift > 0) this.shift -= dt; else if (!back) { const x = vf / top; if (x > (this.gas > 0.6 ? 0.96 : 0.72) && this.gear < t.gears && t.pull * (this.lo / this.tops[this.gear]) > G * this.slope + 0.15) { this.gear++; this.shift = 0.16; } else if (this.gear > 1 && vf < this.tops[this.gear - 2] * (this.gas > 0.6 ? 0.8 : 0.5)) { this.gear--; this.shift = 0.08; } }
     const x = back ? Math.min(1, -vf / 7.5) : vf / this.tops[this.gear - 1], rev = clamp(Math.max(x, 0.16 + Math.abs(this.gas) * (x < 0.3 ? 0.2 : 0)), 0, 1.05); this.rpm += (rev - this.rpm) * Math.min(1, 14 * dt);
-    let pull = 0; if (this.shift <= 0 || t.gears === 1) pull = this.power * (back ? this.gas * t.pull * 0.72 * Math.max(0, 1 + vf / 7.5) : this.gas * t.pull * (this.lo / this.tops[this.gear - 1]) * torque(Math.max(0, x))); if (!back && !go && av > 1.2 && this.shift <= 0) pull -= Math.sign(vf) * 0.35 * (this.lo / this.tops[this.gear - 1]) * 2;
+    let pull = 0; if (this.shift <= 0 || t.gears === 1) pull = this.power * (back ? this.gas * t.pull * 0.72 * Math.max(0, 1 + vf / 7.5) : this.gas * t.pull * (this.lo / this.tops[this.gear - 1]) * torque(Math.max(0, x))) * (this.pitch * (back ? -1 : 1) > 0.05 ? Math.max(1, 1 + (4.4 / t.pull - 1) * Math.min(1, Math.abs(this.pitch) * 5) * Math.min(1, Math.max(0, 2 - av / 5))) : 1); /* a crawler gear, so that a loaded bus gets up a mountain road */ if (!back && !go && av > 1.2 && this.shift <= 0) pull -= Math.sign(vf) * 0.35 * (this.lo / this.tops[this.gear - 1]) * 2;
     // springs and tyres
     let fx = 0, fz = 0, tq = 0, up = -t.m * G, tp = 0, tr = 0, skid = 0, touching = 0, off = 0, wet = 0, gl = 0, gr = 0, sx = 0, sz = 0, low = -Infinity, rise = 0; const mass = t.m; 
     for (const o of this.wheels) {
