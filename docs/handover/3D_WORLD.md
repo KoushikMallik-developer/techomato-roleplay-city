@@ -63,7 +63,8 @@ Roads are smooth lines through points (splines): `world.js` puts two more points
 | `shared/lanes.js`, `roadside.js` | Green strips, bicycle lanes, trees, lamps, traffic lights |
 | `shared/parks.data.js` | Which lots are car parks |
 | `client/src/engine/cityview.js` | Builds and drops the squares around the player |
-| `client/src/engine/land.js` | Ground, roads, bridges, water |
+| `client/src/engine/land.js` | Ground, roads, bridges |
+| `client/src/engine/water.js` | Rivers, lake and sea: waves, shallows, foam, and the mirror (the city drawn once more from below, on the best setting only, and the first thing to go when a device is slow) |
 | `client/src/engine/track.js` | The grass edge beside pavements, and the dirt tracks |
 | `client/src/engine/buildings.js`, `army.js`, `gangs.js`, `prison.js`, `border.js` | Looks of the public places |
 | `client/src/engine/usa.js`, `facade.js`, `street.js`, `fuel.js` | Looks of the other buildings and the fuel stations |
