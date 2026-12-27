@@ -1,6 +1,8 @@
 // What E offers at each place in the city. Places come from the shared plan, so they are where the server expects them.
 import { LAND, PLACES, STOPS, blockPlan, plotAt, toLocal } from '../../shared/city.js';
 import { HOTEL, SETS, flatOf } from '../../shared/homes.js';
+import { REACH, rearOf } from '../../shared/trunk.js';
+import { carOf } from '../../shared/jobs.js';
 import { bayNear, fills, homeAt, openTo } from '../../shared/parking.js';
 
 const SHOPS = blockPlan(-1, -1).buildings.filter((b) => b.room === 'shop');
@@ -37,6 +39,8 @@ export function pointNear(g, me, s, state) {
   if (s.jail) return { label: 'Custody', panel: 'custody' };
   if (s.labour?.at) return near(s.labour.at, 2.6) ? { label: 'Clean this up', hold: { k: 'litter' } } : null;
   for (const p of POINTS) { if (!p.on(s, state)) continue; const q = [p.at(g)].flat().find((x) => x && near(x, p.r)); if (q) return typeof p.e === 'function' ? p.e(q, s, state) : p.e; }
+  // at the back of a vehicle: its trunk, for whoever has a key, for the team of a service, and for the police
+  if (state.house === null) for (const [id, c] of g.cars) { if (c.d) continue; const q = c.o.root.position; if (!near(q, 6)) continue; if (!near(rearOf({ type: c.type, x: q.x, z: q.z, h: c.o.root.rotation.y }), REACH - 0.1)) continue; if (c.garage ? c.owner === g.you.id || s.lent?.includes(c.garage) : s.dept && s.org?.id === s.dept && c.type === carOf(s.dept, s.post)) return { label: 'Open the trunk', panel: 'trunk', target: { v: id } }; if (c.garage && s.dept === 'police' && !s.escort) return { label: 'Look into the trunk', panel: 'search', target: { v: id, type: c.type } }; }
   if (!s.dept && (state.city?.duty?.police || 0) > 0) for (const t of TILLS) if (near(t, 1.9)) return { label: 'Rob the till', hold: { k: 'rob', id: t.shop } };
   if (s.dept === 'police' && !s.escort) for (const [id, c] of g.cars) { const q = c.o.root.position; if (c.owner && c.owner !== g.you.id && !c.d && near(q, 4)) return { label: 'Tow this car', hold: { k: 'tow', id } }; }
   if (state.bag?.repairkit) for (const [id, c] of g.cars) if (c.cond < 9.5 && !c.d && near(c.o.root.position, 4)) return { label: 'Repair this car', hold: { k: 'repair', id } };

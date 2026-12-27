@@ -17,7 +17,7 @@ const at = (k) => { const q = door(k); return q && Number.isFinite(q.x) ? { x: q
 let fixed = null; export const forget = () => { fixed = null; };
 export function fixedPlaces() {
   if (fixed) return fixed; const o = [];
-  for (const [d, v] of Object.entries(DEPTS)) { const q = at(d); if (q) o.push({ key: d, kind: 'org', icon: ICON[d] || 'work', color: v.color, name: v.full, ...q, pri: 5, dept: d, pic: d, to: d }); }
+  for (const [d, v] of Object.entries(DEPTS)) { const q = at(d); if (q) o.push({ key: d, kind: 'org', icon: ICON[d] || 'work', color: v.color, name: d === 'courier' ? 'Courier depot' : v.full, ...q, pri: 5, dept: d, pic: d, to: d }); }
   for (const [k, [kind, name, color, sub]] of Object.entries(MORE)) { const q = at(k); if (q) o.push({ key: k, kind, icon: ICON[k], color, name, sub, ...q, pri: 4, pic: ['bank', 'dealer', 'sports'].includes(k) ? k : null, to: k }); }
   for (const p of PARKINGS) o.push({ key: `park${p.id}`, kind: 'parking', icon: 'parking', color: '#1f5fcc', name: /car park$/i.test(p.name) ? p.name : `${p.name} car park`, sub: `${p.bays.length} ${p.bays.length === 1 ? 'bay' : 'bays'}`, x: p.x, z: p.z, pri: 2, from: 0.24 });
   STOPS.forEach((s, i) => o.push({ key: `stop${i}`, kind: 'stop', icon: 'bus', color: '#0f766e', name: s.name || 'Bus stop', sub: s.line ? `Line ${s.line}` : 'Bus stop', x: s.x, z: s.z, pri: 1, from: 0.9 })); return (fixed = o);

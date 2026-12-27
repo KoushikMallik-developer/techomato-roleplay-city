@@ -6,7 +6,7 @@ import { sheetsOf, wipe } from '../map/chart.js';
 import { LOOKS } from '../map/looks.js';
 import { setSize, way } from '../map/atlas.js';
 import { fixedPlaces, forget, lay, ownPlaces } from '../map/places.js';
-import { G } from './glyphs.jsx';
+import { G } from '../map/signs.js';
 import { here } from './CityMap.jsx';
 
 const drawn = new Map(), shape = (n) => { let p = drawn.get(n); if (!p) drawn.set(n, (p = new Path2D(G[n]))); return p; };

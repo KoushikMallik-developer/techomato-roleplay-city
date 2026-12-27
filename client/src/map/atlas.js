@@ -6,6 +6,7 @@ import { LOOKS } from './looks.js';
 let R = 5; export const setSize = (rings) => { const was = R; R = rings; return was !== rings; };
 const edge = () => (R + 0.5) * P;
 export const bounds = () => size(R);
+export const heart = () => ({ x0: -edge(), z0: -edge(), x1: edge(), z1: edge() }); // where the streets are
 export const LOOSE = 0.96; // the widest view: 1 is the whole land
 export const stay = (x, z) => hold(x, z, R);
 export const door = (k) => PLACES[k]?.door || PLACES[k]?.duty || PLACES[k];

@@ -1,7 +1,7 @@
 // The map that can be moved: a canvas with the drawn sheets, the way and the words, and one place that knows where every metre is on the screen. Mouse, wheel, fingers, keys and the controller all end up here.
 import { LOOKS } from './looks.js';
 import { Tiles } from './tiles.js';
-import { LOOSE, bounds, ground, names, stay } from './atlas.js';
+import { LOOSE, bounds, heart, ground, names, stay } from './atlas.js';
 const sheets = {}; export const sheetsOf = (look) => (sheets[look] ||= new Tiles((c, v, w, h) => ground(c, v, w, h, look), 90)); // shared by the small and the large map
 export const wipe = () => { for (const t of Object.values(sheets)) t.clear(); };
 const FONT = '"Barlow Condensed", sans-serif', clamp = (n, a, b) => Math.max(a, Math.min(b, n)), MOST = 5;
@@ -10,7 +10,7 @@ export class Chart {
   stop() { cancelAnimationFrame(this.raf); }
   least() { const b = bounds(); return Math.min(this.w / (b.x1 - b.x0), this.h / (b.z1 - b.z0)) * LOOSE || 0.05; }
   fit() { const c = this.canvas, w = c.clientWidth || 0, h = c.clientHeight || 0; if (!w || (w === this.w && h === this.h)) return; const d = Math.min(2, Math.max(1, globalThis.devicePixelRatio || 1)); Object.assign(this, { w, h, d, dirty: true, words: null }); c.width = Math.round(w * d); c.height = Math.round(h * d); this.keep(); }
-  keep() { this.to.k = clamp(this.to.k, this.least(), MOST); const [x, z] = stay(this.to.x, this.to.z); this.to.x = x; this.to.z = z; }
+  keep() { this.to.k = clamp(this.to.k, this.least(), MOST); const [x, z] = stay(this.to.x, this.to.z), H = heart(), pull = (q, a, b, px) => { const t = clamp((px / this.to.k / (b - a) - 0.8) / 0.4, 0, 1); return q + ((a + b) / 2 - q) * t; }; this.to.x = pull(x, H.x0, H.x1, this.w); this.to.z = pull(z, H.z0, H.z1, this.h); } // the more of the city is in view, the more it sits in the middle
   px(x, z) { return [this.w / 2 + (x - this.v.x) * this.v.k, this.h / 2 + (z - this.v.z) * this.v.k]; }
   at(u, v) { return { x: this.v.x + (u - this.w / 2) / this.v.k, z: this.v.z + (v - this.h / 2) / this.v.k }; }
   fly(x, z, k = this.to.k, pad = { x: 0, y: 0 }) { this.nail = null; this.slip = { x: 0, z: 0 }; this.to.k = clamp(k, this.least(), MOST); this.to.x = x - pad.x / this.to.k; this.to.z = z - pad.y / this.to.k; this.keep(); if (this.calm) Object.assign(this.v, this.to); this.dirty = true; }

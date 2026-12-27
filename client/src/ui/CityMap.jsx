@@ -28,7 +28,7 @@ export function CityMap({ g, onClose = close }) {
   const all = useMemo(() => [...fixedPlaces(), ...own], [own, g.city.rings]), kinds = useMemo(() => { const has = new Set(all.map((p) => p.kind)); return KINDS.filter(([id]) => has.has(id)); }, [all]);
   const signs = useMemo(() => lay(pick?.p && !only.has(pick.p.kind) && only.size ? [...all.filter((p) => only.has(p.kind)), { ...pick.p, kind: [...only][0] }] : all, k, only, slim ? 42 : 36, slim ? 7.6 : 7), [all, k, only, slim, pick?.p?.key]);
   useEffect(() => { const em = slim ? 7.6 : 7; chart.current?.avoid(signs.flatMap(({ p, named }) => [[p.x, p.z, 32, 32], ...(named ? [[p.x, p.z + 28 / k, p.name.length * em + 14, 24]] : [])])); }, [signs]);
-  const mates = (seen?.people || []).map(([id, x, z, mate]) => ({ id, x, z, mate, name: people[id]?.name || `#${id}`, color: mate && me.dept ? DEPTS[me.dept].color : '#1d8a49' }));
+  const mates = (seen?.people || []).map(([id, x, z, mate]) => ({ id, x, z, mate, name: people[id]?.name || `#${id}`, color: mate && me.dept ? DEPTS[me.dept].color : '#1d8a49' })), sides = beside(mates, signs, k, slim ? 7.6 : 7);
   const count = (d) => Object.values(people).filter((q) => q.dept === d).length, cabs = Object.values(people).some((q) => q.dept === 'transport' && q.taxi && q.id !== state.you?.id), at = here(g);
   // signs and people sit on the map without React drawing them again for every step
   const settle = () => { const c = chart.current; if (!c) return; for (const [el, x, z] of marks.current.values()) { const [u, v] = c.px(x, z), off = u < -40 || v < -40 || u > c.w + 40 || v > c.h + 40; el.style.transform = `translate(${u.toFixed(1)}px, ${v.toFixed(1)}px)`; el.style.visibility = off ? 'hidden' : ''; } const q = here(g), m = meAt.current; if (m && q) { const [u, v] = c.px(q.x, q.z); m.style.transform = `translate(${u.toFixed(1)}px, ${v.toFixed(1)}px)`; m.firstChild.style.transform = `rotate(${(Math.PI - (q.h || 0)).toFixed(3)}rad)`; } };
@@ -58,7 +58,7 @@ export function CityMap({ g, onClose = close }) {
       <canvas ref={canvas} className="chart" aria-hidden="true" />
       <div className="marks">
         {signs.map(({ p, more, named }) => <button key={p.key} ref={mark(p.key, p.x, p.z)} className={`mk p${p.pri > 3 ? 3 : p.pri > 1 ? 2 : 1} ${pick?.p?.key === p.key ? 'on' : ''}`} aria-label={`${p.name}${more.length ? ` and ${more.length} more` : ''}`} onClick={() => choose(p, more)}><Sign p={p} />{more.length > 0 && <em>{more.length + 1}</em>}{named || pick?.p?.key === p.key ? <span>{p.name}</span> : null}</button>)}
-        {mates.map((m) => <button key={`who${m.id}`} ref={mark(`who${m.id}`, m.x, m.z)} className="mk who" style={{ '--c': m.color }} aria-label={m.name} onClick={() => choose({ key: `who${m.id}`, kind: 'mine', icon: 'users', color: m.color, name: m.name, sub: m.mate ? 'On duty with you' : 'Your friend', x: m.x, z: m.z })}><i />{k > 0.35 && <span>{m.name}</span>}</button>)}
+        {mates.map((m, i) => <button key={`who${m.id}`} ref={mark(`who${m.id}`, m.x, m.z)} className="mk who" style={{ '--c': m.color, '--u': `${sides[i][0]}px`, '--v': `${sides[i][1]}px` }} aria-label={m.name} onClick={() => choose({ key: `who${m.id}`, kind: 'mine', icon: 'users', color: m.color, name: m.name, sub: m.mate ? 'On duty with you' : 'Your friend', x: m.x, z: m.z })}><i>{short(m.name)}</i>{k > 0.2 && <span>{m.name}</span>}</button>)}
         {goal && <div ref={mark('goal', goal.x, goal.z)} className="mk goal"><i /></div>}
         <div ref={meAt} className="mk me"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1.500 20.500 21.500 12 17 3.500 21.500z" /></svg></i></div>
         {pick && !pick.p && <div ref={mark('spot', pick.x, pick.z)} className="mk spot"><Glyph name="pin" size={34} /></div>}
@@ -78,6 +78,9 @@ export function CityMap({ g, onClose = close }) {
     {pick && <Card key={pick.p?.key || `${pick.x}:${pick.z}`} box={card} g={g} q={pick} at={at} trip={trip} cabs={cabs} aim={same(aim, pick)} n={pick.p?.dept ? count(pick.p.dept) : null} onGo={() => target(pick)} onPick={choose} onClose={() => { setPick(null); root.current.focus(); }} full={(pins || []).length >= 20} coords={coords} />}
   </section></div>;
 }
+const short = (n) => n.split(/\s+/).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
+// a person next to a place steps aside, so both can be read
+function beside(l, signs, k, em) { const box = signs.flatMap(({ p, named }) => [[p.x * k, p.z * k, 34, 34], ...(named ? [[p.x * k, p.z * k + 28, p.name.length * em + 14, 24]] : [])]); return l.map((m) => { const x = m.x * k, z = m.z * k, w = k > 0.2 ? Math.max(28, m.name.length * em + 14) : 28, h = k > 0.2 ? 50 : 28, d = k > 0.2 ? 11 : 0, at = [[0, 0], [0, -44], [44, 0], [-44, 0], [0, 58], [70, 0], [-70, 0], [60, -44], [-60, -44], [0, -74]].find(([a, b]) => box.every((q) => Math.abs(q[0] - x - a) >= (q[2] + w) / 2 || Math.abs(q[1] - z - b - d) >= (q[3] + h) / 2)) || [0, 0]; box.push([x + at[0], z + at[1] + d, w, h]); return at; }); }
 const duty = (n) => (n ? `${n} on duty` : 'Nobody on duty');
 function search(text, all) { const t = text.trim().toLowerCase(), l = all.filter((p) => p.name.toLowerCase().split(/[\s#]+/).some((_, i, w) => w.slice(i).join(' ').startsWith(t)) || (t.length > 2 && p.name.toLowerCase().includes(t))).sort((a, b) => b.pri - a.pri).slice(0, 7); return [...l, ...find(text, 8 - Math.min(5, l.length))]; }
 function Card({ box, g, q, at, trip, cabs, aim, n, onGo, onPick, onClose, full, coords }) {
