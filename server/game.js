@@ -9,8 +9,8 @@ import { DEPTS, TASKS, carOf, fleetOf, DESK_PAY, FEES, EMOTES, RULES, rankOf } f
 import { COUNCIL, fineFor } from '../shared/government.js';
 import { titleOf } from '../shared/orgs.js';
 import { WEARS, slowOf } from '../shared/goods.js';
-import { CRASH, doorOf, strength } from '../shared/harm.js';
-import { ITEM, CAR_SPEC, CARS, CAR_SIZE, SEATS } from '../shared/catalog.js';
+import { CRASH, FALLS, crashOf, crewLoss, doorOf, strength } from '../shared/harm.js';
+import { ITEM, CAR_SPEC, CARS, CAR_SIZE, SEATS, isTwo } from '../shared/catalog.js';
 import { cleanPiece, replaces } from '../shared/build.js';
 import { BLUEPRINTS } from '../shared/blueprints.js';
 import { show } from './crowd.js';
@@ -183,6 +183,7 @@ export class Game {
     }
     if (v && !driving) { p.x = v.x; p.y = v.y; p.z = v.z; return; }
     if (!!m.v !== !!driving) return; // a message from before getting in or out
+    if (!driving && p.fallen > now) { p.a = p.fallen - now > FALLS.up ? 'down' : 'up'; p.sp = 0; if (Math.hypot(m.x - p.x, m.z - p.z) > 0.8) this.send(p, { t: 'fix', x: p.x, y: p.y, z: p.z, h: p.h }); return; } // lying on the road
     let vmax = FOOT; if (driving) { const weak = this.conf.carWeak, power = strength(v.cond ?? 100, { ...CRASH, weak }), fell = Math.max(0, p.y - (num(m.y) ? m.y : p.y)); if (power) v.dying = null; else { v.dying ??= (v.real ?? 0) + 6; v.dying = Math.max(2.4, Math.sqrt(v.dying ** 2 + 19.6 * Math.min(3, fell)) - 0.25 * dt); } const top = power ? CAR_SPEC[v.type].vmax * 1.12 * slowOf(v.cond ?? 100, weak) + (v.cond < weak ? 5 : 0) : v.dying + (v.pushed && now - v.pushed.at < 4000 ? v.pushed.v : 0); v.lim = Math.min(v.lim ?? 14, (v.real ?? 0) + 15) + handling(v.type).pull * 1.7 * dt; vmax = Math.min(top, v.lim); if (inside(m.x, m.z, heightAt(m.x, m.z, Math.min(num(m.y) ? m.y : p.y, p.y + 9)))) { this.send(p, { t: 'fix', x: p.x, y: p.y, z: p.z, h: p.h }); return; } } // a car needs time to get fast
     // a travel allowance that fills with time: lag is forgiven, teleporting is not
     p.budget = Math.max(p.budget, Math.min(p.budget + vmax * dt, driving ? vmax * 1.6 + 3 : vmax * 2.2 + 1));
@@ -213,7 +214,7 @@ export class Game {
   streetBeside(x, z) { const o = roadNear(x, z, 9000, (r) => !r.air && r.kind !== 'highway' && r.kind !== 'dirt'), { r } = o, e = Math.min(14, r.len / 2), s = Math.max((r.t0 || 0) + 2, Math.min(r.len - (r.t1 || 0) - 2, Math.max(e, Math.min(r.len - e, o.s)))); return pavementAt({ r, s, way: o.side }); }
   // behind the wheel or on another seat
   sit(p, v, seat) {
-    if (seat === 0) v.last = p.id; // who drove it last, for the police
+    if (seat === 0) { v.last = p.id; v.over = false; } // who drove it last, for the police
     v.seats[seat] = p.id; p.car = v.id; p.seat = seat; p.x = v.x; p.z = v.z; p.h = v.h; p.y = v.y; p.budget = 6; p.hold = null; v.used = Date.now(); this.send(p, { t: 'in', v: v.id, seat, x: v.x, y: v.y, z: v.z, h: v.h, go: v.free && !seat ? +v.v.toFixed(1) : 0, type: v.type, cond: v.cond === undefined ? undefined : Math.round(v.cond) }); this.hookNow('boarded', p, v);
   }
   // puts someone somewhere in the open city. A room they were in is left behind
@@ -233,7 +234,7 @@ export class Game {
     p.car = null; p.seat = 0; p.a = 'idle'; p.belt = false;
     if (v) { this.passDoor(v, seat); if (v.seats[seat] === p.id) v.seats[seat] = null; if (seat === 0) { this.rollOn(v); if (!v.free) v.v = 0; v.hand = 0; v.lim = v.was = v.top = v.odo = v.lies = undefined; v.siren = false; } [p.x, p.z] = this.besideCar(p, v, doorOf(v.type, seat) % 2 ? -1 : 1); p.y = standY(p.x, p.z, (v.y ?? p.y) + 0.5); p.h = v.h; }
     p.budget = 8; p.fast = 0; p.fresh = true;
-    this.send(p, { t: 'out', x: p.x, y: p.y, z: p.z, h: p.h });
+    this.send(p, { t: 'out', x: p.x, y: p.y, z: p.z, h: p.h, fell: p.fallen > Date.now() ? p.fallen - Date.now() : undefined });
   }
   freeSpot(list) { return list.find((g) => ![...this.cars.values()].some((v) => dist(v, g) < 4.5)); }
   // the nearest kerb: a free place at the left edge of the street beside the player
@@ -392,7 +393,7 @@ export class Game {
     const d = {}; for (const p of this.players.values()) if (p.dim) d[p.id] = p.dim;
     const frame = { now, g, d,
       p: [...this.players.values()].map((q) => [q.id, r2(q.x), r2(q.y), r2(q.z), r2(q.h), q.downed ? 'down' : q.a, q.car || 0, q.seat]),
-      v: [...this.cars.values()].map((v) => [v.id, v.type, v.color, ...ahead(v, now), r2(v.v), r2(v.st), (v.siren ? 1 : 0) | (v.hand ? 2 : 0), v.seats[0] || 0, v.seats.every((s, i) => !i || s) ? 1 : 0, v.owner || 0, r2((v.cond ?? 100) / 10), v.dents || 0, r2(v.y ?? heightAt(v.x, v.z)), v.garage || 0, ...(v.open || v.harm ? [v.open || 0, v.harm || 0] : [])]),
+      v: [...this.cars.values()].map((v) => [v.id, v.type, v.color, ...ahead(v, now), r2(v.v), r2(v.st), (v.siren ? 1 : 0) | (v.hand ? 2 : 0) | (v.over ? 4 : 0), v.seats[0] || 0, v.seats.every((s, i) => !i || s) ? 1 : 0, v.owner || 0, r2((v.cond ?? 100) / 10), v.dents || 0, r2(v.y ?? heightAt(v.x, v.z)), v.garage || 0, ...(v.open || v.harm ? [v.open || 0, v.harm || 0] : [])]),
     };
     this.links?.frame(frame); // the doors work out what their own players see
     const here = []; for (const p of this.players.values()) if (p.ws?.readyState === 1 && !p.ws.door && p.ws.bufferedAmount < 400000) { p.ws.id = p.id; here.push(p.ws); }
@@ -469,12 +470,12 @@ const ACTIONS = {
   },
 
   enter(p, m) {
-    need(!p.car, 'You are already in a car'); const v = this.cars.get(m.v); need(v && dist(p, v) < 6, 'Walk up to the car first'); need(!v.recall, 'Its owner is calling it home');
+    need(!p.car, 'You are already in a car'); const v = this.cars.get(m.v); need(v && dist(p, v) < 6, 'Walk up to the car first'); need(!(p.fallen > Date.now()), 'Get up first'); need(!v.recall, 'Its owner is calling it home');
     const mine = v.owner === p.id || v.keys?.has(p.id) || v.work === p.id || (v.dept && v.dept === p.dept);
     const seat = !v.seats[0] && mine ? 0 : v.seats[0] ? v.seats.findIndex((s, i) => i && !s) : -1; need(seat >= 0, v.seats[0] ? 'The car is full' : 'This car is locked');
     this.sit(p, v, seat);
   },
-  exit(p) { need(p.car, 'You are not in a car'); this.getOut(p); },
+  exit(p) { need(p.car, 'You are not in a car'); const v = this.cars.get(p.car); if (v && isTwo(v.type) && (v.real ?? 0) > 4 && Math.abs(v.v) > 4) { const f = Math.min(v.real, Math.abs(v.v)); if (p.seat) { p.fallen = Date.now() + FALLS.ms; this.shaken(p, crewLoss(f * 0.7, p.belt, crashOf(this.conf))); if (p.car) { this.getOut(p); p.a = 'down'; } } else { this.throwOff(v, crewLoss(f * 0.7, p.belt, crashOf(this.conf))); } return; } this.getOut(p); }, // who jumps off a moving motorcycle falls
   siren(p, m) { const v = this.cars.get(p.car); if (v && p.seat === 0 && (CAR_SPEC[v.type].siren || CAR_SPEC[v.type].beacon)) v.siren = !!m.on; },
   async buyCar(p, m) { need(dist(p, PLACES.dealer.duty) < 14, 'Visit Motor House to buy a car'); const r = await bank.buyCar(this.db, p.id, m.type, m.color), g = { ...r.car, cond: 100 }; p.money = r.money; p.garage.push(g); const q = this.players.get(p.id); if (q !== p) { const w = await this.nowHere(p.id); if (w && !w.garage.some((x) => x.id === g.id)) { w.garage.push(g); this.me(w); } return; } const out = this.bringOut(p, g, PLACES.dealer.garage); this.me(p); this.toast(p, out ? `The ${CARS[m.type].name} is yours. It is waiting outside.` : `The ${CARS[m.type].name} is yours. It is in your garage: take it out at any car park.`, 'good'); },
 

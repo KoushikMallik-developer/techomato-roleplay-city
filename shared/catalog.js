@@ -181,7 +181,7 @@ export function priceOf(p) {
 }
 
 // Makers and models are invented. Every name is only here, so it can be changed in one place
-export const BRANDS = { suryon: 'Suryon', vajrak: 'Vajrak', orvanta: 'Orvanta', selvano: 'Selvano', harukai: 'Harukai', kaizuro: 'Kaizuro', bergwald: 'Bergwald', hohenfeld: 'Hohenfeld', highmoor: 'Highmoor', kestria: 'Kestria', zephrane: 'Zephrane' };
+export const BRANDS = { suryon: 'Suryon', vajrak: 'Vajrak', orvanta: 'Orvanta', selvano: 'Selvano', harukai: 'Harukai', kaizuro: 'Kaizuro', bergwald: 'Bergwald', hohenfeld: 'Hohenfeld', highmoor: 'Highmoor', kestria: 'Kestria', zephrane: 'Zephrane', tejvon: 'Tejvon', rajvana: 'Rajvana', pavanta: 'Pavanta' };
 const car = (brand, model, kind, price, vmax, acc, more) => ({ name: `${BRANDS[brand]} ${model}`, brand, model, kind, price, vmax, acc, ...more });
 export const CARS = {
   eighties: car('suryon', '84', 'Boxy classic hatchback', 800, 29, 5.2),
@@ -204,6 +204,11 @@ export const CARS = {
   big: car('vajrak', 'Gravorn', 'Big SUV on a frame', 6400, 41, 8),
   grand: car('suryon', 'Trivana', 'Big seven-seat SUV', 6900, 43, 8.6),
   coupe: car('bergwald', 'Velandro', 'Sports coupe', 9800, 52, 11),
+  cycle: car('pavanta', 'Chalvi', 'City cycle', 120, 8.5, 1.8, { two: true, fuel: 'none' }),
+  scooter: car('tejvon', 'Savelo', 'Scooter with room under the seat', 450, 24, 4.4, { two: true }),
+  bike: car('tejvon', 'Turvano', 'Everyday motorcycle', 750, 33, 6.6, { two: true }),
+  cruiser: car('rajvana', 'Dhurvak', 'Heavy cruiser', 2400, 42, 7.4, { two: true }),
+  sport: car('tejvon', 'Zarvik', 'Sports bike', 3600, 58, 9.5, { two: true }),
 };
 for (const [k, c] of Object.entries(CARS)) c.style = k;
 export const WORK_CARS = {
@@ -222,7 +227,9 @@ export const WORK_CARS = {
   school: { name: 'Driving school car', style: 'school', vmax: 34, acc: 7 },
 };
 export const CAR_SPEC = { ...CARS, ...WORK_CARS };
+// vehicles on two wheels: one sits on them, not in them, and can fall off
+export const isTwo = (type) => !!CARS[type]?.two;
 export const CAR_COLORS = ['#a3271f', '#24476b', '#d9d9d6', '#1e1e22', '#4a5e3a', '#c58a1c', '#5b6470', '#6b2d4e'];
-export const CAR_SIZE = { army_truck: [2.5, 7.6], army_jeep: [1.83, 3.97], army_carrier: [2.7, 7.2], micro: [1.7, 3.77], grand: [1.9, 4.78], offroad: [1.83, 3.97], pickup: [1.9, 5.31], city: [1.6, 3.6], hatch: [1.72, 3.86], tall: [1.64, 3.66], eighties: [1.5, 3.36], evhatch: [1.78, 3.94], compact: [1.7, 4], sedan: [1.76, 4.46], family: [1.82, 4.73], classic: [1.7, 4.28], mini: [1.78, 4], suv: [1.88, 4.6], seven: [1.78, 4.62], big: [1.92, 4.72], evsuv: [1.84, 4.46], coupe: [1.87, 4.46], van: [1.92, 4.92], police: [1.88, 4.64], taxi: [1.7, 4], gov: [1.82, 4.73], school: [1.6, 3.6], courier: [1.92, 4.92], ambulance: [2.2, 6], firetruck: [2.5, 8.4], service: [2.2, 6], utility: [2.2, 6], bus: [2.5, 11] };
-export const SEATS = { army_truck: 14, army_jeep: 4, army_carrier: 10, micro: 4, grand: 7, offroad: 4, pickup: 5, city: 4, tall: 4, eighties: 4, evhatch: 4, compact: 4, family: 5, classic: 5, mini: 5, seven: 7, big: 7, evsuv: 5, hatch: 4, sedan: 4, suv: 4, van: 2, coupe: 2, police: 4, ambulance: 3, firetruck: 4, service: 2, utility: 2, courier: 2, gov: 4, school: 4, bus: 24, taxi: 4 };
+export const CAR_SIZE = { cycle: [0.6, 1.78], scooter: [0.68, 1.86], bike: [0.76, 2.04], cruiser: [0.9, 2.32], sport: [0.74, 2.08], army_truck: [2.5, 7.6], army_jeep: [1.83, 3.97], army_carrier: [2.7, 7.2], micro: [1.7, 3.77], grand: [1.9, 4.78], offroad: [1.83, 3.97], pickup: [1.9, 5.31], city: [1.6, 3.6], hatch: [1.72, 3.86], tall: [1.64, 3.66], eighties: [1.5, 3.36], evhatch: [1.78, 3.94], compact: [1.7, 4], sedan: [1.76, 4.46], family: [1.82, 4.73], classic: [1.7, 4.28], mini: [1.78, 4], suv: [1.88, 4.6], seven: [1.78, 4.62], big: [1.92, 4.72], evsuv: [1.84, 4.46], coupe: [1.87, 4.46], van: [1.92, 4.92], police: [1.88, 4.64], taxi: [1.7, 4], gov: [1.82, 4.73], school: [1.6, 3.6], courier: [1.92, 4.92], ambulance: [2.2, 6], firetruck: [2.5, 8.4], service: [2.2, 6], utility: [2.2, 6], bus: [2.5, 11] };
+export const SEATS = { cycle: 1, scooter: 2, bike: 2, cruiser: 2, sport: 2, army_truck: 14, army_jeep: 4, army_carrier: 10, micro: 4, grand: 7, offroad: 4, pickup: 5, city: 4, tall: 4, eighties: 4, evhatch: 4, compact: 4, family: 5, classic: 5, mini: 5, seven: 7, big: 7, evsuv: 5, hatch: 4, sedan: 4, suv: 4, van: 2, coupe: 2, police: 4, ambulance: 3, firetruck: 4, service: 2, utility: 2, courier: 2, gov: 4, school: 4, bus: 24, taxi: 4 };
 export const LOOKS = ['citizen_m1', 'citizen_f1', 'citizen_m2', 'citizen_f2', 'citizen_m3', 'citizen_f3', 'citizen_m4', 'citizen_f4', 'citizen_m5', 'citizen_f5', 'citizen_m6', 'citizen_f6', 'citizen_m7', 'citizen_f7', 'citizen_m8', 'citizen_f8', 'citizen_m9', 'citizen_f9', 'citizen_m10', 'citizen_f10'];

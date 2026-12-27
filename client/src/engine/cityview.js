@@ -1,7 +1,7 @@
 // The city around the player: squares of 96 metres that come and go as you move. Each one is built in small steps, so the picture never stops for it.
 // Where everything stands is in shared/; this file only puts it on the screen.
 import * as THREE from 'three';
-import { P, LAND, PLOT, BOUNDS, CELLS, LOOSE, SITES, ROADS, toWorld, roadNear, landY, blockPlan, plotInfo, roadside, shopKind, houseKind, onOpened } from '../../../shared/city.js';
+import { P, LAND, PLOT, BOUNDS, CELLS, LOOSE, SITES, ROADS, toWorld, roadNear, landY, blockPlan, layer, plotInfo, roadside, shopKind, houseKind, onOpened } from '../../../shared/city.js';
 import { near, hasHouse, toSea, readySlowly } from '../../../shared/world.js';
 import { carpark, LANE } from '../../../shared/lots.js';
 import { wild } from '../../../shared/roadside.js';
@@ -29,21 +29,21 @@ import { gateways } from './gates.js';
 import { paths, Marks } from './parks.js';
 import { parkIn, parkSlowly } from '../../../shared/parks.js';
 import { gates } from '../../../shared/gates.js';
-import { festoons, ribbon, porch, cinema, cinemas, Halos } from './evening.js';
+import { festoons, ribbon, welcome, porch, cinema, cinemas, Halos } from './evening.js';
 import { yardOf } from '../../../shared/dressing.js';
 import { ground, streets, water, waterMaterial } from './land.js';
 import { signTexture } from './materials.js';
 
 const LAMP_H = 6.2, ARMY = { ...BASE, ...GANG, ...PRISON, ...BORDER };
 // how high above the block the flat things lie
-const FLAT = { bays: 0.09, arrow: 0.09, hatch: 0.092, courtlines: 0.09, grate: 0.004, gravel: 0.086, lawn: 0.03, bed: 0.05 };
+const FLAT = { bays: 0.064, arrow: 0.066, hatch: 0.068, courtlines: 0.064, grate: 0.004, gravel: 0.06, lawn: 0.03, bed: 0.05 };
 export function bench(k, x, y, z, r) { k.at(x, y, z, (r * Math.PI) / 2); for (const s of [-0.75, 0.75]) { k.box('metal', s, 0, 0, 0.06, 0.45, 0.45, '#2d3238', 'b'); k.box('metal', s, 0.45, -0.22, 0.06, 0.45, 0.05, '#2d3238'); } for (let i = 0; i < 4; i++) k.box('timber_grey_oak', 0, 0.45, -0.17 + i * 0.12, 1.9, 0.04, 0.1, '#e0b98c'); for (let i = 0; i < 3; i++) k.box('timber_grey_oak', 0, 0.56 + i * 0.13, -0.25, 1.9, 0.1, 0.035, '#e0b98c'); k.at(0, 0, 0); }
 // the street furniture of a public place. Everything here is in the place's own metres, like its ground plan
 function* props(k, plan, view, g) {
   let n = 0; for (const p of plan.props) {
     if (LOOSE.has(p.t)) continue; if (n++ % 6 === 5 || ARMY[p.t]) yield;
     const y = LAND; k.at(p.x, y, p.z, (p.r * Math.PI) / 2);
-    if (STREET[p.t]) { k.at(p.x, y + FLAT[p.t] || y + 0.05, p.z, (p.r * Math.PI) / 2); STREET[p.t](k, p, view, g); } else if (p.t === 'parked') { if (view.cars) { const c = view.cars.still(p.v, CAR_COLORS[p.c]); c.position.set(p.x, y + 0.05, p.z); c.rotation.y = (p.r * Math.PI) / 2; g.add(c); } } else if (p.t === 'bench') bench(k, p.x, y, p.z, p.r); else if (ARMY[p.t]) ARMY[p.t](k, p, view, g); else if (PROPS[p.t]) { k.at(p.x, y + 0.03, p.z, (p.r * Math.PI) / 2); PROPS[p.t](k); }
+    if (STREET[p.t]) { k.at(p.x, y + FLAT[p.t] || y + 0.05, p.z, (p.r * Math.PI) / 2); STREET[p.t](k, p, view, g); } else if (p.t === 'parked') { if (view.cars) { const c = view.cars.still(p.v, CAR_COLORS[p.c]); c.position.set(p.x, y + 0.045, p.z); c.rotation.y = (p.r * Math.PI) / 2; g.add(c); } } else if (p.t === 'bench') bench(k, p.x, y, p.z, p.r); else if (ARMY[p.t]) ARMY[p.t](k, p, view, g); else if (PROPS[p.t]) { k.at(p.x, y + 0.03, p.z, (p.r * Math.PI) / 2); PROPS[p.t](k); }
     else if (p.t === 'planter') { k.soft('wall_stone', 0, 0, 0, 1.7, 0.6, 1.7, 0.06, '#e8e2d4'); k.box('grass', 0, 0.55, 0, 1.5, 0.06, 1.5, '#ffffff', 'b'); view.extraTrees.push({ x: p.x, y: y + 0.4, z: p.z, s: 0.42, k: 1 }); } else if (p.t === 'flag') { k.cyl('metal', 0, 0, 0, 0.09, 0.05, 9, '#d5d8da', 10); k.geo('metal', new THREE.SphereGeometry(0.12, 10, 8), '#d9b45a', new THREE.Matrix4().makeTranslation(0, 9.05, 0)); view.flags.push({ x: p.x, y: y + 7.9, z: p.z }); } else if (p.t === 'cone') { k.box('paint', 0, 0, 0, 0.36, 0.04, 0.36, '#c2510f'); k.cyl('paint', 0, 0.04, 0, 0.13, 0.03, 0.6, '#e0661a', 12); k.cyl('paint', 0, 0.26, 0, 0.1, 0.075, 0.14, '#f3f1ec', 12); } else if (p.t === 'barrier') { for (const s of [-0.9, 0.9]) k.box('metal', s, 0, 0, 0.06, 1, 0.4, '#8f959a'); for (let i = 0; i < 6; i++) k.box('paint', -0.85 + i * 0.34, 0.62, 0, 0.34, 0.28, 0.05, i % 2 ? '#f3f1ec' : '#c2301b'); } else if (p.t === 'pipes') { for (let r = 0; r < 3; r++) for (let i = 0; i < 4 - r; i++) k.geo('wall_concrete', new THREE.CylinderGeometry(0.55, 0.55, 5, 16, 1, true).rotateX(Math.PI / 2), '#c9c5bc', new THREE.Matrix4().makeTranslation(i * 1.12 + r * 0.56 - 1.7, 0.55 + r * 0.97, 0)); } else if (p.t === 'fountain') {
       const ring = (r, h, y0, c, w = 0.35) => k.geo('wall_stone', new THREE.LatheGeometry([[r - w, 0], [r, 0], [r, h], [r - w, h], [r - w, 0]].map(([a, b]) => new THREE.Vector2(a, b + y0)), 40).toNonIndexed(), c);
       ring(4.6, 0.65, 0, '#e8e2d4'); k.cyl('wall_stone', 0, 0, 0, 0.7, 0.45, 2, '#e8e2d4', 20); ring(1.9, 0.3, 1.7, '#f0ebdf', 0.25); k.cyl('wall_stone', 0, 1.62, 0, 0.5, 1.85, 0.1, '#e8e2d4', 24); k.cyl('wall_stone', 0, 2, 0, 0.28, 0.2, 1.1, '#e8e2d4', 14); k.cyl('wall_stone', 0, 3.05, 0, 0.2, 0.75, 0.14, '#f0ebdf', 18);
@@ -126,8 +126,8 @@ export class CityView {
     try {
       if (!cell) {
         parts.push(yield* ground(mats, i, j, lite)); yield; const w = water(i, j); if (w) { const m = new THREE.Mesh(w, this.sea); m.name = 'water'; parts.push(m); } if (toSea(i * P, j * P) < 150) { const m = new THREE.Mesh(this.tide, this.sea); m.position.set(i * P, 0, j * P); m.name = 'sea'; m.userData.shared = true; late.push(m); } yield;
-        yield* streets(k, i, j, lite); yield; yield* paths(k, parkIn(i, j), lite); yield; side = roadside(i, j); yield* furniture(k, side); yield; yield* decals(k, i, j, side, lite); yield; skins(k, plan); yield* ribbon(k, i, j, lite); festoons(k, side, here.shops); gateways(k, i, j); yield; fences(k, i, j, g, lite); yield;
-        greens.merge(put, plan.dress || {}); for (const t of side.trees) greens.tree(put, t); yield; for (const t of wild(i, j)) greens.tree(put, t); yield;
+        yield* streets(k, i, j, lite); yield; yield* paths(k, parkIn(i, j), lite); yield; side = roadside(i, j); yield* furniture(k, side); yield; yield* decals(k, i, j, side, lite); yield; skins(k, plan); yield* ribbon(k, i, j, lite); festoons(k, side, here.shops); gateways(k, i, j); welcome(k, i, j); yield; fences(k, i, j, g, lite); yield;
+        greens.merge(put, plan.dress || {}); greens.beds(put, plan.props, lite); for (const t of side.trees) greens.tree(put, t); yield; for (const t of wild(i, j)) greens.tree(put, t); yield;
         for (const p of [...here.shops, ...here.houses]) if (p.carpark) for (const t of carpark(p).trees) { const [x, z] = toWorld(p, t.x, t.z); greens.tree(put, { ...t, x, z, y: p.y + LAND }, 'maple'); }
         for (const p of here.shops) { pad(k, p); draw(k, p, shopKind(p)); forecourt(k, p, shopKind(p)); cinema(k, p); if (p.carpark) apron(k, p, -LANE, LANE, 'asphalt', '#8d8e92'); yield; }
         for (const p of [...here.houses, ...here.plots]) { if (!hasHouse(p)) { pad(k, p, 'grass'); fence(k, p); continue; } pad(k, p); draw(k, p, houseKind(p)); forecourt(k, p, houseKind(p)); { const Y = yardOf(p, houseKind(p)); if (Y) porch(k, p, Y); } if (p.carpark) apron(k, p, -LANE, LANE, 'asphalt', '#8d8e92'); yield; }
@@ -145,7 +145,7 @@ export class CityView {
   *place({ id, site, plan }) {
     const g = new THREE.Group(), k = Object.assign(new Kit(), { lite: this.lite }), keep = { mats: this.mats, cars: this.cars, flags: [], beams: [], fountains: [], extraTrees: [] }, put = {}, green = LAWNS.has(id); g.position.set(site.x, site.y, site.z); g.rotation.y = site.h;
     if (!BIG(site)) pad(k, { x: 0, y: 0, z: 0, h: 0, w: site.w, d: site.d }, green ? 'grass' : 'pave_slab', green ? '#ffffff' : '#d6d1c8');
-    plan.pave.forEach((p, n) => { const y = LAND + 0.006 + (p.n === undefined ? n * 0.004 : p.n * 0.014), [mat, tone] = TONE[p.m] || [p.m, '#ffffff']; k.quad(mat, [p.x - p.w / 2, y, p.z + p.d / 2], [p.x + p.w / 2, y, p.z + p.d / 2], [p.x + p.w / 2, y, p.z - p.d / 2], [p.x - p.w / 2, y, p.z - p.d / 2], tone); }); yield;
+    plan.pave.forEach((p, n) => { const y = LAND + layer(p, n), [mat, tone] = TONE[p.m] || [p.m, '#ffffff']; k.quad(mat, [p.x - p.w / 2, y, p.z + p.d / 2], [p.x + p.w / 2, y, p.z + p.d / 2], [p.x + p.w / 2, y, p.z - p.d / 2], [p.x - p.w / 2, y, p.z - p.d / 2], tone); }); yield;
     for (const l of plan.lamps) { k.at(l.x, LAND, l.z, (l.r * Math.PI) / 2); k.cyl('metal', 0, 0, 0, 0.11, 0.09, 0.5, '#2d3238', 8); k.cyl('metal', 0, 0.5, 0, 0.065, 0.05, LAMP_H - 0.5, '#2d3238', 8); k.box('metal', 0, LAMP_H - 0.05, 0.9, 0.07, 0.07, 1.8, '#2d3238'); k.box('metal', 0, LAMP_H - 0.03, 1.7, 0.26, 0.09, 0.7, '#2d3238'); k.box('glow', 0, LAMP_H - 0.06, 1.7, 0.2, 0.03, 0.56, '#fff3dc'); } k.at(0, 0, 0);
     yield* props(k, plan, keep, g); yield; for (const b of plan.buildings) { k.at(b.x, 0, b.z); footShade(k, b, LAND + 0.075); drawBuilding(k, b, g, this.mats); yield; } k.at(0, 0, 0);
     for (const m of k.pieces(this.mats, { noCast: NOCAST })) { g.add(m); yield; }

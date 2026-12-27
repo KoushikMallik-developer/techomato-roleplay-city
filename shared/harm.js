@@ -1,3 +1,4 @@
+import { isTwo } from './catalog.js';
 // What a crash does to a vehicle. One table of numbers, one list of parts, used by the server (which decides) and by the browser (which shows it).
 // The health of a vehicle is v.cond, 0 to 100. Its parts are kept in one whole number, two bits or one for each.
 export const CRASH = {
@@ -19,7 +20,17 @@ let at = 0; const AT = {}; for (const p of PARTS) { AT[p.id] = [at, (1 << p.bits
 export const partOf = (harm, id) => (AT[id] ? ((harm || 0) >>> AT[id][0]) & AT[id][1] : 0);
 export const withPart = (harm, id, state) => { const [b, m, top] = AT[id]; return (((harm || 0) & ~(m << b)) | (Math.min(state, top) << b)) >>> 0; };
 // for the mechanic: every part that is not whole
-export const broken = (harm) => PARTS.filter((p) => partOf(harm, p.id)).map((p) => ({ id: p.id, name: p.name, state: partOf(harm, p.id), text: p.states[partOf(harm, p.id)] }));
+// two wheels have fewer parts, and some of them are something else there
+const TWO_PARTS = { headL: ['Headlamp', 'Broken'], tailL: ['Tail lamp', 'Broken'], bumperF: ['Handlebar', 'Bent'], tyreFL: ['Front wheel', 'Bent'], tyreRL: ['Rear wheel', 'Bent'], mirrorL: ['Mirror left', 'Lost'], mirrorR: ['Mirror right', 'Lost'] };
+export const broken = (harm, type) => PARTS.filter((p) => partOf(harm, p.id)).map((p) => { const state = partOf(harm, p.id), q = isTwo(type) && TWO_PARTS[p.id]; return { id: p.id, name: q ? q[0] : p.name, state, text: q ? q[1] : p.states[state] }; });
+// what a blow breaks on two wheels. A cycle or a motorcycle that was hit also falls on its side
+export function breakTwo(harm, f, place, rnd = Math.random) {
+  let h = harm || 0; const up = (id) => { h = withPart(h, id, 1); }, front = place === 0 || place === 1 || place === 7; if (place === 8) { if (f > 10) up(rnd() < 0.6 ? 'tyreFL' : 'tyreRL'); return h; }
+  if (front) { if (f > 5.5) up('headL'); if (f > 8) up('bumperF'); if (f > 12.5) up('tyreFL'); } else if (place >= 3 && place <= 5) { if (f > 6) up('tailL'); if (f > 13) up('tyreRL'); } if (f > 4.5) up(place > 4 ? 'mirrorR' : 'mirrorL'); if (f > 10) { up('mirrorL'); up('mirrorR'); } return h;
+}
+// does a blow of f m/s throw the people off
+export const FALLS = { front: 6.2, side: 4.6, land: 8.5, ms: 2600, up: 1000 };
+export const throws = (type, f, place) => isTwo(type) && f >= (place === 8 ? FALLS.land : place === 0 || place === 1 || place === 7 ? FALLS.front : FALLS.side);
 // the doors and lids that open, as bits of v.open. The two bits above them say how full the boot is, 0 to 3
 export const OPENS = ['doorFL', 'doorFR', 'doorRL', 'doorRR', 'bonnet', 'boot'];
 export const isOpen = (open, i) => ((open || 0) >> i) & 1, loadOf = (open) => ((open || 0) >> 6) & 3;
@@ -57,8 +68,8 @@ const FORMS = {
 };
 FORMS.utility = FORMS.service; FORMS.courier = FORMS.van;
 const NAMES = ['door', 'door', 'door', 'door', 'bonnet', 'boot'];
-export const canOpen = (type) => !SHUT.has(type);
-export const doorsOf = (type) => FORMS[type]?.doors || (SHUT.has(type) ? [] : TWO.has(type) ? [0, 1, 4, 5] : [0, 1, 2, 3, 4, 5]);
+export const canOpen = (type) => !SHUT.has(type) && !isTwo(type);
+export const doorsOf = (type) => FORMS[type]?.doors || (!canOpen(type) ? [] : TWO.has(type) ? [0, 1, 4, 5] : [0, 1, 2, 3, 4, 5]);
 export const nameOf = (type, i) => FORMS[type]?.names?.[i] || NAMES[i];
 // does it swing out into the street? Folding doors and shutters do not
 export const swings = (type, i) => i < 4 && !FORMS[type]?.still?.includes(i);
@@ -72,7 +83,7 @@ export const standAt = (i, [w, l], type) => { const f = FORMS[type]; if (f?.lids
 // all places from which one reaches it: the lockers of a fire engine are on both sides
 export const placesOf = (i, size, type) => { const l = FORMS[type]?.lids?.[i]; return l ? l.map(([s, z]) => [s * (size[0] / 2 + 0.55), z]) : [standAt(i, size, type)]; };
 // what is broken, without the parts that this vehicle does not have
-export const fitTo = (type, harm) => { const have = doorsOf(type); return [0, 1, 2, 3].reduce((h, i) => (have.includes(i) || !partOf(h, OPENS[i]) ? h : withPart(h, OPENS[i], 0)), harm || 0); };
+export const fitTo = (type, harm) => { if (isTwo(type)) return type === 'cycle' ? ['mirrorL', 'mirrorR'].reduce((h, id) => withPart(h, id, 0), harm || 0) : harm || 0; const have = doorsOf(type); return [0, 1, 2, 3].reduce((h, i) => (have.includes(i) || !partOf(h, OPENS[i]) ? h : withPart(h, OPENS[i], 0)), harm || 0); };
 export const inWorld = (v, [a, b]) => { const c = Math.cos(v.h), s = Math.sin(v.h); return { x: v.x + c * a + s * b, z: v.z - s * a + c * b }; };
 export const SETTINGS = { crashLoss: [10, 300], crashMost: [5, 100], crashCrew: [0, 300], carWeak: [5, 80] };
 export const crashOf = (conf) => ({ ...CRASH, scale: (CRASH.scale * conf.crashLoss) / 100, most: conf.crashMost, crew: (CRASH.crew * conf.crashCrew) / 100, weak: conf.carWeak });

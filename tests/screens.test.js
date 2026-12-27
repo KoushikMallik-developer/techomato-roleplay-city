@@ -1,5 +1,6 @@
 // The real page against a real server: sign up, enter the city, open every window, press every tab. Anything that breaks on the way fails the test.
 // React runs in jsdom and the graphics card is a pretend one (visual/fakegl.js), so this finds broken code, not ugly pictures.
+import { unpackLook } from '../shared/looks.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -57,7 +58,7 @@ test('every window opens, and every tab in it', { timeout: 60000 }, async () => 
   for (const w of ['mod', 'phone']) { await show(w); await wait(120); await tabs(w); if (w === 'mod') { game.net.send({ t: 'admSee', id: two }); await wait(150); clean('a citizen in the admin panel'); } } set({ panel: null }); await k.close();
 });
 test('the mirror in the city: a new look is paid, shown to all, and closes the mirror', { timeout: 30000 }, async () => {
-  const p = g.players.get(1), was = S.you.look, cash = p.money; g.leaveRoom(p); g.place(p, PLACES.gov.licence.x, PLACES.gov.licence.z); await wait(100); await show('mirror'); await until(() => game.booth, 'the studio'); assert.ok($('.mirror footer .btn', 'Look like this').disabled); press($('.mirror .tabs button', 'Hair')); press(await until(() => $('.mirror .heads button[aria-label="Mohawk"]'), 'the hair')); await until(() => !$('.mirror footer .btn', 'Look like this').disabled, 'a new look to pay'); press($('.mirror footer .btn', 'Look like this')); await until(() => S.panel === null, 'the mirror closes'); assert.notEqual(S.you.look, was); assert.equal(p.look, S.you.look); assert.equal(p.money, cash - 250); await until(() => game.booth === null, 'the studio closes'); clean('a new look');
+  const p = g.players.get(1), was = S.you.look, cash = p.money; g.leaveRoom(p); g.place(p, PLACES.gov.licence.x, PLACES.gov.licence.z); await wait(100); await show('mirror'); await until(() => game.booth, 'the studio'); assert.ok($('.mirror footer .btn', 'Look like this').disabled); press($('.mirror .tabs button', 'Hair')); const other = unpackLook(was).hair === 'mohawk' ? 'Quiff' : 'Mohawk'; /* first looks are drawn by lot, so it may be there already */ press(await until(() => $(`.mirror .heads button[aria-label="${other}"]`), 'the hair')); await until(() => !$('.mirror footer .btn', 'Look like this').disabled, 'a new look to pay'); press($('.mirror footer .btn', 'Look like this')); await until(() => S.panel === null, 'the mirror closes'); assert.notEqual(S.you.look, was); assert.equal(p.look, S.you.look); assert.equal(p.money, cash - 250); await until(() => game.booth === null, 'the studio closes'); clean('a new look');
 });
 test('the coordinate line shows on the play screen and never over a window', { timeout: 30000 }, async () => {
   set({ panel: null, target: null, coords: true }); await until(() => $('.coords'), 'the line'); assert.match($('.coords').textContent, /X -?\d+\.\d .*Y -?\d+\.\d .*Z -?\d+\.\d/s);

@@ -104,6 +104,12 @@ def push(B, v, t, off, reach=0.035):
 def outside(B, v, t):
     """drops the lining: triangles that look at the body. Cloth is drawn from both sides anyway"""
     c = v[t].mean(1); f = np.cross(v[t[:, 1]] - v[t[:, 0]], v[t[:, 2]] - v[t[:, 0]]); f /= np.linalg.norm(f, axis=1, keepdims=True) + 1e-12; i, w, d = B.mesh.nearest(c); q = (B.V[T[i]] * w[:, :, None]).sum(1); n = (c - q); l = np.linalg.norm(n, axis=1, keepdims=True); bn = (B.N[T[i]] * w[:, :, None]).sum(1); inside = (n * bn).sum(1) < 0; n = np.where(inside[:, None] | (l < 0.004), bn, n / (l + 1e-9)); return (f * n).sum(1) > -0.15
+def nape(g, B, top=-0.026, up=0.030, gap=0.003):
+    """a piece for the back of the neck, where long hair hid the shirt in the photograph"""
+    n = B.neck; t = T[(np.abs(B.V[T].mean(1)[:, 0]) < 0.092) & (B.V[T].mean(1)[:, 1] > n - 0.17) & (B.V[T].mean(1)[:, 1] < n + 0.05) & (B.N[T].mean(1)[:, 2] < 0.25) & (B.head[T].mean(1) < 0.2)]; q = refine(dict(v=B.V + B.N * gap, t=t, w=W[:NB], uv=np.zeros((len(t), 3, 2)), isl=np.zeros(len(t), int), mat=g['mat']), 0.012, 3)
+    q = clip(q, q['v'][:, 1] - (n + top + up * np.clip(np.abs(q['v'][:, 0]) / 0.085, 0, 1.3) ** 2)); used = np.unique(q['t']); re = np.full(len(q['v']), -1); re[used] = np.arange(len(used)); v, w, t = q['v'][used], q['w'][used], re[q['t']]
+    c = g['v'][g['t']].mean(1); d = np.linalg.norm((c - [0, n - 0.20, B.V[(np.abs(B.V[:, 0]) < 0.03) & (np.abs(B.V[:, 1] - n + 0.2) < 0.02), 2].min()]), axis=1); i = d.argmin(); uv = g['uv'][i].mean(0) + (v[t][..., :2] - [0, n - 0.08]) * 0.05
+    return {**g, 'v': np.concatenate([g['v'], v]), 'w': np.concatenate([g['w'], w]), 't': np.concatenate([g['t'], t + len(g['v'])]), 'uv': np.concatenate([g['uv'], uv]), 'isl': np.concatenate([g['isl'], np.full(len(t), g['isl'].max() + 1)])}
 def refine(g, longest=0.042, rounds=2):
     """cuts long edges in two, so that the cloth can follow a body it was not made on"""
     v, t, w, uv, isl = g['v'], g['t'], g['w'], g['uv'], g['isl']
@@ -169,6 +175,7 @@ def make(name, look, P, B, g, lay, tris=(2600, 620, 190), off=0.007, base=None, 
         # single scraps that hang on nothing go
         from scipy.sparse.csgraph import connected_components; from scipy.sparse import coo_matrix
         _, wd = np.unique(np.round(g['v'] * 400).astype(int), axis=0, return_inverse=True); q_ = wd.ravel()[g['t']]; n_ = q_.max() + 1; _, lb_ = connected_components(coo_matrix((np.ones(len(q_) * 2), (np.r_[q_[:, 0], q_[:, 1]], np.r_[q_[:, 1], q_[:, 2]])), (n_, n_))); c_ = lb_[q_[:, 0]]; e_ = g['v'][g['t']]; ar = np.linalg.norm(np.cross(e_[:, 1] - e_[:, 0], e_[:, 2] - e_[:, 0]), axis=1); sz = np.bincount(c_, ar); ok = sz[c_] > 0.012 * ar.sum(); print(name, B.g, 'scraps', (~ok).sum()); g = {**g, 't': g['t'][ok], 'uv': g['uv'][ok], 'isl': g['isl'][ok]}
+    if B.g == 'f' and name in ('tee', 'tee_print'): g = nape(g, B)
     if cut: g = (lambda q: clip(q, -q['v'][:, 1], -cut))(refine(g, 0.04, 2))
     if sleeves is not None: J_ = B.j['upperarm_l']; g = refine(g, 0.03, 3); q_ = np.abs(g['v'][:, 0]); g = clip(g, q_ + 0.25 * np.maximum(0, J_[1] - 0.06 - g['v'][:, 1]) * 0, J_[0] + sleeves)
     k_ = outside(B, g['v'], g['t']) if lay != 3 else np.ones(len(g['t']), bool); print(name, B.g, 'lining', (~k_).sum(), 'of', len(k_)); g = {**g, 't': g['t'][k_], 'uv': g['uv'][k_], 'isl': g['isl'][k_]}; g = refine(g); used = np.unique(g['t']); v = g['v'].copy(); v0_ = v[used]; off_ = off + 0.010 * np.clip((B.j['thigh_l'][1] + 0.13 - v0_[:, 1]) / 0.08, 0, 1) if lay == 6 else 0.003 if lay == 3 else off; v[used] = push(B, v0_, None, off_); v[used] = v0_ + (v[used] - v0_) * (np.clip((v0_[:, 1:2] - 0.03) / 0.03, 0, 1) if lay == 3 else 1); used = np.unique(g['t']); re = np.full(len(v), -1); re[used] = np.arange(len(used)); v, t, w = v[used], re[g['t']], g['w'][used]

@@ -33,6 +33,7 @@ Rules of the game that touch this part:
 | `shared/dressing.js` | what shops put outside (`TRADES`, `TASTE` per district, `shopsOf`), kerb furniture, gardens and back yards (`garden`, `rear`), median flowers, banners |
 | `shared/lanes.js` | what is on the roads: green middle strips (`BOULEVARD` gives road and tree), zebra crossings, bicycle lanes |
 | `shared/gates.js` | the 30 district gateways and the places that must stay free of them |
+| `shared/welcome.js` | the square in front of the hotel, where new citizens arrive |
 | `shared/parks.js` | all 22 parks: `THEME` (landmark, trees, density), `ROOM`, `BLOCKS` (solid parts of the landmarks), paths, groves, beds, playgrounds |
 | `engine/usa.js`, `facade.js` | the buildings and their fronts (shared with the world part) |
 | `engine/props.js` | `MODELS`: every small thing, one function each |
@@ -56,6 +57,10 @@ There are no real street lamps in the three.js sense, as each would cost every p
 - `pool` is a soft patch of light added on top of the ground. `stain()` lays one down, `ribbon()` lights whole roads, `pool()` in `roadside.js` follows slopes. On grass use a green tone (`#8c8a46`), or the lawn looks like sand.
 - `Halos` draws the glow around the nearest lamps.
 - Plants beside lamps have an own number above 0, and `Leaves.setNight` lights them.
+
+## Words on signs
+
+All signs are cut from one sheet that is drawn while playing (`letters()` in `materials.js`). It is half full after a tour through the whole city. A full sheet gives empty signs, so do not add hundreds of new words.
 
 ## How to add things
 
@@ -111,11 +116,12 @@ LITE=1 ...   # as weak phones see it      R=2 ...   # squares around, as with me
 - Roads lit from end to end at night.
 - 22 parks, each with a landmark: peacock, Ferris wheel, lighthouse, windmill, carousel, maze, balloon, pavilions and more.
 - About 90,000 trees, all of them seen from far away too, also in back gardens. Pines high in the hills.
+- The square in front of the hotel, and real flowers in the raised beds of all public places.
 - Grass in uneven patches, with taller grass and weeds where nobody mows.
 
 ## Open, with ideas, most important first
 
-1. **The first street outside the hotel.** Every new citizen sees it first, and it looks empty by day. The hotel door is at x -415, z 316. Ideas: a small square with a fountain or a clock, trees in tubs, flower beds, café tables, flags, a kiosk without a seller, a painted wall across the road, a sign that says welcome. Mind the bus stop, the parking lot and the cash machine.
+1. **The first street outside the hotel.** The square itself is done (`shared/welcome.js`, drawn by `welcome()` in `evening.js`): flowers, terrace, benches, trees in tubs, strings of lamps, a welcome wall. The streets around it still need the same care: the car park next door, the towers across the road, the walk to the bus stop.
 2. **First arrival by day.** A new citizen may arrive at 4 in the morning on the city's clock and see only darkness. Show the first ten minutes or so in daylight for that person alone, then blend into the real time. The server already sends `first` in its hello message; only the hour that is given to `sky.update` in the browser has to change.
 3. **River.** Banks are bare grass. Reeds (`reed` exists in the herd), stones, bushes and willows at the edge, a promenade with railings and benches where it runs through town, small jetties. `riverAt(x, z)` gives the distance.
 4. **Beach.** The sand is too brown: see `lookOf` in `land.js` (`o[1]` is sand). Umbrellas, loungers, a pier, a lifeguard tower, volleyball nets, palms in groups, wet sand at the water. `toSea(x, z)` gives the distance. Good places: Marina, Palm Beach (2760, 1500), Silver Bay (3060, -420).

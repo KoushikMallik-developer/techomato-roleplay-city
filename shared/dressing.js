@@ -6,6 +6,7 @@ import { hash2, near, along, roadNear, toWorld, hasHouse, ROADS, LAND, AREA, dis
 import { pick, lotV, shopsBelow } from './lots.js';
 import { lanesOf } from './lanes.js';
 import { parkIn } from './parks.js';
+import { welcomeIn } from './welcome.js';
 
 /* ---------- shops ---------- */
 // what a shop sells decides its window, its sign and what stands outside. Invented names, see docs/DESIGN.md
@@ -155,7 +156,7 @@ export function dress(i, j, side, ground, kindOf) {
     if (wide > 5 && F - Y.face > 7 && V(85) < 0.42) { const x = V(10) < 0.62 ? (lawn[0] + lawn[1]) / 2 + (lx > (lawn[0] + lawn[1]) / 2 ? -1 : 1) * wide * 0.36 : lawn[0] + wide * 0.3, w = Y.face + 4.6; if (Math.hypot(x - lx, w - lz) > 2.4 && clear(...T(x, w), 5)) plant(x, w, V(86), 0.62 + V(87) * 0.34); }
     if (V(71) < 0.07) { const x = Y.door > 0 ? W - 1.4 : -W + 1.4, w = F - 2.6; if (x < d0 - 0.8 || x > d1 + 0.8) { th('homeflag', x, w, -0.3); box(x, w, 0.5, 0.5, 2.6); } }
   }
-  for (const [n, l] of Object.entries(parkIn(i, j).put)) { const q = (o.put[n] ||= []); for (const v of l) q.push(v); }
+  const hall = welcomeIn(i, j); o.solid.push(...hall.solid); for (const more of [parkIn(i, j).put, hall.put]) for (const [n, l] of Object.entries(more)) { const q = (o.put[n] ||= []); for (const v of l) q.push(v); }
   for (const k of Object.keys(o.put)) o.put[k] = Float32Array.from(o.put[k]); return o;
 }
 // does a thing this long reach over the kerb of some street?

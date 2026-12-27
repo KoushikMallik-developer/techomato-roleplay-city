@@ -41,6 +41,11 @@ export class Turf {
   }
   clear() { for (const k of this.on.keys()) this.herd.drop(k); this.on.clear(); }
 }
+// real flowers in the raised beds of public places: a few roses in the middle, rows of one kind around them
+export function beds(o, props, lite) {
+  for (const p of props) { if (p.t !== 'bed') continue; const s = hash2(Math.round(p.x), Math.round(p.z), 621), step = lite ? 0.62 : 0.42, c = Math.cos(p.h), S = Math.sin(p.h), W = p.w / 2 - 0.35, D = p.d / 2 - 0.35, K = ['tulip', 'marigold', 'lavender', 'daisy'], f = Math.floor(s * 4), add = (n, u, w, size, r) => (o[n] ||= []).push(p.x + u * c + w * S, p.y + 0.34, p.z - u * S + w * c, r * 6.28, size, 1, 0xffffff, 1);
+    for (let u = -W; u <= W; u += step) for (let w = -D; w <= D; w += step) { const e = Math.min(W - Math.abs(u), D - Math.abs(w)), r = hash2(Math.round((p.x + u) * 9), Math.round((p.z + w) * 9), 622), ring = Math.floor(e / 0.75); if (ring >= 2 && Math.min(W, D) > 1.8) { if (r < 0.2) add(r < 0.12 ? 'rose' : 'bush', u, w, 0.9 + r * 2, r * 5); } else add(K[(f + ring) % 4], u + r * 0.1, w, 0.42 + r * 0.14, r); } }
+}
 // land nobody has built on yet: high grass and wild flowers, thicker in some places than in others
 export function meadow(p, lite) {
   const o = {}, W = PLOT.w / 2 - 0.7, D = PLOT.d / 2 - 0.9, y = p.y + LAND, n = lite ? 90 : 330, FL = ['daisy', 'marigold', 'lavender', 'tulip'], f = hash2(p.idx, 1, 605); for (let i = 0; i < n; i++) {
