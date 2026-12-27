@@ -42,16 +42,33 @@ export function lookOf(harm) {
   return { any: true, gone: [0, ...door.map((d) => (d > 1 ? 1 : 0)), 0, 0, ...bump.map((b) => (b > 1 ? 1 : 0)), p('mirrorL') || (door[0] > 1 ? 1 : 0), p('mirrorR') || (door[1] > 1 ? 1 : 0)], hang: [0, 0, 0, 0, 0, 0, 0, bump[0] === 1 ? 1 : 0, bump[1] === 1 ? -1 : 0], glass: [0, ...pane.map((g) => g * 2), 0, p('back') * 2, 0, 0, 0, 0, p('screen'), p('back') * 2], lamps: [p('headL'), p('headR'), p('tailL'), p('tailR')], flat: [p('tyreFL'), p('tyreFR'), p('tyreRL'), p('tyreRR')] };
 }
 /* ---------- doors, bonnet and boot ---------- */
-// vehicles that have no parts of their own yet
-const PLAIN = new Set(['ambulance', 'firetruck', 'service', 'utility', 'bus', 'muscle', 'hyper']);
-const TWO = new Set(['coupe', 'super', 'offroad']); // one door on each side
-export const canOpen = (type) => !PLAIN.has(type);
-export const doorsOf = (type) => (PLAIN.has(type) ? [] : TWO.has(type) ? [0, 1, 4, 5] : [0, 1, 2, 3, 4, 5]);
+const TWO = new Set(['coupe', 'super', 'offroad', 'army_jeep']), SHUT = new Set(['muscle', 'hyper']); // one door on each side; nothing that opens
+// the vehicles of the services open in their own way. doors: which of the six there are. z: how far in front of the middle each door is. at: where one stands for a lid, and where it is. names: what people call them
+const side = (...z) => z.flatMap((n) => [[1, n], [-1, n]]);
+const FORMS = {
+  firetruck: { doors: [0, 1, 2, 3, 4, 5], z: [3.24, 3.24, 2.12, 2.12], lids: { 4: side(0.6, -0.85, -2.3, -3.5) }, names: { 4: 'lockers', 5: 'rear locker' }, still: [4, 5] },
+  ambulance: { doors: [0, 1, 2, 5], z: [1.5, 1.5, 0.45], names: { 2: 'side door', 5: 'rear doors' }, seats: [1, 0, 2] },
+  service: { doors: [0, 1, 4, 5], z: [1.5, 1.5], lids: { 4: side(0.25) }, names: { 4: 'tool lockers', 5: 'tail flap' }, still: [4] },
+  bus: { doors: [0, 2], z: [4.35, 0, -0.25], names: { 0: 'front door', 2: 'middle door' }, still: [0, 2], seats: [0, 2] },
+  army_truck: { doors: [0, 1, 5], z: [2.62, 2.62], names: { 5: 'tail flap' }, seats: [1, 0, 5] },
+  army_carrier: { doors: [0, 1, 5], z: [1.42, 1.42], names: { 0: 'left hatch', 1: 'right hatch', 5: 'ramp' }, still: [0, 1], seats: [1, 0, 5] },
+};
+FORMS.utility = FORMS.service;
+const NAMES = ['door', 'door', 'door', 'door', 'bonnet', 'boot'];
+export const canOpen = (type) => !SHUT.has(type);
+export const doorsOf = (type) => FORMS[type]?.doors || (SHUT.has(type) ? [] : TWO.has(type) ? [0, 1, 4, 5] : [0, 1, 2, 3, 4, 5]);
+export const nameOf = (type, i) => FORMS[type]?.names?.[i] || NAMES[i];
+// does it swing out into the street? Folding doors and shutters do not
+export const swings = (type, i) => i < 4 && !FORMS[type]?.still?.includes(i);
 // the door beside a seat. Seat 0 is the driver's, on the right-hand side
-export const doorOf = (type, seat) => { const right = seat === 0 || seat === 3 || seat === 5; return seat < 2 || TWO.has(type) ? (right ? 1 : 0) : right ? 3 : 2; };
+export const doorOf = (type, seat) => { const o = FORMS[type]?.seats; if (o) return o[Math.min(seat, o.length - 1)]; const right = seat === 0 || seat === 3 || seat === 5; return seat < 2 || TWO.has(type) ? (right ? 1 : 0) : right ? 3 : 2; };
 // where the middle of a part is, seen from the middle of the car: [to the left, forwards], and where somebody stands to open it. size: [width, length]
-export const partAt = (i, [w, l]) => (i === 4 ? [0, l / 2 - 0.15] : i === 5 ? [0, -l / 2 + 0.15] : [(i % 2 ? -1 : 1) * (w / 2 - 0.05), l * (i < 2 ? 0.085 : -0.126)]);
-export const standAt = (i, [w, l]) => (i === 4 ? [0, l / 2 + 0.6] : i === 5 ? [0, -l / 2 - 0.6] : [(i % 2 ? -1 : 1) * (w / 2 + 0.55), l * (i < 2 ? 0.02 : -0.2)]);
+export const partAt = (i, [w, l], type) => (i === 4 ? [0, l / 2 - 0.15] : i === 5 ? [0, -l / 2 + 0.15] : [(i % 2 ? -1 : 1) * (w / 2 - 0.05), FORMS[type]?.z[i] ?? l * (i < 2 ? 0.085 : -0.126)]);
+export const standAt = (i, [w, l], type) => { const f = FORMS[type]; if (f?.lids?.[i]) return [f.lids[i][0][0] * (w / 2 + 0.55), f.lids[i][0][1]]; return i === 4 ? [0, l / 2 + 0.6] : i === 5 ? [0, -l / 2 - 0.6] : [(i % 2 ? -1 : 1) * (w / 2 + 0.55), f ? f.z[i] : l * (i < 2 ? 0.02 : -0.2)]; };
+// all places from which one reaches it: the lockers of a fire engine are on both sides
+export const placesOf = (i, size, type) => { const l = FORMS[type]?.lids?.[i]; return l ? l.map(([s, z]) => [s * (size[0] / 2 + 0.55), z]) : [standAt(i, size, type)]; };
+// what is broken, without the parts that this vehicle does not have
+export const fitTo = (type, harm) => { const have = doorsOf(type); return [0, 1, 2, 3].reduce((h, i) => (have.includes(i) || !partOf(h, OPENS[i]) ? h : withPart(h, OPENS[i], 0)), harm || 0); };
 export const inWorld = (v, [a, b]) => { const c = Math.cos(v.h), s = Math.sin(v.h); return { x: v.x + c * a + s * b, z: v.z - s * a + c * b }; };
 export const SETTINGS = { crashLoss: [10, 300], crashMost: [5, 100], crashCrew: [0, 300], carWeak: [5, 80] };
 export const crashOf = (conf) => ({ ...CRASH, scale: (CRASH.scale * conf.crashLoss) / 100, most: conf.crashMost, crew: (CRASH.crew * conf.crashCrew) / 100, weak: conf.carWeak });

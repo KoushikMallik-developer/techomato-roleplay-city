@@ -1,4 +1,4 @@
-// Two stores side by side: your bag and another one. A thing goes over with a press or a click, with A on the controller, or is dragged there with the mouse. Used by the trunk; any other store can use it too.
+// Two stores side by side: your inventory and another one. A thing goes over with a press or a click, with A on the controller, or is dragged there with the mouse. Used by the trunk; any other store can use it too.
 import React, { useState } from 'react';
 import { GOODS } from '../../../shared/goods.js';
 import { useStore } from '../store.js';
@@ -20,5 +20,5 @@ function Side({ title, icon, items, max, to, room, full, step, onMove, other }) 
 export function Stores({ a, b, onMove }) {
   const [step, setStep] = useState(1), how = useStore((s) => s.how), left = (q) => Math.max(0, q.max - many(q.items)), move = (item, has, to) => { const n = Math.min(step, has, to === a.to ? left(b) : left(a)); if (n > 0) onMove(item, n, to); };
   return <div className="stores">{(a.to || b.to) && <div className="stepper"><div className="choices" role="group" aria-label="How many at once">{STEPS.map(([n, x]) => <button key={x} aria-pressed={n === step} onClick={() => setStep(n)}>{x}</button>)}</div><p className="note">{how === 'touch' ? 'Tap a thing to move it to the other side.' : how === 'pad' ? 'Press A on a thing to move it to the other side.' : 'Click a thing to move it to the other side, or drag it there.'}</p></div>}
-    <div className="stows"><Side {...a} room={left(b)} full={`No room left: ${b.title.toLowerCase()} is full.`} other={b.title} step={step} onMove={move} /><Side {...b} room={left(a)} full="No room left in your bag." other={a.title} step={step} onMove={move} /></div></div>;
+    <div className="stows"><Side {...a} room={left(b)} full={`No room left: ${b.title.toLowerCase()} is full.`} other={b.title} step={step} onMove={move} /><Side {...b} room={left(a)} full="No room left in your inventory." other={a.title} step={step} onMove={move} /></div></div>;
 }

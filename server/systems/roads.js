@@ -2,7 +2,7 @@
 // Each browser moves its own car. Everything it says about a crash is held against the speeds the server measured, and the damage is worked out here.
 import { touch, slide, push, partOf, landing } from '../../shared/physics.js';
 import { handling } from '../../shared/vehicles.js';
-import { HARD, breakParts, crashOf, crewLoss, lossOf } from '../../shared/harm.js';
+import { HARD, breakParts, crashOf, crewLoss, fitTo, lossOf } from '../../shared/harm.js';
 import { roomAt, inBox } from '../../shared/city.js';
 import { hold } from '../../shared/edge.js';
 import { surface, heightAt, nearestRoad, solidsNear } from '../../shared/ground.js';
@@ -24,7 +24,7 @@ const methods = {
   crashed(v, f, part, hard = 1) {
     const t = size(v), T = crashOf(this.conf), t0 = Date.now(), loss = lossOf(f, t.tough, hard, T), one = v.hit && t0 - v.hit.at < 1600 ? v.hit : (v.hit = { at: t0, loss: 0, f: 0 }), more = Math.max(0, loss - one.loss), harder = f > one.f; one.loss = Math.max(one.loss, loss);
     if (more > 0) this.wearDown(v, more); if (harder) { const was = one.f; one.f = f; for (const [seat, id] of v.seats.entries()) { const p = id && this.players.get(id); if (p) this.shaken(p, crewLoss(f * Math.sqrt(hard), p.belt, T) - crewLoss(was * Math.sqrt(hard), p.belt, T), seat); } }
-    if (harder && v.cond !== undefined) v.harm = breakParts(v.harm, f * Math.sqrt(hard * t.tough), part, ((v.dents || 0) >> (part * 2)) & 3); const l = levelOf(f * Math.sqrt(t.tough * hard)); if (!l || !harder || part === 8) return; let d = v.dents || 0;
+    if (harder && v.cond !== undefined) v.harm = fitTo(v.type, breakParts(v.harm, f * Math.sqrt(hard * t.tough), part, ((v.dents || 0) >> (part * 2)) & 3)); const l = levelOf(f * Math.sqrt(t.tough * hard)); if (!l || !harder || part === 8) return; let d = v.dents || 0;
     const was = (d >> (part * 2)) & 3, now = Math.min(3, Math.max(l, was + (l > 1 || Math.random() < 0.4 ? 1 : 0))); d = (d & ~(3 << (part * 2))) | (now << (part * 2)); if (l > 1) for (const q of [(part + 1) % 8, (part + 7) % 8]) if (((d >> (q * 2)) & 3) < l - 1) d = (d & ~(3 << (q * 2))) | ((l - 1) << (q * 2)); v.dents = d;
   },
   // a driver told that they hit another car. Whoever hits something is slowed or turned by it themselves, so the blow counts once their own car shows it

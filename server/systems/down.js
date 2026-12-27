@@ -54,7 +54,7 @@ export default {
     // the one place in the city where medikits come from
     async medikit(p) {
       need(dist(p, PLACES.medical.counter) < 6, 'Go to the reception of City Hospital'); need((p.bag.medikit || 0) < MEDIKIT_MAX, `You can carry ${MEDIKIT_MAX} medikits`); this.roomFor(p, 1); const cost = this.conf.medikitPrice;
-      p.money = await this.db.tx(async (t) => { const v = await bank.change(t, p.id, -cost, 'Medikit, City Hospital'); await bank.treasury(t, cost, 'fees'); await give(t, p.id, 'medikit', 1); return v; }); await this.reloadBag(p); this.me(p); this.toast(p, 'A medikit is in your bag. Stand next to someone who is knocked out and hold E.', 'good');
+      p.money = await this.db.tx(async (t) => { const v = await bank.change(t, p.id, -cost, 'Medikit, City Hospital'); await bank.treasury(t, cost, 'fees'); await give(t, p.id, 'medikit', 1); return v; }); await this.reloadBag(p); this.me(p); this.toast(p, 'A medikit is in your inventory. Stand next to someone who is knocked out and hold E.', 'good');
     },
   },
 };

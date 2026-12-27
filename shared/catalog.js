@@ -211,15 +211,18 @@ export const WORK_CARS = {
   ambulance: { name: 'Ambulance', style: 'ambulance', vmax: 42, acc: 9, siren: true },
   firetruck: { name: 'Fire engine', style: 'firetruck', vmax: 36, acc: 7, siren: true },
   service: { name: 'Service truck', style: 'service', vmax: 33, acc: 7, beacon: true },
-  utility: { name: 'Works truck', style: 'service', vmax: 33, acc: 7, beacon: true },
+  utility: { name: 'Works truck', style: 'utility', vmax: 33, acc: 7, beacon: true },
   courier: { name: 'Delivery van', style: 'courier', vmax: 34, acc: 7 },
   gov: { name: 'City pool car', style: 'gov', vmax: 38, acc: 8 },
   bus: { name: 'City bus', style: 'bus', vmax: 25, acc: 4.5 },
   taxi: { name: 'Taxi', style: 'taxi', vmax: 38, acc: 8 },
+  army_truck: { name: 'Army truck', style: 'army_truck', vmax: 27, acc: 5 },
+  army_jeep: { name: 'Army off-roader', style: 'army_jeep', vmax: 39, acc: 8 },
+  army_carrier: { name: 'Armoured carrier', style: 'army_carrier', vmax: 25, acc: 4.5 },
   school: { name: 'Driving school car', style: 'school', vmax: 34, acc: 7 },
 };
 export const CAR_SPEC = { ...CARS, ...WORK_CARS };
 export const CAR_COLORS = ['#a3271f', '#24476b', '#d9d9d6', '#1e1e22', '#4a5e3a', '#c58a1c', '#5b6470', '#6b2d4e'];
-export const CAR_SIZE = { micro: [1.7, 3.77], grand: [1.9, 4.78], offroad: [1.83, 3.97], pickup: [1.9, 5.31], city: [1.6, 3.6], hatch: [1.72, 3.86], tall: [1.64, 3.66], eighties: [1.5, 3.36], evhatch: [1.78, 3.94], compact: [1.7, 4], sedan: [1.76, 4.46], family: [1.82, 4.73], classic: [1.7, 4.28], mini: [1.78, 4], suv: [1.88, 4.6], seven: [1.78, 4.62], big: [1.92, 4.72], evsuv: [1.84, 4.46], coupe: [1.87, 4.46], van: [1.92, 4.92], police: [1.88, 4.64], taxi: [1.7, 4], gov: [1.82, 4.73], school: [1.6, 3.6], courier: [1.92, 4.92], ambulance: [2.2, 6], firetruck: [2.5, 8.4], service: [2.2, 6], utility: [2.2, 6], bus: [2.5, 11] };
-export const SEATS = { micro: 4, grand: 7, offroad: 4, pickup: 5, city: 4, tall: 4, eighties: 4, evhatch: 4, compact: 4, family: 5, classic: 5, mini: 5, seven: 7, big: 7, evsuv: 5, hatch: 4, sedan: 4, suv: 4, van: 2, coupe: 2, police: 4, ambulance: 3, firetruck: 4, service: 2, utility: 2, courier: 2, gov: 4, school: 4, bus: 24, taxi: 4 };
+export const CAR_SIZE = { army_truck: [2.5, 7.6], army_jeep: [1.83, 3.97], army_carrier: [2.7, 7.2], micro: [1.7, 3.77], grand: [1.9, 4.78], offroad: [1.83, 3.97], pickup: [1.9, 5.31], city: [1.6, 3.6], hatch: [1.72, 3.86], tall: [1.64, 3.66], eighties: [1.5, 3.36], evhatch: [1.78, 3.94], compact: [1.7, 4], sedan: [1.76, 4.46], family: [1.82, 4.73], classic: [1.7, 4.28], mini: [1.78, 4], suv: [1.88, 4.6], seven: [1.78, 4.62], big: [1.92, 4.72], evsuv: [1.84, 4.46], coupe: [1.87, 4.46], van: [1.92, 4.92], police: [1.88, 4.64], taxi: [1.7, 4], gov: [1.82, 4.73], school: [1.6, 3.6], courier: [1.92, 4.92], ambulance: [2.2, 6], firetruck: [2.5, 8.4], service: [2.2, 6], utility: [2.2, 6], bus: [2.5, 11] };
+export const SEATS = { army_truck: 14, army_jeep: 4, army_carrier: 10, micro: 4, grand: 7, offroad: 4, pickup: 5, city: 4, tall: 4, eighties: 4, evhatch: 4, compact: 4, family: 5, classic: 5, mini: 5, seven: 7, big: 7, evsuv: 5, hatch: 4, sedan: 4, suv: 4, van: 2, coupe: 2, police: 4, ambulance: 3, firetruck: 4, service: 2, utility: 2, courier: 2, gov: 4, school: 4, bus: 24, taxi: 4 };
 export const LOOKS = ['citizen_m1', 'citizen_f1', 'citizen_m2', 'citizen_f2', 'citizen_m3', 'citizen_f3', 'citizen_m4', 'citizen_f4', 'citizen_m5', 'citizen_f5', 'citizen_m6', 'citizen_f6', 'citizen_m7', 'citizen_f7', 'citizen_m8', 'citizen_f8', 'citizen_m9', 'citizen_f9', 'citizen_m10', 'citizen_f10'];
