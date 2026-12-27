@@ -7,20 +7,22 @@ import { hull, rect, footline, door, bigMirror, wipers, frame, shutter, trimmed,
 
 const coat = (h, o = {}) => ({ ...tint(M.paint, h), p: 0, r: 0.34, ...o }), REFLECT = (h) => of(tint(M.gloss, h), { r: 0.28, k: 0.4 });
 // an outline of a door from its front edge to its back edge. Above a wheel [z, y, r] its foot follows the arch
-export function doorway(za, zb, y0, y1, w = null) { const o = []; if (!w) o.push([za, y0], [zb, y0]); else { const [c, h, r] = w, d = y0 > h ? Math.sqrt(Math.max(0, r * r - (y0 - h) ** 2)) : r, up = (z) => (Math.abs(z - c) < d ? h + Math.sqrt(Math.max(0, r * r - (z - c) ** 2)) : y0), Z = [...L2(za, zb, 26), c + d, c - d].filter((z) => z <= za + 1e-9 && z >= zb - 1e-9).sort((a, b) => b - a); for (const z of Z) o.push([z, Math.max(y0, up(z))]); } return [...o, [zb, y1], [za, y1]]; }
+export function doorway(za, zb, y0, y1, w = null) { const o = []; if (!w) o.push([za, y0], [zb, y0]); else { const [c, h, r] = w, d = y0 > h ? Math.sqrt(Math.max(0, r * r - (y0 - h) ** 2)) : r, up = (z) => (Math.abs(z - c) < d ? h + Math.sqrt(Math.max(0, r * r - (z - c) ** 2)) : y0), Z = [...L2(za, zb, 26), c + d, c - d].filter((z) => z <= za + 1e-9 && z >= zb - 1e-9).sort((a, b) => b - a); for (const z of Z) o.push([z, Math.max(y0, up(z))]); } const n = Math.ceil((y1 - y0) / 0.05), e = o[o.length - 1][1], s = o[0][1]; return [...o, ...L2(e, y1, n).slice(1).map((y) => [zb, y]), ...L2(y1, s, n).slice(0, -1).map((y) => [za, y])]; }
+// the lower edge of the skin, up and around the first door, where that door ends in the wheel arch
+function around(k, c, wheel) { const [a, b] = c.doors[0], [z, h, r] = wheel, n = k.q ? 10 : 24, all = footline(c.z1 - 0.3, c.z0 + 0.1, c.y0, [wheel], n), d = doorway(a, b, c.foot, c.head, wheel); if (Math.abs(a - z) >= r) return { foot: all, first: false }; const end = z - Math.sqrt(Math.max(0, r * r - (c.foot - h) ** 2)); return { first: true, foot: [...all.filter(([x, y]) => x > a + 1e-6 && (x > z || y >= h)), d[0], ...d.slice(d.findIndex((p) => p[0] === b)).reverse(), ...all.filter(([x, y]) => x < z && y < c.foot - 1e-6)].filter((p, i, l) => !i || Math.hypot(p[0] - l[i - 1][0], p[1] - l[i - 1][1]) > 1e-5), end }; }
 const near = (k) => k.q === 0 && !k.lite;
 // the cab of a truck with its engine below: shared by all bigger work vehicles
 export function cab(k, c) {
   const q = k.q, H = hull(k, { round: 0.13, rf: 0.24, rr: 0.07, bowF: 0.09, ...c }), W2 = c.W / 2, ra = c.R + 0.1, wheel = [c.ax, c.R, ra], win = c.win, doors = c.doors.map(([a, b]) => ({ a, b, out: doorway(a, b, c.foot, c.head, wheel), win: round([[a - 0.07 - (a === c.doors[0][0] ? 0 : 0), win[0]], [b + 0.08, win[0]], [b + 0.08, win[1]], [a - 0.07 - (a === c.doors[0][0] ? 0.17 : 0), win[1]]], 0.05, 4) })), screen = [[0, c.screen[0]], [c.screen[2] - 0.02, c.screen[0]], [c.screen[2], c.screen[0] + 0.03], [c.screen[2] - 0.05, c.screen[1] - 0.03], [c.screen[2] - 0.08, c.screen[1]], [0, c.screen[1]]], body = c.paint;
   k.plates ||= []; sides(k, (m) => {
     const face = (k) => k.as(PART.bumperFront, () => c.front(k, H, m)); H.look(face);
-    H.skin(body, { foot: footline(c.z1 - 0.3, c.z0 + 0.1, c.y0, [wheel], q ? 10 : 24), screen, holes: doors.map((d) => d.out) });
+    const f = around(k, c, wheel); H.skin(body, { foot: f.foot, screen, holes: doors.slice(f.first ? 1 : 0).map((d) => d.out) });
     H.draw(face); H.pane(screen, H.r.F0, PART.screen); doors.forEach((d, i) => door(k, H, d.out, d.win, 1 + i * 2 + (m > 0 ? 0 : 1), c.doorPaint || body, { grip: [d.b + 0.2, c.grip] })); if (q < 2) { wheelhouse(k, (z, y) => H.x(z, Math.max(c.y0 + 0.01, y)), c.R, c.ax, ra, 0.5, c.y0 + 0.01); bigMirror(k, H.x(c.doors[0][0], win[0]) - 0.02, win[0] + 0.1, c.doors[0][0] + 0.06, m > 0 ? PART.mirrorLeft : PART.mirrorRight, M.black, 0.5); }
     // the lip of the wheel arch, and a step below the door
     if (q === 0) { const a = footline(c.ax + 1, c.ax - 1, c.y0, [wheel], 24).slice(1, -1); k.tube(a.map(([z, y]) => H.at(z, y, 0.004)), 0.02, M.black, { seg: 8 }); } c.side?.(k, H, m, doors);
   });
   H.roof(c.roofPaint || body, 0.04); wipers(k, (x, y) => { const p = H.sh.point(...H.r.F0(Math.abs(x), y), 0.02); return [p[0] * Math.sign(x || 1), p[1], p[2]]; }, c.screen[0], [[-0.1, -0.95, 0.06], [0.75, -0.05, 0.06]]);
-  cabin(k, { W: c.W, y: c.floor, z: c.z1 - 0.24, dashY: c.screen[0] - 0.02, bench: c.bench ?? null, back: c.z0 + 0.05 }); return { H, doors };
+  cabin(k, { W: c.inner ?? c.W, y: c.floor, z: c.dashZ ?? c.z1 - 0.24, dashY: c.screen[0] - 0.02, bench: c.bench ?? null, back: c.z0 + 0.05 }); return { H, doors };
 }
 const hinge = (H, z, m) => ({ p: [m * (H.x(z, 1) - 0.03), 1, z - 0.012], a: [0, 1, 0], open: -m * 1.2 });
 const RED3 = [[M.tail, 0], [M.brake, 1], [M.left, 2], [M.back, 3]];
