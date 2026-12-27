@@ -1,0 +1,37 @@
+// How people look: one material for everybody. All pictures lie in one stack of layers that everybody shares; only the colours belong to a person.
+import * as THREE from 'three';
+const N = 16, V = (n) => Array.from({ length: n }, () => new THREE.Vector4());
+const VERT_HEAD = `
+attribute vec3 part; attribute vec3 lid, say, grin; attribute vec2 uv2; uniform vec4 uA[${N}], uB[${N}]; uniform float uLay[${N}]; uniform vec4 uMove; flat varying vec4 vA, vB; flat varying float vLay, vPart; varying vec2 vUvw, vUv2; varying vec2 vRoot;`;
+const FRAG_HEAD = `
+precision highp sampler2DArray; uniform sampler2DArray uTex, uFine; uniform vec4 uHair, uBeard, uBrowSel, uBeardSel, uScalpSel, uLip, uLid, uBlush, uLine; uniform vec4 uFace, uHead; uniform vec3 uScalp, uTone, uTip; flat varying vec4 vA, vB; flat varying float vLay, vPart; varying vec2 vUvw, vUv2; varying vec2 vRoot; vec2 gBump; float gRough, gGloss = 1.0; float gCloth = 0.0, gShade = 1.0;
+vec3 bumped(vec3 pos, vec3 n, vec2 b, float face) { vec3 q0 = dFdx(pos), q1 = dFdy(pos); vec2 s0 = dFdx(vUvw), s1 = dFdy(vUvw); vec3 q1p = cross(q1, n), q0p = cross(n, q0), T = q1p * s0.x + q0p * s1.x, B = q1p * s0.y + q0p * s1.y; float d = max(dot(T, T), dot(B, B)), k = d == 0.0 ? 0.0 : inversesqrt(d); float g = length(b); b *= min(1.0, 1.2 / max(g, 1e-4)); vec3 r = T * (b.x * k) + B * (b.y * k) + n * face; return dot(r, r) > 1e-6 && r.x == r.x ? normalize(r) : n; }`;
+const FRAG_COLOR = `
+{ int p = int(vPart + 0.5); vec4 t; vec3 c; float s; gRough = vA.a;
+  if (p == 1) { // the head: photographed skin and its folds, against the plain tone of that person
+    vec4 h1 = texture(uFine, vec3(vUvw, uHead.x)), h2 = texture(uFine, vec3(vUvw, uHead.y)); float own = uHead.x < 0.5 ? 0.0 : 1.0 - vRoot.y, hr = h1.a * own; vec3 ratio = mix(vec3(1.0), h1.rgb * h1.rgb * 2.5, own); vec4 m = texture(uTex, vec3(vUv2, uFace.x));
+    c = vA.rgb * ratio; float l = dot(ratio * uTone, vec3(0.2126, 0.7152, 0.0722)); s = clamp(l * 9.0, 0.3, 2.0); c = mix(c, mix(uHair.rgb, uTip, smoothstep(0.95, 1.9, s) * 0.6) * s * s * 0.9, hr);
+    gBump = (h2.rg - 0.5) * 4.0 * own; gRough = mix(gRough, 0.5, hr); gGloss = mix(1.0, 0.45 + 1.6 * h2.b, own); gGloss = mix(gGloss, 0.9 * clamp(s, 0.0, 1.0), hr); gShade = 1.0;
+    c = mix(c, uLip.rgb * (0.35 + 0.65 * min(l / 0.2, 1.4)), m.r * uLip.a); c = mix(c, uLid.rgb, m.g * uLid.a); c = mix(c, c * uBlush.rgb * 2.0, m.b * uBlush.a); c = mix(c, uLine.rgb, m.a * uLine.a); gRough = mix(gRough, 0.38, m.r * 0.7);
+    vec4 sc = texture(uTex, vec3(vUv2, uFace.w)); float hd = dot(sc, uScalpSel), bd = dot(texture(uTex, vec3(vUv2, uFace.z)), uBeardSel), br = dot(texture(uTex, vec3(vUv2, uFace.y)), uBrowSel); hd = max(hd, smoothstep(0.1, 0.95, vRoot.x + (sc.r - 0.6) * 2.2 * vRoot.x * (1.0 - vRoot.x)) * 0.94);
+    c = mix(c, uScalp, clamp(hd, 0.0, 1.0)); c = mix(c, uBeard.rgb * 0.9, clamp(bd, 0.0, 1.0) * uBeard.a); c = mix(c, uHair.rgb * 0.8, clamp(br, 0.0, 1.0) * uHair.a); gGloss *= 1.0 - 0.6 * clamp(hd, 0.0, 1.0); }
+  else if (p == 3) { float al = uHead.y < 0.5 ? 0.0 : texture(uFine, vec3(vUvw, uHead.y)).a; al = clamp((al - 0.4) / max(fwidth(al), 0.05) + 0.5, 0.0, 1.0); if (al < 0.02) discard; diffuseColor.a = al; c = vec3(0.012, 0.009, 0.008); gBump = vec2(0.0); gGloss = 0.0; }
+  else if (p == 4) { t = texture(uFine, vec3(vUvw, vLay)); float al = clamp((t.a - 0.4) / max(fwidth(t.a), 0.08) + 0.5, 0.0, 1.0); if (al < 0.02) discard; diffuseColor.a = al; s = t.r * 2.0; c = mix(vA.rgb, vB.rgb, smoothstep(0.95, 1.9, s) * 0.6) * s * s * 0.9; gBump = (t.gb - 0.5) * 4.0; gShade = clamp(s, 0.0, 1.0); }
+  else { t = vLay < 0.0 ? texture(uFine, vec3(vUvw, -vLay - 1.0)) : texture(uTex, vec3(vUvw, vLay)); s = t.r * 2.0; if (p > 5 && t.r < 0.045) discard; gBump = (t.ba - 0.5) * 4.0; gShade = clamp(s * 1.1 - 0.1, 0.0, 1.0);
+    if (p == 0) { float k = smoothstep(0.47, 0.53, t.g), pl = vRoot.y * (1.0 - k); s = mix(s, 1.0, pl); t.g *= 1.0 - pl; gBump *= 1.0 - pl; vec3 sk = mix(vA.rgb, vA.rgb * vec3(1.06, 0.86, 0.83), t.g * 4.0 * (1.0 - smoothstep(0.24, 0.29, t.g))); sk = mix(vec3(dot(sk, vec3(0.3, 0.59, 0.11))), sk, 0.93) * 0.86; c = mix(sk, vB.rgb, k) * mix(pow(s, 0.8), s, k); gRough = mix(gRough, 0.9, k); gCloth = k; }
+    else if (p == 2) { c = mix(vA.rgb, vB.rgb * 0.75, t.g) * s; float up = vUvw.y - 0.5; c *= 1.0 - 0.6 * smoothstep(0.03, 0.17, up) - 0.2 * smoothstep(0.1, 0.3, length(vUvw - 0.5)); }
+    else if (p == 5) { float al = clamp((t.a - 0.5) / max(fwidth(t.a), 0.02) + 0.5, 0.0, 1.0); if (al < 0.02) discard; diffuseColor.a = al; c = mix(vA.rgb, vB.rgb, t.g) * s; gBump = vec2((t.b - 0.5) * 4.0, 0.0); }
+    else { c = mix(vA.rgb, vB.rgb, t.g) * s; } }
+  diffuseColor.rgb *= c; }`;
+// light goes a little way into skin: shadows on it have a soft, warm edge
+const SOFT = `float raw = dot(geometryNormal, directLight.direction); vec3 far = vec3(0.26, 0.14, 0.09) * (vPart < 1.5 ? 1.0 - gCloth : 0.0); vec3 irradiance = clamp((raw + far) / (1.0 + far), 0.0, 1.0) * directLight.color;`;
+export function figureMaterial() {
+  const v4 = () => ({ value: new THREE.Vector4() }), u = { uTex: { value: null }, uFine: { value: null }, uA: { value: V(N) }, uB: { value: V(N) }, uLay: { value: new Float32Array(N) }, uHair: v4(), uBeard: v4(), uBrowSel: v4(), uBeardSel: v4(), uScalpSel: v4(), uLip: v4(), uLid: v4(), uBlush: v4(), uLine: v4(), uFace: v4(), uHead: v4(), uScalp: { value: new THREE.Vector3() }, uTip: { value: new THREE.Vector3() }, uTone: { value: new THREE.Vector3(1, 1, 1) }, uMove: v4() };
+  const m = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0, envMapIntensity: 0.9, side: THREE.DoubleSide, shadowSide: THREE.BackSide }); m.alphaToCoverage = true; m.name = 'person'; m.userData.u = u; m.onBeforeCompile = (s) => {
+    Object.assign(s.uniforms, u);
+    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>${VERT_HEAD}`).replace('#include <begin_vertex>', '#include <begin_vertex>\n{ int p = int(part.x + 0.5); vRoot = part.yz / 255.0; transformed += lid * uMove.x + say * uMove.y + grin * uMove.z; vA = uA[p]; vB = uB[p]; vLay = uLay[p]; vPart = part.x; vUvw = uv * 2.0; vUv2 = uv2 * 2.0; }');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>${FRAG_HEAD}`).replace('#include <map_fragment>', FRAG_COLOR).replace('#include <roughnessmap_fragment>', 'float roughnessFactor = gRough;').replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vPart > 5.5 ? vB.a : 0.0;').replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nfloat side = faceDirection; if (vPart > 3.5 && vPart < 4.5) { normal *= side; side = 1.0; } normal = bumped(-vViewPosition, normal, gBump * 0.8, side); { vec3 e = normalize(vViewPosition); float q = dot(normal, e); if (q < 0.06) normal = normalize(normal + e * (0.06 - q)); }')
+      // hair and cloth shine little at their edges and not at all inside; skin where it is oily
+      .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n{ float q = vPart > 2.5 && vPart < 5.5 ? 0.36 * gShade : vPart > 1.5 && vPart < 2.5 ? 1.0 : gl_FrontFacing ? 0.6 * gShade : 0.0; q *= gGloss; material.specularColor *= max(q, vPart > 5.5 ? vB.a : 0.0); material.specularF90 *= q; }').replace('#include <lights_physical_pars_fragment>', THREE.ShaderChunk.lights_physical_pars_fragment.replace('vec3 irradiance = dotNL * directLight.color;', SOFT));
+  }; m.customProgramCacheKey = () => 'person6'; return m;
+}

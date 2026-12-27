@@ -1,6 +1,7 @@
 // Things people carry, hunger and thirst, clothes, worn cars, and the shops of Market Row: the city's own, and the ones citizens rent.
 import { PLACES, MARKET, roomAt } from '../../shared/city.js';
 import { GOODS, COOP, SHOP_KINDS, RENT, MAX_DAYS, SHELF_MAX, NEEDS, WEARS, WEAR, slowOf, carryOf, priceRange, goodsOf } from '../../shared/goods.js';
+import { canWear } from '../../shared/clothes.js';
 import { CAR_COLORS } from '../../shared/catalog.js';
 import * as bank from '../bank.js';
 import { need, dist, whole, pickOf, Refused } from './util.js';
@@ -52,7 +53,7 @@ export default {
   methods,
   async start(g) { await g.loadShops(); },
   hello(g, p, o) { o.shops = g.shopList(); o.bag = p.bag; },
-  async join(g, p, c) { p.food = c.food; p.drink = c.drink; p.wear = Object.fromEntries(Object.entries(c.wear || {}).filter(([k, v]) => WEAR[k] && isGood(v))); p.bag = await bagOf(g.db, p.id); for (const x of await g.db.q('SELECT id, cond FROM cars WHERE citizen_id = $1', [p.id])) { const v = p.garage.find((q) => q.id === x.id); if (v) v.cond = x.cond; } },
+  async join(g, p, c) { p.food = c.food; p.drink = c.drink; p.wear = Object.fromEntries(Object.entries(c.wear || {}).filter(([k, v]) => WEAR[k] && isGood(v) && GOODS[v].wear === k && canWear(v, c.look))); p.bag = await bagOf(g.db, p.id); for (const x of await g.db.q('SELECT id, cond FROM cars WHERE citizen_id = $1', [p.id])) { const v = p.garage.find((q) => q.id === x.id); if (v) v.cond = x.cond; } },
   async again(g, p) { p.bag = await bagOf(g.db, p.id); },
   me(g, p, m) { m.food = Math.round(p.food); m.drink = Math.round(p.drink); m.shop = g.shops.find((s) => s.owner === p.id)?.id ?? null; },
   card(g, p, c) { if (Object.keys(p.wear || {}).length) c.wear = p.wear; },
@@ -98,7 +99,7 @@ export default {
     async emptyTill(p, m) { own(this, p, m.id); p.money = await this.db.tx(async (t) => { const [r] = await t.q('SELECT till FROM shops WHERE id = $1 FOR UPDATE', [m.id]); need(r.till > 0, 'The till is empty'); await t.q('UPDATE shops SET till = 0 WHERE id = $1', [m.id]); return bank.change(t, p.id, r.till, `Takings of ${this.shops[m.id].name}`); }); this.me(p); await this.showShop(p, m.id); },
     async use(p, m) {
       need(isGood(m.item) && p.bag[m.item] > 0, 'You do not have that'); const G = GOODS[m.item];
-      if (G.wear) { const slot = G.wear, old = p.wear[slot]; await this.db.tx(async (t) => { await take(t, p.id, m.item, 1); if (old) await give(t, p.id, old, 1); await t.q('UPDATE citizens SET wear = $2::jsonb WHERE id = $1', [p.id, JSON.stringify({ ...p.wear, [slot]: m.item })]); }); p.wear = { ...p.wear, [slot]: m.item }; this.all({ t: 'who', who: this.card(p) }); await this.reloadBag(p); return; }
+      if (G.wear) { need(canWear(m.item, p.look), 'That is not cut for you'); const slot = G.wear, old = p.wear[slot]; await this.db.tx(async (t) => { await take(t, p.id, m.item, 1); if (old) await give(t, p.id, old, 1); await t.q('UPDATE citizens SET wear = $2::jsonb WHERE id = $1', [p.id, JSON.stringify({ ...p.wear, [slot]: m.item })]); }); p.wear = { ...p.wear, [slot]: m.item }; this.all({ t: 'who', who: this.card(p) }); await this.reloadBag(p); return; }
       if (G.food || G.drink || G.hp) { const now = Date.now(); need(now - (p.ateAt || 0) > 1500, 'One at a time'); if (G.hp) { need(p.hp < 95, 'You are fine'); need(now - (p.aidAt || 0) > 30000, 'Give it a moment to work'); } else need((G.food && p.food < 97) || (G.drink && p.drink < 97), 'You have had enough'); await this.db.tx((t) => take(t, p.id, m.item, 1)); p.ateAt = now; if (G.hp) p.aidAt = now; p.food = Math.min(100, p.food + (G.food || 0)); p.drink = Math.min(100, p.drink + (G.drink || 0)); p.hp = Math.min(100, p.hp + (G.hp || 0)); this.me(p); await this.reloadBag(p); return; }
       if (m.item === 'polish') { const v = [...this.cars.values()].find((x) => x.owner === p.id && x.cond !== undefined && dist(p, x) < 6); need(v, 'Stand next to your own car'); need(v.cond < 95, 'This car is in good shape'); await this.db.tx((t) => take(t, p.id, 'polish', 1)); v.cond = Math.min(100, v.cond + 30); const g = p.garage.find((x) => x.id === v.garage); if (g) g.cond = v.cond; await this.saveCar(v); this.me(p); await this.reloadBag(p); this.toast(p, 'It runs better already', 'good'); return; }
       need(G.kind === 'furniture', m.item === 'repairkit' ? 'Stand next to a car and hold E' : 'Choose a colour for it'); this.toast(p, 'It is waiting in your building list, on your plot');
