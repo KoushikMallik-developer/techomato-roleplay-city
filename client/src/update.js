@@ -4,7 +4,7 @@ const START = /<script[^>]+type="module"[^>]+src="([^"]+)"/;
 export const startOf = (html) => START.exec(html)?.[1] || null;
 // the start file carries a new name with every version. Without one (a test, a development server) there is nothing to compare. Answers the new name, or null
 export async function newer(mine, get = fetch) { if (!mine) return null; try { const r = await get('/', { cache: 'no-store' }); if (!r.ok) return null; const s = startOf(await r.text()); return s && s !== mine ? s : null; } catch { return null; } }
-export const mineNow = () => document.querySelector('script[type="module"][src*="/assets/"]')?.getAttribute('src') || null;
+export const mineNow = () => document.querySelector('script[type="module"][src]')?.getAttribute('src') || null;
 // nothing is open, nobody types, drives, works, builds, plays or is hurt
 export const harmless = (s = state, keys = {}, el = globalThis.document?.activeElement) => !s.panel && !s.typing && !s.build && !s.car && !s.hold && !s.deal && !s.notices?.length && !s.me?.downed && !s.me?.task && !s.me?.team && !s.me?.race && !s.me?.test && !s.me?.cuffed && !s.me?.escort && !(s.lesson?.in) && !Object.values(keys).some(Boolean) && !/INPUT|TEXTAREA|SELECT/.test(el?.tagName || '');
 // what the page says while the connection is gone. restart: the server said goodbye itself
