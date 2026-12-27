@@ -1,0 +1,70 @@
+// Levels, first steps, daily tasks, seasons and achievements. Everything here is free and earned by playing.
+/* ---------- levels ---------- */
+export const MAX_LEVEL = 60;
+export const needFor = (level) => 80 + 30 * level; // points from this level to the next
+export const totalFor = (level) => { let s = 0; for (let l = 1; l < level; l++) s += needFor(l); return s; }; // points to stand at the start of a level
+export function levelOf(xp) { let l = 1, s = 0; while (l < MAX_LEVEL && xp >= s + needFor(l)) s += needFor(l++); return { level: l, into: xp - s, need: needFor(l) }; }
+export const giftFor = (level) => 60 + 20 * level; // city money for reaching a level
+// what a citizen did, and what it is worth. ev: the name the server uses
+export const XP = { job: 20, salary: 12, fish: 7, mine: 4, wood: 4, harvest: 9, craft: 6, sell: 1, exam: 40, theory: 20, licence: 50, event: 15, match: 15, lap: 10, vote: 25 };
+
+/* ---------- first steps: in any order, each once ---------- */
+// go: what the button shows. place: a name in PLACES, panel: a window
+export const STEPS = [
+  { id: 'eat', name: 'Have something to eat', text: 'Buy food on Market Row and eat it from your bag.', ev: 'eat', go: { place: 'courier' }, money: 60, xp: 20 },
+  { id: 'home', name: 'See your plot', text: 'Take the taxi home. The land is yours.', ev: 'home', go: { panel: 'map' }, money: 60, xp: 20 },
+  { id: 'fish', name: 'Catch a fish', text: 'Go to the pier in the south. A rod comes with this step.', ev: 'fish', go: { place: 'pier' }, gift: { rod: 1 }, money: 80, xp: 30 },
+  { id: 'sell', name: 'Sell what you found', text: 'Every trade post buys fish, stone, timber and crops.', ev: 'sell', go: { place: 'quarry' }, money: 60, xp: 20 },
+  { id: 'job', name: 'Finish a job for the city', text: 'Choose a service under Jobs and report for duty.', ev: 'job', go: { panel: 'jobs' }, money: 120, xp: 40 },
+  { id: 'build', name: 'Build on your plot', text: 'One wall is enough for a start.', ev: 'build', go: { panel: 'map' }, money: 150, xp: 40 },
+  { id: 'craft', name: 'Make something', text: 'Saw a log into planks at a workbench in the woods.', ev: 'craft', go: { place: 'woods' }, money: 80, xp: 30 },
+  { id: 'grow', name: 'Harvest a bed', text: 'Rent a bed on the farm, sow, water, and come back when it is ripe.', ev: 'harvest', go: { place: 'farm' }, money: 100, xp: 40 },
+  { id: 'theory', name: 'Pass the driving theory', text: 'Eight questions at City Hall.', ev: 'theory', go: { place: 'gov' }, money: 120, xp: 40 },
+  { id: 'save', name: 'Put money aside', text: 'City Bank pays interest on savings.', ev: 'save', go: { place: 'bank' }, money: 60, xp: 20 },
+  { id: 'friend', name: 'Make a friend', text: 'Send a request from the phone, or accept one.', ev: 'friend', go: { panel: 'phone' }, money: 100, xp: 30 },
+  { id: 'car', name: 'Buy your first car', text: 'Motor House has one for every budget.', ev: 'car', go: { place: 'dealer' }, money: 250, xp: 60 },
+];
+/* ---------- three daily tasks ---------- */
+export const DAILIES = [
+  { id: 'jobs3', name: 'Finish 3 jobs', ev: 'job', n: 3, money: 180, xp: 60, go: { panel: 'jobs' } }, { id: 'jobs6', name: 'Finish 6 jobs', ev: 'job', n: 6, money: 320, xp: 100, go: { panel: 'jobs' } },
+  { id: 'fish5', name: 'Catch 5 fish', ev: 'fish', n: 5, money: 130, xp: 60, go: { place: 'pier' } }, { id: 'fish10', name: 'Catch 10 fish', ev: 'fish', n: 10, money: 230, xp: 90, go: { place: 'pier' } },
+  { id: 'mine12', name: 'Break 12 pieces of rock', ev: 'mine', n: 12, money: 130, xp: 60, go: { place: 'quarry' } }, { id: 'wood10', name: 'Bring in 10 logs', ev: 'wood', n: 10, money: 130, xp: 60, go: { place: 'woods' } },
+  { id: 'crop9', name: 'Harvest 9 crops', ev: 'crop', n: 9, money: 150, xp: 60, go: { place: 'farm' } }, { id: 'craft4', name: 'Make 4 things at a workbench', ev: 'craft', n: 4, money: 140, xp: 60, go: { place: 'woods' } },
+  { id: 'sell300', name: 'Sell goods for 300', ev: 'sold', n: 300, money: 120, xp: 60, go: { place: 'quarry' } }, { id: 'walk3', name: 'Walk or run 3 km', ev: 'walk', n: 3000, money: 110, xp: 50, go: null },
+  { id: 'eat3', name: 'Eat or drink 3 times', ev: 'eat', n: 3, money: 70, xp: 40, go: { place: 'courier' } }, { id: 'duty20', name: 'Spend 20 minutes on duty', ev: 'duty', n: 20, money: 180, xp: 70, go: { panel: 'jobs' } },
+  { id: 'lap1', name: 'Run a lap at the Sports Ground', ev: 'lap', n: 1, money: 110, xp: 60, go: { place: 'sports' } }, { id: 'drive5', name: 'Drive 5 km', ev: 'drive', n: 5000, money: 130, xp: 60, go: null },
+];
+export const DAILY_ALL = { money: 150, xp: 60 }; // for all three
+const h32 = (s) => { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); h ^= h >>> 15; h = Math.imul(h, 2246822519); return (h ^ (h >>> 13)) >>> 0; };
+export const dayOf = (now) => new Date(now + 19800e3).toISOString().slice(0, 10); // a new day starts at midnight in India
+// the same three for one citizen all day, never two of a kind
+export function dailyFor(id, day) { const list = DAILIES.map((d) => [h32(`${id}|${day}|${d.id}`), d]).sort((a, b) => a[0] - b[0]).map((x) => x[1]), out = []; for (const d of list) if (out.length < 3 && !out.some((o) => o.ev === d.ev)) out.push(d); return out; }
+
+/* ---------- seasons: eight weeks each, one after the other ---------- */
+const WEEK = 7 * 86400e3, FIRST = Date.UTC(2026, 11, 20, 18, 30); // midnight in India
+export const SEASON = { weeks: 8, tiers: 30, step: 200 };
+const THEMES = [['Winter Lights', '#4a7fb5'], ['Spring Colours', '#c2477f'], ['Mango Summer', '#d98a12'], ['Monsoon', '#2f7f8f'], ['Harvest', '#8a7a1f'], ['Festival of Lamps', '#c8551f']];
+export function seasonAt(now) { const n = Math.max(0, Math.floor((now - FIRST) / (SEASON.weeks * WEEK))), [name, color] = THEMES[n % THEMES.length]; return { n: n + 1, name, color, from: FIRST + n * SEASON.weeks * WEEK, ends: FIRST + (n + 1) * SEASON.weeks * WEEK }; }
+// what each step gives: city money, things, or a title for your name
+export function rewardOf(tier, theme) {
+  if (tier === SEASON.tiers) return { title: `season:${theme}`, money: 1500 }; if (tier === 15) return { title: `half:${theme}`, money: 500 };
+  if (tier % 5 === 0) return [{ item: 'backpack', n: 1 }, { item: 'repairkit', n: 2 }, { item: 'piece_plant_floor_tall', n: 1 }, { item: 'gem', n: 1 }][(tier / 5) % 4]; if (tier % 3 === 0) return { item: ['thali', 'bandage', 'plank', 'coffee'][(tier / 3) % 4], n: tier % 4 === 0 ? 4 : 2 };
+  return { money: 60 + tier * 12 };
+}
+
+/* ---------- achievements: counted for good, some give a title ---------- */
+export const ACHIEVEMENTS = [
+  { id: 'j10', stat: 'job', n: 10, name: 'Helping hand', text: 'Finish 10 jobs' }, { id: 'j100', stat: 'job', n: 100, name: 'Pillar of the city', text: 'Finish 100 jobs', title: 'Pillar of the City' }, { id: 'j500', stat: 'job', n: 500, name: 'Legend of labour', text: 'Finish 500 jobs', title: 'City Legend' },
+  { id: 'f25', stat: 'fish', n: 25, name: 'Wet boots', text: 'Catch 25 fish' }, { id: 'f200', stat: 'fish', n: 200, name: 'Pier regular', text: 'Catch 200 fish', title: 'Angler' }, { id: 'fbig', stat: 'big', n: 1, name: 'The big one', text: 'Land a fish of 10 kg or more', title: 'Big Catch' },
+  { id: 'm100', stat: 'mine', n: 100, name: 'Dust and sweat', text: 'Break 100 pieces of rock' }, { id: 'gem5', stat: 'gem', n: 5, name: 'Sparkle', text: 'Find 5 gemstones', title: 'Gem Hunter' },
+  { id: 'w100', stat: 'wood', n: 100, name: 'Splinters', text: 'Bring in 100 logs' }, { id: 'w500', stat: 'wood', n: 500, name: 'Forest friend', text: 'Bring in 500 logs', title: 'Forester' },
+  { id: 'c50', stat: 'crop', n: 50, name: 'Green fingers', text: 'Harvest 50 crops' }, { id: 'c300', stat: 'crop', n: 300, name: 'Fields of gold', text: 'Harvest 300 crops', title: 'Farmer' },
+  { id: 'k25', stat: 'craft', n: 25, name: 'Made by hand', text: 'Make 25 things' }, { id: 'k150', stat: 'craft', n: 150, name: 'Master of the bench', text: 'Make 150 things', title: 'Craftmaster' },
+  { id: 's5000', stat: 'sold', n: 5000, name: 'Good business', text: 'Sell goods for 5,000' }, { id: 's50000', stat: 'sold', n: 50000, name: 'Merchant', text: 'Sell goods for 50,000', title: 'Merchant' },
+  { id: 'wk42', stat: 'walk', n: 42195, name: 'Marathon', text: 'Walk or run 42 km', title: 'Marathoner' }, { id: 'dr100', stat: 'drive', n: 100000, name: 'Hundred on the clock', text: 'Drive 100 km' }, { id: 'b50', stat: 'build', n: 50, name: 'Bricklayer', text: 'Place 50 pieces on a plot' },
+  { id: 'd7', stat: 'days', n: 7, name: 'A good week', text: 'Finish all daily tasks on 7 days' }, { id: 'd30', stat: 'days', n: 30, name: 'Part of the city', text: 'Finish all daily tasks on 30 days', title: 'Devoted' },
+  { id: 'l10', stat: 'level', n: 10, name: 'Settled in', text: 'Reach level 10', title: 'Local' }, { id: 'l25', stat: 'level', n: 25, name: 'Well known', text: 'Reach level 25', title: 'Notable' }, { id: 'l50', stat: 'level', n: 50, name: 'Everybody knows you', text: 'Reach level 50', title: 'Icon' },
+];
+export const ACH_GIFT = 100;
+// the words shown for a title id
+export const titleText = (id) => (!id ? null : id.startsWith('season:') ? `${id.slice(7)} Champion` : id.startsWith('half:') ? `${id.slice(5)} Regular` : ACHIEVEMENTS.find((a) => a.id === id)?.title || null);
