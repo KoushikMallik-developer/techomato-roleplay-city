@@ -12,7 +12,7 @@
 
 :root {
   /* surfaces, from the back to the front */
-  --ground: #0d0f13; --panel: #14161c; --panel2: #1e212a; --panel3: #2a2e39; --line: #343945; --pline: #262a34;
+  --ground: #0d0f13; --panel: #14161c; --panel2: #1e212a; --panel3: #2a2e39; --line: #343945; --pline: #262a34; --tile: radial-gradient(circle at 50% 38%, #626b7e, #363c4a 78%);
   /* words */
   --text: #f5f6f8; --ptext: #f5f6f8; --soft: #c3c8d3; --pmuted: #9ba2b1;
   /* what colours mean: tomato is the main action, gold is money and the way, green good, red bad */
