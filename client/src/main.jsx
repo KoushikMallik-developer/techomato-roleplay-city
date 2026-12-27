@@ -7,6 +7,7 @@ import { state, set, useStore } from './store.js';
 import { oops } from './oops.js';
 import { Safe, safely } from './ui/Safe.jsx';
 import { opening, askSite } from './opening.js';
+import { begin } from './ui/Steps.jsx';
 import { watch, lostLine } from './update.js';
 import { Pad, touch, how, slim, coarse, comfort } from './input.js';
 import Gate from './ui/Gate.jsx'; import Hud, { newsLow, Toasts } from './ui/Hud.jsx'; import { DealAsk } from './ui/Business.jsx'; import { PleaAsk } from './ui/Trunk.jsx'; import Panels from './ui/Panels.jsx'; import Build from './ui/Build.jsx'; import { Logo } from './ui/parts.jsx'; import { Notices, Announce } from './ui/Safety.jsx'; import { CoordsLine } from './ui/Coords.jsx';
@@ -39,7 +40,7 @@ function City() {
     const on = [[window, 'keydown', down], [window, 'keyup', up], [window, 'blur', blur], [window, 'resize', size], [window, 'orientationchange', size], [c, 'mousedown', press], [window, 'mousemove', move], [window, 'mouseup', release], [c, 'wheel', wheel, { passive: false }], [c, 'contextmenu', menu], [window, 'keydown', sound, { once: true }]]; for (const [t, n, f, o] of on) t.addEventListener(n, f, o);
     return () => { for (const [t, n, f, o] of on) t.removeEventListener(n, f, o); fingers(); unwatch(); game.stop(); };
   }, []);
-  useEffect(() => { if (ready && state.help) set({ panel: 'help', help: false }); }, [ready]);
+  useEffect(() => { if (ready && state.help) { begin(); set({ panel: 'help', target: 'first', help: false }); } }, [ready]);
   return <><canvas ref={cv} className="world" />{g && ready && <><Hud g={g} />{build ? <Safe name="building"><Build g={g} /></Safe> : <Safe name={`window ${panel}`} window><Panels g={g} /></Safe>}<Safe name="notices"><Notices /></Safe></>}
     {!ready && link !== 'moved' && <Opening g={g} fail={fail} load={load} link={link} />}
     {ready && <Topline g={g} link={link} />}{link === 'moved' && <div className="loading"><Logo size={44} /><p>{state.bye}</p><button className="btn" onClick={() => location.reload()}>{/else/.test(state.bye) ? 'Play here instead' : 'Back to the door'}</button></div>}</>;

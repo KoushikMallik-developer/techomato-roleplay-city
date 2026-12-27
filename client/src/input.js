@@ -44,7 +44,12 @@ const REACH = 'button:not(:disabled), input:not(:disabled), select:not(:disabled
 export function nextFocus(list, from, dx, dy) {
   if (!from) return list[0]?.el; let best = null, cost = 1e9; for (const q of list) { if (q.el === from.el) continue; const x = q.x - from.x, y = q.y - from.y, ahead = x * dx + y * dy, side = Math.abs(x * dy) + Math.abs(y * dx); if (ahead < 4) continue; const c = ahead + side * 2.4; if (c < cost) { cost = c; best = q.el; } } return best;
 }
+import { pad as chart } from './map/pad.js';
 export class Pad {
+  // the map: the left stick moves it, the right one and the triggers go closer, A takes what is in the middle, X goes back to you. The cross still walks over the buttons
+  steer(m, p, dt, hit, v, [lx, ly, , ry], now) {
+    const c = m.chart; if (lx || ly) { c.pan(-lx * dt * 900, -ly * dt * 900); this.focus = false; } const z = v(RT) - v(LT) - ry; if (Math.abs(z) > 0.05) c.zoom(Math.exp(z * dt * 2.2), c.w / 2, c.h / 2, true); if (hit(X)) m.home?.(); if (!hit(A) || this.focus) { if (lx || ly) { this.was = now; return true; } return false; } m.tap?.(); this.was = now; return true;
+  }
   constructor(game) { this.g = game; this.was = []; this.again = 0; }
   read() { let l = []; try { l = [...(navigator.getGamepads?.() || [])]; } catch { /* the page may not be allowed to */ } return l.find((p) => p?.connected && p.buttons.length >= 10) || null; }
   root() { return document.querySelector('.veil .panel, .veil .tablet, .veil .device') || document.querySelector('.knock section') || document.querySelector('.build') || document.querySelector('.gate'); }
@@ -56,7 +61,7 @@ export class Pad {
     const p = this.read(), g = this.g, s = g.stick; if (!p) { if (this.on) { this.on = false; Object.assign(s, { x: 0, y: 0, gas: null }); if (state.how === 'pad') how('keys'); } return; }
     const v = (i) => p.buttons[i]?.value ?? 0, now = p.buttons.map((b) => b.pressed), hit = (i) => now[i] && !this.was[i], off = (i) => !now[i] && this.was[i], [lx, ly, rx, ry] = [0, 1, 2, 3].map((i) => dead(p.axes[i] || 0)), used = now.some(Boolean) || lx || ly || rx || ry; this.on = true;
     if (used && state.how !== 'pad') { how('pad'); g.sound.start(); } if (state.how !== 'pad') { this.was = now; return; }
-    const open = !!(state.panel || state.me?.downed), b = g.build; const cross = [[UP, 0, -1], [DOWN, 0, 1], [LEFT, -1, 0], [RIGHT, 1, 0]].find(([i]) => now[i]), t = performance.now();
+    const open = !!(state.panel || state.me?.downed), b = g.build; if (open && chart.chart && state.panel === 'map') { if (this.steer(chart, p, dt, hit, v, [lx, ly, rx, ry], now)) return; } const cross = [[UP, 0, -1], [DOWN, 0, 1], [LEFT, -1, 0], [RIGHT, 1, 0]].find(([i]) => now[i]), t = performance.now();
     if (open || b) { const lean = open && !cross && Math.max(Math.abs(lx), Math.abs(ly)) > 0.6 ? (Math.abs(lx) > Math.abs(ly) ? [0, Math.sign(lx), 0] : [0, 0, Math.sign(ly)]) : null, c = cross || lean; if (!c) this.again = 0; else if (t > this.again) { this.go(c[1], c[2]); this.again = t + (this.again ? 150 : 340); } }
     if (open) { Object.assign(s, { x: 0, y: 0, gas: null }); if (ry) { const q = document.querySelector('.veil .body, .device .dview, .device .bubbles, .device .dhome, .tablet .tfile, .tablet .tlist, .tablet .tview'); if (q) q.scrollTop += ry * dt * 900; } if (hit(A)) this.press(); if (hit(START) && state.me?.downed && !state.panel) set({ panel: 'settings', target: null }); else if (hit(B) || hit(START)) this.shut(); }
     else if (b) {

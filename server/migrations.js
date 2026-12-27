@@ -164,4 +164,10 @@ CREATE INDEX trunklog_org ON trunklog (org, id);
 `
 ALTER TABLE citizens ADD COLUMN y real;
 `,
+// 18: own pins on the map, and whether friends may see where you are
+`
+CREATE TABLE pins (id bigserial PRIMARY KEY, citizen_id int NOT NULL REFERENCES citizens(id) ON DELETE CASCADE, name text NOT NULL, x real NOT NULL, z real NOT NULL, at timestamptz NOT NULL DEFAULT now());
+CREATE INDEX pins_citizen ON pins (citizen_id);
+ALTER TABLE citizens ADD COLUMN map_share boolean NOT NULL DEFAULT false;
+`,
 ];
