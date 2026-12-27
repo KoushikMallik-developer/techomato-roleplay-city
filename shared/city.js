@@ -7,7 +7,7 @@ import { groundPlan } from './plans.js';
 import { GANGS, GARAGE } from './gangs.js';
 import { ROOMS, roomShape } from './rooms.js';
 import { roadside as bySide } from './roadside.js';
-import { kindOf, houseOf, lotShape, carpark } from './lots.js';
+import { kindOf, houseOf, lotShape, carpark, pumps } from './lots.js';
 import { dress } from './dressing.js';
 
 export { LAND, PLOT, hash2, PLOTS_MAX, SITES, PARKS, ROADS, JUNCTIONS, DISTRICTS, BOUNDS, plotInfo, plotGate, plotsOfBlock, toWorld, toLocal, along, lane, roadNear, roadAt, nearJunction, routeTo, districtAt, landUse, openPlots, groundAt, toSea, toHills } from './world.js';
@@ -143,6 +143,14 @@ export function roadside(i, j) {
 export const shopKind = (p) => (p.kind ??= kindOf(p, W.districtAt(p.x, p.z), W.ROADS[p.road].kind === 'avenue'));
 export const houseKind = (p) => (p.kind ??= houseOf(p, W.districtAt(p.x, p.z)));
 // the pavement in front of every shop and office
+/* ---------- fuel: stations on the main roads, and charging posts there and in the car parks ---------- */
+// bays: where a car stands to fill up. pump: the machine beside it. till: where one pays, shop: the door, air: air and water
+PLACES.stations = (() => {
+  const l = [], names = new Map(), of = (p, x, z, h = 0) => { const [X, Z] = toWorld(p, x, z); return { x: X, z: Z, y: p.y + LAND, h: p.h + h }; }, named = (n) => { const k = (names.get(n) || 0) + 1; names.set(n, k); return k > 1 ? `${n} ${k}` : n; };
+  for (const p of W.SHOPS) if (shopKind(p) === 'petrol') { const q = pumps(p), name = named(`${W.ROADS[p.road].name} Fuel`), c = q.charge; l.push({ id: `f${p.id}`, name, kind: 'petrol', for: 'car', ...of(p, 0, p.d / 2 - 7), bays: q.bays.map((b) => ({ ...of(p, b.x, b.z, b.h), pump: of(p, ...b.pump) })), till: of(p, ...q.till, Math.PI), shop: of(p, ...q.shop, Math.PI), air: of(p, q.air[0] + 1, q.air[1], -Math.PI / 2) }, { id: `e${p.id}`, name, kind: 'charge', for: 'car', ...of(p, c.x, c.z), bays: [{ ...of(p, c.x, c.z, c.h), pump: of(p, ...c.post) }] }); }
+  for (const q of PLACES.parkings) { const bays = q.bays.filter((b) => b.charge).map((b) => ({ x: b.x, z: b.z, y: b.y, h: b.h, n: b.n })); if (bays.length) l.push({ id: `e-${q.id}`, name: q.name, kind: 'charge', for: 'car', x: bays[0].x, z: bays[0].z, y: q.y, h: q.h, parking: q.id, bays }); }
+  return l;
+})();
 export const SHOPFRONTS = W.SHOPS.filter((p) => !p.carpark).map((p) => { const [x, z] = toWorld(p, 0, p.d / 2 + 0.6); return { x, z, y: p.y + LAND, h: p.h }; });
 // the pillars and walls of bridges, and the walls around plots
 const FENCE = [[-W.PLOT.w / 2 - 0.09, -W.PLOT.d / 2, -W.PLOT.w / 2 + 0.09, W.PLOT.d / 2], [W.PLOT.w / 2 - 0.09, -W.PLOT.d / 2, W.PLOT.w / 2 + 0.09, W.PLOT.d / 2], [-W.PLOT.w / 2, W.PLOT.d / 2 - 0.1, -1.6, W.PLOT.d / 2 + 0.1], [1.6, W.PLOT.d / 2 - 0.1, W.PLOT.w / 2, W.PLOT.d / 2 + 0.1]].map(([x0, z0, x1, z1]) => ({ x0, z0, x1, z1, y0: -0.5, y1: LAND + 0.48, low: true }));
