@@ -1,7 +1,7 @@
 // The ground itself: fields, hills and mountains, streets with their kerbs and corners, bridges, flyovers and water.
 // All of it is worked out from shared/world.js, one square of 96 metres at a time.
 import * as THREE from 'three';
-import { AREA, LAND, STEP, N, BULB, KINDS, netSlowly, near, along, groundAt, waterAt, waterLevel, riverAt, lakeAt, toSea, landUse, padAt, hash2, roadNear, PILLAR, pillarsOf, pillarGap, rails } from '../../../shared/world.js';
+import { AREA, LAND, STEP, N, BULB, KINDS, netSlowly, near, along, groundAt, waterAt, waterLevel, riverAt, lakeAt, toSea, toHills, landUse, padAt, hash2, roadNear, PILLAR, pillarsOf, pillarGap, rails } from '../../../shared/world.js';
 import { noise } from '../../../shared/terrain.js';
 import { lanesOf, MEDIAN } from '../../../shared/lanes.js';
 
@@ -25,11 +25,11 @@ export function landMaterial(mats) {
       land = mix(vec3(dot(land, vec3(0.3, 0.59, 0.11))), land, 0.8) * vec3(1.18, 1.1, 1.1); diffuseColor.rgb *= land;`).replace('#include <normal_fragment_maps>', THREE.ShaderChunk.normal_fragment_maps.replace(/vNormalMapUv/g, '(vLand.xz * 0.21)'));
   }; m.customProgramCacheKey = () => 'land'; m.defines = { ...m.defines }; return m;
 }
-const GREEN = [new THREE.Color('#b9cf8b'), new THREE.Color('#a6bf78'), new THREE.Color('#cbd79b')], WOOD = new THREE.Color('#7d9160'), FIELD = [new THREE.Color('#d9c988'), new THREE.Color('#b8c47c'), new THREE.Color('#c9b98a'), new THREE.Color('#a4b86c')], PALE = new THREE.Color('#ffffff'), SNOW = new THREE.Color('#ffffff'), t0 = new THREE.Color();
+const GREEN = [new THREE.Color('#c3da93'), new THREE.Color('#b0ca80'), new THREE.Color('#d5e2a4')], WOOD = new THREE.Color('#92a672'), FIELD = [new THREE.Color('#d6cd92'), new THREE.Color('#b4c97e'), new THREE.Color('#c6c08a'), new THREE.Color('#9fb96c')], HEDGE = new THREE.Color('#7f9a5a'), t1 = new THREE.Color(), PALE = new THREE.Color('#ffffff'), SNOW = new THREE.Color('#ffffff'), t0 = new THREE.Color();
 // colour and mixture of a place: c gets the tint, o gets [earth, sand, rock]
 export function lookOf(x, z, y, steep, c, o) {
   const use = landUse(x, z), a = noise(x / 70, z / 70, 90) * 0.5 + 0.5; o[0] = 0.08 * a; o[1] = 0; o[2] = 0; c.copy(GREEN[0]).lerp(a < 0.5 ? GREEN[1] : GREEN[2], Math.abs(a - 0.5) * 1.4);
-  if (use === 'forest') { c.lerp(WOOD, 0.75); o[0] = 0.25 + 0.2 * a; } else if (use === 'field') { const u = x * 0.94 + z * 0.34, v = z * 0.94 - x * 0.34, k = Math.floor(hash2(Math.floor(u / 130), Math.floor(v / 90), 92) * 4); c.copy(FIELD[k]); o[0] = [0.55, 0.12, 0.8, 0.1][k]; }
+  if (use === 'forest' || use === 'meadow') { const hill = toHills(x, z), w = hill > 30 ? 1 : hill > -330 ? (use === 'forest' ? 1 : 0) : ease(0, 0.24, noise(x / 90, z / 90, 52)); c.lerp(WOOD, 0.75 * w); o[0] += (0.08 + 0.12 * a - o[0]) * w; } else if (use === 'field') { const w = noise(x / 55, z / 55, 93) * 7, u = x * 0.94 + z * 0.34 + w, v = z * 0.94 - x * 0.34 + w, k = Math.floor(hash2(Math.floor(u / 130), Math.floor(v / 90), 92) * 4), eu = u - Math.floor(u / 130) * 130, ev = v - Math.floor(v / 90) * 90, e = 1 - ease(3, 10, Math.min(eu, 130 - eu, ev, 90 - ev)), m = toHills(x, z), q = ease(-0.05, 0.03, noise(x / 260, z / 260, 51)) * ease(-330, -285, m) * (1 - ease(-15, 30, m)); t1.copy(FIELD[k]).lerp(HEDGE, e * 0.85); c.lerp(t1, q); o[0] += ([0.24, 0.08, 0.3, 0.06][k] * (1 - e * 0.8) - o[0]) * q; } // fields with a green strip between them, which fade into the meadows around
   else if (use === 'city') { c.setRGB(2.1, 2.1, 2.15); o[0] = 0; o[2] = 1; return c; }
   const r = ease(0.55, 1.05, steep + (a - 0.5) * 0.2) * 0.95, hi = ease(330, 430, y + (a - 0.5) * 60); o[2] = Math.max(r, hi * 0.9); c.lerp(PALE, o[2] * 0.6); if (y > 440) { const s = ease(440, 520, y + (a - 0.5) * 50) * (1 - ease(0.9, 1.5, steep)); if (s > 0) { o[1] = s * 0.2; o[2] *= 1 - s; o[0] = 0; c.lerp(SNOW, s); c.multiplyScalar(1 + s * 2.2); } }
   if (y < 6) { const s = toSea(x, z), k = (1 - ease(46, 74, s + (a - 0.5) * 14)) * (1 - ease(3.4, 5.5, y)); if (k > 0) { o[1] = Math.max(o[1], k); o[0] *= 1 - k; o[2] *= 1 - k; c.lerp(PALE, k); } }

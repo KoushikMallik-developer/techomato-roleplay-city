@@ -3,6 +3,7 @@
 // tools/world/far.mjs works out what is in public/assets/map/far.*; the squares that are there for real are left out here, by the numbers in `mask`.
 import * as THREE from 'three';
 import { P } from '../../../shared/city.js'; import { ROADS, along, hash2 } from '../../../shared/world.js'; import { FAR } from './farplan.js';
+import { grab } from './grab.js'; import { Pictures } from './load.js';
 
 const SIDE = 128, CHUNK = 24, HEAD = `
   uniform sampler2D uMask; uniform vec3 uSunDir, uSun, uSky, uLow; uniform float uNight;
@@ -20,7 +21,7 @@ export class Far {
     this.root = new THREE.Group(); this.scene.add(this.root); this.ready = this.fetch(base, load).catch((e) => console.warn('far view', e));
   }
   async fetch(base, load) {
-    const f = `${base}/assets/map/far`, pic = `${f}${this.small ? '_s' : ''}.jpg`, [buf, tex] = load ? await load(`${f}.bin`, pic) : await Promise.all([fetch(`${f}.bin`).then((r) => { if (!r.ok) throw new Error(`far.bin ${r.status}`); return r.arrayBuffer(); }), new THREE.TextureLoader().loadAsync(pic)]);
+    const f = `${base}/assets/map/far`, pic = `${f}${this.small ? '_s' : ''}.jpg`, [buf, tex] = load ? await load(`${f}.bin`, pic) : await Promise.all([grab(`${f}.bin`), new Pictures().loadAsync(pic)]);
     if (this.gone) return; tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = this.small ? 2 : 8; tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping; this.pic = tex; this.steps = this.build(buf, tex);
   }
   // a bit of work for the first frames. true: everything is there

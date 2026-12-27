@@ -16,8 +16,9 @@ function wallsOf(idx, shape) {
 }
 // everything solid near a point. homes: Map(plot -> {shape}) from the home views
 const REACH = Math.hypot(PLOT.w, PLOT.d) / 2;
+export const shut = new Set(); // what is closed only for whoever plays here, like a gate
 export function around(x, z, homes, reach = 14) {
-  const out = solidsNear(x, z, reach, []);
+  const out = solidsNear(x, z, reach, []); for (const s of shut) if (Math.abs(s.x - x) < s.ex + reach && Math.abs(s.z - z) < s.ez + reach) out.push(s);
   if (homes) for (const [idx, h] of homes) { if (!h.shape?.solid.length) continue; const p = plotInfo(idx); if (Math.abs(p.x - x) > REACH + reach || Math.abs(p.z - z) > REACH + reach) continue; for (const s of wallsOf(idx, h.shape)) if (Math.abs(s.x - x) < s.ex + reach && Math.abs(s.z - z) < s.ez + reach) out.push(s); }
   return out;
 }

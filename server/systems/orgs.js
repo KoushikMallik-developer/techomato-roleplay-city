@@ -64,6 +64,7 @@ const methods = {
   // after a job: a rank that finished jobs have earned
   async rise(p, d, before) {
     const now = rankOf(p.done[d] || 0); if (now <= before) return;
+    if (d === 'army' && p.org?.id === d && p.org.rank === 0 && !this.armyReady(p)) { this.toast(p, 'You have done enough jobs for your first rank. Pass the training course and the shooting range as well.', 'call'); return; }
     if (openWork(d) && p.org?.id !== d) { this.toast(p, `Promoted to ${DEPTS[d].ranks[now]}. You now earn ${now * 10}% more.`, 'good'); this.all({ t: 'who', who: this.card(p) }); return; }
     if (p.org?.id !== d || p.org.rank >= now) return; const l = this.leaderOf(d);
     if (now > AUTO && l && l.id !== p.id) { this.toast(p, `You have earned the rank of ${DEPTS[d].ranks[now]}. ${l.name} has to confirm it.`, 'good'); const q = this.players.get(l.id); if (q) this.toast(q, `${p.name} has earned the rank of ${DEPTS[d].ranks[now]}. Confirm it in your team list.`, 'call'); return; }

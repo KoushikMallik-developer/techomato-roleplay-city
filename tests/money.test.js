@@ -23,6 +23,13 @@ test('a transfer goes from account to account, cash stays in the pocket', async 
   // forty at once: never below nothing
   await Promise.allSettled(Array.from({ length: 40 }, () => bank.send(c.db, a.id, b.id, 100))); const x = await row(a); assert.equal(x.bank, 0); assert.equal(x.cash, 4000); assert.equal((await row(b)).bank, 1000); await fine(); await a.close(); await b.close();
 });
+test('cash and account used in the same moment never pay twice', async () => {
+  const a = await enter(c, 'gio', 'Gio Greedy'), b = await enter(c, 'hal', 'Hal Helper'), p = G(a); at(a, B.counter); await a.ask({ t: 'save', amount: 2500 }, me((m) => m.savings === 2500 && m.money === 2500));
+  // sixty things at once: out, in, sent, bought from both, bought in coins only
+  const work = Array.from({ length: 60 }, (_, i) => [() => bank.move(c.db, a.id, -400), () => bank.move(c.db, a.id, 400), () => bank.send(c.db, a.id, b.id, 300), () => bank.fee(c.db, a.id, 700, 'Something'), () => c.db.tx(async (t) => { await bank.change(t, a.id, -250, 'In coins', 'cash'); await bank.change(t, b.id, 250, 'In coins'); })][i % 5]); let out = 0, sent = 0;
+  await Promise.all(work.map((f, i) => f().then(() => { if (i % 5 === 2) sent += 300; if (i % 5 === 3) out += 700; if (i % 5 === 4) sent += 250; }, () => {}))); const x = await row(a); assert.ok(x.cash >= 0 && x.bank >= 0); assert.equal(x.cash + x.bank, 5000 - out - sent, 'every coin is somewhere'); assert.equal((await row(b)).bank, sent); assert.ok(out + sent > 4000);
+  await until(() => p.money === x.cash && p.savings === x.bank); await fine(); await a.close(); await b.close();
+});
 test('trades between people are cash, and nobody can hand over money that lies in the bank', async () => {
   const a = await enter(c, 'dia', 'Dia Deals'), b = await enter(c, 'eli', 'Eli Else'); at(a, B.counter); await a.ask({ t: 'save', amount: 4500 }, me((m) => m.money === 500)); at(b, B.counter); await a.ask({ t: 'dealAsk', id: b.id }, 'deal'); await b.ask({ t: 'dealYes' }, (m) => m.t === 'deal' && m.live); assert.match((await a.ask({ t: 'dealOffer', offer: { money: 501, items: {}, cars: [] } }, bad)).text, /cash/); const o = await a.ask({ t: 'dealOffer', offer: { money: 500, items: {}, cars: [] } }, (m) => m.t === 'deal' && m.mine.money === 500); await b.ask({ t: 'dealOk', v: o.v }, (m) => m.t === 'deal' && m.ok); await a.ask({ t: 'dealOk', v: o.v }, me((m) => m.money === 0)); await until(() => G(b).money === 5500); assert.equal(G(a).savings, 4500); await fine(); await a.close(); await b.close();
 });

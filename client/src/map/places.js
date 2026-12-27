@@ -9,7 +9,7 @@ import { plotBox } from './atlas.js';
 // the filters, which are also the legend: the same picture and colour as the signs
 export const KINDS = [
   ['mine', 'Yours', 'home', '#c8381f'], ['org', 'City services', 'shield', '#2450a6'], ['shop', 'Shops', 'shop', '#9a5b0b'], ['money', 'Bank and cash', 'bank', '#1b6a55'], ['parking', 'Car parks', 'parking', '#1f5fcc'],
-  ['fuel', 'Fuel', 'fuel', '#b8440f'], ['home', 'Homes', 'bed', '#7a4a9c'], ['sale', 'For sale', 'tag', '#a87400'], ['stop', 'Bus stops', 'bus', '#0f766e'], ['fun', 'Free time', 'ball', '#2f7a3f'],
+  ['fuel', 'Fuel', 'fuel', '#b8440f'], ['charge', 'Charging', 'plug', '#2f7a55'], ['home', 'Homes', 'bed', '#7a4a9c'], ['sale', 'For sale', 'tag', '#a87400'], ['stop', 'Bus stops', 'bus', '#0f766e'], ['fun', 'Free time', 'ball', '#2f7a3f'],
 ];
 const SITE = { gov: 'cityhall', medical: 'hospital', utility: 'works', transport: 'station' };
 const ICON = { gov: 'hall', medical: 'medical', police: 'shield', fire: 'fire', roads: 'cone', courier: 'box', utility: 'slow', transport: 'bus', school: 'cap', fbi: 'star', army: 'chevrons', dealer: 'car', showroom: 'car', bank: 'bank', sports: 'ball', agency: 'key', flats: 'tower', hotel: 'bed', store: 'store', gunshop: 'target', market: 'shop', mall: 'shop', airport: 'plane', heliport: 'plane', harbour: 'anchor', garden: 'tree', college: 'cap', offices: 'tower' };
@@ -24,6 +24,7 @@ export function fixedPlaces() {
   for (const [d, v] of Object.entries(DEPTS)) { const q = at(d); if (q) o.push({ key: d, kind: 'org', icon: ICON[d] || 'work', color: v.color, name: SITE_NAMES[SITE[d] || d] || v.full, ...q, pri: 5, dept: d, pic: d, to: ride(d) }); }
   for (const [k, [kind, color, sub]] of Object.entries(MORE)) { const q = at(k); if (q && !DEPTS[k]) o.push({ key: k, kind, icon: ICON[k] || 'users', color, name: SITE_NAMES[k], sub, ...q, pri: k.startsWith('gang') ? 3 : 4, from: k.startsWith('gang') ? 0.12 : 0, pic: PICS.has(k) ? k : null, to: ride(k) }); }
   for (const p of PARKINGS) if (p.kind === 'public') o.push({ key: `park${p.id}`, kind: 'parking', icon: 'parking', color: '#1f5fcc', name: /car park$/i.test(p.name) ? p.name : `${p.name} car park`, sub: `${p.bays.length} ${p.bays.length === 1 ? 'bay' : 'bays'}`, x: p.x, z: p.z, pri: 2, from: 0.7 });
+  for (const f of PLACES.stations || []) if (f.for !== 'boat') { const post = f.kind === 'charge'; o.push({ key: `fuel${f.id}`, kind: post ? 'charge' : 'fuel', icon: post ? 'plug' : 'fuel', color: post ? '#2f7a55' : '#b8440f', name: post && !/fuel/i.test(f.name) ? `${f.name}, charging` : f.name, sub: post ? `Charging for electric cars, ${f.bays.length} ${f.bays.length === 1 ? 'bay' : 'bays'}` : `Petrol and diesel, ${f.bays.length} ${f.bays.length === 1 ? 'pump' : 'pumps'}`, x: f.x, z: f.z, pri: post ? 2 : 3, from: post ? 0.7 : 0.3 }); }
   for (const a of ATMS) if (a.id) o.push({ key: `atm${a.id}`, kind: 'money', icon: 'atm', color: '#1b6a55', name: 'Cash machine', sub: a.name, x: a.x, z: a.z, pri: 2, from: 0.7 });
   STOPS.forEach((s) => o.push({ key: `stop${s.id}`, kind: 'stop', icon: 'bus', color: LINES[s.line - 1].color, name: s.name, sub: `Bus stop, line ${s.line} ${LINES[s.line - 1].name}`, x: s.x, z: s.z, pri: 1, from: 0.6 })); return (fixed = o);
 }

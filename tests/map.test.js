@@ -1,7 +1,7 @@
 // The city map: pins of your own, who sees whom, and a screen where no sign covers another.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { still as city, enter, put, bad, Client } from './helpers.js';
+import { still as city, enter, put, bad, Client, until, caught } from './helpers.js';
 import { BOUNDS, PLACES, plotInfo, setOpened } from '../shared/city.js';
 import { PINS } from '../server/systems/map.js';
 
@@ -12,11 +12,11 @@ test('pins: named, kept, limited, and only your own can be deleted', async () =>
   for (const m of [{ x: edge.x1 + 1, z: 0, name: 'Out' }, { x: 'a', z: 0, name: 'No' }, { x: NaN, z: 0, name: 'No' }, { x: 0, name: 'No' }, { x: 0, z: 0, name: '   ' }, { x: 0, z: 0 }]) assert.ok(await a.ask({ t: 'pinAdd', ...m }, bad));
   assert.match((await b.ask({ t: 'pinDel', id: pin.id }, bad)).text, /gone/); for (const id of ['1', -1, null, { a: 1 }, 1e99]) assert.ok(await a.ask({ t: 'pinDel', id }, bad));
   for (let i = 1; i < PINS; i++) await a.ask({ t: 'pinAdd', x: i, z: i, name: `Pin ${i}` }, 'pins'); assert.match((await a.ask({ t: 'pinAdd', x: 0, z: 0, name: 'One more' }, bad)).text, /Delete one/); assert.equal((await a.ask({ t: 'pinDel', id: pin.id }, 'pins')).list.length, PINS - 1);
-  await a.close(); await new Promise((r) => setTimeout(r, 60)); const again = new Client(c.base, a.cookie), h = await again.wait('hello'); assert.equal(h.pins.length, PINS - 1); assert.equal(h.pins[0].name, 'Pin 1'); assert.equal((await c.db.q('SELECT count(*)::int AS n FROM pins WHERE citizen_id = $1', [b.id]))[0].n, 0); await c.app.close();
+  await a.close(); await until(() => !c.game.players.has(a.id)); const again = new Client(c.base, a.cookie), h = await again.wait('hello'); assert.equal(h.pins.length, PINS - 1); assert.equal(h.pins[0].name, 'Pin 1'); assert.equal((await c.db.q('SELECT count(*)::int AS n FROM pins WHERE citizen_id = $1', [b.id]))[0].n, 0); await c.app.close();
 });
 test('two pins at the same moment do not break the limit', async () => {
   const c = await city(), a = await enter(c, 'quick', 'Quin Quick'), p = c.game.players.get(a.id); for (let i = 0; i < PINS - 1; i++) p.pins.set(-i - 1, { id: -i - 1, name: 'x', x: 0, z: 0 });
-  const done = a.wait('pins'); for (const i of [1, 2, 3]) a.send({ t: 'pinAdd', x: i, z: i, name: `P${i}` }); await done; await new Promise((r) => setTimeout(r, 80)); assert.equal((await c.db.q('SELECT count(*)::int AS n FROM pins'))[0].n, 1); assert.equal(p.pins.size, PINS); await c.app.close();
+  const done = a.wait('pins'); for (const i of [1, 2, 3]) a.send({ t: 'pinAdd', x: i, z: i, name: `P${i}` }); await done; await caught(a); assert.equal((await c.db.q('SELECT count(*)::int AS n FROM pins'))[0].n, 1); assert.equal(p.pins.size, PINS); await c.app.close();
 });
 test('the map shows people only when they are a friend who allows it, or a colleague on duty', async () => {
   const c = await city(), a = await enter(c, 'looker', 'Lara Look'), b = await enter(c, 'friend', 'Finn Friend'), x = await enter(c, 'nobody', 'Nora None'), P = (k) => c.game.players.get(k.id); for (const k of [a, b, x]) { k.game = c.game; c.game.leaveRoom?.(P(k)); put(c, k, 10 * k.id, 30); } const ids = async (k) => (await see(k)).people.map((q) => q[0]);

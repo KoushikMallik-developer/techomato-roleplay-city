@@ -5,7 +5,7 @@ import { netsAhead } from '../shared/world.js';
 import { hold } from '../shared/edge.js';
 import { DOWN_MAY } from '../shared/care.js';
 import { SHOWS } from '../shared/moves.js';
-import { DEPTS, TASKS, carOf, DESK_PAY, FEES, EMOTES, RULES, rankOf } from '../shared/jobs.js';
+import { DEPTS, TASKS, carOf, fleetOf, DESK_PAY, FEES, EMOTES, RULES, rankOf } from '../shared/jobs.js';
 import { COUNCIL, fineFor } from '../shared/government.js';
 import { titleOf } from '../shared/orgs.js';
 import { WEARS, slowOf } from '../shared/goods.js';
@@ -190,11 +190,12 @@ export class Game {
     if (d > p.budget + 0.5 || Math.hypot(m.x - ex, m.z - ez) > 0.6) { this.send(p, { t: 'fix', x: p.x, y: p.y, z: p.z, h: p.h }); p.fixes = (p.fixes || 0) + 1; this.odd(p, 'far'); return; }
     // the way there has to be free, and nobody hangs in the air
     let y; if (p.in) { const f = floorOf(SETS[p.in.set]); y = num(m.y) ? Math.max(f - 1, Math.min(f + 4, m.y)) : f; } else if (driving) { if (p.fresh) p.fly = null; y = carHeight(p, m, now); } else { if (p.fresh) { p.y = num(m.y) ? Math.max(groundAt(m.x, m.z) - 0.6, Math.min(m.y, p.y + 2.5, footing(this, m.x, m.z, Math.min(m.y, p.y + 2.5) + 0.3))) : standY(m.x, m.z, p.y + 0.6); p.air = p.base = null; } y = heightFor(this, p, m, now); }
+    if (!p.in && this.gateHolds(p, m)) { this.send(p, { t: 'fix', x: p.x, y: p.y, z: p.z, h: p.h }); return; }
     if (!p.in && d > 0.01 && (!mayStep(this, p, m, y, driving ? d * 1.3 + 2 : Math.max(d * 1.2 + 0.4, FOOT * dt + 0.8), !!driving) || !this.mayPass(p, m))) { this.send(p, { t: 'fix', x: p.x, y: p.y, z: p.z, h: p.h }); this.odd(p, 'wall'); return; } p.fresh = false;
     if (!p.in && !driving && num(m.y) && Math.abs(y - m.y) > 1) { this.send(p, { t: 'fix', x: m.x, y, z: m.z, h: m.h }); } // both have to agree whether they are on the bridge or below it
-    p.budget -= d; if (driving) this.wearDown(v, d * WEARS); p.x = m.x; p.z = m.z; p.h = m.h; p.y = y; if (!p.in && !driving) this.inOrOut(p);
+    p.budget -= d; if (driving) this.wearDown(v, d * WEARS); p.x = m.x; p.z = m.z; p.h = m.h; p.y = y; if (!p.in && !driving) { this.inOrOut(p); if (p.run) this.onCourse(p); }
     p.sp = num(m.sp) ? (driving ? Math.max(-15, Math.min(60, m.sp)) : Math.max(0, Math.min(RUN + 0.4, m.sp))) : 0;
-    p.a = SHOWS.has(m.a) ? m.a : 'idle';
+    p.a = SHOWS.has(m.a) || (m.a === 'aimlong' && p.aim) ? m.a : 'idle';
     if (d > 0.05) p.seen = now;
     if (!p.in && !driving && !p.air && !tooDeep(p.x, p.z, p.y)) p.dry = { x: p.x, y: p.y, z: p.z };
     if (driving) { v.x = p.x; v.y = p.y; v.z = p.z; v.h = p.h; v.v = p.sp; v.st = num(m.st) ? Math.max(-1, Math.min(1, m.st)) : 0; v.used = now; v.at = now; v.real = Math.min(70, (v.real ?? 0) * Math.exp(-dt / 0.6) + d / 0.6); /* metres a second, over about half a second. Messages that arrive all at once count just the same */ this.hookNow('drove', p, v, m, d, dt); }
@@ -216,8 +217,8 @@ export class Game {
     v.seats[seat] = p.id; p.car = v.id; p.seat = seat; p.x = v.x; p.z = v.z; p.h = v.h; p.y = v.y; p.budget = 6; p.hold = null; v.used = Date.now(); this.send(p, { t: 'in', v: v.id, seat, x: v.x, y: v.y, z: v.z, h: v.h, go: v.free && !seat ? +v.v.toFixed(1) : 0, type: v.type, cond: v.cond === undefined ? undefined : Math.round(v.cond) }); this.hookNow('boarded', p, v);
   }
   // puts someone somewhere in the open city. A room they were in is left behind
-  place(p, x, z, h = 0, y = undefined) { if (p.in) this.outOfRoom(p); else if (p.dim) this.toStreet(p); this.put(p, x, z, h, y); }
-  put(p, x, z, h = 0, y = p.in ? floorOf(SETS[p.in.set]) : standY(x, z, groundAt(x, z) + 2.6)) { if (p.car) this.getOut(p); p.x = x; p.z = z; p.y = y; p.fresh = true; p.air = p.base = null; p.hold = null; p.h = h; p.budget = 5; p.dry = p.in || tooDeep(x, z, y) ? null : { x, y, z }; p.moved = Date.now(); /* a step from before, still on its way, is not a way back */ this.send(p, { t: 'fix', x, y, z, h, hard: true }); }
+  place(p, x, z, h = p.h || 0, y = undefined) { if (p.in) this.outOfRoom(p); else if (p.dim) this.toStreet(p); this.put(p, x, z, h, y); }
+  put(p, x, z, h = p.h || 0, y = p.in ? floorOf(SETS[p.in.set]) : standY(x, z, groundAt(x, z) + 2.6)) { if (p.car) this.getOut(p); p.x = x; p.z = z; p.y = y; p.fresh = true; p.air = p.base = null; p.hold = null; p.h = h; p.budget = 5; p.dry = p.in || tooDeep(x, z, y) ? null : { x, y, z }; p.moved = Date.now(); /* a step from before, still on its way, is not a way back */ this.send(p, { t: 'fix', x, y, z, h, hard: true }); }
 
   /* ---------- cars ---------- */
   addCar(o) { const v = { id: this.nextId++, v: 0, st: 0, siren: false, seats: Array(SEATS[o.type] || 2).fill(null), used: Date.now(), color: 0, ...o }; v.y ??= heightAt(v.x, v.z); this.cars.set(v.id, v); if (v.garage) (this.outs ||= new Map()).set(v.garage, v); return v; }
@@ -482,8 +483,8 @@ const ACTIONS = {
     need(Object.hasOwn(DEPTS, m.dept), 'No such service'); need(!p.downed, 'You are hurt'); need(!p.dept, 'Go off duty first'); need(dist(p, PLACES[m.dept].duty) < 8, `Report at ${DEPTS[m.dept].full}`);
     this.hookNow('beforeDuty', p, m.dept); await this.mayWork(p, m.dept); const posts = DEPTS[m.dept].posts; p.dept = m.dept; p.post = posts ? (Object.hasOwn(posts, m.post) ? m.post : Object.keys(posts)[0]) : null; this.sendCalls(p); this.spawnAt[p.post ? `${m.dept}:${p.post}` : m.dept] = 0; this.me(p); this.all({ t: 'who', who: this.card(p) }); this.dutyChanged(); this.toast(p, `You are on duty: ${titleOf(m.dept, this.rankIn(p, m.dept), this.isLead(p, m.dept))}`, 'good');
   },
-  workCar(p) {
-    need(p.dept, 'Go on duty first'); const type = carOf(p.dept, p.post); need(type, 'This service has no car'); need(!p.car, 'You are already in a car'); need(dist(p, PLACES[p.dept].duty) < 75, `Work cars are kept at ${DEPTS[p.dept].full}`);
+  workCar(p, m = {}) {
+    need(p.dept, 'Go on duty first'); const own = fleetOf(p.dept, p.post), type = m.type ?? carOf(p.dept, p.post); need(type, 'This service has no car'); need(typeof type === 'string' && Object.hasOwn(own, type), 'Your service has no such vehicle'); need(this.isLead(p, p.dept) || this.rankIn(p, p.dept) >= own[type], `You need the rank of ${DEPTS[p.dept].ranks[own[type]]} for that`); need(!p.car, 'You are already in a car'); need(dist(p, PLACES[p.dept].duty) < 75, `Work cars are kept at ${DEPTS[p.dept].full}`);
     for (const [k, v] of this.cars) if (v.work === p.id) { need(!v.seats.some(Boolean), 'Someone is sitting in your work car'); this.cars.delete(k); }
     const s = this.freeSpot(type === 'taxi' ? PLACES.transport.rank : PLACES[p.dept].garage) || this.kerb(p); need(s, 'The garage is full, try again in a moment'); const v = this.addCar({ type, color: 0, ...s, work: p.id, dept: p.dept }); this.send(p, { t: 'mark', x: v.x, z: v.z, text: CAR_SPEC[v.type].name }); this.toast(p, `Your ${CAR_SPEC[v.type].name.toLowerCase()} is ready`, 'good');
   },

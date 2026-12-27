@@ -1,5 +1,6 @@
 // All surfaces. Photo-based textures are CC0 (Poly Haven), the rest were made for this project: see ASSETS.md.
 import * as THREE from 'three';
+import { Pictures } from './load.js';
 
 // A lamp that is out of reach or switched off is skipped, in every material: most of the picture is not lit by any of them
 THREE.ShaderChunk.lights_fragment_begin = THREE.ShaderChunk.lights_fragment_begin.replace(/(getPointLightInfo|getSpotLightInfo)\(([^;]*);([\s\S]*?)RE_Direct\(/g, '$1($2;$3if ( directLight.visible ) RE_Direct(');
@@ -18,7 +19,7 @@ const SURF = {
 // lamps shine in their own colour: a blue lamp is blue at night too
 const own = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n\ttotalEmissiveRadiance *= vColor.rgb;'); }, tinted = (m) => { m.onBeforeCompile = own; return m; };
 export class Materials {
-  constructor({ loader = new THREE.TextureLoader(), aniso = 8, base = '', plain = false } = {}) { this.plain = plain; // plain: without bumps and shine maps, for slow computers
+  constructor({ loader = new Pictures(), aniso = 8, base = '', plain = false } = {}) { this.plain = plain; // plain: without bumps and shine maps, for slow computers
     this.left = 0; this.loader = loader; this.aniso = aniso; this.base = base; this.m = new Map(); this.tex = new Map(); this.night = 0; this.pending = []; this.sky = { night: { value: 0 }, day: { value: 1 } }; }
   texture(file, size, srgb) {
     const k = `${file}|${size}`; if (this.tex.has(k)) return this.tex.get(k);

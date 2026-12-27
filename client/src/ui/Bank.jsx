@@ -20,9 +20,14 @@ function Pad({ label, onDone, wrong, busy }) {
   useEffect(() => { const f = (e) => { if (/^\d$/.test(e.key)) add(e.key); else if (e.key === 'Backspace') setPin((p) => p.slice(0, -1)); else if (e.key === 'Enter') document.querySelector('.pinpad .go')?.click(); else return; e.preventDefault(); e.stopPropagation(); }; window.addEventListener('keydown', f, true); return () => window.removeEventListener('keydown', f, true); }, []);
   return <div className="pinpad"><p>{label}</p><div className="dots" aria-label={`${pin.length} of 4 digits`}>{[0, 1, 2, 3].map((i) => <i key={i} className={i < pin.length ? 'on' : ''} />)}</div><div className="keys">{[1, 2, 3, 4, 5, 6, 7, 8, 9].map((d) => <button key={d} onClick={() => add(String(d))}>{d}</button>)}<button aria-label="Delete the last digit" onClick={() => setPin((p) => p.slice(0, -1))}><Icon name="back" /></button><button onClick={() => add('0')}>0</button><button className="go" aria-label="Enter" disabled={pin.length < 4 || busy} onClick={() => { onDone(pin); setPin(''); }}><Icon name="check" /></button></div></div>;
 }
+// both ways side by side, each with its own amounts
 function Cash({ g, me }) {
-  const [a, setA] = useState(''), n = Number(a), go = (x) => { g.net.send({ t: 'save', amount: x }); g.sound.paid?.(); setA(''); }, quick = [500, 1000, 2000, 5000];
-  return <><h3>Take out cash</h3><div className="cashpick">{quick.map((q) => <button key={q} disabled={q > me.savings} onClick={() => go(-q)}><Money n={q} /></button>)}</div><div className="line"><label className="field">Another amount<input inputMode="numeric" value={a} onChange={digits(setA)} /></label><button className="btn" disabled={!n || n > me.savings} onClick={() => go(-n)}>Take out</button><button className="btn ghost" disabled={!n || n > me.money} onClick={() => go(n)}>Pay in</button><button className="btn ghost" disabled={!me.money} onClick={() => go(me.money)}>Pay in all my cash</button></div></>;
+  const go = (x) => { g.net.send({ t: 'save', amount: x }); g.sound.paid?.(); };
+  return <div className="bankio"><Way title="Take out" sub="From the account into your pocket" most={me.savings} all="Take out everything" go={(n) => go(-n)} /><Way title="Pay in" sub="From your pocket into the account" most={me.money} all="Pay in all my cash" go={go} /></div>;
+}
+function Way({ title, sub, most, all, go }) {
+  const [a, setA] = useState(''), n = Number(a), send = (x) => { go(x); setA(''); };
+  return <section><h3>{title}</h3><p className="note">{sub}</p><div className="cashpick">{[500, 1000, 2000, 5000].map((q) => <button key={q} disabled={q > most} onClick={() => send(q)}><Money n={q} /></button>)}</div><div className="line"><label className="field">Another amount<input inputMode="numeric" value={a} onChange={digits(setA)} /></label><button className="btn" disabled={!n || n > most} onClick={() => send(n)}>{title}</button></div><button className="btn ghost" disabled={!most} onClick={() => send(most)}>{all}</button></section>;
 }
 export function Send({ g, me, to = '' }) {
   const [f, setF] = useState({ to: String(to || ''), amount: '' }), a = Number(f.amount), ok = Number(f.to) > 0 && a > 0 && a <= me.savings;
@@ -41,7 +46,7 @@ function Card({ g, me }) {
 }
 export function Bank({ g }) {
   const me = useStore((s) => s.me), aim = useStore((s) => s.target), list = useStore((s) => s.ledger), [tab, setTab] = useState(aim === 'card' ? 'card' : 'cash'); useEffect(() => { if (tab === 'last') g.net.send({ t: 'ledger' }); }, [tab, me.funds, me.savings]);
-  return <Panel title="City Bank" sub="At the counter" onClose={close}><Purse2 me={me} /><Tabs list={[['cash', 'Cash'], ['card', 'Card and PIN'], ['send', 'Send'], ['loan', 'Loan'], ['last', 'Statement']]} value={tab} onChange={setTab} />
+  return <Panel wide title="City Bank" sub="At the counter" onClose={close}><Purse2 me={me} /><Tabs list={[['cash', 'Cash'], ['card', 'Card and PIN'], ['send', 'Send'], ['loan', 'Loan'], ['last', 'Statement']]} value={tab} onChange={setTab} />
     {tab === 'cash' && <><Cash g={g} me={me} /><p className="note">Money on the account is safe and grows by {BANK.rate * 100}% a day, counted up to {money(BANK.cap)}.</p></>}{tab === 'card' && <Card g={g} me={me} />}{tab === 'send' && <Send g={g} me={me} />}{tab === 'loan' && <Loan g={g} me={me} />}{tab === 'last' && <Statement list={list} />}</Panel>;
 }
 const toBank = () => { const q = PLACES.bank.door; set({ waypoint: { x: q.x, z: q.z }, panel: null, target: null }); };

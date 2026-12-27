@@ -4,4 +4,4 @@ export function unpack(buf) {
   const n = new DataView(buf).getUint32(0, true), head = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, n))), out = { ...head }; delete out.at;
   for (const [k, [t, o, c]] of Object.entries(head.at)) out[k] = new KIND[t](buf, 4 + n + o, c); return out;
 }
-export const fetchBuf = async (u) => { const r = await fetch(u); if (!r.ok) throw new Error(`${u}: ${r.status}`); return r.arrayBuffer(); };
+export { grab as fetchBuf } from '../grab.js';
