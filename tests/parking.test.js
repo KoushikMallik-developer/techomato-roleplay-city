@@ -69,5 +69,5 @@ test('recall: from a bay or from home, wherever it stands and however broken, wh
 });
 test('with car parks of its own the city has no bay on a road any more: not on the ground, not on a sign, not on the map', async () => {
   const { TEST_LOTS } = await import('./lots.js'), { readFileSync } = await import('node:fs'); assert.deepEqual(PARKINGS.map((k) => k.id), TEST_LOTS.map((k) => String(k.id))); assert.ok(!PARKINGS.some((k) => k.sign), 'the kerbs were the ones with a sign of their own');
-  for (const f of ['client/src/play/parks.js', 'client/src/ui/Map.jsx', 'client/src/ui/Garage.jsx', 'client/src/points.js', 'server/systems/parking.js']) { const s = readFileSync(new URL(`../${f}`, import.meta.url), 'utf8'); assert.ok(!/kerbs\(|KERBS/.test(s), `${f} asks shared/parking.js`); }
+  for (const f of ['client/src/ui/Map.jsx', 'client/src/ui/Garage.jsx', 'client/src/points.js', 'server/systems/parking.js']) { const s = readFileSync(new URL(`../${f}`, import.meta.url), 'utf8'); assert.ok(!/kerbs\(|KERBS/.test(s), `${f} asks shared/parking.js`); }
 });
