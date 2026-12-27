@@ -80,7 +80,8 @@ export class Cars {
   still(type, color, plate = null) { return this.garage.has(type) ? new Vehicle3(this.garage, type, color, { own: false, plate }).root : new Car(this, type, color).root; }
   make(type, color, plate = null) { return this.garage.has(type) ? new Vehicle3(this.garage, type, color, { plate }) : new Car(this, type, color); }
   get waiting() { return this.garage.waiting; }
-  setNight(n) { this.garage.night = n; this.mat.lamp.emissiveIntensity = 0.4 + n * 5; this.mat.tail.emissiveIntensity = 0.7 + n * 1.6; for (const m of this.paints.values()) m.emissiveIntensity = 0.5 + n * 3; }
+  reflect(renderer, sky) { this.garage.reflect(renderer, sky); }
+  setNight(n) { this.garage.night = n; this.garage.light(); this.mat.lamp.emissiveIntensity = 0.4 + n * 5; this.mat.tail.emissiveIntensity = 0.7 + n * 1.6; for (const m of this.paints.values()) m.emissiveIntensity = 0.5 + n * 3; }
 }
 const BAR = new THREE.BoxGeometry(1, 0.13, 0.26);
 export class Car {
