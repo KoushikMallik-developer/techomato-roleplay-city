@@ -180,6 +180,7 @@ One look for every screen, on any device. The parts below are ready to use; a ne
 | On and off | `<label className="switch"><input type="checkbox" /> Words</label>` |
 | Tabs | `<Tabs list value onChange>` |
 | People or things with buttons | `<ul className="calls"><li><div><b>Name</b><small>More</small></div><button …/></li></ul>` |
+| A row of actions, each with its sign | `.deeds` |
 | Money in and out | `.ledger` |
 | Facts | `<dl className="facts"><div><dt>What</dt><dd>Value</dd></div></dl>` |
 | Goods with pictures | `.goods`, cars `.cars`, services `.services` |
@@ -188,6 +189,10 @@ One look for every screen, on any device. The parts below are ready to use; a ne
 | Still loading, nothing there | `<Wait>`, `<Nothing title icon>` |
 | A question or warning in a window | `.ask2`, small print `.note` |
 | Short news | `toast(text, 'good' or 'bad' or 'call')`. It finds its own place |
+
+**Pictures.** Pictures of things, cars, clothes and people have no ground of their own: they are cut out, and the window puts `background: var(--tile)` behind them, so all windows look alike. A person is always `face(look)`, or `face(look, 'big')` from head to foot; somebody with a face of their own making gets the closest of the twenty first looks. A place is `scene(name)` in `parts.jsx`. Draw them again in `tests/visual` when a model changes: `node thumbs.js items|homes|cars|goods [names]`, `node wardrobe.js clothes|looks`, `node clerks.js`, `node places.js [names]` (the buildings, and `city` for the sign-in and loading screen).
+
+**The map.** `client/src/map/` holds the drawing: `atlas.js` (the sheets), `chart.js` (moving and zooming), `places.js` (every sign and the filters, `KINDS`), `signs.js` (the filled signs, also used on the play screen). A new kind of place is one line in `MORE` or a few in `fixedPlaces`. Hidden places never go in there, not even switched off.
 
 **The play screen.** Bottom left the map with health, food and drink under it, then place, money and time. Top left chat and work, top right the city and the keys, bottom right news and the car. Everything that comes by itself (an announcement, a question, news on a small screen) goes into `Topline` in `main.jsx`, one below the other, so nothing can lie on top of something else. Every part stands in its own fence (`safely`, `ui/Safe.jsx`).
 
