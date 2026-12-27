@@ -3,7 +3,7 @@
 import { touch, slide, push, partOf, landing } from '../../shared/physics.js';
 import { handling } from '../../shared/vehicles.js';
 import { isTwo } from '../../shared/catalog.js';
-import { FALLS, HARD, breakParts, breakTwo, crashOf, crewLoss, fitTo, lossOf, throws } from '../../shared/harm.js';
+import { FALLS, HARD, breakParts, breakTwo, crashOf, crewLoss, dentParts, fitTo, lossOf, throws } from '../../shared/harm.js';
 import { roomAt, inBox } from '../../shared/city.js';
 import { hold } from '../../shared/edge.js';
 import { surface, heightAt, nearestRoad, solidsNear } from '../../shared/ground.js';
@@ -14,7 +14,6 @@ const num = (v) => typeof v === 'number' && Number.isFinite(v);
 const size = (v) => (v.k ||= handling(v.type));
 const S = {}, soaked = (g, v) => { v.bumpAt = Date.now(); g.wearDown(v, 30); }, HARDS = ['wall', 'car', 'pole', 'tree', 'soft', 'loose'];
 const depth = (h) => landing(Math.sqrt(19.6 * Math.max(0, h))); // the blow of a fall of h metres
-const levelOf = (f) => (f > 15 ? 3 : f > 8.5 ? 2 : f > 3.6 ? 1 : 0);
 // how fast a car can have been going in the last second: what we measured, or what the driver told us before the crash, whichever is less, and a little for the delay
 const fastest = (v, now) => (v.top && now - v.top.at < 1100 ? v.top.v : Math.abs(v.v)) * 1.3 + 1.5;
 const change = (a, b) => Math.min(Math.hypot(a.ux - b.ux, a.uz - b.uz), Math.hypot(a.dx - b.dx, a.dz - b.dz)); // how much its speed changed between two messages
@@ -23,10 +22,9 @@ const methods = {
   // a blow of f m/s against part p of a car: a share of its health by the force, and what breaks at that place. Everything within a moment is one crash,
   // which counts once, by its hardest blow, so bouncing along a wall is not ten crashes
   crashed(v, f, part, hard = 1) {
-    const t = size(v), T = crashOf(this.conf), t0 = Date.now(), loss = lossOf(f, t.tough, hard, T), one = v.hit && t0 - v.hit.at < 1600 ? v.hit : (v.hit = { at: t0, loss: 0, f: 0 }), more = Math.max(0, loss - one.loss), harder = f > one.f; one.loss = Math.max(one.loss, loss);
+    const t = size(v), T = crashOf(this.conf), t0 = Date.now(), loss = lossOf(f, t.tough, hard, T), one = v.hit && t0 - v.hit.at < 1600 ? v.hit : (v.hit = { at: t0, loss: 0, f: 0, dents: v.dents || 0 }), more = Math.max(0, loss - one.loss), harder = f > one.f; one.loss = Math.max(one.loss, loss);
     if (more > 0) this.wearDown(v, more); if (harder) { const was = one.f; one.f = f; for (const [seat, id] of v.seats.entries()) { const p = id && this.players.get(id); if (p) this.shaken(p, crewLoss(f * Math.sqrt(hard), p.belt, T) - crewLoss(was * Math.sqrt(hard), p.belt, T), seat); } }
-    if (harder && v.cond !== undefined) v.harm = fitTo(v.type, isTwo(v.type) ? breakTwo(v.harm, f * Math.sqrt(hard), part) : breakParts(v.harm, f * Math.sqrt(hard * t.tough), part, ((v.dents || 0) >> (part * 2)) & 3)); if (harder && throws(v.type, f * Math.sqrt(hard), part)) this.throwOff(v); const l = levelOf(f * Math.sqrt(t.tough * hard)); if (!l || !harder || part === 8) return; let d = v.dents || 0;
-    const was = (d >> (part * 2)) & 3, now = Math.min(3, Math.max(l, was + (l > 1 || Math.random() < 0.4 ? 1 : 0))); d = (d & ~(3 << (part * 2))) | (now << (part * 2)); if (l > 1) for (const q of [(part + 1) % 8, (part + 7) % 8]) if (((d >> (q * 2)) & 3) < l - 1) d = (d & ~(3 << (q * 2))) | ((l - 1) << (q * 2)); v.dents = d;
+    if (harder && v.cond !== undefined) v.harm = fitTo(v.type, isTwo(v.type) ? breakTwo(v.harm, f * Math.sqrt(hard), part) : breakParts(v.harm, f * Math.sqrt(hard * t.tough), part, ((v.dents || 0) >> (part * 2)) & 3)); if (harder && throws(v.type, f * Math.sqrt(hard), part)) this.throwOff(v); if (harder && part !== 8) v.dents = dentParts(one.dents, f * Math.sqrt(t.tough * hard), part, v.cond ?? 60);
   },
   // a driver told that they hit another car. Whoever hits something is slowed or turned by it themselves, so the blow counts once their own car shows it
   weigh(v, now) {
