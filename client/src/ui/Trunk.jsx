@@ -10,7 +10,7 @@ import { Stores, many } from './Stores.jsx';
 
 const close = () => set({ panel: null, target: null });
 // what the police see: only to look at
-const Look = ({ items, max }) => <div className="stow"><div className="load"><span>{many(items)} of {max}</span><i><u style={{ width: `${Math.min(100, (many(items) / max) * 100)}%` }} /></i></div>{Object.keys(items).length ? <div className="squares">{Object.entries(items).map(([k, q]) => <span key={k} className="square"><Thing id={k} />{q > 1 && <b>{q}</b>}<span>{GOODS[k].name}</span></span>)}</div> : <p className="note">Nothing in here.</p>}</div>;
+const Look = ({ items, max }) => <div className="stow"><div className="load"><span>{many(items)} of {max}</span><i><u style={{ width: `${Math.min(100, (many(items) / max) * 100)}%` }} /></i></div>{Object.keys(items).length ? <div className="squares">{Object.entries(items).map(([k, q]) => <button key={k} className="square" disabled aria-label={`${GOODS[k].name}, ${q}`}><Thing id={k} />{q > 1 && <b>{q}</b>}<span>{GOODS[k].name}</span></button>)}</div> : <p className="note">Nothing in here.</p>}</div>;
 const ago = (at) => { const m = Math.round((Date.now() - at) / 60000); return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} days ago`; };
 export function Trunk({ g }) {
   const t = useStore((s) => s.trunk), aim = useStore((s) => s.target), bag = useStore((s) => s.bag) || {}, wear = useStore((s) => s.wear) || {};

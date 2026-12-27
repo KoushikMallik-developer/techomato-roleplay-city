@@ -14,6 +14,7 @@ import Touch, { MenuButton } from './Touch.jsx';
 import { Icon, Money, Key, Mark, money } from './parts.jsx';
 import { Glyph } from './glyphs.jsx';
 import { Vitals } from './Vitals.jsx';
+import { Steps } from './Steps.jsx';
 
 const clock = (h) => { const m = Math.floor((h % 1) * 60 / 5) * 5, H = Math.floor(h) % 24; return `${H % 12 || 12}:${String(m).padStart(2, '0')} ${H < 12 ? 'AM' : 'PM'}`; };
 // short news stands at the bottom right, above the car. On a small screen, beside an open window or while building it comes to the top, where nothing hides it
@@ -22,7 +23,7 @@ export const newsLow = (s) => !s.slim && !s.panel && !s.build && !s.deal?.live;
 export default function Hud({ g }) {
   const build = useStore((s) => s.build), me = useStore((s) => s.me), car = useStore((s) => !!s.car), low = useStore(newsLow), says = useStore((s) => s.typing), words = useStore((s) => s.chat.length > 0 || !!s.me?.task); if (!me) return null;
   return <div className={`hud ${build ? 'building' : ''} ${car ? 'riding' : ''} ${says ? 'talking' : ''}`}>{safely([['readout', <Readout />]])}{!build && <><i className="shade top" />{words && <i className="shade left" />}<i className="shade low" />
-    <div className="corner tl">{safely([['chat', <Chat g={g} />], ['task', <Task g={g} />], ['bound', <Bound g={g} />], ['driving test', <TestCard g={g} />]])}</div>
+    <div className="corner tl">{safely([['chat', <Chat g={g} />], ['task', <Task g={g} />], ['first steps', <Steps />], ['bound', <Bound g={g} />], ['driving test', <TestCard g={g} />]])}</div>
     <div className="corner tr">{safely([['city', <Who />], ['keys', <Keys g={g} />], ['lesson', <LessonCard g={g} />]])}</div>
     <div className="corner bl"><div className="mapcol">{safely([['small map', <MiniMap g={g} />], ['health', <Vitals />]])}</div>{safely([['place and money', <Self g={g} />]])}</div>
     <div className="corner br">{safely([...(low ? [['toasts', <Toasts />]] : []), ['speed', <Speed g={g} />]])}</div>
