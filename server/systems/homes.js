@@ -2,7 +2,7 @@
 import { ringOfPlot } from '../../shared/city.js';
 import { LOT, PLOTS_MAX, HOTEL, startPrice, nextBid, isFlat, homeInfo, homeGate } from '../../shared/homes.js';
 import * as bank from '../bank.js';
-import { need, dist, whole } from './util.js';
+import { need, far, whole } from './util.js';
 import { room } from './lets.js';
 
 const view = (g, a) => ({ id: a.id, plot: a.plot, address: a.address, ring: a.ring, start: a.start, bid: a.bid, bidder: a.bidder, bidderName: a.bidderName, bids: a.bids, ends: a.ends, seller: a.seller, sellerName: a.sellerName, pieces: a.pieces, next: nextBid(a), flat: isFlat(a.plot), let: g.leaseOn(a.plot)?.rent || null });
@@ -35,7 +35,7 @@ const methods = {
   // after a plot changed hands: everyone sees the new sign, and the old and new owner their lists
   async handed(idx, ...people) {
     const old = this.plots.get(idx); if (old && typeof old.then !== 'function' && old.mates) for (const m of old.mates) { const q = this.players.get(m.id); if (q?.keys.delete(idx)) this.me(q); } this.plots.delete(idx); const [r] = await this.db.q('SELECT citizen_id FROM plots WHERE idx = $1', [idx]); if (r?.citizen_id) this.owned.add(idx); else this.owned.delete(idx);
-    for (const id of people) { const q = id && this.players.get(id); if (!q) continue; await this.ownHomes(q); this.me(q); this.all({ t: 'who', who: this.card(q) }); this.setDark(q); await this.hook('homeChanged', q); } const d = await this.plotData(idx); if (d) { this.clearFlat(d, 'The home has changed hands'); this.tellPlot(d); if (!isFlat(idx)) for (const q of this.players.values()) if (dist(q, homeInfo(idx)) < 260 && (q.knows ||= new Set()).add(idx)) this.send(q, { t: 'plot', d: this.plotFor(q, d) }); }
+    for (const id of people) { const q = id && this.players.get(id); if (!q) continue; await this.ownHomes(q); this.me(q); this.all({ t: 'who', who: this.card(q) }); this.setDark(q); await this.hook('homeChanged', q); } const d = await this.plotData(idx); if (d) { this.clearFlat(d, 'The home has changed hands'); if (!isFlat(idx)) this.clearHouse(d, 'The home has changed hands'); this.tellPlot(d); if (!isFlat(idx)) for (const q of this.players.values()) if (far(q, homeInfo(idx)) < 260) this.sendPlot(q, d); }
   },
   // gives the next free plot without an auction. For the staff
   async givePlot(id, limit = false) {
@@ -67,7 +67,7 @@ const methods = {
 export default {
   methods,
   async start(g) { g.leases ||= new Map(); g.owned = new Set((await g.db.q('SELECT idx FROM plots WHERE citizen_id IS NOT NULL')).map((r) => r.idx)); await g.loadLots(); await g.openLots(); },
-  async join(g, p) { await g.ownHomes(p); },
+  async join(g, p) { await g.ownHomes(p); }, again: (g, p) => g.ownHomes(p),
   hello(g, p, o) { o.lots = g.lotList(); },
   me(g, p, m) { m.plot = p.plot; m.plots = [...p.lives].map((idx) => ({ idx, address: homeInfo(idx).address, ...(p.lets.has(idx) && { rented: true }) })); m.owns = p.plots.size; m.homesMax = g.conf.homes; },
   tick(g, now) { if (g.tick % 5) return; for (const a of g.lots.values()) if (a.bidder && a.ends <= now && !a.busy) { a.busy = true; g.settling = g.settle(a).catch((e) => { a.busy = false; g.log('auction failed', e); }); } },

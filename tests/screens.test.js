@@ -54,6 +54,11 @@ test('every window opens, and every tab in it', { timeout: 60000 }, async () => 
   for (const [at, msg, w] of [[SHOPS[0].front, { t: 'shop', id: 0 }, 'shop'], [PLACES.agency.desk, { t: 'agency', kind: 'flats', page: 0 }, 'agency'], [PLACES.gov.licence, { t: 'cityhall' }, 'city']]) { g.place(p, at.x, at.z); game.net.send(msg); await wait(120); await show(w); await tabs(w); }
   for (const w of ['mod', 'phone']) { await show(w); await wait(120); await tabs(w); if (w === 'mod') { game.net.send({ t: 'admSee', id: two }); await wait(150); clean('a citizen in the admin panel'); } } set({ panel: null }); await k.close();
 });
+test('the coordinate line shows on the play screen and never over a window', { timeout: 30000 }, async () => {
+  set({ panel: null, target: null, coords: true }); await until(() => $('.coords'), 'the line'); assert.match($('.coords').textContent, /X -?\d+\.\d .*Y -?\d+\.\d .*Z -?\d+\.\d/s);
+  for (const w of ['map', 'garage', 'mod']) { await show(w); assert.equal($('.coords'), undefined, `over ${w}`); set({ panel: null }); await wait(30); assert.ok($('.coords'), `back after ${w}`); }
+  const was = S.me; set({ me: { ...S.me, role: 'citizen' } }); await wait(30); assert.equal($('.coords'), undefined, 'not for citizens'); set({ me: was, coords: false }); clean('coordinates');
+});
 test('every service: its desk, its tablet and every page on it', { timeout: 60000 }, async () => {
   const p = g.players.get(1); for (const d of Object.keys(DEPTS)) { const q = PLACES[d].duty; p.breath = 60; g.place(p, q.x, q.z); await show('duty', d); game.net.send({ t: 'duty', dept: d }); await until(() => S.me.dept === d, `on duty: ${d}`); await wait(40); clean(`on duty: ${d}`); await show('jobs'); await tabs(`tablet of ${d}`); await show('org', d); set({ panel: null }); p.breath = 60; game.net.send({ t: 'duty' }); await until(() => !S.me.dept, 'off duty'); await c.db.q('DELETE FROM members WHERE citizen_id = 1'); p.org = null; } clean('all services');
 });

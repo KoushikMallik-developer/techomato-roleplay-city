@@ -2,7 +2,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { DEPTS, TASKS } from '../../../shared/jobs.js';
 import { CAR_SPEC } from '../../../shared/catalog.js';
-import { avenueName, streetName, nearNode } from '../../../shared/city.js';
+import { roadNear, districtAt } from '../../../shared/world.js';
 import { safely } from './Safe.jsx';
 import { state, set, useStore } from '../store.js';
 import { MiniMap } from './Map.jsx';
@@ -46,7 +46,7 @@ function Keys({ g }) {
 /* ---------- bottom left ---------- */
 function Self({ g }) {
   const me = useStore((s) => s.me), p = useStore((s) => s.place), h = useStore((s) => s.hour), dim = useStore((s) => s.dim), up = useStore((s) => s.moneyUp), w = g.drive || g.walk;
-  const a = w && avenueName(nearNode(w.x)), b = w && streetName(nearNode(w.z)), near = dim ? 'Ground floor to street' : p === a ? b : p === b ? a : a, wanted = me.wanted?.at(-1);
+  const a = w && roadNear(w.x, w.z, 60)?.r.name, b = w && districtAt(w.x, w.z), near = !a || p === a ? b : a, wanted = me.wanted?.at(-1);
   return <div className="self"><div className="place"><b>{p}</b>{near && !dim && <small>{near}</small>}</div>
     <div className="purses"><span className="purse"><Glyph name="wallet" /><span>₹{money(me.money)}</span>{up && <em key={up.k} className={up.v > 0 ? 'plus' : 'minus'}>{up.v > 0 ? '+' : '−'}₹{money(Math.abs(up.v))}</em>}</span><span className="purse"><Glyph name="bank" /><span>₹{money(me.savings)}</span></span></div>
     <div className="when"><span><Glyph name={h > 6 && h < 19 ? 'sun' : 'moon'} /><b>{clock(h)}</b></span>{wanted ? <em className="tab red"><Glyph name="alert" />Wanted</em> : me.dept ? <em className="duty" style={{ '--c': DEPTS[me.dept].color }} title={`On duty: ${DEPTS[me.dept].name}`}><Glyph name="shield" /></em> : dim ? <em className="tab green"><Glyph name="shield" />Private room</em> : null}<Voice /><Cab /></div>

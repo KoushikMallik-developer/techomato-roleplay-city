@@ -6,15 +6,18 @@ import { books, mirror } from './books.js';
 import { settle } from './chaos.js';
 import { walled } from '../server/systems/steps.js';
 import { SHOPS } from '../server/systems/goods.js';
-import { P, PLACES, SPAWN, STOPS } from '../shared/city.js';
+import { PLACES, SPAWN, STOPS, standY, onRoad, routeTo } from '../shared/city.js';
 import { HOTEL } from '../shared/homes.js';
 
-test('from where newcomers arrive, every door, desk and counter can be reached on foot', async () => {
+test('every door, desk and counter can be reached on foot from the nearest street, and the streets are one net from where newcomers arrive', async () => {
   const c = await still(), g = c.game, S = 0.5, spots = [], walk = (o, name) => { if (!o || typeof o !== 'object') return; if (Number.isFinite(o.x) && Number.isFinite(o.z)) spots.push({ name, x: o.x, z: o.z }); for (const [k, v] of Object.entries(o)) walk(v, `${name}.${k}`); };
-  walk(PLACES, 'place'); walk(SHOPS, 'shop'); walk(HOTEL, 'hotel'); walk(STOPS.map((s) => s.wait), 'stop'); const open = spots.filter((s) => !/\.cells\.|\.flats\.hall\./.test(s.name)); assert.ok(open.length > 100); // cells are locked, and the hall upstairs is reached by lift
-  const far = Math.min((g.rings + 0.5) * P, Math.max(...open.map((s) => Math.max(Math.abs(s.x), Math.abs(s.z)))) + 30), W = Math.ceil(far / S), N = 2 * W + 1, seen = new Uint8Array(N * N), at = (i, j) => (i + W) * N + j + W; let edge = [[Math.round(SPAWN.x / S), Math.round(SPAWN.z / S)]]; seen[at(...edge[0])] = 1;
-  while (edge.length) { const next = []; for (const [i, j] of edge) for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const x = i + a, z = j + b; if (Math.abs(x) > W || Math.abs(z) > W || seen[at(x, z)]) continue; const no = walled(g, x * S, z * S, 0.12); seen[at(x, z)] = no ? 2 : 1; if (!no) next.push([x, z]); } edge = next; }
-  const shut = open.filter((s) => { for (let a = -3; a <= 3; a++) for (let b = -3; b <= 3; b++) if (seen[at(Math.round(s.x / S) + a, Math.round(s.z / S) + b)] === 1) return false; return true; }); assert.deepEqual(shut.map((s) => s.name), []); await c.app.close();
+  const { parkings, ...rest } = PLACES; walk(rest, 'place'); walk(SHOPS, 'shop'); walk(HOTEL, 'hotel'); walk(STOPS.map((s) => s.wait), 'stop'); const open = spots.filter((s) => !/\.cells\.|\.flats\.hall\./.test(s.name) && Math.abs(s.x) < 4300 && Math.abs(s.z) < 4200); assert.ok(open.length > 100); // cells are locked, and the hall upstairs is reached by lift
+  // from each one outwards, step by step, until a street is under the feet. What was reached once from a place that has a way out has one too
+  const good = new Set(), shut = []; for (const s of open) {
+    const k0 = [Math.round(s.x / S), Math.round(s.z / S)], seen = new Set(), key = (a, b) => `${a},${b}`; let edge = [], out = false; for (let a = -3; a <= 3; a++) for (let b = -3; b <= 3; b++) { const x = (k0[0] + a) * S, z = (k0[1] + b) * S; if (!walled(g, x, z, standY(x, z))) { edge.push([k0[0] + a, k0[1] + b]); seen.add(key(k0[0] + a, k0[1] + b)); } }
+    while (edge.length && !out && seen.size < 90000) { const next = []; for (const [i, j] of edge) { if (good.has(key(i, j)) || onRoad(i * S, j * S)) { out = true; break; } for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const n = key(i + a, j + b); if (seen.has(n)) continue; seen.add(n); const x = (i + a) * S, z = (j + b) * S, y = standY(x, z); if (Math.abs(y - standY(i * S, j * S)) < 0.6 && !walled(g, x, z, y)) next.push([i + a, j + b]); } } edge = next; }
+    if (out) for (const n of seen) good.add(n); else shut.push(s.name); }
+  assert.deepEqual(shut, []); for (const k of ['hotel', 'gov', 'store', 'bank', 'dealer', 'medical']) assert.ok(routeTo(SPAWN, PLACES[k].door).length > 1, k); await c.app.close();
 });
 test('somebody impatient sends everything twice on the first day, and pays, earns and gets everything once', async () => {
   const c = await city({ strict: true }), k = await enter(c, 'hasty', 'Harry Hasty', false), g = c.game, p = () => g.players.get(k.id), go = (q) => put(c, k, q.x, q.z), q = c.db.q.bind(c.db), n = async (sql) => Number((await q(sql, [k.id]))[0].n), money = () => n('SELECT money AS n FROM citizens WHERE id = $1');

@@ -1,5 +1,5 @@
 // What E offers at each place in the city. Places come from the shared plan, so they are where the server expects them.
-import { PLACES, STOPS, MARKET, plotAt } from '../../shared/city.js';
+import { LAND, PLACES, STOPS, MARKET, plotAt, toLocal } from '../../shared/city.js';
 import { HOTEL, SETS, flatOf } from '../../shared/homes.js';
 import { bayNear, fills, homeAt, openTo } from '../../shared/parking.js';
 
@@ -29,6 +29,8 @@ const POINTS = [
   { at: () => PLACES.bank.counter, r: 3, on: () => true, e: { label: 'City Bank', panel: 'bank', target: 'counter' } },
   { at: () => PLACES.bank.atm, r: 2.6, on: () => true, e: { label: 'Cash machine', panel: 'bank', target: 'atm' } },
 ];
+// inside a house the way to the garage is at any of its doors
+const atDoor = (g, idx, me) => { const h = g.homes.get(idx); if (!h) return false; const [u, v] = toLocal(h.info, me.x, me.z); return h.doors.some((d) => Math.hypot(d.x - u, d.z - v) < 1.7 && Math.abs(d.y + LAND + h.info.y - me.y) < 1.5); };
 export function pointNear(g, me, s, state) {
   const near = (q, r) => Math.hypot(q.x - me.x, q.z - me.z) <= r;
   if (s.jail) return { label: 'Custody', panel: 'custody' };
@@ -39,7 +41,8 @@ export function pointNear(g, me, s, state) {
   if (state.bag?.repairkit) for (const [id, c] of g.cars) if (c.cond < 9.5 && !c.d && near(c.o.root.position, 4)) return { label: 'Repair this car', hold: { k: 'repair', id } };
   // the garage: in a free bay, or at home
   const o = bayNear(me); if (o) { if (o.k.kind === 'impound') return s.cars.some((c) => c.impounded) ? { label: 'Get your towed car back', panel: 'towed' } : null; if (!s.cars.length || !openTo(o.k, s.org?.id)) return null; for (const [, c] of g.cars) if (fills(o.b, c.o.root.position)) return null; return { label: `Your garage: bay ${o.b.n}`, panel: 'garage' }; }
-  if (s.cars.length && homeAt(me, (s.plots || []).map((q) => q.idx)) !== null) { const own = [...g.cars.values()].some((c) => c.garage && c.owner === g.you.id && !c.d && near(c.o.root.position, 4)); if (!own) return { label: 'Your garage', panel: 'garage' }; }
+  for (const a of s.garages || []) if (state.house === null && homeAt(me, [a.home]) !== null) return { label: `Visit ${a.name} in the garage`, send: { t: 'garageIn', id: a.id } };
+  if (s.cars.length && homeAt(me, (s.plots || []).map((q) => q.idx)) !== null && (state.house === null || atDoor(g, state.house, me))) { const own = [...g.cars.values()].some((c) => c.garage && c.owner === g.you.id && !c.d && near(c.o.root.position, 4)); if (!own) return { label: 'Go into your garage', send: { t: 'garageIn' } }; }
   return null;
 }
 // the hallway of the tower: the lift, and a door on each side

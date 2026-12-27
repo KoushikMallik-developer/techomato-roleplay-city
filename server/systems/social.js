@@ -3,7 +3,7 @@ import { PLACES, plotAt, plotInfo, toLocal, roomAt } from '../../shared/city.js'
 import { homeShape } from '../../shared/build.js';
 import { LOOKS } from '../../shared/catalog.js';
 import { HOME, NEW_LOOK } from '../../shared/life.js';
-import { isFlat, flatOf, flatDim, homeInfo, homeGate } from '../../shared/homes.js';
+import { isFlat, flatOf, flatDim, houseDim, homeInfo, homeGate } from '../../shared/homes.js';
 import * as bank from '../bank.js';
 import { need, dist, line, free } from './util.js';
 
@@ -12,9 +12,9 @@ const isId = (v) => Number.isInteger(v) && v > 0 && v < 2e9;
 const row = (m) => ({ id: Number(m.id), from: m.from_id, to: m.to_id, text: m.body, at: +new Date(m.at) });
 const methods = {
   /* ---------- homes ---------- */
-  mayEnter(p, d) { const home = this.livesIn(d); return !d.locked || home === p.id || p.keys?.has(d.idx) || !!d.guests?.has(p.id) || (!home && isFlat(d.idx)) || (this.tolet.has(d.idx) && !this.leaseOn(d.idx)) || (p.dept === 'police' && !!this.players.get(home)?.wanted.some((w) => w.jail)); },
+  mayEnter(p, d) { const home = this.livesIn(d); return !d.locked || home === p.id || p.keys?.has(d.idx) || !!d.guests?.has(p.id) || (!home && isFlat(d.idx)) || (this.tolet.has(d.idx) && !this.leaseOn(d.idx)) || (p.dept === 'medical' && !isFlat(d.idx) && [...this.players.values()].some((q) => q.downed && q.dim === houseDim(d.idx))) || (p.dept === 'police' && !!this.players.get(home)?.wanted.some((w) => w.jail)); },
   // what one citizen sees of a home: `locked` is about them, `lock` is the state of the door
-  plotFor(p, d) { const { guests, mates, shape, walls, wallsOf, ...o } = d, home = this.livesIn(d), l = this.leaseOn(d.idx), near = home === p.id || !!p.keys?.has(d.idx), know = l && (near || d.owner === p.id); return { ...o, tenant: know ? l.tenant : null, tenantName: know ? l.tenantName : null, tolet: this.tolet.get(d.idx)?.rent || null, lot: this.lotFor(d.idx), locked: !this.mayEnter(p, d), lock: d.locked, mates: near ? mates || [] : [], guests: home === p.id && guests ? [...guests] : [], build: home === p.id || !!p.keys?.get(d.idx)?.build }; },
+  plotFor(p, d) { const { guests, mates, shape, walls, wallsOf, steps, stepsOf, plan, planOf, outer, ...o } = d, home = this.livesIn(d), l = this.leaseOn(d.idx), near = home === p.id || !!p.keys?.has(d.idx), know = l && (near || d.owner === p.id); return { ...o, tenant: know ? l.tenant : null, tenantName: know ? l.tenantName : null, tolet: this.tolet.get(d.idx)?.rent || null, lot: this.lotFor(d.idx), locked: !this.mayEnter(p, d), lock: d.locked, mates: near ? mates || [] : [], guests: home === p.id && guests ? [...guests] : [], build: home === p.id || !!p.keys?.get(d.idx)?.build }; },
   tellPlot(d) { for (const p of this.players.values()) { const { pieces, ...o } = this.plotFor(p, d); this.send(p, { t: 'plotInfo', ...o }); } },
   async loadMates(d) { d.mates = await this.db.q('SELECT k.citizen_id AS id, k.build, c.name FROM homekeys k JOIN citizens c ON c.id = k.citizen_id WHERE k.plot = $1 ORDER BY c.id', [d.idx]); d.shape = undefined; return d; },
   // a closed front door is closed on the server too: nobody steps through a wall of a locked home

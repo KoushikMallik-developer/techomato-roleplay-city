@@ -2,6 +2,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { can } from '../../../shared/ranks.js';
 import { asText, compass, readText, shown } from '../../../shared/coords.js';
+import { houseDim } from '../../../shared/homes.js';
 import { heightAt } from '../../../shared/ground.js';
 import { state, set, toast, useStore } from '../store.js';
 import { Icon } from './parts.jsx';
@@ -12,7 +13,7 @@ const where = (g) => { const q = g.drive || g.walk; return q && { x: q.x, y: q.y
 export async function copyAt(q) { const s = asText(q); try { await navigator.clipboard.writeText(s); toast(`Copied: ${s}`, 'good'); } catch { set({ copyAt: s }); toast(`Copy it by hand: ${s}`); } }
 // ten times a second, straight into the page, so it costs nothing worth mentioning
 export function CoordsLine({ g }) {
-  const on = useStore((s) => s.coords && !s.panel && can(s.me?.role, 'coords')), dim = useStore((s) => s.dim), place = useStore((s) => s.place), ref = useRef(null);
+  const on = useStore((s) => s.coords && !s.panel && can(s.me?.role, 'coords')), dim = useStore((s) => s.dim || (s.house !== null && houseDim(s.house))), place = useStore((s) => s.place), ref = useRef(null);
   useEffect(() => { if (!on) return undefined; let was = ''; const f = () => { const q = where(g); if (!q || !ref.current) return; const s = shown(q), t = `X ${s.x.toFixed(1)}   Y ${s.y.toFixed(1)}   Z ${s.z.toFixed(1)}   ${s.d}° ${compass(s.d)}`; if (t !== was) ref.current.textContent = was = t; }; f(); const t = setInterval(f, 100); return () => clearInterval(t); }, [on]);
   if (!on) return null; return <div className="coords"><b ref={ref} /><span>{dim ? `Dimension ${dim}` : 'City'}, {place}</span><button onClick={() => copyAt(where(g))} aria-label="Copy this position"><Icon name="list" size={15} /> Copy</button></div>;
 }

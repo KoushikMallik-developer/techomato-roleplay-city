@@ -5,7 +5,7 @@ import { GOODS } from '../../shared/goods.js';
 import { priceOf } from '../../shared/catalog.js';
 import * as bank from '../bank.js';
 import { give } from './goods.js';
-import { need, dist, whole, line } from './util.js';
+import { need, dist, far, whole, line } from './util.js';
 
 const F = PLACES.flats, A = PLACES.agency, BIG = 5000; // rents from here on are written into the staff's log
 const ms = (t) => (t ? +new Date(t) : null);
@@ -30,11 +30,11 @@ const methods = {
   intoHall(p, wing, floor, door = -1) {
     const L = String.fromCharCode(65 + wing), o = SETS.hall.spots; this.intoRoom(p, { dim: hallDim(wing, floor), set: 'hall', name: `${TOWER}, ${L} ${floor}`, owner: null, back: F.lift, wing, floor }); if (door >= 0) { const q = o.doors[door]; this.put(p, SETS.hall.x + q.x, SETS.hall.z + q.z + 0.4, 0); }
   },
-  async intoFlat(p, idx) { const d = await this.plotData(idx), f = flatOf(idx); this.intoRoom(p, { dim: flatDim(idx), set: 'flat', name: d.name || `Flat ${f.no}`, owner: this.livesIn(d), back: F.lift, home: idx, wing: f.wing, floor: f.floor, door: f.door }); this.send(p, { t: 'plot', d: this.plotFor(p, d) }); },
+  async intoFlat(p, idx) { const d = await this.plotData(idx), f = flatOf(idx); this.intoRoom(p, { dim: flatDim(idx), set: 'flat', name: d.name || `Flat ${f.no}`, owner: this.livesIn(d), back: F.lift, home: idx, wing: f.wing, floor: f.floor, door: f.door }); this.sendPlot(p, d); },
   // whoever has no business in a flat any more stands in the hallway
   clearFlat(d, text) { if (!isFlat(d.idx)) return; for (const q of this.inside(flatDim(d.idx))) if (!this.mayEnter(q, d)) { const f = flatOf(d.idx); this.intoHall(q, f.wing, f.floor, f.door); this.toast(q, text); } },
   /* ---------- leases ---------- */
-  async letsChanged(plot, ...people) { const d = await this.plotData(plot); if (d) { this.clearFlat(d, 'The home has changed hands'); this.tellPlot(d); } for (const id of new Set(people)) { const q = id && this.players.get(id); if (!q) continue; await this.ownHomes(q); this.me(q); this.all({ t: 'who', who: this.card(q) }); this.setDark(q); await this.sendHomes(q); await this.hook('homeChanged', q); } },
+  async letsChanged(plot, ...people) { const d = await this.plotData(plot); if (d) { if (isFlat(plot)) this.clearFlat(d, 'The home has changed hands'); else this.clearHouse(d, 'The home has changed hands'); this.tellPlot(d); } for (const id of new Set(people)) { const q = id && this.players.get(id); if (!q) continue; await this.ownHomes(q); this.me(q); this.all({ t: 'who', who: this.card(q) }); this.setDark(q); await this.sendHomes(q); await this.hook('homeChanged', q); } },
   // the keys of whoever lived there before are worth nothing now
   async dropKeys(plot) { await this.db.q('DELETE FROM homekeys WHERE plot = $1', [plot]); const d = await this.plotData(plot); if (!d) return; for (const m of d.mates || []) { const q = this.players.get(m.id); if (q?.keys.delete(plot)) this.me(q); } d.mates = []; for (const id of d.guests || []) for (const [by, i] of this.players.get(id)?.invites || []) if (i.plot === plot) this.players.get(id).invites.delete(by); d.guests = undefined; },
   async endLease(l, why, texts = {}) {
@@ -46,7 +46,7 @@ const methods = {
     });
     if (!back) return; this.leases.delete(l.plot); const q = this.players.get(l.tenant); if (q) { if (back.left !== null) q.money = back.left; await this.reloadBag(q); } this.plots.delete(l.plot); await this.dropKeys(l.plot);
     const at = homeInfo(l.plot).address, mine = back.n ? ' Your own furniture is in your bag, or paid out.' : ''; if (texts.tenant !== null) await this.tell(l.tenant, 'Your lease has ended', `${texts.tenant || `You moved out of ${at}.`}${mine}`); if (texts.owner !== null) await this.tell(l.owner, 'Your home is free again', texts.owner || `${l.tenantName} moved out of ${at}. You can let it again at the agency.`);
-    const spot = homeInfo(l.plot); if (q && !isFlat(l.plot) && !q.in && Math.hypot(q.x - spot.x, q.z - spot.z) < 22) { const s = homeGate(l.plot); this.place(q, s.x, s.z); } const d = await this.plotData(l.plot); if (d) for (const w of this.players.values()) if (!isFlat(l.plot) && dist(w, spot) < 260) this.send(w, { t: 'plot', d: this.plotFor(w, d) }); await this.letsChanged(l.plot, l.tenant, l.owner);
+    const spot = homeInfo(l.plot); if (q && !isFlat(l.plot) && !q.in && Math.hypot(q.x - spot.x, q.z - spot.z) < 22) { const s = homeGate(l.plot); this.place(q, s.x, s.z); } const d = await this.plotData(l.plot); if (d) for (const w of this.players.values()) if (!isFlat(l.plot) && far(w, spot) < 260) this.sendPlot(w, d); await this.letsChanged(l.plot, l.tenant, l.owner);
   },
   // moves the rent for every stretch that has begun. Each stretch can be paid once only: the row says up to when it is paid
   async rentDue(l, now = Date.now()) {
@@ -117,7 +117,7 @@ export default {
       if (isFlat(m.plot)) await this.intoFlat(p, m.plot); else { const q = homeGate(m.plot); this.place(p, q.x, q.z); this.toast(p, `This is ${homeInfo(m.plot).address}. The doors are open for visitors.`); }
     },
     async letAsk(p, m) {
-      const x = this.tolet.get(m.plot); need(x, 'That home is not to let any more'); const spot = homeInfo(x.plot); need(atAgency(p) || p.in?.home === x.plot || (!isFlat(x.plot) && dist(p, spot) < 40), 'Go to the estate agency, or to the home'); need(x.owner !== p.id, 'This is your own home');
+      const x = this.tolet.get(m.plot); need(x, 'That home is not to let any more'); const spot = homeInfo(x.plot); need(atAgency(p) || p.in?.home === x.plot || (!isFlat(x.plot) && far(p, spot) < 40), 'Go to the estate agency, or to the home'); need(x.owner !== p.id, 'This is your own home');
       if (m.on === false) await this.db.q('DELETE FROM letasks WHERE plot = $1 AND citizen_id = $2', [x.plot, p.id]); else {
         need(this.homesOf(p) < this.conf.homes, `A citizen can have ${this.conf.homes} homes, rented ones and leading bids counted`); need(p.money >= x.rent * x.days, `You need ${n2(x.rent * x.days)} for the first ${x.days === 1 ? 'day' : `${x.days} days`}`); const o = await this.citizen(x.owner); need(o.away || this.hears(o, p), 'The owner cannot be reached'); const [n] = await this.db.q('SELECT count(*)::int AS n FROM letasks WHERE plot = $1', [x.plot]); need(n.n < LET.asks, 'Many people have asked already'); const note = this.mask(line(m.note, LET.note));
         const [r] = await this.db.q('INSERT INTO letasks (plot, citizen_id, note) VALUES ($1, $2, $3) ON CONFLICT (plot, citizen_id) DO UPDATE SET note = $3 RETURNING (xmax = 0) AS fresh', [x.plot, p.id, note]); if (r.fresh) await this.tell(x.owner, 'Someone wants to rent your home', `${p.name} (#${p.id}) asks for ${spot.address}. Choose under Homes.`); const q = this.players.get(x.owner); if (q) await this.sendHomes(q); this.toast(p, `The owner has your question. If they say yes, the first ${n2(x.rent * x.days)} are paid and you can move in.`, 'good');

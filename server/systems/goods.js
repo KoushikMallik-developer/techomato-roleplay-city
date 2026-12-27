@@ -53,6 +53,7 @@ export default {
   async start(g) { await g.loadShops(); },
   hello(g, p, o) { o.shops = g.shopList(); o.bag = p.bag; },
   async join(g, p, c) { p.food = c.food; p.drink = c.drink; p.wear = Object.fromEntries(Object.entries(c.wear || {}).filter(([k, v]) => WEAR[k] && isGood(v))); p.bag = await bagOf(g.db, p.id); for (const x of await g.db.q('SELECT id, cond FROM cars WHERE citizen_id = $1', [p.id])) { const v = p.garage.find((q) => q.id === x.id); if (v) v.cond = x.cond; } },
+  async again(g, p) { p.bag = await bagOf(g.db, p.id); },
   me(g, p, m) { m.food = Math.round(p.food); m.drink = Math.round(p.drink); m.shop = g.shops.find((s) => s.owner === p.id)?.id ?? null; },
   card(g, p, c) { if (Object.keys(p.wear || {}).length) c.wear = p.wear; },
   holdCheck(g, p, c) { if (c.kind === 'freight' && c.step === 1) need(g.shops[c.shop].owner, 'That shop has closed'); },

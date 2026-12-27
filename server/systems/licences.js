@@ -22,6 +22,7 @@ const methods = {
 export default {
   methods,
   async join(g, p) { const r = Object.fromEntries((await g.db.q('SELECT kind, state, points, name FROM licences WHERE citizen_id = $1', [p.id])).map((x) => [x.kind, { state: x.state, points: x.points, name: x.name }])); p.driving = r.driving || null; p.trade = r.trade || null; p.test = null; p.theory = null; },
+  async again(g, p) { for (const k of ['driving', 'trade']) { const [x] = await g.db.q('SELECT state, points, name FROM licences WHERE citizen_id = $1 AND kind = $2', [p.id, k]); p[k] = x || null; } },
   leave(g, p) { if (p.test) { const v = g.cars.get(p.test.car); p.test = null; if (v) { g.emptyCar(v); g.cars.delete(v.id); } } },
   me(g, p, m) { const t = p.test; m.driving = p.driving; m.trade = p.trade; m.test = t ? { k: t.k, n: COURSE.length, faults: t.faults, next: COURSE[t.k], until: t.until, car: t.car } : null; },
   record(g, id, o) { return g.db.q('SELECT kind, state, points, name FROM licences WHERE citizen_id = $1', [id]).then((l) => { const d = l.find((x) => x.kind === 'driving'), t = l.find((x) => x.kind === 'trade' && x.state === 'active'); o.licence = `${words({ driving: d })}. ${t ? `Trade licence: ${t.name}.` : 'No trade licence.'}`; }); },
