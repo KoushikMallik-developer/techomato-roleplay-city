@@ -43,15 +43,16 @@ def grow(H, p, n, d, ln, clear, S, r, steps=36, stiff=0.55, face=66, free=None, 
 def tame(H, X, most=0.045):
     """leaves out the odd strand that stands away from all others"""
     n, K, _ = X.shape; _, _, d = H.skin(X.reshape(-1, 3)); d = d.reshape(n, K); return (np.where(X[..., 1] > H.eye[1] - 0.05, d, 0).max(1) < most)
-def ribbons(H, X, w, segs, strip, r, layer, twist=0.35, taper=0.75, flat=None):
+def ribbons(H, X, w, segs, strip, r, layer, twist=0.35, taper=0.75, whole=0.0):
     """X: (n, steps, 3). A strip of triangles along each strand, lying flat on the head"""
-    n, K, _ = X.shape; at = np.linspace(0, K - 1, segs + 1); i0 = np.floor(at).astype(int).clip(0, K - 2); fr = (at - i0)[None, :, None]; P = X[:, i0] * (1 - fr) + X[:, i0 + 1] * fr; D = unit(np.gradient(P, axis=1)); s, m, _ = H.skin(P.reshape(-1, 3)); m = m.reshape(P.shape); out = P - np.array([0, 0, H.cz]); out[..., 1] = 0.6 * np.clip(P[..., 1] - H.eye[1], 0, 1); out = unit(out); low = np.clip((H.eye[1] + 0.02 - P[..., 1]) / 0.05, 0, 1)[..., None]; U = unit(m * (1 - low) + out * low); U = unit(U - (U * D).sum(-1, keepdims=True) * D); W = np.cross(D, U); a = r.normal(0, twist, n)[:, None, None] * np.linspace(0.3, 1, segs + 1)[None, :, None]; W, U = W * np.cos(a) + U * np.sin(a), U * np.cos(a) - W * np.sin(a)
+    n, K, _ = X.shape; ln_ = np.linalg.norm(np.diff(X, axis=1), axis=2).sum(1); at = np.linspace(0, K - 1, segs + 1); i0 = np.floor(at).astype(int).clip(0, K - 2); fr = (at - i0)[None, :, None]; P = X[:, i0] * (1 - fr) + X[:, i0 + 1] * fr; D = unit(np.gradient(P, axis=1)); s, m, _ = H.skin(P.reshape(-1, 3)); m = m.reshape(P.shape); out = P - np.array([0, 0, H.cz]); out[..., 1] = 0.6 * np.clip(P[..., 1] - H.eye[1], 0, 1); out = unit(out); low = np.clip((H.eye[1] + 0.02 - P[..., 1]) / 0.05, 0, 1)[..., None]; U = unit(m * (1 - low) + out * low); U = unit(U - (U * D).sum(-1, keepdims=True) * D); W = np.cross(D, U); a = r.normal(0, twist, n)[:, None, None] * np.linspace(0.3, 1, segs + 1)[None, :, None]; W, U = W * np.cos(a) + U * np.sin(a), U * np.cos(a) - W * np.sin(a)
     f = np.linspace(0, 1, segs + 1); wd = w[:, None] * np.interp(f, [0, 0.12, 0.6, 1], [0.75, 1, 1, taper])[None]; bend = U * wd[..., None] * 0.10; L_, R_ = P - W * wd[..., None] / 2 - bend, P + W * wd[..., None] / 2 - bend; soft = unit(U * 0.45 + out * 0.4 + unit(P - H.c) * 0.35); NL, NR = unit(soft - W * 0.42), unit(soft + W * 0.42)
-    v = np.stack([L_, R_], 2).reshape(-1, 3); nn = np.stack([NL, NR], 2).reshape(-1, 3); st = np.asarray(strip)[r.integers(len(strip), size=n)]; flip = r.random(n) < 0.5; ul, ur = (st + 0.06) / N_, (st + 0.94) / N_; ul, ur = np.where(flip, ur, ul), np.where(flip, ul, ur); uv = np.stack([np.stack([np.repeat(ul[:, None], segs + 1, 1), np.repeat(f[None], n, 0)], -1), np.stack([np.repeat(ur[:, None], segs + 1, 1), np.repeat(f[None], n, 0)], -1)], 2).reshape(-1, 2) * [1, 0.985] + [0, 0.006]
-    ln = np.linalg.norm(np.diff(X, axis=1), axis=2).sum(1); v0 = np.repeat(np.clip((ln - 0.06) / 0.2, 0, 1) * r.uniform(0.09, 0.15, n), 2 * (segs + 1)); uv[:, 1] = v0 + (1 - v0) * uv[:, 1]  # long hair has no longer roots than short hair
+    v = np.stack([L_, R_], 2).reshape(-1, 3); nn = np.stack([NL, NR], 2).reshape(-1, 3); st = np.asarray(strip)[r.integers(len(strip), size=n)]; st = np.where(ln_ < 0.021, np.asarray(STRIPS['thin'] if layer else STRIPS['lock'])[r.integers(2, size=n)], st) if whole else st; flip = r.random(n) < 0.5; ul, ur = (st + 0.06) / N_, (st + 0.94) / N_; ul, ur = np.where(flip, ur, ul), np.where(flip, ul, ur); uv = np.stack([np.stack([np.repeat(ul[:, None], segs + 1, 1), np.repeat(f[None], n, 0)], -1), np.stack([np.repeat(ur[:, None], segs + 1, 1), np.repeat(f[None], n, 0)], -1)], 2).reshape(-1, 2) * [1, 0.985] + [0, 0.006]
+    ln = np.linalg.norm(np.diff(X, axis=1), axis=2).sum(1); v0 = np.repeat(np.clip(1 - ln / whole, 0.04, 0.5) if whole else np.clip((ln - 0.06) / 0.2, 0, 1) * r.uniform(0.09, 0.15, n), 2 * (segs + 1)); # short hair shows only the ends of the strands
+    uv[:, 1] = v0 + (1 - v0) * uv[:, 1]  # long hair has no longer roots than short hair
     def tri(every):
         rows = np.unique(np.r_[np.arange(0, segs + 1, every), segs]); a, b = rows[:-1], rows[1:]; q = np.stack([2 * a, 2 * a + 1, 2 * b + 1, 2 * a, 2 * b + 1, 2 * b], 1).reshape(-1, 3); return (q[None] + (np.arange(n) * 2 * (segs + 1))[:, None, None]).reshape(-1, 3)
-    return dict(v=v, n=nn, uv=uv, tri=tri, layer=np.full(len(v), layer), segs=segs, f=np.tile(np.repeat(f, 2), n), d=np.repeat(D.reshape(-1, 3), 2, 0))
+    return dict(v=v, n=nn, uv=uv, tri=tri, layer=np.full(len(v), layer), segs=segs, f=np.tile(np.repeat(f, 2), n), d=np.repeat(D.reshape(-1, 3), 2, 0), dull=np.repeat(np.where(ln_ < 0.024, 0.8, 1.0) if whole else np.ones(n), 2 * (segs + 1)))
 def join(H, name, parts_, root, lod=(1, 2, 4), keep=((0, 1, 2), (0, 1), (0,)), lift=0.0):
     """everything together: how open to the sky each point is, what it is tied to, and three versions for near and far"""
     B = H.B; m = 0; V, N, U, Y, F, D = [], [], [], [], [], []; lods = [[], [], []]; full = []
@@ -63,6 +64,7 @@ def join(H, name, parts_, root, lod=(1, 2, 4), keep=((0, 1, 2), (0, 1), (0,)), l
     v, n, uv, ly = map(np.concatenate, (V, N, U, Y)); lods = [np.concatenate(l) for l in lods]; full = np.concatenate(full); body_ = geo.Mesh(np.concatenate([v, B.V]), np.concatenate([full, T + len(v)])); s, bn, d = H.skin(v); o = geo.openness(body_, v + n * 0.002, n, 90, 0.07); f = np.concatenate(F); ao = np.clip(0.30 + 0.95 * o, 0, 1) * np.array([0.72, 0.9, 1.0])[ly.astype(int).clip(0, 2)]
     from scipy.spatial import cKDTree
     for q in range(3): k = ly == q; near_ = cKDTree(v[k]).query(v[k], k=min(40, int(k.sum())), workers=-1)[1] if k.sum() else None; ao[k] = ao[k][near_].mean(1) if k.sum() else ao[k]
+    ao *= np.concatenate([q['dull'] if 'dull' in q else np.ones(len(q['v'])) for q in parts_])  # hair of a few millimetres does not glitter
     L = low(B.g); tw, c, _ = L['mesh'].nearest(v); bi = L['t'][tw]; bw = np.round(c * 255).astype(int); bw[:, 0] += 255 - bw.sum(1); bw = bw.clip(0, 255); off = v - (L['v'][bi] * (bw / 255.0)[:, :, None]).sum(1); y = v[:, 1]; hy = H.neck + 0.09; ww = np.zeros((len(v), len(NAMES))); h_ = sm(H.neck - 0.05, hy, y); sp_ = sm(H.neck + 0.02, H.neck - 0.10, y); ww[:, BI['head']] = h_; ww[:, BI['spine_03']] = (1 - h_) * sp_; ww[:, BI['neck_01']] = (1 - h_) * (1 - sp_); i4 = np.argsort(-ww, 1)[:, :4]; w4 = np.take_along_axis(ww, i4, 1); q8 = np.round(w4 * 255).astype(int); q8[:, 0] += 255 - q8.sum(1); i4[q8 <= 0] = 0; none = np.zeros(len(L['v']), bool)
     out = dict(n=len(v), bi=bi, bw=bw, off=np.round(off * 16000).clip(-32767, 32767), uv=np.round(uv.clip(0, 1.999) * 32767), bone=i4, weight=q8.clip(0, 255), nor=np.round(n * 127), hide=np.packbits(none, bitorder='little'), tuck=np.packbits(none, bitorder='little'), lay=4, lods=lods, root=np.round(root * 255), shade=np.round(ao * 255), along=np.round(np.concatenate(D) * 127)); print(name, B.g, 'points', len(v), 'triangles', [len(l) for l in lods]); return out
 def scalp(H, lift=lambda a: 0 * a, soft=0.010):
@@ -147,7 +149,36 @@ def plait(end='chest', R=0.021):
             for j in range(m): an = 2 * np.pi * j / m + 0.4; o = np.cos(an) * x * 0.62 + np.sin(an) * y * 0.5; X = (ctr + o * R * tp[:, None])[None]; q_ = ribbons(H, X, np.array([R * 1.15]), 30, STRIPS['under'], r, 0, twist=0, taper=0.7); nn = np.repeat(unit(o[np.linspace(0, n - 1, 31).round().astype(int)]), 2, 0); V = q_['v']; mid = V.reshape(-1, 2, 3).mean(1).repeat(2, 0); W = np.cross(np.repeat(D[np.linspace(0, n - 1, 31).round().astype(int)], 2, 0), nn); sd = np.tile([-1, 1], 31)[:, None]; hw = (R * 0.6 * np.interp(np.linspace(0, 1, 31), [0, 0.06, 0.8, 1], [0.7, 1, 0.8, 0.5])).repeat(2)[:, None]; q_['v'] = mid + unit(W) * sd * hw; q_['n'] = unit(nn + unit(W) * sd * 0.5); q_['uv'][:, 1] = np.repeat(np.linspace(0.05, 0.70, 31), 2); out.append(q_)
         out.append(band(c[-3], np.array([0, -1.0, 0]), R * 0.5)); e = c[-2]; X = np.stack([e + np.array([0, -1.0, 0]) * s * 0.055 + 0 * t0 for s in np.linspace(0, 1, 10) for t0 in [0]])[None] + 0; X = np.repeat(X, 12, 0); an = np.arange(12) / 12 * 2 * np.pi; X = X + (np.stack([np.cos(an), 0 * an, np.sin(an)], 1)[:, None] * np.interp(np.linspace(0, 1, 10), [0, 0.4, 1], [0.004, 0.012, 0.008])[None, :, None]); out.append(ribbons(H, X, np.full(12, 0.013), 4, STRIPS['lock'], r, 0)); return out
     return f
+def tangent(d, n): return unit(d - (d * n).sum(-1, keepdims=True) * n)
+def short(H, S, r):
+    """hair of a few centimetres: S.comb says which way it lies at each place, S.top and S.side how long it is, S.lift how far it stands up"""
+    out = []; L_ = S.edge or (lambda a: 0 * a); hi = lambda p: np.clip((p[:, 1] - H.eye[1] - S.from_) / 0.045, 0, 1); steps = 14
+    for ly, (n, w, strip) in enumerate(zip(S.n[:3], S.w, ('under', 'lock', 'thin'))):
+        p, m = roots(H, n, r, L_, S.where); q = p - H.c; t = hi(p); ln = lerp(S.side, S.top, t) * r.uniform(0.75, 1.15, n) if S.whole != 0.04 else lerp(S.side, S.top, t) * r.uniform(0.92, 1.04, n) * (0.85, 1.0, 1.12)[ly]; up = lerp(S.sidelift, S.lift, t) * (0.35, 1.0, 1.35)[ly]; up = np.clip(up * r.uniform(0.7, 1.3, n), 0, 1.4)[:, None]; tw = r.normal(0, S.mess, n)
+        def way(x, nn): c = S.comb(x - H.c, t); c = tangent(c, nn); b = np.cross(nn, c); return c * np.cos(tw)[:, None] + b * np.sin(tw)[:, None]
+        X = [p + m * 0.0006]; x = X[0]; d = unit(way(x, m) + m * up); h = (ln / steps)[:, None]
+        for i in range(steps):
+            f = (i + 1) / steps; z = x + d * h; s_, nn, dist = H.skin(z); low_ = 0.0010 + (0.0012, 0.0030, 0.0042)[ly] * min(1, f * 2.5) * lerp(0.6, 1, t); z += nn * np.maximum(low_ - dist, 0)[:, None]; d = unit(z - x); k = S.bend; d = unit(d * (1 - k) + (way(z, nn) + nn * up * (1 - f) * 0.8 + np.array([0, -1.0, 0]) * S.fall) * k); x = z; X.append(x)
+        k_ = ln > 0.019; X = np.stack(X, 1)[k_]; t = t[k_]; n = len(X)  # shorn hair is only the colour on the skin
+        X = wave(H, X, S.wave, S.period, r, 0.004, S.curl) if S.wave else X; out.append(ribbons(H, X, w * r.uniform(0.8, 1.2, n) * lerp(0.75, 1, t), S.segs, STRIPS[strip], r, ly, twist=0.25, taper=0.8, whole=S.whole))
+    return out
+def field(front=(0, 0, 1), side=(0, -0.7, -0.5), rear=(0, -1, -0.15), part=None, whirl=0.0):
+    """which way short hair is combed: on top, at the sides and behind"""
+    def f(q, t):
+        x = np.sign(q[:, 0] + 1e-6); o = np.broadcast_to(np.array(front, float), q.shape).copy(); o[:, 0] *= x if part is None and front[0] else 1
+        if part is not None: k = np.clip((q[:, 0] - part) / 0.010, -1, 1); o = np.stack([k * abs(front[0] or 1), 0 * k - 0.15, np.full(len(k), float(front[2]))], 1)
+        sd = np.stack([0 * x, np.full(len(x), float(side[1])), np.full(len(x), float(side[2]))], 1); bk = np.stack([q[:, 0] * 2, np.full(len(x), float(rear[1])), np.full(len(x), float(rear[2]))], 1); b = np.clip((-0.045 - q[:, 2]) / 0.035, 0, 1)[:, None]; low_ = sd * (1 - b) + bk * b; crown = np.clip((-0.02 - q[:, 2]) / 0.05, 0, 1)[:, None]; o = o * (1 - crown) + bk * crown if whirl == 0 else o; return o * t[:, None] + low_ * (1 - t[:, None])
+    return f
+class Cut(Look):
+    def __init__(s, **k): super().__init__(kind='short', n=(330, 330, 230), w=(0.015, 0.011, 0.008), top=0.032, side=0.010, lift=0.35, sidelift=0.12, bend=0.35, fall=0.10, mess=0.25, from_=0.035, edge=None, where=None, segs=3, comb=field(), soft=0.009, whole=0.05); s.__dict__.update(k)
 STYLE = {
+    'crop': Cut(top=0.026, side=0.008, lift=0.40, comb=field((0, 0, 1)), segs=2, from_=0.045), 'short': Cut(top=0.030, side=0.011, lift=0.45, comb=field((0.25, 0, 1)), mess=0.35),
+    'sidepart': Cut(top=0.058, side=0.016, lift=0.30, comb=field((1, 0, 0.12), part=0.030), mess=0.12, segs=5), 'swept': Cut(top=0.070, side=0.026, lift=0.42, comb=field((1, 0, -0.55), (0, -0.45, -0.9), part=-0.034), mess=0.15, segs=5),
+    'fringe': Cut(top=0.050, side=0.016, lift=0.22, comb=field((0.12, -0.15, 1)), fall=0.35, mess=0.18, segs=4), 'quiff': Cut(top=0.060, side=0.010, lift=0.95, comb=field((0.05, 0, -1)), fall=0.0, bend=0.22, mess=0.15, segs=5),
+    'spiky': Cut(top=0.036, side=0.012, lift=1.3, sidelift=0.35, comb=field((0.2, 0, 0.5)), fall=0.0, bend=0.12, mess=0.6), 'slick': Cut(top=0.085, side=0.055, lift=0.12, sidelift=0.05, comb=field((0, 0, -1), (0, -0.25, -1)), mess=0.06, segs=6),
+    'wavyshort': Cut(top=0.066, side=0.030, lift=0.55, sidelift=0.3, comb=field((0.5, 0, 0.7)), wave=0.0045, period=0.040, mess=0.4, segs=7), 'mohawk': Cut(top=0.060, side=0.06, lift=1.4, sidelift=1.2, comb=field((0, 0, -0.4)), fall=0.0, bend=0.10, mess=0.12, segs=4, n=(120, 130, 90), where=lambda H: (np.abs(H.pa[:, 0]) < 0.021) & (H.pa[:, 1] > 1.60)),
+    'afro': Cut(top=0.062, side=0.050, lift=1.4, sidelift=1.3, comb=field((0.3, 0, 0.3)), fall=0.0, bend=0.06, mess=1.2, wave=0.0045, period=0.030, curl=0.9, segs=6, n=(300, 300, 130), w=(0.026, 0.022, 0.016), whole=0.04), 'curlytop': Cut(top=0.062, side=0.034, lift=0.9, sidelift=0.6, comb=field((0.35, 0, 0.6)), fall=0.12, bend=0.2, mess=0.7, wave=0.005, period=0.030, curl=0.8, segs=6, w=(0.022, 0.017, 0.012), n=(300, 300, 160), whole=0.045),
+    'pixie': Cut(top=0.075, side=0.034, lift=0.28, comb=field((1, 0, 0.75), (0, -0.8, 0.1), part=-0.032), fall=0.3, mess=0.12, segs=5),
     'long': Look(part=0.0, end='chest', n=(120, 140, 100, 44)), 'side': Look(part=0.028, end='chest', back=0.25),
     'wavy': Look(part=0.022, end='shoulder', wave=0.0055, period=0.085, thick=0.008, rag=0.018, segs=12), 'shoulder': Look(part=-0.024, end='shoulder', thick=0.007), 'bob': Look(part=0.02, end='chin', thick=0.0085, rag=0.006, segs=7), 'bobfringe': Look(end='chin', bangs=0.018, thick=0.008, rag=0.006, segs=7),
     'ponytail': Look(kind='tied', tie=22, thick=0.0045, tail=tail()), 'bangs': Look(kind='tied', tie=26, thick=0.0045, bangs=0.018, tail=tail()), 'lowbun': Look(kind='tied', tie=-12, thick=0.0045, tail=bun()), 'topknot': Look(kind='tied', tie=62, thick=0.004, tail=bun(0.032)), 'tail': Look(kind='tied', tie=-6, thick=0.005, tail=tail('shoulder', wide=0.024)), 'pulled': Look(kind='tied', tie=6, thick=0.0045, tail=bun(0.028, 0.6)), 'bigbun': Look(kind='tied', tie=34, thick=0.006, tail=bun(0.047, 0.85)),
@@ -171,7 +202,7 @@ def strands(kind='straight', S=2048):
 def build(name):
     S = STYLE[name]; r_ = {}
     for g in 'mf':
-        H = Head(g); r = np.random.default_rng(S.seed); P = {'hang': hang, 'tied': tied}[S.kind](H, S, r); r_[g] = join(H, name, P, scalp(H, S.lift or (lambda a: 0 * a)))
+        H = Head(g); r = np.random.default_rng(S.seed); P = {'hang': hang, 'tied': tied, 'short': short}[S.kind](H, S, r); r_[g] = join(H, name, P, scalp(H, getattr(S, 'edge', None) or (lambda a: 0 * a), getattr(S, 'soft', 0.010))) if S.kind == 'short' else join(H, name, P, scalp(H, S.lift or (lambda a: 0 * a)))
     write('locks_' + name, r_)
 if __name__ == '__main__':
     for n in sys.argv[1:] or ['strands_straight', *STYLE]: strands(n[8:]) if n.startswith('strands_') else build(n)
