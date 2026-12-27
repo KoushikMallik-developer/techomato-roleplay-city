@@ -47,6 +47,19 @@ Roads are smooth lines through points (splines): `world.js` puts two more points
 - `ruts(road, s, o)` in `world.js` is the shape of a dirt track: ruts, hump, bumps, long waves, soft stretches (`ruts.mud`). `surface()` adds it, so wheels, feet and the picture agree. It is level at the ends of a track, on bridges and at its edges.
 - Between the towers downtown the open ground is paved (`landUse` gives 'city', `surface` gives 'pave'), with trees, beds, seats and lamps from `shared/roadside.js`.
 
+## Where each word of the graphics lists stands
+| Asked for | What there is |
+|---|---|
+| Perlin noise | `terrain.js` builds hills and mountains from layered noise; `noise` also places meadows, woods and patches of ground |
+| Spline roads | All roads are curves in `world.data.js`, read with `along()`; the ground, kerbs, lines and lamps follow them |
+| Splat mapping | `landMaterial` in `land.js`, five kinds of ground |
+| Poisson scatter | `wild()` in `shared/roadside.js`: no two trees of a wood stand closer than 4.6 m, the same on server and browser |
+| Chunk streaming | Squares of 96 m in `cityview.js`, built bit by bit by `jobs.js` ahead of the player; the rest is the far view |
+| Water shader | `water.js`: colour by depth, foam at the shore, waves |
+| Planar reflections | `Mirror` in `water.js`, on the best setting only. Its cost on a real graphics card was never measured |
+
+Sky, clouds, wind, lamps, particles and motion blur are in 3D_STREETS_AND_NATURE.md, cars in 3D_VEHICLES.md, legs and feet (inverse kinematics) in 3D_CHARACTERS.md.
+
 ## The files
 
 | File | What it does |
@@ -131,7 +144,9 @@ A flat hallway, hotel room or home inside lies far outside the city and is share
 - At most 16 pictures in one surface (`tests/cards.test.js` guards it).
 - Everything of one surface in a square becomes one mesh. Use existing surfaces from `materials.js`.
 - Heavy work is a generator in `jobs.js`. Work things out for one square when somebody comes near, never for the whole world at the first use.
-- Measure with `node frames.js medium` and `node frames.js low` in `tests/visual`.
+- Measure with `node frames.js medium` and `node frames.js low` in `tests/visual`. `node tris.js medium` says what the triangles of one picture are spent on, `node who.js` which lines of code make them.
+- The view into the distance was half of all triangles once. `thin()` in `far.js` now draws fewer trees and small houses the farther they are, and only the upper half of a far tree.
+- `Kit` in `kit.js` gives thin poles and small rounded boxes fewer sides by itself. Leave the number of sides out unless a shape needs more.
 
 ## Pictures without a browser
 

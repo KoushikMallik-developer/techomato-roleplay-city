@@ -62,3 +62,8 @@ test('a track has ruts and humps, the same for wheels as for the eye, and runs o
 test('the big roads are wide, and none of them reaches into a home', () => {
   assert.ok(W.KINDS.highway.half >= 12 && W.KINDS.avenue.half >= 8); for (const r of W.ROADS) { if (r.air || !['highway', 'avenue'].includes(r.kind)) continue; for (let s = 0; s <= r.len; s += 5) { const p = W.along(r, s, {}); for (const e of [1, -1]) { const w = (r.half + (r.kind === 'highway' ? 0.6 : r.walk - 0.2)) * e, q = W.padAt(p.x + p.dz * w, p.z - p.dx * w); assert.ok(!q, `${r.name} ${r.id} at ${s} in ${q?.t} ${q?.idx ?? q?.id}`); } } }
 });
+
+test('trees of a wood keep a distance from each other, across the edges of squares too', async () => {
+  const { wild } = await import('../shared/roadside.js'), l = []; for (let i = -34; i < -29; i++) for (let j = -10; j < -5; j++) l.push(...wild(i, j)); let least = 99;
+  for (let a = 0; a < l.length; a++) for (let b = 0; b < a; b++) least = Math.min(least, Math.hypot(l[a].x - l[b].x, l[a].z - l[b].z)); assert.ok(l.length > 500, `only ${l.length} trees`); assert.ok(least > 4.59, `two trees ${least.toFixed(2)} m apart`);
+});
