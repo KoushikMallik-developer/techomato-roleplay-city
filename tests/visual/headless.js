@@ -20,6 +20,7 @@ globalThis.Image=class{set src(v){this.height=1;queueMicrotask(()=>this.onload?.
 globalThis.createImageBitmap=async(blob)=>decode(Buffer.from(await blob.arrayBuffer()));
 Object.defineProperty(THREE.Texture.prototype,'isDataTexture',{get(){return !this.isDataArrayTexture&&ArrayBuffer.isView(this.source?.data?.data)},set(){},configurable:true});
 THREE.TextureLoader.prototype.load=function(url,ok,_,err){const t=new THREE.Texture();(async()=>{const d=await decode(fs.readFileSync(url));t.image=d;t.flipY=true;t.needsUpdate=true;ok?.(t)})().catch(e=>err?err(e):console.error(e));return t};
+import { Pictures } from '../../client/src/engine/load.js'; Pictures.prototype.load = THREE.TextureLoader.prototype.load;
 export {THREE,fs,sharp};
 
 // the picture without its ground, for the windows of the game. fit: as large as the frame allows, measured on the thing itself and not on its shadow
