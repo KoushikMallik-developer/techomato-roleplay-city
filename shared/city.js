@@ -7,6 +7,7 @@ import { groundPlan } from './plans.js';
 import { GANGS, GARAGE } from './gangs.js';
 import { ROOMS, roomShape } from './rooms.js';
 import { roadside as bySide } from './roadside.js';
+import { avoid } from './gates.js';
 import { kindOf, houseOf, lotShape, carpark } from './lots.js';
 import { dress } from './dressing.js';
 
@@ -130,13 +131,13 @@ export { lightAt, hasLights } from './roadside.js';
 
 /* ---------- squares of the city: everything that stands there ---------- */
 // trees, lamps and signs beside the streets, without the ones that would stand in a bus stop or in front of a public place
-const sides = new Map();
+const sides = new Map(); avoid.push(...STOPS.flatMap((s) => [[s.shelter.x, s.shelter.z, 5.5], [s.wait.x, s.wait.z, 3]]), ...GROUNDS.map((g) => { const e = at(g.id, 0, g.site.d / 2 + 1); return [e.x, e.z, 8]; }), ...PLACES.atms.filter((g) => g.box).map((g) => [g.x, g.z, 3]), ...PLACES.parkings.map((p) => [p.x + Math.sin(p.h) * (p.d / 2 + 2.5), p.z + Math.cos(p.h) * (p.d / 2 + 2.5), 9]));
 export function roadside(i, j) {
   const key = i * 4096 + j; let o = sides.get(key); if (o) return o; if (sides.size > 900) sides.clear(); const a = bySide(i, j), x = i * P, z = j * P, stops = STOPS.filter((s) => Math.abs(s.x - x) < P && Math.abs(s.z - z) < P), gates = [...GROUNDS.map((g) => at(g.id, 0, g.site.d / 2 + 1)), ...PLACES.parkings.map((p) => ({ x: p.x + Math.sin(p.h) * (p.d / 2 + 2.5), z: p.z + Math.cos(p.h) * (p.d / 2 + 2.5) }))].filter((g) => Math.abs(g.x - x) < P && Math.abs(g.z - z) < P), cash = PLACES.atms.filter((g) => g.box && Math.abs(g.x - x) < P && Math.abs(g.z - z) < P);
   // gates of homes and the way into every yard stay free
   const yards = []; for (let u = i - 1; u <= i + 1; u++) for (let v = j - 1; v <= j + 1; v++) { const q = W.near(u, v); for (const p of [...q.plots, ...q.houses]) yards.push(p); } const ahead = (p) => yards.some((q) => { const [u, v] = toLocal(q, p.x, p.z); return Math.abs(u) < 1.9 && v > 0 && v < q.d / 2 + 9; });
   const inLane = (p) => { const k = W.surface(p.x, p.z, (p.y ?? 0) + 1, S).kind; return k === 'road' || k === 'deck'; };
-  const free = (p) => stops.every((s) => Math.hypot(s.shelter.x - p.x, s.shelter.z - p.z) > 4.2) && gates.every((g) => Math.hypot(g.x - p.x, g.z - p.z) > 6) && cash.every((g) => Math.hypot(g.x - p.x, g.z - p.z) > 1.9) && !ahead(p) && !inLane({ x: p.x, z: p.z, y: p.y ?? p.y0 }), pick = (l) => l.filter(free);
+  const free = (p) => stops.every((s) => Math.hypot(s.shelter.x - p.x, s.shelter.z - p.z) > 4.2) && gates.every((g) => Math.hypot(g.x - p.x, g.z - p.z) > 6) && cash.every((g) => Math.hypot(g.x - p.x, g.z - p.z) > 1.9) && !ahead(p) && (p.strip || !inLane({ x: p.x, z: p.z, y: p.y ?? p.y0 })), pick = (l) => l.filter(free);
   o = { ...a, trees: pick(a.trees), lamps: pick(a.lamps), poles: pick(a.poles), things: pick(a.things), signs: pick(a.signs), solid: pick(a.solid), free };
   sides.set(key, o); return o;
 }
