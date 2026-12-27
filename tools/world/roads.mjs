@@ -1,6 +1,6 @@
 // The big roads, drawn by hand. [x, z] points; a road is a smooth line through them.
 // kind: highway (2 lanes each way, a rail in the middle), avenue (2 lanes each way), street, lane, dirt
-export const KINDS = { highway: { half: 9, walk: 1.2, lanes: 2, speed: 100 }, avenue: { half: 7, walk: 3.5, lanes: 2, speed: 60 }, street: { half: 4.6, walk: 2.6, lanes: 1, speed: 50 }, lane: { half: 3.8, walk: 2.2, lanes: 1, speed: 30 }, road: { half: 4.4, walk: 1.2, lanes: 1, speed: 70 }, dirt: { half: 3, walk: 0.6, lanes: 1, speed: 40 } };
+export const KINDS = { highway: { half: 12.6, walk: 1.2, lanes: 3, speed: 100 }, avenue: { half: 8.2, walk: 2.3, lanes: 2, speed: 60 }, street: { half: 4.6, walk: 2.6, lanes: 1, speed: 50 }, lane: { half: 3.8, walk: 2.2, lanes: 1, speed: 30 }, road: { half: 5.2, walk: 1.2, lanes: 1, speed: 70 }, dirt: { half: 3, walk: 0.6, lanes: 1, speed: 40 } };
 export const ROADS = [
   { name: 'National Highway 7', kind: 'highway', p: [[-3840, 822], [-3600, 890], [-3050, 1020], [-2700, 1110], [-2350, 1180], [-1980, 1130], [-1600, 1010], [-1280, 965], [-1000, 950]] },
   { name: 'National Highway 7', kind: 'highway', p: [[1262, 682], [1380, 648], [1600, 560], [2050, 430], [2500, 330], [3000, 300], [3285, 235]] },

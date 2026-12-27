@@ -32,6 +32,7 @@ import { gates } from '../../../shared/gates.js';
 import { festoons, ribbon, welcome, porch, cinema, cinemas, Halos } from './evening.js';
 import { yardOf } from '../../../shared/dressing.js';
 import { ground, streets, water, waterMaterial } from './land.js';
+import { edges } from './track.js';
 import { signTexture } from './materials.js';
 
 const LAMP_H = 6.2, ARMY = { ...BASE, ...GANG, ...PRISON, ...BORDER };
@@ -122,14 +123,14 @@ export class CityView {
   again(k) { const [i, j] = k.split(',').map(Number); this.jobs.add(k, this.making(i, j), () => Math.hypot(i * P - this.at.x, j * P - this.at.z)); }
   // one square, in small steps: shapes first, then mesh by mesh into the scene
   *making(i, j) {
-    const cell = j === CELLS.j; if (!cell) yield* readySlowly(i, j); if (!cell) yield* parkSlowly(i, j); const plan = blockPlan(i, j), { mats, lite } = this, g = new THREE.Group(), k = Object.assign(new Kit(), { lite }), parts = [], late = [], flags = [], jets = [], beams = [], here = near(i, j); let done = false, side = null; const put = {}; yield;
+    const cell = j === CELLS.j; if (!cell) yield* readySlowly(i, j); if (!cell) yield* parkSlowly(i, j); const plan = blockPlan(i, j), { mats, lite } = this, g = new THREE.Group(), k = Object.assign(new Kit(), { lite, later: [] }), parts = [], late = [], flags = [], jets = [], beams = [], here = near(i, j); let done = false, side = null; const put = {}; yield;
     try {
       if (!cell) {
         parts.push(yield* ground(mats, i, j, lite)); yield; const w = water(i, j); if (w) { const m = new THREE.Mesh(w, this.sea); m.name = 'water'; parts.push(m); } if (toSea(i * P, j * P) < 150) { const m = new THREE.Mesh(this.tide, this.sea); m.position.set(i * P, 0, j * P); m.name = 'sea'; m.userData.shared = true; late.push(m); } yield;
-        yield* streets(k, i, j, lite); yield; yield* paths(k, parkIn(i, j), lite); yield; side = roadside(i, j); yield* furniture(k, side); yield; yield* decals(k, i, j, side, lite); yield; skins(k, plan); yield* ribbon(k, i, j, lite); festoons(k, side, here.shops); gateways(k, i, j); welcome(k, i, j); yield; fences(k, i, j, g, lite); yield;
+        yield* streets(k, i, j, lite); yield; { const m = yield* edges(mats, k, i, j, lite); if (m) parts.push(m); } yield; yield* paths(k, parkIn(i, j), lite); yield; side = roadside(i, j); yield* furniture(k, side); yield; yield* decals(k, i, j, side, lite); yield; skins(k, plan); yield* ribbon(k, i, j, lite); festoons(k, side, here.shops); gateways(k, i, j); welcome(k, i, j); yield; fences(k, i, j, g, lite); yield;
         greens.merge(put, plan.dress || {}); greens.beds(put, plan.props, lite); greens.beds(put, side.things, lite); for (const t of side.trees) greens.tree(put, t); yield; for (const t of wild(i, j)) greens.tree(put, t); yield;
         for (const p of [...here.shops, ...here.houses]) if (p.carpark) for (const t of carpark(p).trees) { const [x, z] = toWorld(p, t.x, t.z); greens.tree(put, { ...t, x, z, y: p.y + LAND }, 'maple'); }
-        for (const p of here.shops) { pad(k, p); draw(k, p, shopKind(p)); forecourt(k, p, shopKind(p)); cinema(k, p); if (p.carpark) apron(k, p, -LANE, LANE, 'asphalt', '#8d8e92'); yield; }
+        for (const p of here.shops) { pad(k, p); draw(k, p, shopKind(p)); while (k.later.length) { yield; k.turn(p); k.at(p.x, LAND, p.z); k.later.shift()(); k.turn(null); k.at(0, 0, 0); } forecourt(k, p, shopKind(p)); cinema(k, p); if (p.carpark) apron(k, p, -LANE, LANE, 'asphalt', '#8d8e92'); yield; }
         for (const p of [...here.houses, ...here.plots]) { if (!hasHouse(p)) { pad(k, p, 'grass'); fence(k, p); continue; } pad(k, p); draw(k, p, houseKind(p)); forecourt(k, p, houseKind(p)); { const Y = yardOf(p, houseKind(p)); if (Y) porch(k, p, Y); } if (p.carpark) apron(k, p, -LANE, LANE, 'asphalt', '#8d8e92'); yield; }
         for (const p of this.wide ||= Object.values(SITES).filter(BIG)) if (Math.abs(p.x - i * P) < p.w + p.d && Math.abs(p.z - j * P) < p.w + p.d) slabs(k, p, i, j, 'grass', LAWN); yield;
         

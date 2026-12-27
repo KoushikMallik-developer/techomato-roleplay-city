@@ -30,12 +30,22 @@ State of 27 December 2026. If this file and the code differ, the code is right. 
 
 | Road | Half width | Pavement | Lanes each way | Speed |
 |---|---|---|---|---|
-| highway | 9 | 1.2 | 2 | 100 |
-| avenue | 7 | 3.5 | 2 | 60 |
+| highway | 12.6 | 1.2 | 3 | 100 |
+| avenue | 8.2 | 2.3 | 2 | 60 |
 | street | 4.6 | 2.6 | 1 | 50 |
 | lane | 3.8 | 2.2 | 1 | 30 |
-| road (country) | 4.4 | 1.2 | 1 | 70 |
+| road (country) | 5.2 | 1.2 | 1 | 70 |
 | dirt | 3 | 0.6 | 1 | 40 |
+
+Roads are smooth lines through points (splines): `world.js` puts two more points between every two where a road bends. `tools/world/widen.mjs` gave the highway and the avenues their width on 27 December; the highway swings up to 3.6 m sideways where a home stands close. An avenue can't get wider without moving homes: its pavements reach to within 30 cm of the lots.
+
+## The ground and its materials
+
+- `landMaterial` in `land.js` mixes grass, earth, sand, rock and paving by four numbers per point (`mixes`), and the grain of the grass picture decides where one gives way to the other (splat mapping). Earth over 1 is wet: dark and shiny.
+- `lookOf(x, z, y, steep, colour, mixes)` says what a place looks like. The far view (`tools/world/far.mjs`) uses the same, so run it after a change.
+- `noise` and `fbm` in `terrain.js` are smooth gradient-like value noise. Mountains, fields, woods and the bumps of the tracks come from them.
+- `ruts(road, s, o)` in `world.js` is the shape of a dirt track: ruts, hump, bumps, long waves, soft stretches (`ruts.mud`). `surface()` adds it, so wheels, feet and the picture agree. It is level at the ends of a track, on bridges and at its edges.
+- Between the towers downtown the open ground is paved (`landUse` gives 'city', `surface` gives 'pave'), with trees, beds, seats and lamps from `shared/roadside.js`.
 
 ## The files
 
@@ -54,6 +64,7 @@ State of 27 December 2026. If this file and the code differ, the code is right. 
 | `shared/parks.data.js` | Which lots are car parks |
 | `client/src/engine/cityview.js` | Builds and drops the squares around the player |
 | `client/src/engine/land.js` | Ground, roads, bridges, water |
+| `client/src/engine/track.js` | The grass edge beside pavements, and the dirt tracks |
 | `client/src/engine/buildings.js`, `army.js`, `gangs.js`, `prison.js`, `border.js` | Looks of the public places |
 | `client/src/engine/usa.js`, `facade.js`, `street.js`, `fuel.js` | Looks of the other buildings and the fuel stations |
 | `client/src/engine/rooms.js`, `fittings.js` | Draws rooms and furniture |

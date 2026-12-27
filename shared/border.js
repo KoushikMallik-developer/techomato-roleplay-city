@@ -27,7 +27,7 @@ export function postPlan({ B, T, Pv, Pr, Lawn, Bed, S, decks, site }) {
   Pr('shine', 0, D - 5, 0, { w: site.w - 3, d: 11 }); Pr('floodlight', W - 2, D - 2.4, 0, { v: Math.atan2(-W, -D) }); Pr('bordermast', hill ? 13 : 9.2, -D + 2.4, 0); S((hill ? 13 : 9.2) - 0.6, -D + 1.8, (hill ? 13 : 9.2) + 0.6, -D + 3, 12);
   if (hill) {
     Pr('parked', 6.4, 3.4, 1, { v: 'army_jeep', c: 4 }); S(4.4, 2.4, 8.4, 4.4, 1.7); Pr('armycrates', 12.4, 6, 1); S(11.7, 3.6, 13.1, 8.2, 1.5); Pr('drums', -W + 2.2, -D + 9.4, 0); S(-W + 0.9, -D + 8, -W + 3.5, -D + 10.8, 1.9); Pr('gunpost', -12, 8.6, 0); S(-14.2, 6.5, -9.8, 10.7, 1.1, { low: true }); Pr('stain', 6.4, 3.4, 0, { w: 2.6 }); Pr('bench', 2, -2.4, 0);
-    if (site.id === 'post_gate') { const z = D + 15.2; Pr('checkroof', 0, z, 0); for (const s of [-1, 1]) for (const x of [-5, 5]) S(x - 0.35, z + s * 10 - 0.35, x + 0.35, z + s * 10 + 0.35, 6.4); }
+    if (site.id === 'post_gate') { const z = D + 15.2; Pr('checkroof', 0, z, 0); for (const s of [-1, 1]) for (const x of [-5, 5]) S(x - 0.35, z + s * 13.75 - 0.35, x + 0.35, z + s * 13.75 + 0.35, 6.4); }
   } else { Pr('rescueboat', 5.6, 3.8, 1); S(2.6, 2.7, 8.6, 4.9, 1.7); Bed(-9, 7, 3, 1.6); T(9, 1, 0.7, 0); Pr('ringpost', 1.4, -1, 0); S(1.2, -1.2, 1.6, -0.8, 2); Pr('bench', -2.4, -6.8, 0); }
 }
 const borderhut = () => ({
