@@ -26,7 +26,11 @@ def strip(name, src, B):
     V, T_, U, I, W_, N_, m = [], [], [], [], [], [], 0
     for p, k, o in pcs:
         tt = p['t'][k]; used = np.unique(tt); re = np.full(len(p['v']), -1); re[used] = np.arange(len(used)); V.append(to(p['v'][used])); N_.append(p['n'][used]); W_.append(p['w'][used]); T_.append(re[tt] + m); U.append(p['uv'][tt]); I.append(islands(p)[k] + o); m += len(used)
-    return h, dict(v=np.concatenate(V), n=np.concatenate(N_), t=np.concatenate(T_), w=np.concatenate(W_), uv=np.concatenate(U), isl=np.concatenate(I), face=int(np.bincount(c[main]).argmax())), q, op[0]['mat'] if op else None
+    # beads, buttons and a dark line across the forehead are not hair
+    V, T_, U, I = np.concatenate(V), np.concatenate(T_), np.concatenate(U), np.concatenate(I); mid = V[T_].mean(1); ok = ~((name == 'Female_Party_01') & (I < 1000) & (np.abs(mid[:, 0]) < 0.05) & (mid[:, 1] < eye[1] + 0.052) & (mid[:, 2] > eye[2] - 0.012))
+    for i in np.unique(I[I < 1000]): pp = V[np.unique(T_[I == i])]; ok[I == i] &= not (np.ptp(pp, 0).max() < 0.03 and pp[:, 1].mean() < eye[1] - 0.12)
+    T_, U, I = T_[ok], U[ok], I[ok]
+    return h, dict(v=V, n=np.concatenate(N_), t=T_, w=np.concatenate(W_), uv=U, isl=I, face=int(np.bincount(c[main]).argmax())), q, op[0]['mat'] if op else None
 def pts_bare(q, G, v, t, S0):
     """places on the shell where no hair is drawn, and its open edge"""
     from tailor import rim

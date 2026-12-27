@@ -5,7 +5,7 @@ import { goodLook } from '../../shared/looks.js';
 import { canWear } from '../../shared/clothes.js';
 import { give } from './goods.js';
 import { HOME, NEW_LOOK } from '../../shared/life.js';
-import { isFlat, flatOf, flatDim, houseDim, homeInfo, homeGate } from '../../shared/homes.js';
+import { isFlat, flatOf, flatDim, houseDim, homeInfo, homeGate, isGarage } from '../../shared/homes.js';
 import * as bank from '../bank.js';
 import { need, dist, line, free } from './util.js';
 
@@ -75,7 +75,7 @@ export default {
     // a visit to a home where you are welcome
     async homeVisit(p, m) { free(p); need(!p.dept, 'Go off duty first'); need(isId(m.plot + 1), 'No such home'); const inv = [...p.invites.values()].find((i) => i.plot === m.plot), d = await this.plotData(m.plot); need(d && (inv || p.keys.has(m.plot)), 'You need an invitation'); if (inv) p.invites.delete(inv.by); const cost = 5; p.money = await bank.fee(this.db, p.id, cost, 'Taxi', 'transport'); if (isFlat(m.plot)) { this.calm(p); d.guests ||= new Set(); d.guests.add(p.id); const f = flatOf(m.plot); this.intoHall(p, f.wing, f.floor, f.door); } else { const g = homeGate(m.plot); this.place(p, g.x, g.z); } this.me(p); const o = this.players.get(this.livesIn(d)); if (o && o !== p) this.toast(o, `${p.name} is at your gate`, 'call'); },
     inviteNo(p, m) { const i = p.invites.get(m.by); p.invites.delete(m.by); this.me(p); const q = i && this.players.get(i.by); if (q) this.toast(q, `${p.name} cannot come right now`); return this.phone(p); },
-    async newLook(p, m) { need(goodLook(m.look), 'Choose a look'); need(m.look !== p.look, 'That is how you look now'); const r = roomAt(p.x, p.z); need((r?.shop !== undefined && this.shops[r.shop].kind === 'clothes') || dist(p, PLACES.gov.licence) < 6, 'Go to a clothes shop, or to the licence counter in City Hall'); p.money = await bank.fee(this.db, p.id, NEW_LOOK, 'A new look'); const off = Object.entries(p.wear || {}).filter(([, k]) => !canWear(k, m.look)), rest = Object.fromEntries(Object.entries(p.wear || {}).filter(([, k]) => canWear(k, m.look))); await this.db.tx(async (t) => { for (const [, k] of off) await give(t, p.id, k, 1); await t.q('UPDATE citizens SET look = $2, wear = $3::jsonb WHERE id = $1', [p.id, m.look, JSON.stringify(rest)]); }); p.look = m.look; p.wear = rest; this.me(p); this.all({ t: 'who', who: this.card(p) }); if (off.length) await this.reloadBag(p); this.toast(p, 'That suits you', 'good'); },
+    async newLook(p, m) { need(goodLook(m.look), 'Choose a look'); need(m.look !== p.look, 'That is how you look now'); const r = roomAt(p.x, p.z); free(p); const h = p.in ? !isGarage(p.in.set) && p.in.owner : p.dim ? this.livesIn(await this.plotData(p.dim - houseDim(0))) : null; need((!p.dim && r?.shop !== undefined && this.shops[r.shop].kind === 'clothes') || (!p.dim && dist(p, PLACES.gov.licence) < 6) || h === p.id, 'Go to a clothes shop, to the licence counter in City Hall, or home'); p.money = await bank.fee(this.db, p.id, NEW_LOOK, 'A new look'); const off = Object.entries(p.wear || {}).filter(([, k]) => !canWear(k, m.look)), rest = Object.fromEntries(Object.entries(p.wear || {}).filter(([, k]) => canWear(k, m.look))); await this.db.tx(async (t) => { for (const [, k] of off) await give(t, p.id, k, 1); await t.q('UPDATE citizens SET look = $2, wear = $3::jsonb WHERE id = $1', [p.id, m.look, JSON.stringify(rest)]); }); p.look = m.look; p.wear = rest; this.me(p); this.all({ t: 'who', who: this.card(p) }); if (off.length) await this.reloadBag(p); this.toast(p, 'That suits you', 'good'); },
   },
 };
 
