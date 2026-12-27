@@ -157,4 +157,5 @@ Map, roads, bridges, flyover, border, prison, army base, five gang yards, police
 10. **At homes:** a spot in front of the garage for each plot, `{ x, z, y, h }`, and a basement entry at the flats tower, `PLACES.flats.garage { entry, spots }`.
 11. **Halls:** the columns in the police, hospital and army halls look alike and stand in the way; the police hall is dark in its middle; the gang halls are too large. The lobby and hallway of the flats tower are dark by day, and its lobby plant is black and jagged.
 12. **Small faults found by tests:** two 18 cm gaps at the Works into an open yard; a step of about half a metre near (486, -2012); the granite of the counters repeats in a visible grid; the text on bus shelters is too small; the hotel room's hanging lamp blocks the view towards the door.
-13. **More life in gang yards:** smoke, strings of lights, music when members are there.
+13. **One long step in the drive test:** 30 to 55 ms at the first turn, near square (-2, 0). The cause isn't found yet.
+14. **More life in gang yards:** smoke, strings of lights, music when members are there.
