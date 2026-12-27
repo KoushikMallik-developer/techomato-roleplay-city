@@ -58,6 +58,15 @@ There are no real street lamps in the three.js sense, as each would cost every p
 - `Halos` draws the glow around the nearest lamps.
 - Plants beside lamps have an own number above 0, and `Leaves.setNight` lights them.
 
+## Sky, air and the lens
+
+- `engine/heaven.js` works out the colour of the air (sunlight scattered in air and haze, `airColour()` is the same sum for the browser's own use) and real clouds: a ray is followed through a layer of 3D noise and lit from the sun. Both are painted into small maps of the whole sky, **one tile a picture**, and drift between two maps, so they cost little even on phones (512 dots and 22 steps there, 1536 and 40 elsewhere). When the hour jumps, six tiles a picture are painted.
+- `engine/haze.js` replaces the fog of three.js in all materials at once: it glows towards the low sun, lies thicker near the ground and is mist in the early morning. All materials share the list `HAZE`; `sky.js` fills it.
+- `engine/sky.js` holds the hours (`KEYS`), sun, moon, stars, Milky Way and the light on the land.
+- `engine/lens.js` works on the finished picture: glow around lamps and signs, beams from the sun past houses and trees, motion blur. Balanced has glow and beams, Best also the blur, except on phones and tablets. Fast has none of it and draws straight on the screen. When frames drop (`pace.js`, from step 2 on) all of it goes off by itself. The own vehicle or person stays sharp. Settings has a switch for the blur; it starts off for people who asked for fewer movements.
+- The cones of light under street lamps are in `Halos`, dust in the sun and fireflies in the parks in `Motes` (`air.js`). Neither exists on weak phones.
+- `node tests/visual/sky.js 6,10,18.4,23 0 .25` paints the sky alone at these hours (turn from the sun, look up). `LENS=1 MOVE=30 node tests/visual/globe.js ...` shows a view through the lens at 30 metres a second.
+
 ## Words on signs
 
 All signs are cut from one sheet that is drawn while playing (`letters()` in `materials.js`). It is half full after a tour through the whole city. A full sheet gives empty signs, so do not add hundreds of new words.
@@ -82,7 +91,7 @@ All signs are cut from one sheet that is drawn while playing (`letters()` in `ma
 | one building step | aim for 2 ms, never above about 15 ms | the same |
 | pictures in one material | at most 16 | at most 16 |
 
-Measured on 27 December 2026 with parks and all trees: medium 670 calls and 1.08 million triangles, weak phones 281 calls and 0.33 million, no frame over 33 ms. Weak phones have the least room left. These are the numbers of a pretend graphics card on a computer; **nobody has measured this on a real phone yet**.
+Measured on 27 December 2026 with parks, all trees, sky and lens: Best 746 calls and 1.18 million triangles, medium 636 and 1.08 million, weak phones 282 and 0.37 million, no frame over 33 ms. This does not say how long a real graphics card needs for the clouds and the lens. Weak phones have the least room left. These are the numbers of a pretend graphics card on a computer; **nobody has measured this on a real phone yet**.
 
 ## Tests, before every push
 
@@ -118,6 +127,7 @@ LITE=1 ...   # as weak phones see it      R=2 ...   # squares around, as with me
 - About 90,000 trees, all of them seen from far away too, also in back gardens. Pines high in the hills.
 - The square in front of the hotel, and real flowers in the raised beds of all public places.
 - Grass in uneven patches, with taller grass and weeds where nobody mows.
+- Real clouds, true colours of dawn and dusk, morning mist, stars and Milky Way; glow, sunbeams, motion blur, cones of light under lamps, dust and fireflies.
 
 ## Open, with ideas, most important first
 
@@ -132,4 +142,5 @@ LITE=1 ...   # as weak phones see it      R=2 ...   # squares around, as with me
 9. **Lawns at night.** The middle of a large park is nearly black.
 10. **District by district.** Walk through all 30 and give the plain ones something of their own. Weakest now: blank side walls, back alleys, flat roofs, and streets of homes without shops.
 11. **The red circle at the hospital reception** is so wide that it lies under the counter. This is not nature, but it is still open.
-12. **A look on real phones**, weak ones first. Everything above was judged from pictures made without a browser.
+12. **More for sky and air.** Shadows of the clouds on the land, rain and wet streets, dust behind tyres on dirt roads, blur of other cars that takes their own speed into account.
+13. **A look on real phones**, weak ones first. Everything above was judged from pictures made without a browser.

@@ -35,7 +35,7 @@ const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 
 class Layer {
   constructor() { this.pos = []; this.nor = []; this.col = []; this.surf = []; this.uv = []; this.idx = []; this.more = []; this.n = 0; }
-  pack() { const n = this.n, nor = new Int8Array(n * 4), l = this.more.length ? this.idx.concat(this.more) : this.idx, idx = n > 65535 ? new Uint32Array(l) : new Uint16Array(l); for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) nor[i * 4 + k] = Math.round(this.nor[i * 3 + k] * 127); return { n, pos: new Float32Array(this.pos), nor, col: new Uint8Array(this.col), surf: new Uint8Array(this.surf), uv: new Uint16Array(this.uv), idx, shown: this.idx.length }; }
+  pack() { const n = this.n, nor = new Int16Array(n * 4), l = this.more.length ? this.idx.concat(this.more) : this.idx, idx = n > 65535 ? new Uint32Array(l) : new Uint16Array(l); for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) nor[i * 4 + k] = Math.round(this.nor[i * 3 + k] * 32767); return { n, pos: new Float32Array(this.pos), nor, col: new Uint8Array(this.col), surf: new Uint8Array(this.surf), uv: new Uint16Array(this.uv), idx, shown: this.idx.length }; }
 }
 export class Mesh {
   // q: 0 = seen from close by, 1 = from across the street, 2 = far away, 3 = close by, but light enough for phones and full car parks: the shapes of 0 with fewer points

@@ -28,6 +28,8 @@ export function ring({ a, front, back, rf = 0.3, rr = 0.25, bowF = 0.12, bowR = 
   // the edges of the nose are only cut at the front, those of the tail at the back
   const all = ends && ends.map((l) => [...V, ...l].sort((a, b) => a - b)), shell = new Shell(P, { us: U, vs: all ? (u) => all[u < 2.03 ? 0 : u > 2.97 ? 2 : 1] : V, ends: [0, 5] }); const m = shell.normal(2.5, 0.4); if (m[0] < 0) shell.out = -1; return { shell, P, S, F, R, S0, F0: F0u, V1, near, top: Top, bot: Bot };
 }
+// how high a lid is arched on its way from one end (0) to the other (1)
+export const arch = (w) => { const k = 2 * Math.min(1, Math.max(0, w)) - 1; return 1 - k * k; };
 // a net that fills the opening between four edges: back and front are lines for x from -1 to 1, side(w) is the edge on +x from the back (0) to the front (1)
 export function lid({ back, front, side, bump = () => 0, us, ws }) {
   const P = (u, w) => { const b = back(u), f = front(u), r = side(w), l = [-r[0], r[1], r[2]], b0 = back(-1), b1 = back(1), f0 = front(-1), f1 = front(1), s = (u + 1) / 2, o = [0, 0, 0]; for (let i = 0; i < 3; i++) o[i] = (1 - w) * b[i] + w * f[i] + (1 - s) * l[i] + s * r[i] - ((1 - s) * (1 - w) * b0[i] + s * (1 - w) * b1[i] + (1 - s) * w * f0[i] + s * w * f1[i]); o[1] += bump(u, w); return o; };

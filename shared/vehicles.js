@@ -5,7 +5,7 @@
 // wheels: 4, 3 (one in front) or 2. drive: which wheels push. soft: how far the body moves on its springs. tough: how well it takes a crash
 import { CAR_SIZE } from './catalog.js';
 
-const D = { wheels: 4, drive: 'f', grip: 1, brake: 1, turn: 0.6, cg: 0.52, soft: 1, gears: 5, low: 0.33, loose: 0, rough: 1, tough: 1, voice: 1 };
+const D = { wheels: 4, drive: 'f', grip: 1, brake: 1, turn: 0.6, cg: 0.52, soft: 1, gears: 5, low: 0.42, loose: 0, rough: 1, tough: 1, voice: 1 };
 const OWN = {
   city: { m: 780, pull: 4.4, turn: 0.64, voice: 1.16, soft: 1.1 },
   eighties: { m: 650, pull: 3.8, turn: 0.66, grip: 0.9, brake: 0.86, soft: 1.25, gears: 4, voice: 1.2, tough: 1.25 },
@@ -51,12 +51,12 @@ const OWN = {
 };
 // where the axles are, metres from the middle: [front, rear], and the distance between left and right wheels
 const AXLES = { cycle: [0.575, -0.52, 0.3], scooter: [0.6, -0.64, 0.3], bike: [0.66, -0.65, 0.3], cruiser: [0.8, -0.72, 0.3], sport: [0.68, -0.68, 0.3], army_truck: [2.62, -2.02, 2.04], army_jeep: [1.2, -1.14, 1.57], army_carrier: [1.7, -1.52, 2.24], micro: [1.14, -1.08, 1.5], grand: [1.45, -1.38, 1.65], offroad: [1.2, -1.14, 1.57], pickup: [1.62, -1.58, 1.65], city: [1.11, -1.1, 1.44], school: [1.11, -1.1, 1.44], hatch: [1.21, -1.2, 1.54], tall: [1.15, -1.14, 1.46], eighties: [1.05, -1.04, 1.33], evhatch: [1.23, -1.22, 1.58], compact: [1.22, -1.14, 1.51], taxi: [1.22, -1.14, 1.51], sedan: [1.36, -1.27, 1.56], family: [1.44, -1.35, 1.59], gov: [1.44, -1.35, 1.59], classic: [1.31, -1.22, 1.53], mini: [1.21, -1.15, 1.57], suv: [1.43, -1.34, 1.66], police: [1.43, -1.34, 1.66], seven: [1.5, -1.36, 1.59], big: [1.43, -1.36, 1.66], evsuv: [1.35, -1.28, 1.6], coupe: [1.36, -1.27, 1.63], van: [1.72, -1.5, 1.71], courier: [1.72, -1.5, 1.71], ambulance: [2, -1.75, 1.8], service: [2, -1.75, 1.8], utility: [2, -1.75, 1.8], firetruck: [2.85, -2.35, 2.1], bus: [3.05, -3, 2.1] };
-const LIVELY = 1.15; // everything with gears on more than two wheels pulls this much harder than its numbers above say
+const LIVELY = 1.55, STICKY = 1.14; // everything with an engine on more than two wheels pulls this much harder and holds the road this much better than its numbers above say: this is a game
 const made = new Map();
 export function handling(type, size = CAR_SIZE[type] || [1.9, 4.6]) {
   if (made.has(type)) return made.get(type);
-  const [W, L] = size, ax = AXLES[type] || [L * 0.3, -L * 0.29, W - 0.32], h = { ...D, ...OWN[type], W, L, front: ax[0], rear: ax[1], track: ax[2] }; if (h.wheels > 2 && h.gears > 1) h.pull *= LIVELY;
-  if (!OWN[type]) h.m = W * L * 145;
+  const [W, L] = size, ax = AXLES[type] || [L * 0.3, -L * 0.29, W - 0.32], h = { ...D, ...OWN[type], W, L, front: ax[0], rear: ax[1], track: ax[2] }; if (h.wheels > 2) h.pull *= h.gears > 1 ? LIVELY : 1.2; if (h.voice) { h.grip *= STICKY; h.brake *= STICKY; }
+  if (!OWN[type]) h.m = W * L * 145; h.stroke = 0.16 + (1 - Math.min(1, h.rough)) * 0.13; /* how far a wheel can go up, metres: more on vehicles for rough ground */
   h.I = (h.m * (W * W + L * L)) / 11; // how hard it is to spin round
   made.set(type, h); return h;
 }

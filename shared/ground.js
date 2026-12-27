@@ -6,6 +6,10 @@ import * as city from './city.js';
 
 export const STEP_UP = 0.6;
 export const GRIP = { road: 1, deck: 1, pave: 0.96, gravel: 0.72, dirt: 0.74, grass: 0.7, sand: 0.55 }; // how well a tyre holds
+// the small unevenness of open ground, metres: too fine for the shape of the land, but a wheel feels it. The same everywhere for everybody
+const UNEVEN = { grass: 0.03, dirt: 0.022, gravel: 0.016, sand: 0.028 };
+export const uneven = (kind, x, z) => { const a = UNEVEN[kind]; return a ? a * (Math.sin(x * 1.13 + z * 0.41) * 0.4 + Math.sin(z * 1.37 - x * 0.53 + 1.3) * 0.35 + Math.sin((x + z) * 2.9 + 0.7) * 0.16 + Math.sin((x - z) * 3.7) * 0.09) : 0; };
+export const LOOSE = { dirt: 1, gravel: 1, sand: 1, grass: 0.8 }; // ground that gives way under a tyre
 export const HEAVY = { road: 0, deck: 0, pave: 0.35, gravel: 0.9, dirt: 0.7, grass: 1, sand: 2 }; // how much the ground holds a car back
 const plain = city.surface;
 let now = plain;

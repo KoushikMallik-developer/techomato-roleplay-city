@@ -31,7 +31,8 @@ Rules that hold for every vehicle:
 | `client/src/vehicles/` | The models and how they are shown (below) |
 | `client/src/drive/play.js` | Your own vehicle and everybody else's, sound, marks; `Chase` is the camera while driving |
 | `client/src/drive/driver.js` | The physics put into the streets of the city |
-| `client/src/drive/motion.js` | Other people's vehicles between two messages from the server |
+| `client/src/drive/motion.js` | `Trail` and `Motion`: where other people and vehicles are between two messages from the server |
+| `shared/limits.js` | Speed limit by the kind of road, from what the mayor sets |
 | `client/src/engine/audio.js` | Engine, wind, tyres, doors. All made in code |
 
 In `client/src/vehicles/`:
@@ -86,6 +87,7 @@ All in `tests/visual`, run with Node. They need no browser. Pictures land in `/t
 | `node doors.js` | Two players: doors, boot, damage (`TYPE=van`) |
 | `node riders.js`, `node twoup.js` | Riding, leaning, falling, and every two-wheeler with a passenger |
 | `node ground.js` | Tyres and shoes on eight kinds of ground |
+| `node lamps.js` | Lamps at night, plates after a crash, roofs, wheels on the road |
 | `node drive.js`, `node crash.js` | Drives real roads and crashes, and says whether the server pulled anybody back |
 | `node lot.js` | A full car park, `node frames.js` measures the time for one picture |
 
@@ -104,8 +106,8 @@ The browser moves its own vehicle 120 times a second with `Vehicle` and tells th
 | Number | Meaning | Feel |
 |---|---|---|
 | `m` | Weight in kg | Who pushes whom in a crash |
-| `pull` | Start in m/s². Vehicles with gears on more than two wheels get 15 percent more (`LIVELY`) | Quick or lazy |
-| `grip` | 1 = ordinary tyre on dry road | Speed in bends |
+| `pull` | Start in m/s². Vehicles with gears on more than two wheels get 55 percent more (`LIVELY`) | Quick or lazy |
+| `grip` | 1 = ordinary tyre on dry road. Everything with an engine gets 14 percent more, brakes too (`STICKY`) | Speed in bends |
 | `brake` | 1 = ordinary brakes | |
 | `turn` | Largest steering angle in radians. Falls with speed by itself | Agile in town |
 | `cg` | Height of the weight in metres | How much it leans and dives |
@@ -120,6 +122,12 @@ The browser moves its own vehicle 120 times a second with `Vehicle` and tells th
 In `physics.js`: `tyre()` is the grip by slip angle (most at about ten degrees, less beyond, so a slide starts gently and can be caught). The view and the front wheels help a little against spinning (`lead` and "a hand on the wheel"). The handbrake locks the rear wheels at 70 percent of their grip. A vehicle wedged between two things gives way after 1.2 seconds.
 
 The camera (`Chase` in `play.js`): `yaw` looks where the vehicle is heading, `reach` sets back when it pulls away, `feel` does the wider view at speed (57 to 78 degrees), leaning in bends, looking ahead, and shaking by speed, rough ground, slides and crashes. A controller vibrates with `Pad.feel` and `Pad.thud` in `client/src/input.js`.
+
+**Off the road:** `uneven()` in `shared/ground.js` adds bumps of up to 3 cm on grass, dirt, gravel and sand; the real ruts of a track come from `surface()`. On that ground (`LOOSE`) a tyre follows the curve `loose` instead of `tyre`: it lets go sooner and goes on holding while it slides, and driven rear wheels may dig. `stroke` is how far a wheel can go up: 16 cm, up to 25 cm for low `rough`. Dust, clods and tyre tracks come from `Effects.dust` and `Effects.mark`, the thuds of the springs from `Sound.thump`.
+
+**How others are shown:** every position carries the moment it was measured (`ts` in the message `mv`), and the server passes on its age. `Trail` shows people and cars a little in the past, between two known positions; how long (130 to 650 ms) follows from how late messages really arrive. Only when you drive yourself are cars within about 90 metres carried on to this very moment, because you could bump into them. `tests/smooth.test.js` plays this over good, ordinary and poor connections. Never show a position by the time a message arrived: that was the reason for teleporting. Whoever rides along is moved with the car on the server and in the picture.
+
+**Lamps:** the glow is made in `halos()` in `show.js`, at the middle of all points of a lamp. It always faces the viewer and fades when one no longer looks into the lamp. Wheels are drawn after the light that street lamps paint on the road, or that light would cover the foot of the tyres.
 
 **Against cheating:** the server allows a speed that grows with `pull` × 1.7 a second up to the top speed × 1.12, checks walls and heights, compares told speed with the way made, and works out crashes that the browser keeps quiet about. If you make vehicles faster, change `OWN` and `CARS`, never these limits, and run `tests/steps.test.js` and `tests/harm.test.js`.
 
@@ -143,7 +151,7 @@ The names of the last three makers and their models are a proposal the owner may
 
 ## Open, in a sensible order
 
-1. **Driving feel, second round.** Try it with a keyboard, a controller and a phone in a real browser, which was not possible so far. Then: engines of other people's vehicles nearby, a sound for each kind (diesel, electric, motorcycle), gravel and water under the tyres, a view from the driver's seat, a horn.
+1. **Driving feel, next round.** Speeds, grip, camera, smoothness and off-road were done after the owner's first try. Try it again with a keyboard, a controller and a phone in a real browser, which was not possible so far. Then: engines of other people's vehicles nearby, a sound for each kind (diesel, electric, motorcycle), water under the tyres, a view from the driver's seat, a horn.
 2. **Van:** the lower front and the sides are plain. **Super car:** lining for the front boot, edges of the rear lid.
 3. **Different outlines within one brand:** height, bonnet length and roof line are still too much alike from the front.
 4. **Helmet** on the head of riders, a side bag or top case that opens, seat box of the scooter.
@@ -161,4 +169,6 @@ The names of the last three makers and their models are a proposal the owner may
 - Paving of public places is drawn in layers up to 5 cm above the ground. `paved(x, z)` in `shared/city.js` lifts vehicles and people onto it. New paving must go through `layer()`.
 - Parked vehicles of the scenery get their solid body from `CAR_SIZE` in `shared/plans.js`. Don't write their size by hand.
 - A flat piece laid on a curved skin flickers. Cut the panel out of the same shell instead.
+- A remark with `//` in the middle of one of the long lines swallows the code behind it. Use `/* */`.
+- What fades or moves by itself must get its time from something that runs every frame for every vehicle (`Garage.rank`), not from `update()`: vehicles in the garage at home are never updated.
 - More than 16 pictures in one material breaks on some graphics cards (`tests/cards.test.js`).

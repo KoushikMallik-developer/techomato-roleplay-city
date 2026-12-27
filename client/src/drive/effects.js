@@ -1,7 +1,8 @@
 // Tyre marks, smoke and sparks. Fixed numbers of each, in one draw call per kind, so a drift costs the same as standing still.
 import * as THREE from 'three';
 
-const MARKS = 520, PUFFS = 90, BITS = 60;
+const MARKS = 1100, PUFFS = 260, BITS = 90;
+const DUST = { dirt: [0.62, 0.49, 0.35], sand: [0.8, 0.7, 0.52], gravel: [0.66, 0.63, 0.58], grass: [0.5, 0.45, 0.33] };
 const mix = (a, b, f) => a + (b - a) * f;
 export class Effects {
   constructor(scene) {
@@ -23,6 +24,8 @@ export class Effects {
     const dx = (x - l.x) / d, dz = (z - l.z) / d, w = Math.max(wide, Math.abs(dx * cx * 2 + dz * cz * 2)) / 2; q.cx = dz * w; q.cz = -dx * w; if (!l.on) { l.cx = q.cx; l.cz = q.cz; l.a = 0.05; } q.on = true;
     const i = this.n++ % MARKS; this.mp.array.set([l.x - l.cx, l.y, l.z - l.cz, l.x + l.cx, l.y, l.z + l.cz, q.x - q.cx, q.y, q.z - q.cz, q.x + q.cx, q.y, q.z + q.cz], i * 12); this.ma.array.set([l.a, l.a, a, a], i * 4); this.mp.addUpdateRange(i * 12, 12); this.ma.addUpdateRange(i * 4, 4); this.mp.needsUpdate = this.ma.needsUpdate = true; this.last.set(id, q);
   }
+  // what a wheel throws up on open ground. v: speed, kind: the ground
+  dust(kind, x, y, z, vx, vz, v, k = 1) { const c = DUST[kind]; if (!c) return; const s = Math.min(1, v / 22); this.puff(x, y + 0.12, z, vx * 0.22, vz * 0.22, (0.35 + s * 0.75) * k, c, (kind === 'grass' ? 0.09 : 0.2) + s * 0.16, 0.9 + s * 1.3); if (Math.random() < s * 0.45) { const o = this.bits.live[this.b++ % BITS]; Object.assign(o, { x, y: y + 0.08, z, vx: -vx * 0.12 + (Math.random() - 0.5) * 2.4, vy: 1.2 + Math.random() * 2.2 * (0.4 + s), vz: -vz * 0.12 + (Math.random() - 0.5) * 2.4, size: 0.02 + Math.random() * 0.05, c: c.map((q) => q * 0.55), a: 1, s: 0, len: 0.8 + Math.random() * 0.5, floor: y }); } }
   puff(x, y, z, vx, vz, size, c, a, len = 1.1) { const o = this.smoke.live[this.p++ % PUFFS]; Object.assign(o, { x, y, z, vx: vx + (Math.random() - 0.5) * 0.8, vy: 0.5 + Math.random() * 0.5, vz: vz + (Math.random() - 0.5) * 0.8, size, c, a, s: 0, len }); }
   // glass, paint and sparks at a crash. How many depends on how hard it was
   crash(x, y, z, nx, nz, dv) { const n = Math.min(22, Math.round(dv * 1.6)); for (let i = 0; i < n; i++) { const o = this.bits.live[this.b++ % BITS], k = 1 + Math.random() * dv * 0.28; Object.assign(o, { x, y: y + Math.random() * 0.4, z, vx: nx * k + (Math.random() - 0.5) * k * 1.6, vy: 1 + Math.random() * 2.4, vz: nz * k + (Math.random() - 0.5) * k * 1.6, size: 0.025 + Math.random() * 0.045, c: i % 3 ? (i % 2 ? [0.75, 0.8, 0.84] : [0.12, 0.12, 0.13]) : [1.6, 0.9, 0.3], a: 1, s: 0, len: 0.7 + Math.random() * 0.9, floor: y - 0.45 }); } if (dv > 5) for (let i = 0; i < 4; i++) this.puff(x, y, z, nx, nz, 0.9, [0.55, 0.53, 0.5], 0.3, 0.9); }

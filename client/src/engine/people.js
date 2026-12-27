@@ -95,7 +95,7 @@ export class Person {
     B.fk();
     // the hips: heavier on slopes and when landing, leaning into bends and speed
     const calm = !seat && s.go ? 1 : 0, h = this.root.rotation.y, dh = dt > 0 ? ((h - (this.h0 ?? h) + Math.PI * 3) % (Math.PI * 2)) - Math.PI : 0; this.h0 = h; const bend = calm && dt > 0 ? clamp((dh / dt) * this.sp * 0.016, -0.16, 0.16) : 0, push = calm && dt > 0 ? clamp(((this.sp - (this.sp0 ?? this.sp)) / dt) * 0.014, -0.10, 0.12) : 0; this.sp0 = this.sp; this.lean = damp(this.lean, bend, 7, dt); this.tilt = damp(this.tilt, push + (this.slope || 0) * 0.35, 6, dt); if (Math.abs(this.lean) > 0.003) this.lift(0, 0, 1, -this.lean); if (Math.abs(this.tilt) > 0.003) this.lift(1, 0, 0, this.tilt);
-    if (seat) this.sitting(seat, it?.w ?? 1, dt); else if (this.air) this.falling(); else if (this.people.ground && this.level < 2 && calm) this.onGround(dt); else this.drop = 0;
+    if (seat) this.sitting(seat, it?.w ?? 1, dt); else if (this.air) this.falling(); else if (this.people.ground && calm) this.onGround(dt, this.level < 1 || this.fine); else { this.drop = 0; this.feet[0] = this.feet[1] = 0; }
     // eyes and head: looks around, at what it is told, and blinks
     if (this.level < 2) this.face(dt, s, calm || seat); if (seat) this.holding(seat, it?.w ?? 1, dt); // turning the head turns the shoulders too, so the hands come last
     B.done(); if (this.mesh && this.move3) { const u = this.mat.userData.u.uMove.value, q = this.move3; u.set((this.shut || 0) * 127 * (q.blink || 0), (this.mouth || 0) * 127 * (q.talk || 0), (this.smile ?? 0.14) * 127 * (q.smile || 0), 0); }
@@ -115,12 +115,16 @@ export class Person {
     }
   }
   falling() { const B = this.bones, J = this.J, k = clamp((this.airT = (this.airT || 0) + 0.06), 0, 1); for (const [sd, g] of [['_l', 1], ['_r', -1]]) { B.about(J[`upperarm${sd}`], 0, 0, 1, g * 0.5 * k); B.about(J[`thigh${sd}`], 1, 0, 0, (g > 0 ? -0.55 : 0.1) * k); B.about(J[`calf${sd}`], 1, 0, 0, (g > 0 ? 0.9 : 0.5) * k); } }
-  // feet find the ground, on stairs, kerbs and hills
-  onGround(dt) {
-    this.airT = 0; const B = this.bones, J = this.J, p = B.wp, r = this.root, s = Math.sin(r.rotation.y), c = Math.cos(r.rotation.y), G = this.people.ground, y0 = r.position.y, up = [0, 0]; for (const [i, sd] of [[0, '_l'], [1, '_r']]) { const o = J[`foot${sd}`] * 3, x = p[o], z = p[o + 2] + 0.04, g = G(r.position.x + x * c + z * s, r.position.z - x * s + z * c, y0); up[i] = clamp((g ?? y0) - y0, -0.36, 0.36); }
-    const k = dt ? 1 - Math.exp(-14 * dt) : 1; this.feet[0] += (up[0] - this.feet[0]) * k; this.feet[1] += (up[1] - this.feet[1]) * k; const low = Math.min(0, this.feet[0], this.feet[1]); this.drop += (low - this.drop) * k; if (Math.abs(this.feet[0]) + Math.abs(this.feet[1]) + Math.abs(this.drop) < 0.006) return;
+  // inverse kinematics: every foot looks for the ground below it, on stairs, kerbs and hills, turns with the slope, and the hips sink as far as the lower foot needs. on: only for whoever is near
+  onGround(dt, on = true) {
+    this.airT = 0; const B = this.bones, J = this.J, p = B.wp, r = this.root, s = Math.sin(r.rotation.y), c = Math.cos(r.rotation.y), y0 = r.position.y, F = this.feet, T = (this.toes ||= [0, 0]), k = dt ? 1 - Math.exp(-14 * dt) : 1;
+    for (const [i, sd] of [[0, '_l'], [1, '_r']]) {
+      let up = 0, turn = 0; if (on) { const o = J[`foot${sd}`] * 3, x = p[o], z = p[o + 2], at = (d) => clamp((this.people.ground(r.position.x + x * c + (z + d) * s, r.position.z - x * s + (z + d) * c, y0, this) ?? y0) - y0, -0.4, 0.4), heel = at(-0.03), toe = at(0.13), d = toe - heel; if (Math.abs(d) < 0.09) { up = heel + d * 0.2; turn = Math.atan2(d, 0.16); } else up = Math.max(heel, toe); } // over the edge of a step the foot rests on the step
+      F[i] += (up - F[i]) * k; T[i] += (turn - T[i]) * k;
+    }
+    const low = Math.min(0, F[0], F[1]); this.drop += (low - this.drop) * k; if (Math.abs(F[0]) + Math.abs(F[1]) + Math.abs(this.drop) + Math.abs(T[0]) + Math.abs(T[1]) < 0.006) return;
     const l = [J.foot_l, J.foot_r].map((j) => [p[j * 3], p[j * 3 + 1], p[j * 3 + 2], ...B.wq.subarray(j * 4, j * 4 + 4)]); p[4] += this.drop; B.fk(1);
-    for (const [i, sd, g] of [[0, '_l', 1], [1, '_r', -1]]) { const q = l[i]; B.reach(J[`thigh${sd}`], J[`calf${sd}`], J[`foot${sd}`], q[0], q[1] + this.feet[i], q[2], g * 0.12, 0.1, 1); B.put(J[`foot${sd}`], q[3], q[4], q[5], q[6]); }
+    for (const [i, sd, g] of [[0, '_l', 1], [1, '_r', -1]]) { const q = l[i], n = Math.sin(-T[i] / 2), m = Math.cos(T[i] / 2), a = q[3], b = q[4], d = q[5], w = q[6]; B.reach(J[`thigh${sd}`], J[`calf${sd}`], J[`foot${sd}`], q[0], q[1] + F[i], q[2], g * 0.12, 0.1, 1); B.put(J[`foot${sd}`], m * a + n * w, m * b - n * d, m * d + n * b, m * w - n * a); }
   }
   face(dt, s, calm) {
     const B = this.bones, J = this.J; if (this.life > this.blinkAt) { this.blinkAt = this.life + (rnd() < 0.15 ? 0.25 : 1.8 + rnd() * 4.2); this.blinkT = 0; } this.blinkT = (this.blinkT ?? 9) + dt; const b = this.blinkT, down = ['down', 'hurt', 'bed'].includes(this.a); this.shut = down ? 1 : b < 0.07 ? b / 0.07 : b < 0.19 ? 1 - (b - 0.07) / 0.12 : 0; const v = this.voice || 0; this.mouth = damp(this.mouth || 0, v > 0.03 ? clamp(v * (0.5 + 0.5 * Math.sin(this.life * 19) * Math.sin(this.life * 7.3)), 0, 1) : 0, 24, dt || 0.02);
