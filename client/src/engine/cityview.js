@@ -19,7 +19,7 @@ import { Herd } from './herd.js';
 import { Leaves } from './leaves.js';
 import { stockProps, parkCars } from './props.js';
 import * as greens from './greens.js';
-import { stockAir, Birds } from './air.js';
+import { stockAir, Birds, Motes } from './air.js';
 import { Jobs, bytesOf } from './jobs.js';
 import { furniture, Signals } from './roadside.js';
 import { Far } from './far.js';
@@ -101,7 +101,7 @@ function flagTexture() {
 export class CityView {
   constructor({ scene, mats, cars = null, radius = 2, lite = false, base = null, loadFar = null }) {
     this.lite = lite; // fewer flowers, bikes and lights on strings, for phones and slow computers
-    Object.assign(this, { scene, mats, cars, radius, blocks: new Map(), jobs: new Jobs(), at: { x: 0, z: 0 }, clock: { value: 0 } }); this.out = new Set(); this.shops = []; this.root = new THREE.Group(); this.root.name = 'city'; scene.add(this.root); this.herd = new Herd({ root: this.root, reach: lite ? 0.8 : radius > 2 ? 1.2 : 1 }); this.trees = new Leaves(mats, this.clock, lite); this.trees.stock(this.herd); stockProps(this.herd, mats, this.clock, lite); stockAir(this.herd, mats, this.clock, lite); this.birds = new Birds(this.root, this.clock, lite); this.halos = new Halos(this.root, mats, lite); gates(); cinemas(); this.marks = new Marks(this.root, mats, lite); this.jobs.add('marks', this.marks.build(NOCAST), () => 300); this.turf = new greens.Turf(this.herd, lite, (idx) => this.built?.has(idx)); if (cars?.garage) parkCars(this.herd, cars.garage, lite); this.broken = new Set(); this.signals = new Signals(this.root);
+    Object.assign(this, { scene, mats, cars, radius, blocks: new Map(), jobs: new Jobs(), at: { x: 0, z: 0 }, clock: { value: 0 } }); this.out = new Set(); this.shops = []; this.root = new THREE.Group(); this.root.name = 'city'; scene.add(this.root); this.herd = new Herd({ root: this.root, reach: lite ? 0.8 : radius > 2 ? 1.2 : 1 }); this.trees = new Leaves(mats, this.clock, lite); this.trees.stock(this.herd); stockProps(this.herd, mats, this.clock, lite); stockAir(this.herd, mats, this.clock, lite); this.birds = new Birds(this.root, this.clock, lite); this.halos = new Halos(this.root, mats, lite, this.clock); this.motes = lite ? null : new Motes(this.root, this.clock); gates(); cinemas(); this.marks = new Marks(this.root, mats, lite); this.jobs.add('marks', this.marks.build(NOCAST), () => 300); this.turf = new greens.Turf(this.herd, lite, (idx) => this.built?.has(idx)); if (cars?.garage) parkCars(this.herd, cars.garage, lite); this.broken = new Set(); this.signals = new Signals(this.root);
     this.sea = waterMaterial(this.clock); this.tide = new THREE.PlaneGeometry(P, P).rotateX(-Math.PI / 2); this.far = base === null ? null : new Far({ base, scene, small: lite, load: loadFar });
     const offFence = onFence((i, j) => { if (this.blocks.has(`${i},${j}`)) this.again(`${i},${j}`); });
     const offPlots = onOpened((a, b) => { const again = new Set(); for (let n = a; n < b; n++) { const p = plotInfo(n); if (p && this.blocks.has(`${p.i},${p.j}`)) again.add(`${p.i},${p.j}`); } for (const k of again) this.again(k); }); this.off = () => { offPlots(); offFence(); };
@@ -171,7 +171,7 @@ export class CityView {
   clear(g) { g.removeFromParent(); g.traverse((o) => { if (o.isMesh && !o.userData.shared) o.geometry.dispose(); }); }
   remove(k) { const b = this.blocks.get(k); this.clear(b.g); this.blocks.delete(k); this.herd.drop(k); for (const p of near(b.i, b.j).plots) this.herd.drop(`plot ${p.idx}`); this.far?.square(b.i, b.j, false); this.relight(); this.onBlock?.(b.i, b.j, false); }
   // once a frame, when the camera stands where it will be drawn from
-  look(cam, dt = 0.016) { const p = cam.position; this.turf.update(p.x, p.z, dt); this.herd.update(cam); this.halos.look(cam, this.tall || 720); this.birds.update(p.x, landY(p.x, p.z), p.z, toSea(p.x, p.z), this.mats.night || 0); }
+  look(cam, dt = 0.016) { const p = cam.position; this.turf.update(p.x, p.z, dt); this.herd.update(cam); this.halos.look(cam, this.tall || 720); this.motes?.look(cam, this.tall || 720, dt, this.mats.night || 0); this.birds.update(p.x, landY(p.x, p.z), p.z, toSea(p.x, p.z), this.mats.night || 0); }
   animate(t, cam = null) {
     this.clock.value = t % 3600; const run = this.mats.m.get('bulbs'); if (run) run.map.offset.x = Math.floor(t * 7) / -4 % 1; this.marks.look(this.at.x, this.at.z, t, this.mats.night || 0); if (cam) this.look(cam); this.signals.show(t, this.broken);
     for (const b of this.blocks.values()) {
