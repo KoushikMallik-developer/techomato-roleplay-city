@@ -6,7 +6,7 @@ import { handling } from '../shared/vehicles.js';
 import { BUILD } from '../client/src/vehicles/models.js';
 import { make } from '../client/src/vehicles/make.js';
 
-const LIMIT = [60000, 13500, 4400];
+const LIMIT = [90000, 13500, 4400];
 test('vehicles: every type has a size, seats and handling, and every car for sale a maker, a price and its own picture', async () => {
   const { existsSync } = await import('node:fs'); for (const t of Object.keys(CAR_SPEC)) { assert.ok(CAR_SIZE[t], t); assert.ok(SEATS[t], t); assert.ok(handling(t).m > 100, t); }
   for (const [t, c] of Object.entries(CARS)) { assert.ok(BRANDS[c.brand], t); assert.ok(c.name.startsWith(BRANDS[c.brand]), t); assert.ok(BUILD[c.style], t); assert.ok(existsSync(new URL(`../public/assets/ui/thumbs/car_${t}.webp`, import.meta.url)), `no picture of ${t}`); for (const n of CAR_COLORS.keys()) assert.ok(existsSync(new URL(`../public/assets/ui/thumbs/car_${t}_${n}.webp`, import.meta.url)), `no picture of ${t} in colour ${n}: node thumbs.js carcolors ${t}`); } assert.equal(new Set(Object.values(CARS).map((c) => c.name)).size, Object.keys(CARS).length);

@@ -23,6 +23,12 @@ export function curve(keys) {
   for (let i = 0; i < n; i++) m.push(i === 0 ? d[0] : i === n - 1 ? d[n - 2] : d[i - 1] * d[i] <= 0 ? 0 : (3 * (X[i + 1] - X[i - 1])) / ((2 * (X[i + 1] - X[i]) + (X[i] - X[i - 1])) / d[i - 1] + ((X[i + 1] - X[i]) + 2 * (X[i] - X[i - 1])) / d[i]));
   return (x) => { if (x <= X[0]) return Y[0]; if (x >= X[n - 1]) return Y[n - 1]; let i = 0; while (x > X[i + 1]) i++; const h = X[i + 1] - X[i], t = (x - X[i]) / h, a = t * t, b = a * t; return (2 * b - 3 * a + 1) * Y[i] + (b - 2 * a + t) * h * m[i] + (3 * a - 2 * b) * Y[i + 1] + (b - a) * h * m[i + 1]; };
 }
+// straight pieces with small round corners: [x, y, r], r = half the length of the corner. For edges that shall be seen
+export function bent(keys) {
+  const n = keys.length, S = []; for (let i = 0; i < n - 1; i++) S.push((keys[i + 1][1] - keys[i][1]) / (keys[i + 1][0] - keys[i][0])); const [x0, y0] = keys[0];
+  return (x) => { let y = y0 + S[0] * (x - x0); for (let i = 1; i < n - 1; i++) { const r = keys[i][2] ?? 0.01, t = x - keys[i][0]; if (t <= -r) break; y += (S[i] - S[i - 1]) * (t < r ? ((t + r) * (t + r)) / (4 * r) : t); } return y; };
+}
+export const shape = (keys) => (keys.some((k) => k.length > 2) ? bent(keys) : curve(keys));
 const norm = (x, y, z) => { const l = Math.hypot(x, y, z) || 1; return [x / l, y / l, z / l]; };
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
