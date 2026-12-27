@@ -14,7 +14,7 @@ function Cut({ list, cash, onBuy }) {
     <button className="btn small" disabled={cash < x.price} aria-label={`Buy ${G.name}`} onClick={() => onBuy(x)}>Buy <Money n={x.price} size={14} /></button>{left && <small>{left}</small>}</div>;
 }
 export function Racks({ g, s }) {
-  const [slot, setSlot] = useState('t'), cash = useStore((x) => x.me.money), look = useStore((x) => x.you.look), cuts = {};
+  const [slot, setSlot] = useState('t'), cash = useStore((x) => x.me.funds), look = useStore((x) => x.you.look), cuts = {};
   for (const x of s.goods) { const G = GOODS[x.item]; if (x.qty !== 0 && G.wear === slot && canWear(x.item, look)) (cuts[G.cut] ||= []).push(x); }
   return <><Slots value={slot} onChange={setSlot} /><div className="racks">{Object.entries(cuts).map(([k, l]) => <Cut key={k} list={l} cash={cash} onBuy={(x) => g.net.send({ t: 'buy', id: s.id, item: x.item, n: 1, price: x.price })} />)}{!Object.keys(cuts).length && <p className="note">Nothing on this rack today.</p>}</div></>;
 }

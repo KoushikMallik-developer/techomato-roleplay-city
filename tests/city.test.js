@@ -5,7 +5,7 @@ import { plotInfo, plotAt, PLACES } from '../shared/city.js';
 import * as bank from '../server/bank.js';
 
 for (const kind of URL_ ? ['embedded', 'postgres'] : ['embedded']) describe(kind, () => {
-  let c; const money = async (id) => (await c.db.q('SELECT money FROM citizens WHERE id = $1', [id]))[0].money;
+  let c; const money = async (id) => (await c.db.q('SELECT money + savings AS money FROM citizens WHERE id = $1', [id]))[0].money;
   before(async () => { c = await city({ db: kind === 'postgres' ? { url: URL_ } : {} }); });
   after(() => c.app.close());
 
@@ -68,7 +68,7 @@ for (const kind of URL_ ? ['embedded', 'postgres'] : ['embedded']) describe(kind
     const r = await c.post('/api/login', { username: 'builder', password: 'correct horse' }), a2 = new Client(c.base, r.cookie); const h = a2.wait('hello'); await a2.open; await h;
     const pl = await a2.ask({ t: 'plots', ids: [c.game.players.get(a.id).plot] }, 'plot'); assert.equal(pl.d.pieces.length, house.added.length); assert.equal(pl.d.owner, a.id); assert.equal(await money(a.id), left);
     // two quick clicks on the last money cannot overspend
-    await c.db.q('UPDATE citizens SET money = 50 WHERE id = $1', [a.id]); atPlot(c, a);
+    await c.db.q('UPDATE citizens SET money = 50, savings = 0 WHERE id = $1', [a.id]); atPlot(c, a);
     a2.send({ t: 'place', list: [{ t: 'floor_marble', x: 11, z: 16, l: 0 }] }); await a2.ask({ t: 'place', list: [{ t: 'floor_marble', x: 9, z: 16, l: 0 }] }, bad); assert.equal(await money(a.id), 10);
     await a2.close();
   });
