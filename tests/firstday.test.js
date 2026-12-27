@@ -1,5 +1,5 @@
 // The first day of a new citizen: every counter can be walked to, and somebody impatient who clicks everything twice gets everything once.
-import test from 'node:test';
+import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
 import { city, enter, put, still, until } from './helpers.js';
 import { books, mirror } from './books.js';
@@ -10,14 +10,14 @@ import { PLACES, SPAWN, STOPS, standY, onRoad, routeTo } from '../shared/city.js
 import { HOTEL } from '../shared/homes.js';
 
 test('every door, desk and counter can be reached on foot from the nearest street, and the streets are one net from where newcomers arrive', async () => {
-  const c = await still(), g = c.game, S = 0.5, spots = [], walk = (o, name) => { if (!o || typeof o !== 'object') return; if (Number.isFinite(o.x) && Number.isFinite(o.z)) spots.push({ name, x: o.x, z: o.z }); for (const [k, v] of Object.entries(o)) walk(v, `${name}.${k}`); };
+  const c = await still(), g = c.game, S = 0.25, spots = [], walk = (o, name) => { if (!o || typeof o !== 'object') return; if (Number.isFinite(o.x) && Number.isFinite(o.z)) spots.push({ name, x: o.x, z: o.z }); for (const [k, v] of Object.entries(o)) walk(v, `${name}.${k}`); };
   const { parkings, ...rest } = PLACES; walk(rest, 'place'); walk(SHOPS, 'shop'); walk(HOTEL, 'hotel'); walk(STOPS.map((s) => s.wait), 'stop'); const open = spots.filter((s) => !/\.cells\.|\.flats\.hall\./.test(s.name) && Math.abs(s.x) < 4300 && Math.abs(s.z) < 4200); assert.ok(open.length > 100); // cells are locked, and the hall upstairs is reached by lift
   // from each one outwards, step by step, until a street is under the feet. What was reached once from a place that has a way out has one too
-  const good = new Set(), shut = []; for (const s of open) {
-    const k0 = [Math.round(s.x / S), Math.round(s.z / S)], seen = new Set(), key = (a, b) => `${a},${b}`; let edge = [], out = false; for (let a = -3; a <= 3; a++) for (let b = -3; b <= 3; b++) { const x = (k0[0] + a) * S, z = (k0[1] + b) * S; if (!walled(g, x, z, standY(x, z))) { edge.push([k0[0] + a, k0[1] + b]); seen.add(key(k0[0] + a, k0[1] + b)); } }
-    while (edge.length && !out && seen.size < 90000) { const next = []; for (const [i, j] of edge) { if (good.has(key(i, j)) || onRoad(i * S, j * S)) { out = true; break; } for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const n = key(i + a, j + b); if (seen.has(n)) continue; seen.add(n); const x = (i + a) * S, z = (j + b) * S, y = standY(x, z); if (Math.abs(y - standY(i * S, j * S)) < 0.6 && !walled(g, x, z, y)) next.push([i + a, j + b]); } } edge = next; }
-    if (out) for (const n of seen) good.add(n); else shut.push(s.name); }
-  assert.deepEqual(shut, []); for (const k of ['hotel', 'gov', 'store', 'bank', 'dealer', 'medical']) assert.ok(routeTo(SPAWN, PLACES[k].door).length > 1, k); await c.app.close();
+  const good = new Set(), shut = []; after(() => c.app.close()); for (const s of open) {
+    const k0 = [Math.round(s.x / S), Math.round(s.z / S)], seen = new Set(), been = [], key = (a, b) => `${a},${b}`; let edge = [], out = false; for (let a = -6; a <= 6; a += 2) for (let b = -6; b <= 6; b += 2) { const x = (k0[0] + a) * S, z = (k0[1] + b) * S; if (!walled(g, x, z, standY(x, z))) { const n = key(k0[0] + a, k0[1] + b); edge.push([k0[0] + a, k0[1] + b]); seen.add(n); been.push(n); } }
+    while (edge.length && !out && seen.size < 400000) { const next = []; for (const [i, j] of edge) { if (good.has(key(i, j)) || onRoad(i * S, j * S)) { out = true; break; } for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const n = key(i + a, j + b); if (seen.has(n)) continue; seen.add(n); const x = (i + a) * S, z = (j + b) * S, y = standY(x, z); if (Math.abs(y - standY(i * S, j * S)) < 0.6 && !walled(g, x, z, y)) { next.push([i + a, j + b]); been.push(n); } } } edge = next; }
+    if (out) for (const n of been) good.add(n); else shut.push(s.name); }
+  assert.deepEqual(shut, []); for (const k of ['hotel', 'gov', 'store', 'bank', 'dealer', 'medical']) assert.ok(routeTo(SPAWN, PLACES[k].door).length > 1, k);
 });
 test('somebody impatient sends everything twice on the first day, and pays, earns and gets everything once', async () => {
   const c = await city({ strict: true }), k = await enter(c, 'hasty', 'Harry Hasty', false), g = c.game, p = () => g.players.get(k.id), go = (q) => put(c, k, q.x, q.z), q = c.db.q.bind(c.db), n = async (sql) => Number((await q(sql, [k.id]))[0].n), money = () => n('SELECT money AS n FROM citizens WHERE id = $1');
