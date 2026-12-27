@@ -11,6 +11,7 @@ import { titleOf } from '../shared/orgs.js';
 import { WEARS, slowOf } from '../shared/goods.js';
 import { CRASH, FALLS, crashOf, crewLoss, doorOf, strength } from '../shared/harm.js';
 import { ITEM, CAR_SPEC, CARS, CAR_SIZE, SEATS, isTwo } from '../shared/catalog.js';
+import { limitAt } from '../shared/limits.js';
 import { cleanPiece, replaces } from '../shared/build.js';
 import { BLUEPRINTS } from '../shared/blueprints.js';
 import { show } from './crowd.js';
@@ -362,7 +363,7 @@ export class Game {
         if (Math.abs(f) < l / 2 + 0.5 && Math.abs(s) < w / 2 + 0.35 && now - (p.hitAt || 0) > 1500) { p.hitAt = now; this.hurt(p, Math.round((sp - 3) * 6), d); }
       }
       const excused = (v.siren && d.dept) || d.race?.kind === 'race';
-      d.fast = sp > (this.policy.limit / 3.6) * 1.34 && !excused ? d.fast + dt : 0;
+      d.fast = sp > (this.policy.limit / 3.6) * 1.34 && !excused && sp > (limitAt(v.x, v.z, this.policy.limit) / 3.6) * 1.34 ? d.fast + dt : 0;
       if (d.fast > 1.5 && now - (d.ticketAt || 0) > 90000) {
         d.ticketAt = now;
         if (this.onDuty('police').length) { this.offence(d, 'Speeding', FEES.speeding); this.toast(d, 'You were caught speeding. Police can now fine you.', 'bad'); } else d.queue = d.queue.then(async () => { const r = await bank.feeUpTo(this.db, d.id, fineFor(FEES.camera, this.policy), 'Speed camera fine'); d.money = r.money; this.me(d); this.toast(d, `Speed camera: ${r.paid} fine`, 'bad'); }).catch((e) => this.log('fine failed', e));

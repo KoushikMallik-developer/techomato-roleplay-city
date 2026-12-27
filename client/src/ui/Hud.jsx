@@ -2,6 +2,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { DEPTS, TASKS } from '../../../shared/jobs.js';
 import { CAR_SPEC, isTwo } from '../../../shared/catalog.js';
+import { limitAt } from '../../../shared/limits.js';
 import { roadNear, districtAt } from '../../../shared/world.js';
 import { safely } from './Safe.jsx';
 import { state, set, useStore } from '../store.js';
@@ -94,7 +95,7 @@ function Body({ car }) {
   if (slim && c >= 70 && !hit) return null; return <span className={`tank ${c < 40 ? 'bad' : c < 70 ? 'warn' : ''}`} title={`Condition of the car: ${c}%`}><Glyph name={c < 40 ? 'alert' : 'car'} /><i><u style={{ width: `${c}%` }} /></i>{c < 40 && <b>{c}%</b>}</span>;
 }
 function Speed({ g }) {
-  const limit = useStore((s) => s.city?.policy.limit) || 70, v = useStore((s) => s.kmh), car = useStore((s) => s.car); if (v === null || v === undefined || !car) return null;
+  const set = useStore((s) => s.city?.policy.limit) || 70, limit = g.drive ? limitAt(g.drive.x, g.drive.z, set) : set, v = useStore((s) => s.kmh), car = useStore((s) => s.car); if (v === null || v === undefined || !car) return null;
   const top = Math.ceil((CAR_SPEC[car.type].vmax * 3.6 * 1.05) / 20) * 20, at = (k) => (Math.min(k, top) / top) * 240, over = v > limit + 3, d = g.drive, gear = !d ? '' : d.vl < -0.5 ? 'R' : v < 1 ? 'N' : d.gear;
   return <div className={`speed ${over ? 'over' : ''}`} role="img" aria-label={`${v} kilometres an hour, limit ${limit}`}><svg viewBox="0 0 200 152"><path className="rail" d={arc(0, 240)} />{Array.from({ length: top / 20 + 1 }, (_, i) => { const a = at(i * 20), [x, y] = polar(a, 73), [u, w] = polar(a, 67); return <path key={i} className="tick" d={`M${x} ${y}L${u} ${w}`} />; })}{v > 0 && <path className="run" d={arc(0, Math.max(0.5, at(Math.min(v, limit))))} />}{v > limit && <path className="run hot" d={arc(at(limit), at(v))} />}<path className="limit" d={`M${polar(at(limit), 94).join(' ')}L${polar(at(limit), 74).join(' ')}`} /></svg>
     <div className="digits"><b>{v}</b><small>km/h</small></div><div className="lamps"><span className="limitsign" title="Speed limit">{limit}</span>{gear !== '' && <span className="gear" title="Gear">{gear}</span>}<Body car={car} />{car.fuel !== undefined && <span className={`tank ${car.fuel < 15 ? 'bad' : ''}`} title={`${CAR_SPEC[car.type].fuel === 'electric' ? 'Battery' : 'Fuel'}: ${Math.round(car.fuel)}%`}><Glyph name={car.fuel < 15 ? 'alert' : CAR_SPEC[car.type].fuel === 'electric' ? 'slow' : 'fuel'} /><i><u style={{ width: `${car.fuel}%` }} /></i></span>}</div><div className="lamps up">{car.siren && <span className="lit" title="Siren and lights"><Glyph name="siren" /></span>}{car.belt !== undefined && <span className={`beltsign ${car.belt ? '' : 'off'}`} role="img" aria-label={beltText(car)} title={beltText(car)}><Icon name="belt" size={18} />{!car.belt && <Key k="U" />}</span>}</div></div>;
