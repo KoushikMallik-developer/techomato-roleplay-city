@@ -1,0 +1,31 @@
+// The first day of a new citizen: every counter can be walked to, and somebody impatient who clicks everything twice gets everything once.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { city, enter, put, still, until } from './helpers.js';
+import { books, mirror } from './books.js';
+import { settle } from './chaos.js';
+import { walled } from '../server/systems/steps.js';
+import { SHOPS } from '../server/systems/goods.js';
+import { P, PLACES, SPAWN, STOPS } from '../shared/city.js';
+import { HOTEL } from '../shared/homes.js';
+
+test('from where newcomers arrive, every door, desk and counter can be reached on foot', async () => {
+  const c = await still(), g = c.game, S = 0.5, spots = [], walk = (o, name) => { if (!o || typeof o !== 'object') return; if (Number.isFinite(o.x) && Number.isFinite(o.z)) spots.push({ name, x: o.x, z: o.z }); for (const [k, v] of Object.entries(o)) walk(v, `${name}.${k}`); };
+  walk(PLACES, 'place'); walk(SHOPS, 'shop'); walk(HOTEL, 'hotel'); walk(STOPS.map((s) => s.wait), 'stop'); const open = spots.filter((s) => !/\.cells\.|\.flats\.hall\./.test(s.name)); assert.ok(open.length > 100); // cells are locked, and the hall upstairs is reached by lift
+  const far = Math.min((g.rings + 0.5) * P, Math.max(...open.map((s) => Math.max(Math.abs(s.x), Math.abs(s.z)))) + 30), W = Math.ceil(far / S), N = 2 * W + 1, seen = new Uint8Array(N * N), at = (i, j) => (i + W) * N + j + W; let edge = [[Math.round(SPAWN.x / S), Math.round(SPAWN.z / S)]]; seen[at(...edge[0])] = 1;
+  while (edge.length) { const next = []; for (const [i, j] of edge) for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const x = i + a, z = j + b; if (Math.abs(x) > W || Math.abs(z) > W || seen[at(x, z)]) continue; const no = walled(g, x * S, z * S, 0.12); seen[at(x, z)] = no ? 2 : 1; if (!no) next.push([x, z]); } edge = next; }
+  const shut = open.filter((s) => { for (let a = -3; a <= 3; a++) for (let b = -3; b <= 3; b++) if (seen[at(Math.round(s.x / S) + a, Math.round(s.z / S) + b)] === 1) return false; return true; }); assert.deepEqual(shut.map((s) => s.name), []); await c.app.close();
+});
+test('somebody impatient sends everything twice on the first day, and pays, earns and gets everything once', async () => {
+  const c = await city({ strict: true }), k = await enter(c, 'hasty', 'Harry Hasty', false), g = c.game, p = () => g.players.get(k.id), go = (q) => put(c, k, q.x, q.z), q = c.db.q.bind(c.db), n = async (sql) => Number((await q(sql, [k.id]))[0].n), money = () => n('SELECT money AS n FROM citizens WHERE id = $1');
+  const twice = async (m) => { k.send(m); k.send(m); await settle(g); await new Promise((r) => setTimeout(r, 60)); await settle(g); }; assert.equal(await money(), 5000); assert.ok(p().in, 'a newcomer wakes up in the hotel'); g.leaveRoom(p());
+  // breakfast: two clicks are two loaves, that is what a counter does. But never more than the money, and each is paid
+  go(SHOPS[0].front); await twice({ t: 'buy', id: 0, item: 'bread', n: 1 }); const loaves = await n("SELECT coalesce(sum(qty), 0) AS n FROM items WHERE citizen_id = $1 AND item = 'bread'"), left = await money(); assert.equal(loaves, 2); assert.equal((5000 - left) % 2, 0);
+  go(PLACES.bank.counter); await twice({ t: 'loan', amount: 300 }); assert.equal(await money(), left + 300, 'one loan'); await twice({ t: 'save', amount: 100 }); assert.equal(await n('SELECT savings AS n FROM citizens WHERE id = $1'), 200);
+  // a first shift: on duty twice, one call taken, paid once
+  go(PLACES.courier.duty); await twice({ t: 'duty', dept: 'courier' }); assert.equal(p().dept, 'courier'); await until(() => [...g.calls.values()].some((x) => x.kind === 'parcel' && !x.taken), 'a parcel', 15000); const call = [...g.calls.values()].find((x) => x.kind === 'parcel' && !x.taken), before = await money(); await twice({ t: 'take', id: call.id }); assert.equal(p().task, call.id);
+  for (let s = 0; s < 2; s++) { go(g.spot(call)); k.send({ t: 'hold', on: true }); k.send({ t: 'hold', on: true }); await until(() => p().hold, 'the work'); p().hold.at -= 9000; await until(() => call.step > s || call.over || !p().task, 'one step'); await settle(g); } await until(() => p().done.courier, 'the wage'); assert.equal(p().done.courier, 1); assert.ok((await money()) > before); assert.equal(await n("SELECT count(*) AS n FROM ledger WHERE citizen_id = $1 AND reason LIKE 'Parcel%'"), 1); await twice({ t: 'duty' });
+  // a plot at auction, and a second page that takes over
+  await g.setConf('lots', 1); await g.openLots(); const lot = [...g.lots.values()][0], cash = await money(); await twice({ t: 'bid', id: lot.id, amount: lot.start }); assert.equal(lot.bidder, k.id); assert.equal(await money(), cash - lot.bid); assert.ok(lot.bid >= lot.start);
+  const again = new (await import('./helpers.js')).Client(c.base, k.cookie); await again.wait('calls'); assert.equal(await k.closed, 4001); assert.equal(g.players.size, 1); await settle(g); const b = await books(c.db), m = await mirror(g); assert.deepEqual([...b.out, ...m.out], []); await again.close(); await c.app.close();
+});
