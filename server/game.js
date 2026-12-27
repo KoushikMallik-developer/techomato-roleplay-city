@@ -24,6 +24,7 @@ import { RUN, footing, heightFor, mayStep } from './systems/steps.js';
 const { Refused } = bank;
 const BREATH = { most: 60, each: 15 }; // messages of one player: so many at once, so many a second
 // what a citizen who comes back in the same hour still has to wait for, and what the police still look for
+const SIGHT = 6 * P; // homes further away than this are nobody's business: no browser draws them
 const KEPT = ['robAt', 'helpAt', 'studied', 'bookAt', 'aidAt', 'healedAt', 'strangers', 'reported', 'reportAt', 'looks', 'chat', 'loot', 'askedAt', 'fightAt', 'ticketAt', 'findAt', 'breath', 'breathAt'];
 const FOOT = RUN * 1.04; // how fast the allowance of someone on foot fills, m/s
 const r2 = (v) => Math.round(v * 100) / 100;
@@ -212,8 +213,10 @@ export class Game {
   onDuty(dept) { return [...this.players.values()].filter((p) => p.dept === dept); }
   dutyChanged() { this.all({ t: 'city', ...this.cityInfo() }); }
   callView(c) { return { id: c.id, kind: c.kind, dept: c.dept, x: r2(c.x), z: r2(c.z), step: c.step, taken: c.taken, place: c.place, note: c.note, at: c.at, who: c.who || null, look: c.look, a: c.a, hidden: c.hidden || false, y: c.y || 0, goal: c.goal && c.step ? c.goal : null, node: c.node, legs: c.legs?.length, leg: c.leg, on: c.on }; }
-  sendCalls(p) { this.send(p, { t: 'calls', list: [...this.calls.values()].map((c) => this.callView(c)) }); }
-  pushCall(c) { this.all({ t: 'call', c: this.callView(c) }); }
+  sendCalls(p) { this.send(p, { t: 'calls', list: [...this.calls.values()].filter((c) => this.hearsOf(p, c)).map((c) => this.callView(c)) }); }
+  // a fire or a pothole can be seen by everyone. Where a person needs help is told to the service, and to that person
+  hearsOf(p, c) { return !c.who || c.who === p.id || p.dept === c.dept || c.taken === p.id; }
+  pushCall(c) { const m = { t: 'call', c: this.callView(c) }; if (!c.who) this.all(m); else if (!this.stopping) for (const p of this.players.values()) if (this.hearsOf(p, c)) this.send(p, m); }
   addCall(kind, o) {
     const T = TASKS[kind], c = { id: this.nextId++, kind, dept: T.dept, step: 0, taken: null, at: Date.now(), a: 'idle', h: 0, ...o };
     c.place = o.place || placeName(c.x, c.z);
@@ -358,7 +361,7 @@ export class Game {
     const here = []; for (const p of this.players.values()) if (p.ws?.readyState === 1 && !p.ws.door && p.ws.bufferedAmount < 400000) { p.ws.id = p.id; here.push(p.ws); }
     if (here.length) show(frame, here, (ws, s) => ws.send(s));
   }
-  goOff(p) { this.dropTask(p, 'went off duty'); for (const [k, v] of this.cars) if (v.work === p.id) { this.emptyCar(v); this.cars.delete(k); } p.dept = null; p.post = null; p.desk = null; this.hookNow('offDuty', p); this.me(p); this.all({ t: 'who', who: this.card(p) }); this.dutyChanged(); }
+  goOff(p) { this.dropTask(p, 'went off duty'); for (const [k, v] of this.cars) if (v.work === p.id) { this.emptyCar(v); this.cars.delete(k); } p.dept = null; p.post = null; p.desk = null; this.hookNow('offDuty', p); this.me(p); this.sendCalls(p); this.all({ t: 'who', who: this.card(p) }); this.dutyChanged(); }
 
   /* ---------- homes ---------- */
   // a request to City Hall was decided, by a clerk or by the city office
@@ -376,7 +379,7 @@ export class Game {
   }
   // your own plot, or the home of someone who gave you a key and lets you build
   async ownPlot(p, m = {}) { const idx = Number.isInteger(m.plot) ? m.plot : p.plot; if (idx === null) throw new Refused('You have no plot yet. Plots are sold at auction.'); if (!p.lives.has(idx) && !p.keys?.get(idx)?.build) throw new Refused(p.plots.has(idx) ? 'Someone rents this home from you, so nothing changes in there without them' : 'You can only build on your own plot'); if (this.lotOn(idx)?.bid && !this.leaseOn(idx)) throw new Refused('Someone has bid for this home. Nothing can change until the auction is over.'); const d = await this.plotData(idx); if (!d) throw new Refused('No such plot'); if (isFlat(idx)) { if (p.dim !== flatDim(idx)) throw new Refused('Go into your flat to furnish it'); } else if (p.in || (plotAt(p.x, p.z) !== idx && dist(p, plotInfo(idx)) > 45)) throw new Refused('Go to your plot to build'); return d; }
-  plotChange(d, gone, added, by, n) { d.pieces = d.pieces.filter((q) => !gone.includes(q.id)).concat(added); const m = { t: 'pieces', plot: d.idx, gone, added, by: by.id, n }; if (isFlat(d.idx)) for (const q of this.inside(flatDim(d.idx))) this.send(q, m); else this.all(m); }
+  plotChange(d, gone, added, by, n) { d.pieces = d.pieces.filter((q) => !gone.includes(q.id)).concat(added); const m = { t: 'pieces', plot: d.idx, gone, added, by: by.id, n }; if (isFlat(d.idx)) for (const q of this.inside(flatDim(d.idx))) this.send(q, m); else if (!this.stopping) for (const q of this.players.values()) if (q === by || q.knows?.has(d.idx)) this.send(q, m); }
 }
 
 // where a car is at this moment: its driver last told us up to a tenth of a second ago. Without this it would jump back and forth on other screens
@@ -388,7 +391,7 @@ const LISTS = new Set(['list', 'ids', 'p', 'offer', 'a', 'set', 'rules', 'words'
 export const sound = (m) => { if (!m || typeof m !== 'object' || Array.isArray(m) || typeof m.t !== 'string') return false; for (const k in m) { const v = m[k]; if (v && typeof v === 'object' && !LISTS.has(k)) return false; if (typeof v === 'string' && v.length > 4000) return false; if (typeof v === 'number' && NUMBERED.has(k) && Math.abs(v) > 2147483647) return false; } return true; };
 const HOLDS = {}; // what E can do besides a job: filled by the systems
 const ACTIONS = {
-  async plots(p, m) { if (!Array.isArray(m.ids)) return; for (const idx of m.ids.slice(0, 60)) { if (isFlat(idx) && p.dim !== flatDim(idx)) continue; const d = await this.plotData(idx); if (d) this.send(p, { t: 'plot', d: this.plotFor(p, d) }); } },
+  async plots(p, m) { if (!Array.isArray(m.ids)) return; for (const idx of m.ids.slice(0, 60)) { if (isFlat(idx) ? p.dim !== flatDim(idx) : !(dist(p, homeInfo(idx)) < SIGHT)) continue; const d = await this.plotData(idx); if (!d) continue; (p.knows ||= new Set()).add(idx); this.send(p, { t: 'plot', d: this.plotFor(p, d) }); } },
   async place(p, m) {
     const d = await this.ownPlot(p, m), list = Array.isArray(m.list) ? m.list.slice(0, 200).map(cleanPiece) : [], tenant = this.leaseOn(d.idx)?.tenant || null;
     need(list.length && list.every(Boolean), 'That cannot be placed');
@@ -439,7 +442,7 @@ const ACTIONS = {
   async duty(p, m) {
     if (!m.dept) { need(p.dept, 'You are not on duty'); this.goOff(p); this.toast(p, 'You are off duty'); return; }
     need(Object.hasOwn(DEPTS, m.dept), 'No such service'); need(!p.downed, 'You are hurt'); need(!p.dept, 'Go off duty first'); need(dist(p, PLACES[m.dept].duty) < 8, `Report at ${DEPTS[m.dept].full}`);
-    this.hookNow('beforeDuty', p, m.dept); await this.mayWork(p, m.dept); const posts = DEPTS[m.dept].posts; p.dept = m.dept; p.post = posts ? (Object.hasOwn(posts, m.post) ? m.post : Object.keys(posts)[0]) : null; this.spawnAt[p.post ? `${m.dept}:${p.post}` : m.dept] = 0; this.me(p); this.all({ t: 'who', who: this.card(p) }); this.dutyChanged(); this.toast(p, `You are on duty: ${titleOf(m.dept, this.rankIn(p, m.dept), this.isLead(p, m.dept))}`, 'good');
+    this.hookNow('beforeDuty', p, m.dept); await this.mayWork(p, m.dept); const posts = DEPTS[m.dept].posts; p.dept = m.dept; p.post = posts ? (Object.hasOwn(posts, m.post) ? m.post : Object.keys(posts)[0]) : null; this.sendCalls(p); this.spawnAt[p.post ? `${m.dept}:${p.post}` : m.dept] = 0; this.me(p); this.all({ t: 'who', who: this.card(p) }); this.dutyChanged(); this.toast(p, `You are on duty: ${titleOf(m.dept, this.rankIn(p, m.dept), this.isLead(p, m.dept))}`, 'good');
   },
   workCar(p) {
     need(p.dept, 'Go on duty first'); const type = carOf(p.dept, p.post); need(type, 'This service has no car'); need(!p.car, 'You are already in a car'); need(dist(p, PLACES[p.dept].duty) < 75, `Work cars are kept at ${DEPTS[p.dept].full}`);
