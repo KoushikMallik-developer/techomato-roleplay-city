@@ -5,10 +5,14 @@ import { KICK_OK } from './game.js';
 
 export const how = (h) => { if (state.how === h) return; document.body?.classList.toggle('touch', h === 'touch'); document.body?.classList.toggle('pad', h === 'pad'); set({ how: h }); slim(); };
 // a small window gets the small arrangement of the play screen, whatever it is steered with
-export const slim = () => { const on = state.how === 'touch' || window.innerWidth < 940 || window.innerHeight < 540; document.body?.classList.toggle('slim', on); if (on !== state.slim) set({ slim: on }); };
+// so little room that the play screen stacks what else stands side by side: a very small phone, a notch, or the largest text. Counted in rem, like the styles (base.css)
+export const tight = (w, h, size = 1, notch = 0) => { const rem = Math.min(40, Math.max(14, Math.min(h * 0.0148, w * 0.00834))) * size; return (w - notch) / rem < (h > w ? 24 : 55); };
+const notch = () => { try { const d = document.createElement('i'); d.style.cssText = 'position:fixed;visibility:hidden;padding-left:env(safe-area-inset-left,0px);padding-right:env(safe-area-inset-right,0px)'; document.body.append(d); const c = getComputedStyle(d), n = (parseFloat(c.paddingLeft) || 0) + (parseFloat(c.paddingRight) || 0); d.remove(); return n; } catch { return 0; } };
+const textSize = () => Math.min(1.3, Math.max(0.9, Number(localStorage.getItem('tc_text')) || 1));
+export const slim = () => { const w = window.innerWidth, h = window.innerHeight, on = state.how === 'touch' || w < 940 || h < 540; document.body?.classList.toggle('slim', on); document.body?.classList.toggle('tight', on && tight(w, h, textSize(), notch())); if (on !== state.slim) set({ slim: on }); };
 // text size and calm: chosen in Settings, kept in this browser
 export const SIZES = [[0.9, 'Small'], [1, 'Normal'], [1.15, 'Large'], [1.3, 'Largest']];
-export function comfort() { const v = Number(localStorage.getItem('tc_text')) || 1; document.documentElement.style.setProperty('--textsize', Math.min(1.3, Math.max(0.9, v))); document.body?.classList.toggle('calm', localStorage.getItem('tc_calm') === 'on'); }
+export function comfort() { document.documentElement.style.setProperty('--textsize', textSize()); slim(); document.body?.classList.toggle('calm', localStorage.getItem('tc_calm') === 'on'); }
 export const coarse = () => !!globalThis.matchMedia?.('(pointer: coarse)').matches && !globalThis.matchMedia('(any-pointer: fine)').matches;
 const DRAWN = new Set(['floor', 'wall', 'roof']);
 
