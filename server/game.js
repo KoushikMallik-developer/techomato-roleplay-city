@@ -262,14 +262,17 @@ export class Game {
       for (const c of open) if (!c.taken && !c.who && c.shop === undefined && now - c.at > (n ? 600 : 240) * 1000) this.endCall(c, 'Closed from the control room');
     }
   }
-  async finish(p, c, extra = 0) {
+  async finish(p, c, extra = 0, share = 1) {
     const T = TASKS[c.kind], d = c.dept;
     const quick = Math.max(0, 1 - (Date.now() - c.takenAt) / 240000); // up to 30% more for a fast answer
-    const base = Math.round((T.pay + (c.bonus || 0) + extra) * (1 + 0.3 * quick));
+    const base = Math.round((T.pay * share + (c.bonus || 0) + extra) * (1 + 0.3 * quick * share));
     this.endCall(c, 'done'); await this.pay(p, d, base, T.title); await this.hook('finished', p, c);
   }
   // wages: the mayor's pay and tax, the rank, and what the treasury can afford
-  async pay(p, dept, base, title) {
+  // secs: how long this work takes a quick and careful person. Whoever is done sooner earns for the time it took, so clicking without reading, or a program that does it, is worth nothing extra
+  paced(p, title, secs) { const k = `${p.id} ${title}`, now = Date.now(), last = this.paces.get(k) || 0; this.paces.set(k, now); if (this.paces.size > 5000) for (const [x, t] of this.paces) if (now - t > 600000) this.paces.delete(x); return Math.min(1, (now - last) / (secs * 1000)); }
+  async pay(p, dept, full, title, secs = 0) {
+    const base = secs ? Math.max(1, Math.round(full * this.paced(p, title, secs))) : full; this.toil(p);
     const before = rankOf(p.done[dept] || 0), w = await bank.wage(this.db, p.id, dept, Math.round(base * this.learned(p, dept) * this.bonus()), `${title}, ${DEPTS[dept].name}`, this.policy, this.rankIn(p, dept)); p.money = w.money; p.done[dept] = w.done; this.treasury = w.treasury; this.me(p); this.send(p, { t: 'paid', net: w.net, tax: w.tax, title, cut: w.cut < 1 ? w.cut : undefined });
     await this.rise(p, dept, before); if (p.loan > 0) await this.payBack(p, w.net); return w;
   }
@@ -381,7 +384,7 @@ export class Game {
   }
   // your own plot, or the home of someone who gave you a key and lets you build
   async ownPlot(p, m = {}) { const idx = Number.isInteger(m.plot) ? m.plot : p.plot; if (idx === null) throw new Refused('You have no plot yet. Plots are sold at auction.'); if (!p.lives.has(idx) && !p.keys?.get(idx)?.build) throw new Refused(p.plots.has(idx) ? 'Someone rents this home from you, so nothing changes in there without them' : 'You can only build on your own plot'); if (this.lotOn(idx)?.bid && !this.leaseOn(idx)) throw new Refused('Someone has bid for this home. Nothing can change until the auction is over.'); const d = await this.plotData(idx); if (!d) throw new Refused('No such plot'); if (isFlat(idx)) { if (p.dim !== flatDim(idx)) throw new Refused('Go into your flat to furnish it'); } else if (p.in || (plotAt(p.x, p.z) !== idx && dist(p, plotInfo(idx)) > 45)) throw new Refused('Go to your plot to build'); return d; }
-  plotChange(d, gone, added, by, n) { d.pieces = d.pieces.filter((q) => !gone.includes(q.id)).concat(added); const m = { t: 'pieces', plot: d.idx, gone, added, by: by.id, n }; if (isFlat(d.idx)) for (const q of this.inside(flatDim(d.idx))) this.send(q, m); else if (!this.stopping) for (const q of this.players.values()) if (q === by || q.knows?.has(d.idx)) this.send(q, m); }
+  plotChange(d, gone, added, by, n) { d.pieces = d.pieces.filter((q) => !gone.includes(q.id)).concat(added); const lot = this.lotOn(d.idx); if (lot) lot.pieces = d.pieces.length; const m = { t: 'pieces', plot: d.idx, gone, added, by: by.id, n }; if (isFlat(d.idx)) for (const q of this.inside(flatDim(d.idx))) this.send(q, m); else if (!this.stopping) for (const q of this.players.values()) if (q === by || q.knows?.has(d.idx)) this.send(q, m); }
 }
 
 // where a car is at this moment: its driver last told us up to a tenth of a second ago. Without this it would jump back and forth on other screens
@@ -497,7 +500,7 @@ const ACTIONS = {
     }
     const right = d.real || !!m.ok === d.good;
     this.send(p, { t: 'deskDone', right, why: d.real ? 'Recorded in the city register.' : d.why });
-    if (right) await this.pay(p, 'gov', DESK_PAY, 'Paper decided');
+    if (right) await this.pay(p, 'gov', DESK_PAY, 'Paper decided', 12);
   },
 
   chat(p, m) {
@@ -507,7 +510,7 @@ const ACTIONS = {
     const me = text.startsWith('/me '); const out = { t: 'chat', ch, id: p.id, name: p.name, dept: ch === 'dept' ? p.dept : null, me, text: me ? text.slice(4) : text };
     for (const q of this.players.values()) if (ch === 'city' || (ch === 'dept' && q.dept === p.dept) || (ch === 'near' && dist(p, q) < 45)) if (this.hears(q, p)) { this.send(q, out); q.heard.push({ at: now, id: p.id, name: p.name, ch, text }); if (q.heard.length > 80) q.heard.shift(); }
   },
-  async pay(p, m) { const a = m.amount, to = m.to; need(Number.isSafeInteger(a) && Number.isInteger(to), 'Enter a whole amount'); const r = await bank.send(this.db, p.id, to, a); p.money = r.fromMoney; this.me(p); this.toast(p, `Sent ${a} to ${r.toName}`, 'good'); const q = this.players.get(to); if (q) { q.money = r.toMoney; this.me(q); this.toast(q, `${p.name} sent you ${a}`, 'good'); } },
+  async pay(p, m) { const a = m.amount, to = m.to; need(Number.isSafeInteger(a) && Number.isInteger(to), 'Enter a whole amount'); const r = await bank.send(this.db, p.id, to, a, this.conf.gifts); p.money = r.fromMoney; this.me(p); this.toast(p, `Sent ${a} to ${r.toName}`, 'good'); const q = this.players.get(to); if (q) { q.money = r.toMoney; this.me(q); this.toast(q, `${p.name} sent you ${a}`, 'good'); } },
   async ledger(p) { this.send(p, { t: 'ledger', list: await this.db.q('SELECT extract(epoch FROM at) * 1000 AS at, delta, balance, reason FROM ledger WHERE citizen_id = $1 ORDER BY id DESC LIMIT 30', [p.id]) }); },
   emote(p, m) { if (Object.hasOwn(EMOTES, m.e)) p.a = m.e; },
 };

@@ -75,7 +75,7 @@ export default {
   actions: {
     async homes(p) { await this.sendHomes(p); },
     async bid(p, m) {
-      const a = this.lots.get(m.id); need(a && !a.busy, 'That auction is over'); need(a.seller !== p.id, 'This is your own home'); need(!(p.jail > 0), 'You are in custody'); const n = nextBid(a); need(whole(m.amount, 1, 1e9), 'Enter a whole amount'); need(m.amount >= n, `The next bid is ${n} or more`);
+      const a = this.lots.get(m.id); need(a && !a.busy, 'That auction is over'); if (m.pieces !== undefined && m.pieces !== a.pieces) this.send(p, { t: 'lots', list: this.lotList() }); need(m.pieces === undefined || m.pieces === a.pieces, 'The home has just changed. Look again before you bid.'); need(a.seller !== p.id, 'This is your own home'); need(!(p.jail > 0), 'You are in custody'); const n = nextBid(a); need(whole(m.amount, 1, 1e9), 'Enter a whole amount'); need(m.amount >= n, `The next bid is ${n} or more`);
       const mine = a.bidder === p.id; need(mine || this.homesOf(p) - (p.lets.has(a.plot) ? 1 : 0) < this.conf.homes, `A citizen can have ${this.conf.homes} homes, rented ones and leading bids counted`);
       // the bid is paid now and kept by the city. Whoever led before gets every coin back in the same moment
       const r = await this.db.tx(async (t) => {

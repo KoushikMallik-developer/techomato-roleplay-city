@@ -28,6 +28,7 @@ export default {
       try {
         const r = await this.db.tx(async (t) => {
           await t.q('SELECT id FROM citizens WHERE id = ANY($1::int[]) ORDER BY id FOR UPDATE', [[p.id, q.id]]); const cash = {};
+          for (const [w, out] of [[p, A], [q, B]]) if (out.money || out.cars.length) await bank.mayGive(t, w.id, out.cars.length ? Infinity : out.money, this.conf.gifts);
           for (const [w, out, to] of [[p, A, q], [q, B, p]]) { if (out.money) { cash[w.id] = await bank.change(t, w.id, -out.money, `Trade with ${to.name} (#${to.id})`); cash[to.id] = await bank.change(t, to.id, out.money, `Trade with ${w.name} (#${w.id})`); } for (const [k, n] of Object.entries(out.items)) { await take(t, w.id, k, n); await give(t, to.id, k, n); } for (const id of out.cars) { const [c] = await t.q('UPDATE cars SET citizen_id = $2 WHERE id = $1 AND citizen_id = $3 AND NOT impounded RETURNING id', [id, to.id, w.id]); need(c, 'That car cannot be traded now'); await t.q('DELETE FROM carkeys WHERE car = $1', [id]); } }
           for (const [w, inn] of [[p, B], [q, A]]) if (inn.cars.length) { const [n] = await t.q('SELECT count(*)::int AS n FROM cars WHERE citizen_id = $1', [w.id]); need(n.n <= 5, `${w.name} has no room for another car`); } return cash;
         });

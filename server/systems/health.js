@@ -38,7 +38,7 @@ export default {
   actions: {
     async cure(p, m) {
       const k = p.case; need(k, 'You have no patient'); const right = m.text === k.cure, c = k.id && this.calls.get(k.id);
-      if (!k.id) { need(dist(p, H.exam) < 9, 'Go back to the treatment room'); need(Date.now() - k.at > 2500, 'Read the notes first'); p.case = null; this.send(p, { t: 'cured', right, name: k.name, cure: k.cure, book: true }); if (right) await this.pay(p, 'medical', CASE_PAY, 'Textbook case solved'); return; }
+      if (!k.id) { need(dist(p, H.exam) < 9, 'Go back to the treatment room'); need(Date.now() - k.at > 2500, 'Read the notes first'); p.case = null; this.send(p, { t: 'cured', right, name: k.name, cure: k.cure, book: true }); if (right) await this.pay(p, 'medical', CASE_PAY, 'Textbook case solved', 12); return; }
       need(c && p.task === c.id, 'Your patient has left'); need(dist(p, c) < 6, 'Go back to your patient'); const q = this.players.get(c.who); p.case = null; this.send(p, { t: 'cured', right, name: k.name, cure: k.cure });
       if (!right) { this.toast(q, `${p.name} is not sure yet and looks again`); c.step = 0; this.pushCall(c); this.me(p); return; }
       await use(this, 1); q.hp = 100; q.healedAt = Date.now(); await this.treated(q.id, p.id, `${k.name}: ${k.cure.toLowerCase()}`); await this.finish(p, c); this.me(q); this.toast(q, `${p.name} treated you: ${k.name.toLowerCase()}. You feel much better.`, 'good');

@@ -27,7 +27,7 @@ export async function chaos({ seed = 1, players = 24, rounds = 400, silly = 0.25
   const c = await city({ db, strict: true, game: { run: false }, log: (...a) => { if (a[0] === 'page fault') return; faults.push(a.map((x) => (x instanceof Error ? x.stack.split('\n').slice(0, 4).join(' | ') : String(x))).join(' ')); } }), g = c.game, went = {}, why = {}; const act = g.act; g.act = async function (p, m) { try { await act.call(g, p, m); went[m.t] = (went[m.t] || 0) + 1; } catch (e) { const k = `${m.t}: ${String(e.message).slice(0, 60)}`; why[k] = (why[k] || 0) + 1; throw e; } };
   try {
     await g.setConf('lots', 6); await g.setConf('lotMins', 2); const ids = []; for (let i = 0; i < players; i++) ids.push((await c.signUp(`user${i}`, `Citizen ${String.fromCharCode(65 + (i % 26))}${'aeiou'[i % 5]}`)).body.id);
-    const on = (id) => g.players.get(id), come = async (id) => { try { await g.join(id, new Mute()); } catch (e) { if (e.constructor.name !== 'Refused') faults.push(`join ${e.stack}`); } return on(id); }; for (const id of ids) await come(id);
+    const met = new Set(), on = (id) => g.players.get(id), come = async (id) => { try { await g.join(id, new Mute()); } catch (e) { if (e.constructor.name !== 'Refused') faults.push(`join ${e.stack}`); } if (on(id)) met.add(on(id)); return on(id); }; for (const id of ids) await come(id);
     for (const id of ids) { await c.db.tx(async (t) => { const b = await import('../server/bank.js'); await b.change(t, id, 150000, 'From the city office'); }); if (R() < 0.6) await g.givePlot(id); if (R() < 0.4) await c.db.q("INSERT INTO licences (citizen_id, kind, state, name) VALUES ($1, 'trade', 'active', 'Shop') ON CONFLICT DO NOTHING", [id]).then(() => { on(id).trade = { state: 'active', points: 0, name: 'Shop' }; }); for (const k of ['sandwich', 'cap', 'piece_tv', 'repairkit', 'medikit', 'backpack', 'top1', 'paint', 'polish']) await c.db.q('INSERT INTO items VALUES ($1, $2, 1) ON CONFLICT DO NOTHING', [id, k]); await g.reloadBag(on(id)); }
     // a city that has been running for a while: teams with leaders, a mayor, a moderator, rented shops, homes, loans, people with a past
     const TEAMS = ['medical', 'police', 'police', 'fire', 'gov', 'roads', 'utility', 'school', 'transport', 'courier']; for (const [i, id] of ids.entries()) { const p = on(id), d = TEAMS[i % TEAMS.length]; g.leaveRoom(p); await c.db.q('INSERT INTO service (citizen_id, dept, done) VALUES ($1, $2, $3)', [id, d, int(0, 90)]); p.done[d] = (await c.db.q('SELECT done FROM service WHERE citizen_id = $1', [id]))[0].done; if (i < 20 && i % TEAMS.length < 8) { await g.welcome(id, d); await g.setRank(id, d, int(0, 4)); if (i >= 10 && !g.orgs[d].lead) await g.setLead(d, id, 'named'); } if (R() < 0.6) await g.handle(p, { t: 'duty', dept: d, ...goTo0(p, PLACES[d].duty), post: pick(Object.keys(DEPTS[d].posts || { x: 1 })) }); if (R() < 0.4) await g.givePlot(id); if (R() < 0.3) p.wanted.push({ what: 'Robbed a shop', fine: 0, jail: 240, at: Date.now() }, { what: 'Speeding', fine: 120, jail: 0, at: Date.now() }); }
@@ -82,8 +82,17 @@ export async function chaos({ seed = 1, players = 24, rounds = 400, silly = 0.25
       if (round % 40 === 39) { await settle(g); const b = await books(c.db), m = await mirror(g); for (const l of [...b.out, ...m.out]) if (!done[l]) { done[l] = 1; faults.push(`round ${round}: ${l}`); } say(round, b.held, b.city, faults.length); }
     }
     await settle(g); const b = await books(c.db), m = await mirror(g); for (const l of [...b.out, ...m.out]) if (!done[l]) faults.push(`end: ${l}`);
-    return { faults, count, went, why, books: b };
+    // everybody goes home. An hour later the city remembers nobody it does not need, or a long day would fill the memory
+    for (const p of [...g.players.values()]) await g.leave(p); await settle(g); for (let k = 0; k < 240; k++) { ahead += 15000; g.step(Date.now()); if (k % 40 === 0) await settle(g); } await settle(g); for (const l of leftovers(g, met)) faults.push(`left behind: ${l}`);
+    return { faults, count, went, why, books: b, met: met.size };
   } finally { Math.random = real; Date.now = clock; await c.app.close(); }
+}
+// every way that still leads from the city to somebody who has gone, and every list that only grows
+export function leftovers(g, met) {
+  const out = [], seen = new Set([g, g.db, g.log]), line = [[g, 'city']]; while (line.length && seen.size < 2e6) {
+    const [o, path] = line.shift(); const next = o instanceof Map ? [...o].flatMap(([k, v]) => [[k, '(key)'], [v, `[${typeof k === 'object' ? 'x' : k}]`]]) : o instanceof Set ? [...o].map((v) => [v, '(in)']) : Object.entries(o).map(([k, v]) => [v, `.${k}`]);
+    for (const [v, k] of next) { if (!v || typeof v !== 'object' || seen.has(v) || ArrayBuffer.isView(v)) continue; seen.add(v); if (met.has(v)) { out.push(`${(path + k).replace(/\[[^\]]*\]/g, '[]')} still holds somebody`); continue; } line.push([v, path + k]); }
+  } for (const [k, v] of Object.entries(g)) if (process.env.SIZES && (v instanceof Map || v instanceof Set || Array.isArray(v))) console.log(k, v.size ?? v.length); return [...new Set(out)];
 }
 export async function settle(g) { for (let k = 0; k < 4; k++) { await Promise.all([...g.players.values()].map((p) => p.queue)); await Promise.all([g.govBusy, g.shopBusy, g.orgBusy, g.settling, g.renting]); await new Promise((r) => setImmediate(r)); } }
 
