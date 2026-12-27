@@ -56,7 +56,7 @@ const made = new Map();
 export function handling(type, size = CAR_SIZE[type] || [1.9, 4.6]) {
   if (made.has(type)) return made.get(type);
   const [W, L] = size, ax = AXLES[type] || [L * 0.3, -L * 0.29, W - 0.32], h = { ...D, ...OWN[type], W, L, front: ax[0], rear: ax[1], track: ax[2] }; if (h.wheels > 2) h.pull *= h.gears > 1 ? LIVELY : 1.2; if (h.voice) { h.grip *= STICKY; h.brake *= STICKY; }
-  if (!OWN[type]) h.m = W * L * 145;
+  if (!OWN[type]) h.m = W * L * 145; h.stroke = 0.16 + (1 - Math.min(1, h.rough)) * 0.13; /* how far a wheel can go up, metres: more on vehicles for rough ground */
   h.I = (h.m * (W * W + L * L)) / 11; // how hard it is to spin round
   made.set(type, h); return h;
 }
