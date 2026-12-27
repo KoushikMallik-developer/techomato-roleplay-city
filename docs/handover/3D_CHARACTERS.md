@@ -134,7 +134,7 @@ Bodies, 53 faces, 38 hairstyles, 254 pieces and colours of clothing, 15 uniforms
 
 ## Open, in the order I would take it
 
-1. **Behind the ears and at the neck of women.** Where the photographs had long hair over the ears, short or tied hair now shows small cuts at the seam of head and neck and badly shaped ears (worst: `female_adult_06`-like heads). `heads.py`: `neck`, `cover` and the ears in `make`.
+1. **Ears and temples of women.** Where long hair lay over the ears in the photograph, tied or shaved hair now shows badly shaped ears (worst: `business_female_01`, `business_female_03`) and dark marks at the temple or forehead (`female_adult_03`, `female_adult_12`, `female_adult_14`). `make` in `heads.py`: our own ear should take its place, and the painted hair there should become skin.
 2. **Faces up close**: relief of the skin, light in the eyes, livelier look. Everything is in `skin.js` (parts 1 to 3). `female_adult_03` was photographed with hair over one brow, and a mark is left there when she wears hair without a fringe.
 3. **Hem of the vest**: slightly wavy at the neck, because the layout of the coarse body is uneven there. A number at each point was tried and is worse; a finer mesh along the hem would do it.
 4. Knees on slopes: a foot turned uphill bends the knee a little more than a person would.
