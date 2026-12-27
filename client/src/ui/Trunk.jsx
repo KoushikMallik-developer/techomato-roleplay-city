@@ -1,30 +1,24 @@
 // The trunk of a vehicle beside the bag, and what the police do before they look into one.
-import React, { useEffect, useState } from 'react';
+import React, { useEffect } from 'react';
 import { GOODS, carryOf } from '../../../shared/goods.js';
 import { SEARCH, SEARCH_RANK } from '../../../shared/trunk.js';
 import { CARS } from '../../../shared/catalog.js';
 import { set, useStore } from '../store.js';
 import { Icon, Nothing, Panel, Wait } from './parts.jsx';
 import { Thing } from './Business.jsx';
+import { Stores, many } from './Stores.jsx';
 
-const close = () => set({ panel: null, target: null }), many = (o) => Object.values(o).reduce((s, n) => s + n, 0);
-const STEPS = [[1, 'One'], [5, 'Five'], [Infinity, 'All of it']];
-// one side of the window. A thing goes over with a press, or is dragged there
-function Side({ title, items, max, to, step, onMove, hint }) {
-  const [over, setOver] = useState(false), n = many(items), list = Object.entries(items), can = !!to; const drop = (e) => { e.preventDefault(); setOver(false); try { const d = JSON.parse(e.dataTransfer.getData('text/plain')); if (d.from !== title && d.item) onMove(d.item, d.has, d.to); } catch { /* something else was dropped */ } };
-  return <section className={`stow ${over ? 'over' : ''}`} aria-label={title} onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)} onDrop={drop}><h3>{title}</h3><div className={`load ${n >= max ? 'full' : ''}`}><span>{n} of {max}</span><i><u style={{ width: `${Math.min(100, max ? (n / max) * 100 : 100)}%` }} /></i></div>
-    {list.length ? <div className="squares">{list.map(([k, q]) => <button key={k} className="square" disabled={!can} draggable={can} onDragStart={(e) => e.dataTransfer.setData('text/plain', JSON.stringify({ item: k, has: q, from: title, to }))} aria-label={`${GOODS[k].name}, ${q}. ${can ? hint : ''}`} onClick={() => onMove(k, q, to)}><Thing id={k} />{q > 1 && <b>{q}</b>}<span>{GOODS[k].name}</span></button>)}</div> : <p className="note">Nothing in here.</p>}</section>;
-}
+const close = () => set({ panel: null, target: null });
+// what the police see: only to look at
+const Look = ({ items, max }) => <div className="stow"><div className="load"><span>{many(items)} of {max}</span><i><u style={{ width: `${Math.min(100, (many(items) / max) * 100)}%` }} /></i></div>{Object.keys(items).length ? <div className="squares">{Object.entries(items).map(([k, q]) => <span key={k} className="square"><Thing id={k} />{q > 1 && <b>{q}</b>}<span>{GOODS[k].name}</span></span>)}</div> : <p className="note">Nothing in here.</p>}</div>;
 const ago = (at) => { const m = Math.round((Date.now() - at) / 60000); return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} days ago`; };
 export function Trunk({ g }) {
-  const t = useStore((s) => s.trunk), aim = useStore((s) => s.target), bag = useStore((s) => s.bag) || {}, wear = useStore((s) => s.wear) || {}, [step, setStep] = useState(1);
+  const t = useStore((s) => s.trunk), aim = useStore((s) => s.target), bag = useStore((s) => s.bag) || {}, wear = useStore((s) => s.wear) || {};
   useEffect(() => { if (aim && (aim.v || aim.car)) g.net.send({ t: 'trunk', ...(aim.car ? { car: aim.car } : { v: aim.v }) }); return () => { set({ trunk: null }); g.net.send({ t: 'trunkEnd' }); }; }, []);
   if (!t) return <Panel wide title="Trunk" onClose={close}><Wait>The trunk opens.</Wait></Panel>;
-  const free = Math.max(0, t.space - many(t.items)), room = Math.max(0, carryOf(wear) - many(bag)), move = (item, has, to) => { const n = Math.min(step, has, to === 'in' ? free : room); g.net.send({ t: 'trunkMove', key: t.key, item, n: Math.max(1, n), to }); };
-  if (t.search) return <Panel wide title={t.name} sub={SEARCH[t.search]} onClose={close}><Side title="In the trunk" items={t.items} max={t.space} to={null} onMove={() => {}} /><p className="note">You can only look. The owner is told that you opened it, and it is written down.</p></Panel>;
+  if (t.search) return <Panel wide title={t.name} sub={SEARCH[t.search]} onClose={close}><Look items={t.items} max={t.space} /><p className="note">You can only look. The owner is told that you opened it, and it is written down.</p></Panel>;
   return <Panel wide title={t.name} sub={t.org ? 'Everybody in your team shares it, in all your vehicles.' : 'Your things stay in this car, wherever it is.'} onClose={close}>
-    <div className="choices" role="group" aria-label="How many at once">{STEPS.map(([n, x]) => <button key={x} aria-pressed={n === step} onClick={() => setStep(n)}>{x}</button>)}</div>
-    <div className="stows"><Side title="Your bag" items={bag} max={carryOf(wear)} to={t.puts ? 'in' : null} hint="Put it into the trunk" onMove={move} /><Side title="Trunk" items={t.items} max={t.space} to={t.takes ? 'out' : null} hint="Take it out" onMove={move} /></div>
+    <Stores a={{ title: 'Your bag', icon: 'bag', items: bag, max: carryOf(wear), to: t.puts ? 'in' : null }} b={{ title: t.org ? 'Shared store' : 'Trunk', icon: 'car', items: t.items, max: t.space, to: t.takes ? 'out' : null }} onMove={(item, n, to) => g.net.send({ t: 'trunkMove', key: t.key, item, n, to })} />
     {t.org && !t.takes && <p className="note">Trainees put things in. Taking them out needs the next rank.</p>}
     {t.log?.length > 0 && <><h3>Last changes</h3><ul className="ledger">{t.log.map((l, i) => <li key={i}><span>{GOODS[l.item].name}<small>{l.name} (#{l.id}), {ago(l.at)}</small></span><b className={l.n > 0 ? 'plus' : 'minus'}>{l.n > 0 ? `${l.n} in` : `${-l.n} out`}</b></li>)}</ul></>}</Panel>;
 }
