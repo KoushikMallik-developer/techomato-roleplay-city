@@ -53,5 +53,5 @@ export function heightFor(g, p, m, now) {
   if (want <= f + 0.3) { p.air = null; p.base = want; return want; }
   // counted in messages as well, ten a second: after a pause a whole fall arrives in one moment
   const a = (p.air ||= { at: now, n: 0, y: want }); a.down = want < a.y; a.y = want; const t = Math.max(0, Math.min((now - a.at) / 1000, ++a.n * 0.2) - 1.5); if (want <= Math.max(f, base - 6.75 * t * t) + JUMP) return want;
-  g.odd?.(p, 'air'); p.air = null; p.base = f; return f;
+  g.odd(p, 'air'); p.air = null; p.base = f; return f;
 }

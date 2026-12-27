@@ -31,7 +31,7 @@ export default {
   // every position a driver sends. Says no to a car inside a building, and to one that gains speed faster than its engine can
   drove(g, p, v, m, d, dt) {
     // the speed a driver tells against the way the car really made, over a hundred messages, so that a bad connection changes nothing
-    const o = (v.odo ||= { n: 0, d: 0, said: 0, at: Date.now() }); o.n++; o.d += d; o.said += Math.abs(p.sp) * 0.13; if (o.n >= 100) { const s = Math.max(1, (Date.now() - o.at) / 1000); if (o.d > o.said * 2 + 40) { v.lies = { v: Math.min(60, o.d / s) }; g.odd?.(p, 'speed'); } else v.lies = null; v.odo = null; }
+    const o = (v.odo ||= { n: 0, d: 0, said: 0, at: Date.now() }); o.n++; o.d += d; o.said += Math.abs(p.sp) * 0.13; if (o.n >= 100) { const s = Math.max(1, (Date.now() - o.at) / 1000); if (o.d > o.said * 2 + 40) { v.lies = { v: Math.min(60, o.d / s) }; g.odd(p, 'speed'); } else v.lies = null; v.odo = null; }
     const now = Date.now(); v.hand = m.k === 1 ? 1 : 0; const sp = Math.min(Math.abs(p.sp), (v.real ?? 0) + 3); if (!v.top || now - v.top.at > 700 || sp >= v.top.v) v.top = { v: sp, at: now };
     // a car that stops much harder than brakes can, without a word about a crash: it is worked out here
     const ux = Math.sin(p.h) * p.sp, uz = Math.cos(p.h) * p.sp, was = v.was; v.was = { ux, uz, at: now }; if (was && v.cond !== undefined && now - was.at < 600) { const over = Math.hypot(ux - was.ux, uz - was.uz) - 13 * (dt + 0.1) - 3; if (over > 1.5) v.odd = { f: over, at: now }; }

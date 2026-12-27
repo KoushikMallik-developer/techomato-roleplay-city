@@ -126,10 +126,12 @@ export class Game {
 
   // one message at a time per citizen, so two quick clicks cannot race each other
   handle(p, m) {
-    if (m?.t === 'mv') return this.move(p, m);
-    const now = Date.now(); p.seen = now;
+    const now = Date.now();
+    if (m?.t === 'mv') { p.steps = Math.min(150, (p.steps ?? 150) + ((now - (p.stepsAt || now)) / 1000) * 30); p.stepsAt = now; if (p.steps < 1) { this.odd(p, 'flood'); return null; } p.steps--; return this.move(p, m); }
+    if (m?.t === 'oops') { if (sound(m)) ACTIONS.oops.call(this, p, m); return null; }
+    p.seen = now;
     // far more than any person can press; a program that goes on and on is not heard
-    p.breath = Math.min(BREATH.most, (p.breath ?? BREATH.most) + ((now - (p.breathAt || now)) / 1000) * BREATH.each); p.breathAt = now; if (p.breath < 1) { if (m?.n) this.send(p, { t: 'nak', n: m.n, text: 'Slow down a little' }); return null; } p.breath--;
+    p.breath = Math.min(BREATH.most, (p.breath ?? BREATH.most) + ((now - (p.breathAt || now)) / 1000) * BREATH.each); p.breathAt = now; if (p.breath < 1) { if (m?.n) this.send(p, { t: 'nak', n: m.n, text: 'Slow down a little' }); this.odd(p, 'flood'); return null; } p.breath--;
     p.backlog = (p.backlog || 0) + 1;
     if (p.backlog > 40) { p.backlog--; return null; }
     p.queue = p.queue.then(() => this.act(p, m)).catch((e) => {
@@ -139,7 +141,7 @@ export class Game {
     return p.queue;
   }
   async act(p, m) {
-    if (!sound(m)) throw new Refused('That did not work, please try again');
+    if (!sound(m)) this.odd(p, 'shape'); if (!sound(m)) throw new Refused('That did not work, please try again');
     const f = Object.hasOwn(ACTIONS, m?.t) && ACTIONS[m.t];
     if (!f || this.players.get(p.id) !== p) return;
     if (p.downed && !DOWN_MAY.has(m.t)) throw new Refused('You are knocked out. You can only call the medical staff.');
@@ -163,10 +165,10 @@ export class Game {
     // a travel allowance that fills with time: lag is forgiven, teleporting is not
     p.budget = Math.max(p.budget, Math.min(p.budget + vmax * dt, driving ? vmax * 1.6 + 3 : vmax * 2.2 + 1));
     const d = Math.hypot(m.x - p.x, m.z - p.z), [ex, ez] = p.in ? [m.x, m.z] : hold(m.x, m.z, this.rings, driving);
-    if (d > p.budget + 0.5 || Math.hypot(m.x - ex, m.z - ez) > 0.6) { this.send(p, { t: 'fix', x: p.x, y: p.y, z: p.z, h: p.h }); p.fixes = (p.fixes || 0) + 1; return; }
+    if (d > p.budget + 0.5 || Math.hypot(m.x - ex, m.z - ez) > 0.6) { this.send(p, { t: 'fix', x: p.x, y: p.y, z: p.z, h: p.h }); p.fixes = (p.fixes || 0) + 1; this.odd(p, 'far'); return; }
     // the way there has to be free, and nobody hangs in the air
     let y = 0; if (p.in) y = num(m.y) ? Math.max(-1, Math.min(4, m.y)) : 0; else if (driving) y = num(m.y) ? Math.max(-60, Math.min(heightAt(m.x, m.z, Math.min(m.y, (p.y || 0) + 9)) + 12, m.y)) : 0; else { if (p.fresh) { p.y = num(m.y) ? Math.min(m.y, footing(this, m.x, m.z, m.y + 0.3)) : 0; p.air = p.base = null; } y = heightFor(this, p, m, now); }
-    if (!p.in && d > 0.01 && (!mayStep(this, p, m, y, driving ? d * 1.3 + 2 : Math.max(d * 1.2 + 0.4, FOOT * dt + 0.8), !!driving) || (!driving && !this.mayPass(p, m)))) { this.send(p, { t: 'fix', x: p.x, y: p.y, z: p.z, h: p.h }); this.odd?.(p, 'wall'); return; } p.fresh = false;
+    if (!p.in && d > 0.01 && (!mayStep(this, p, m, y, driving ? d * 1.3 + 2 : Math.max(d * 1.2 + 0.4, FOOT * dt + 0.8), !!driving) || (!driving && !this.mayPass(p, m)))) { this.send(p, { t: 'fix', x: p.x, y: p.y, z: p.z, h: p.h }); this.odd(p, 'wall'); return; } p.fresh = false;
     p.budget -= d; if (driving) this.wearDown(v, d * WEARS); p.x = m.x; p.z = m.z; p.h = m.h; p.y = y;
     p.sp = num(m.sp) ? (driving ? Math.max(-15, Math.min(60, m.sp)) : Math.max(0, Math.min(RUN + 0.4, m.sp))) : 0;
     p.a = typeof m.a === 'string' && /^[a-z]{1,9}$/i.test(m.a) && m.a !== 'down' ? m.a : 'idle';

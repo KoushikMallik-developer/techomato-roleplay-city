@@ -24,6 +24,7 @@ The first start builds the game, which happens once. The city is saved in the `d
 | `npm run dev` | The same, and the page updates while you edit the code |
 | `npm run build` | Builds the page again after you change the code |
 | `npm test` | Runs the automatic tests |
+| `npm run check` | Everything a change has to pass before it goes live: the tests, the build, random play with the books checked, and 120 players at once. About two minutes |
 
 To start with an empty city, close it and delete the `data` folder. To update, replace every file except `data`, then run `npm install`, `npm run build` and `npm start`. Your city stays: it is brought up to date by itself.
 
@@ -50,7 +51,7 @@ The game runs without any of these. Set them as environment variables, for examp
 | Setting | What it is for |
 |---|---|
 | `PORT` | Another port than 3000 |
-| `OWNER` | The username that runs the city, instead of citizen number 1 |
+| `OWNER` | The username that runs the city, instead of citizen number 1. Sign up with it first, then set `OWNER`: once the city has citizens, nobody can sign up with that name |
 | `SMTP_URL` | Your mail server, so citizens can get a new password: `smtp://user:password@host:587`, or `smtps://` for port 465. Tmail works if it accepts SMTP sign-in. A special character in the password has to be written as a % code |
 | `MAIL_FROM` | The sender, like `Techomato Citizens <city@techomato.com>` |
 | `PUBLIC_URL` | The address people open, like `https://city.techomato.com`. Links in mails start with it |
