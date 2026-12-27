@@ -108,7 +108,11 @@ export { lightAt, hasLights } from './roadside.js';
 const sides = new Map();
 export function roadside(i, j) {
   const key = i * 4096 + j; let o = sides.get(key); if (o) return o; if (sides.size > 900) sides.clear(); const a = bySide(i, j), x = i * P, z = j * P, stops = STOPS.filter((s) => Math.abs(s.x - x) < P && Math.abs(s.z - z) < P), gates = [...GROUNDS.map((g) => at(g.id, 0, g.site.d / 2 + 1)), ...PLACES.parkings.map((p) => ({ x: p.x + Math.sin(p.h) * (p.d / 2 + 2.5), z: p.z + Math.cos(p.h) * (p.d / 2 + 2.5) }))].filter((g) => Math.abs(g.x - x) < P && Math.abs(g.z - z) < P);
-  if (!stops.length && !gates.length) o = a; else { const free = (p) => stops.every((s) => Math.hypot(s.shelter.x - p.x, s.shelter.z - p.z) > 4.2) && gates.every((g) => Math.hypot(g.x - p.x, g.z - p.z) > 6); o = { ...a, trees: a.trees.filter(free), lamps: a.lamps.filter(free), poles: a.poles.filter(free), things: a.things.filter(free), solid: a.solid.filter(free) }; }
+  // gates of homes and the way into every yard stay free
+  const yards = []; for (let u = i - 1; u <= i + 1; u++) for (let v = j - 1; v <= j + 1; v++) { const q = W.near(u, v); for (const p of [...q.plots, ...q.houses]) yards.push(p); } const ahead = (p) => yards.some((q) => { const [u, v] = toLocal(q, p.x, p.z); return Math.abs(u) < 1.9 && v > 0 && v < q.d / 2 + 9; });
+  const inLane = (p) => { const k = W.surface(p.x, p.z, (p.y ?? 0) + 1, S).kind; return k === 'road' || k === 'deck'; };
+  const free = (p) => stops.every((s) => Math.hypot(s.shelter.x - p.x, s.shelter.z - p.z) > 4.2) && gates.every((g) => Math.hypot(g.x - p.x, g.z - p.z) > 6) && !ahead(p) && !inLane({ x: p.x, z: p.z, y: p.y ?? p.y0 }), pick = (l) => l.filter(free);
+  o = { ...a, trees: pick(a.trees), lamps: pick(a.lamps), poles: pick(a.poles), things: pick(a.things), signs: pick(a.signs), solid: pick(a.solid) };
   sides.set(key, o); return o;
 }
 export const shopKind = (p) => (p.kind ??= kindOf(p, W.districtAt(p.x, p.z), W.ROADS[p.road].kind === 'avenue'));

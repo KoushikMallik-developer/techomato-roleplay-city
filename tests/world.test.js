@@ -1,0 +1,38 @@
+// The world is drawn by a program and kept as data. This checks the whole of it: plots, streets, water, bridges, and that one can get everywhere.
+import { test } from 'node:test'; import assert from 'node:assert/strict';
+import * as C from '../shared/city.js'; import { hold, BORDER } from '../shared/edge.js';
+const all = [...Array(C.PLOTS_MAX).keys()].map((n) => C.plotInfo(n)), some = (l, n) => l.filter((_, i) => i % n === 0);
+
+test('10,000 plots, each found from its middle, level, dry, and off the road', () => {
+  assert.equal(all.length, 10000); const S = {};
+  for (const p of all) { assert.equal(C.plotAt(p.x, p.z), p.idx); assert.ok(p.address && p.district); }
+  for (const p of some(all, 7)) for (const [u, v] of [[0, 0], [-11.5, -16.5], [11.5, -16.5], [11.5, 16.5], [-11.5, 16.5]]) { const [x, z] = C.toWorld(p, u, v), o = C.surface(x, z, Infinity, S); assert.ok(Math.abs(o.y - p.y - C.LAND) < 0.02, `plot ${p.idx} is not level: ${o.y - p.y}`); assert.equal(o.water, null); assert.ok(o.kind !== 'road' && o.kind !== 'deck', `plot ${p.idx} lies on a road`); }
+});
+test('no two plots overlap, and none lies on a public place', () => {
+  const cut = (a, b) => { for (const o of [a, b]) for (const [ax, az] of [[Math.cos(o.h), -Math.sin(o.h)], [Math.sin(o.h), Math.cos(o.h)]]) { const span = (q) => (Math.abs(Math.cos(q.h) * ax - Math.sin(q.h) * az) * q.w + Math.abs(Math.sin(q.h) * ax + Math.cos(q.h) * az) * q.d) / 2; if (Math.abs((a.x - b.x) * ax + (a.z - b.z) * az) > span(a) + span(b) - 0.05) return false; } return true; };
+  const grid = new Map(); for (const p of all) { const k = `${Math.floor(p.x / 50)},${Math.floor(p.z / 50)}`; if (!grid.has(k)) grid.set(k, []); grid.get(k).push(p); }
+  for (const p of all) { const a = Math.floor(p.x / 50), b = Math.floor(p.z / 50); for (let i = a - 1; i <= a + 1; i++) for (let j = b - 1; j <= b + 1; j++) for (const q of grid.get(`${i},${j}`) || []) if (q.idx > p.idx) assert.ok(!cut(p, q), `plots ${p.idx} and ${q.idx}`); }
+  for (const s of Object.values(C.SITES)) for (const p of all) if (Math.hypot(p.x - s.x, p.z - s.z) < Math.hypot(s.w, s.d) / 2 + 22) assert.ok(!cut(p, s), `plot ${p.idx} on ${s.id}`);
+});
+test('every plot opens onto a street, and every street leads to every other', () => {
+  for (const p of all) { const g = C.plotGate(p.idx), o = C.roadNear(g.x, g.z, 60); assert.ok(o && o.d < o.r.half + 9, `plot ${p.idx}: the street is ${o?.d} m away`); assert.ok(Math.abs(g.y - C.landY(g.x, g.z, g.y + 1)) < 1.2, `gate ${p.idx}: ${g.y - C.landY(g.x, g.z, g.y + 1)}`); }
+  const seen = new Set([C.JUNCTIONS[0]]), todo = [C.JUNCTIONS[0]]; while (todo.length) { const n = todo.pop(); for (const r of n.e) for (const m of [r.a, r.b]) if (m && !seen.has(m)) { seen.add(m); todo.push(m); } } const lost = C.JUNCTIONS.filter((n) => !seen.has(n) && n.e.some((r) => r.kind !== 'dirt')); assert.equal(lost.length, 0, `${lost.length} junctions nobody can drive to`);
+});
+test('streets have no steps in them, slopes a bus can climb, and flyovers leave room below', () => {
+  const air = C.ROADS.filter((r) => r.air), above = (o) => air.some((a) => { for (let s = 0; s < a.len; s += 4) { const q = C.along(a, s); if (Math.abs(q.x - o.x) < 16 && Math.abs(q.z - o.z) < 16) return true; } return false; }); let steps = [];
+  for (const r of C.ROADS) { let was = null; for (let s = 2; s < r.len - 2; s += 3) { const o = C.along(r, s); if (r.kind !== 'dirt' && !r.air) { const y = C.surface(o.x, o.z, o.y + 0.3, {}).y; if (Math.abs(y - o.y) > 0.35 && !above(o)) steps.push(`${r.id} ${r.name} at ${s | 0} of ${r.len | 0}: ${(y - o.y).toFixed(2)}`); } if (was !== null) assert.ok(Math.abs(o.y - was) / 3 < (/road|dirt/.test(r.kind) ? 0.25 : 0.16), `${r.name} at ${s | 0} climbs ${((Math.abs(o.y - was) / 3) * 100) | 0}%`); was = o.y; } }
+  assert.deepEqual(steps.slice(0, 5), []);
+});
+test('no lane of any street is blocked, and nothing stands in front of a gate', () => {
+  const inWay = (x, z, y, pad) => C.solidsNear(x, z, 1).filter((o) => !o.loose && o.y0 < y + 1.6 && o.y1 > y + 0.5 && C.inBox(o, x, z, pad));
+  for (const r of C.ROADS) for (const way of [1, -1]) for (let s = 6; s < r.len - 6; s += 2) { const q = C.lane(r, s, way), l = inWay(q.x, q.z, q.y, 0.95); assert.equal(l.length, 0, `${r.id} ${r.name} at ${s} of ${r.len | 0}, ${q.x | 0}, ${q.z | 0}: ${JSON.stringify(l[0])}`); }
+  for (const p of all) { const g = C.plotGate(p.idx); assert.equal(inWay(g.x, g.z, g.y, 0.5).length, 0, `gate of plot ${p.idx}`); }
+});
+test('from every stop, car park and public door one can drive to City Hall', () => {
+  const H = C.PLACES.gov.door; for (const q of [...C.STOPS, ...some(C.PLACES.parkings, 6), ...Object.values(C.PLACES).map((p) => p?.door).filter(Boolean)]) { const r = C.routeTo(q, H); assert.ok(r.length >= 1, `${q.x}, ${q.z}`); const e = r.at(-1); assert.ok(Math.hypot(e.x - H.x, e.z - H.z) < 140); }
+  for (const s of C.STOPS) assert.ok(s.name && s.wait, `stop ${s.id}`);
+});
+test('the world ends without a hole: nobody gets past the border, wherever they walk', () => {
+  const B = C.BOUNDS; for (let k = 0; k < 720; k++) { const a = (k / 720) * Math.PI * 2, x = Math.cos(a) * 9000, z = Math.sin(a) * 9000, [u, v] = hold(x, z); if (C.inCell(x, z)) continue; assert.ok(u >= B.x0 - 1 && u <= B.x1 + 1 && v >= B.z0 - 1 && v <= B.z1 + 1, `${u}, ${v}`); const [p, q] = hold(u, v); assert.ok(Math.hypot(p - u, q - v) < 0.5, 'and stays where it is put'); }
+  for (const p of some(all, 11)) { const [x, z] = hold(p.x, p.z); assert.ok(x === p.x && z === p.z, `plot ${p.idx} lies outside`); } for (const s of Object.values(C.SITES)) { const [x, z] = hold(s.x, s.z); assert.ok(x === s.x && z === s.z, s.id); } assert.ok(BORDER);
+});

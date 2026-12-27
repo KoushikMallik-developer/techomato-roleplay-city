@@ -80,7 +80,11 @@ export function* streets(k, i, j, lite) {
 function bridge(k, r, a, b, fa, fb, lite) {
   const w = r.half + r.walk, top = r.walk ? LAND : 0, m = along(r, (a + b) / 2, Q), g = groundAt(m.x, m.z), high = m.y - g, wet = waterLevel(m.x, m.z) !== null, wall = high < 4 && !wet, D = wall ? high + 1.2 : r.air ? 1.5 : 1.1, c = r.air ? HWAY : CONC, W = w + 0.4;
   const q = (o1, y1, o2, y2, col = c, mat = 'wall_concrete') => k.quad(mat, up(fa(o1), y1), up(fb(o1), y1), up(fb(o2), y2), up(fa(o2), y2), col);
-  for (const s of [1, -1]) { const f = (o1, y1, o2, y2, col, mat) => (s > 0 ? q(o1, y1, o2, y2, col, mat) : q(-o2, y2, -o1, y1, col, mat)); f(w, top + 0.95, w, top, c); f(W, top + 0.95, w, top + 0.95, '#d6d2c8'); f(W, -D, W, top + 0.95, c); if (!lite) f(W + 0.03, -0.35, W + 0.03, -0.12, r.air ? '#c8381f' : '#8f8a80'); }
+  for (const s of [1, -1]) for (const [ra, rb] of rails(r, a, b, s)) {
+    const whole = ra === a && rb === b, ga = whole ? fa : cross(r, ra, 0, true), gb = whole ? fb : cross(r, rb, 0, true), f = (o1, y1, o2, y2, col) => { const [p1, h1, p2, h2] = s > 0 ? [o1, y1, o2, y2] : [-o2, y2, -o1, y1]; k.quad('wall_concrete', up(ga(p1), h1), up(gb(p1), h1), up(gb(p2), h2), up(ga(p2), h2), col); };
+    f(w, top + 0.95, w, top, c); f(W, top + 0.95, w, top + 0.95, '#d6d2c8'); f(W, 0, W, top + 0.95, c); if (!whole) for (const [g, e] of [[ga, -1], [gb, 1]]) { const q1 = up(g(w * s), top), q2 = up(g(W * s), top), q3 = up(g(W * s), top + 0.95), q4 = up(g(w * s), top + 0.95); if (e * s > 0) k.quad('wall_concrete', q1, q2, q3, q4, c); else k.quad('wall_concrete', q2, q1, q4, q3, c); }
+  }
+  for (const s of [1, -1]) { const f = (o1, y1, o2, y2, col, mat) => (s > 0 ? q(o1, y1, o2, y2, col, mat) : q(-o2, y2, -o1, y1, col, mat)); f(W, -D, W, 0, c); if (!lite) f(W + 0.03, -0.35, W + 0.03, -0.12, r.air ? '#c8381f' : '#8f8a80'); }
   if (!wall) q(W - 0.6, -D, -W + 0.6, -D, '#a7a399'), q(W, -D * 0.45, W - 0.6, -D, '#b3afa5'), q(-W + 0.6, -D, -W, -D * 0.45, '#b3afa5');
   const gap = pillarGap(r), n = Math.floor(a / gap) + 1; if (!wall) for (let s = n * gap; s < b + 0.01; s += gap) pillar(k, r, s, D, W, c, lite);
 }

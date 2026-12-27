@@ -20,7 +20,7 @@ export function drawMap(c, v, w, h, { land = null, names = true, plots = true, d
   if (plots && k > 0.09) { rects(sq.flatMap((s) => s.plots), LOOK.plot, LOOK.plotEdge); rects(sq.flatMap((s) => s.houses), LOOK.plot, LOOK.plotEdge); if (k > 0.3) rects(sq.flatMap((s) => s.houses), LOOK.house, LOOK.houseEdge, 7); rects(sq.flatMap((s) => s.shops), LOOK.shop, LOOK.shopEdge); }
   rects(sq.flatMap((s) => s.sites), LOOK.site, LOOK.siteEdge);
   // streets: first all the edges, then all the fillings, the bigger ones above the smaller ones
-  const roads = [...new Set(sq.flatMap((s) => s.roads))], least = { highway: 3.4, avenue: 2.6, street: 1, lane: 0.8, road: 1.6, dirt: 0.9, deck: 2.2, ramp: 1.6 };
+  const roads = [...new Set(sq.flatMap((s) => s.through))], least = { highway: 3.4, avenue: 2.6, street: 1, lane: 0.8, road: 1.6, dirt: 0.9, deck: 2.2, ramp: 1.6 };
   for (const kind of ['dirt', 'lane', 'street', 'road', 'avenue', 'highway']) { const P = new Path2D(); let wd = 0; for (const r of roads) if (r.kind === kind && !r.air) { path(P, r.p); wd = Math.max(r.half * 2, least[kind] * px); } if (!wd) continue; if (k > 0.055 || kind === 'avenue' || kind === 'highway' || kind === 'road') { c.strokeStyle = ROAD[kind][1]; c.lineWidth = wd + 1.6 * px; if (kind === 'dirt') c.setLineDash([9, 5]); c.stroke(P); c.setLineDash([]); } r2.push([kind, P, wd]); }
   for (const [kind, P, wd] of r2.splice(0)) { c.strokeStyle = ROAD[kind][0]; c.lineWidth = wd; if (kind === 'dirt') c.setLineDash([9, 5]); c.stroke(P); c.setLineDash([]); }
   const over = []; for (const r of roads) for (const [a, b] of r.decks) over.push([r, a, b]); over.sort((a, b) => (a[0].air ? 1 : 0) - (b[0].air ? 1 : 0) || (a[0].kind === 'ramp' ? -1 : 0)); c.lineCap = 'butt';

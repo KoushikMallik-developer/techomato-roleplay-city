@@ -2,7 +2,8 @@
 import { Bins, segDist } from './streets.mjs';
 import { hash2 } from '../../shared/terrain.js';
 const len = (p) => { let l = 0; for (let i = 0; i + 1 < p.length; i++) l += Math.hypot(p[i + 1][0] - p[i][0], p[i + 1][1] - p[i][1]); return l; };
-export function graph(roads, R = 21) { // roads: [{ pts, kind, name, big, f }], the big ones first
+export function graph(roads, R = 21, shut = () => false) { // shut(edge): a small street that may not be there
+  // roads: [{ pts, kind, name, big, f }], the big ones first
   const nodes = [], nb = new Bins(R), segs = new Bins(60);
   const nodeAt = (x, z, big, r = R) => { let best = null, bd = r; for (const n of nb.near(x, z, r)) { const d = Math.hypot(n.x - x, n.z - z); if (d < bd) { bd = d; best = n; } } if (best) return best; const n = { id: nodes.length, x, z, big, e: [] }; nodes.push(n); nb.add(x, z, n); return n; };
   roads.forEach((r, ri) => { r.cuts = []; const p = r.pts; for (let i = 0; i + 1 < p.length; i++) { const l = Math.hypot(p[i + 1][0] - p[i][0], p[i + 1][1] - p[i][1]), n = Math.max(1, Math.ceil(l / 30)), s = { ri, i, a: p[i], b: p[i + 1] }; for (let k = 0; k <= n; k++) segs.add(p[i][0] + ((p[i + 1][0] - p[i][0]) * k) / n, p[i][1] + ((p[i + 1][1] - p[i][1]) * k) / n, s); } });
@@ -27,6 +28,7 @@ export function graph(roads, R = 21) { // roads: [{ pts, kind, name, big, f }], 
   for (const e of edges) { if (e.dead || e.big) continue; const h = hash2(Math.round(e.a.x + e.b.x), Math.round(e.a.z + e.b.z), 5); if (e.f === 1 && h < 0.17 && e.a.e.length > 2 && e.b.e.length > 2 && joined(e, 9)) unlink(e); } live();
   // two pieces of the same street with nothing between them are one
   for (const n of nodes) { if (n.e.length !== 2) continue; const [p, q] = n.e; if (p.name !== q.name || p.kind !== q.kind || p === q || other(p, n) === other(q, n)) continue; const A = p.a === n ? [...p.pts].reverse() : p.pts, B = q.a === n ? q.pts : [...q.pts].reverse(), a = other(p, n), b = other(q, n); if (len(A) + len(B) > 420 && !p.big) continue; unlink(p); unlink(q); const e = { ...p, dead: false, a, b, pts: [...A, ...B.slice(1)] }; edges.push(e); link(e); } live();
+  for (const e of edges) if (!e.dead && !e.big && shut(e)) unlink(e); live();
   // everything must hang together
   const seen = new Set(); let q = [edges.find((e) => e.big).a]; seen.add(q[0].id); while (q.length) { const n = q.pop(); for (const e of n.e) { const o = other(e, n); if (!seen.has(o.id)) { seen.add(o.id); q.push(o); } } } for (const e of edges) if (!seen.has(e.a.id)) unlink(e); live();
   return { nodes: nodes.filter((n) => n.e.length), edges, len };

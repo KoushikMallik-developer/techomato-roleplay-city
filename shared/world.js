@@ -23,8 +23,12 @@ export const JUNCTIONS = [], ROADS = [];
   const lenOf = (p) => { let l = 0; for (let i = 0; i + 1 < p.length; i++) l += Math.hypot(p[i + 1][0] - p[i][0], p[i + 1][1] - p[i][1]); return l; };
   const make = (id, a, b, kind, name, half, walk, pts) => { const was = lenOf(pts); pts = bend(pts); // near a junction the road lies flat, so that streets meet without a step
     const L = [0], P = []; let len = 0; for (let i = 0; i + 1 < pts.length; i++) len += Math.hypot(pts[i + 1][0] - pts[i][0], pts[i + 1][1] - pts[i][1]);
-    const flat = Math.min(half + 5, len * 0.3); let s = 0; P.push(pts[0]); for (let i = 0; i + 1 < pts.length; i++) { const p = pts[i], q = pts[i + 1], d = Math.hypot(q[0] - p[0], q[1] - p[1]); for (const f of [flat, len - flat]) if (a && f > s + 0.5 && f < s + d - 0.5) { const t = (f - s) / d; P.push([p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t, f === flat ? pts[0][2] : pts[pts.length - 1][2]]); } s += d; P.push(q); }
-    for (let i = 0; i + 1 < P.length; i++) L.push(L[i] + Math.hypot(P[i + 1][0] - P[i][0], P[i + 1][1] - P[i][1])); if (a) for (let i = 1; i + 1 < P.length; i++) { if (L[i] < flat - 0.2) P[i][2] = P[0][2]; if (L[i] > len - flat + 0.2) P[i][2] = P[P.length - 1][2]; }
+    // the road is level for a few metres at a junction, and then climbs a little faster for a while to get back to its own height
+    const flat = a ? Math.min(half + 5, len * 0.3) : 0, soft = Math.min(48, len / 2 - flat), M = [0]; for (let i = 0; i + 1 < pts.length; i++) M.push(M[i] + Math.hypot(pts[i + 1][0] - pts[i][0], pts[i + 1][1] - pts[i][1]));
+    const high = (s) => { let i = 0; while (i < pts.length - 2 && M[i + 1] < s) i++; const t = Math.max(0, Math.min(1, (s - M[i]) / (M[i + 1] - M[i] || 1))); return pts[i][2] + (pts[i + 1][2] - pts[i][2]) * t; };
+    const level = (s) => { if (!flat) return high(s); const e = Math.min(s, len - s), f = e < flat ? 0 : e < flat + soft ? ((e - flat) * (flat + soft)) / soft : e; return high(s < len / 2 ? f : len - f); }, stops = flat ? [flat, flat + soft / 3, flat + (2 * soft) / 3, flat + soft].flatMap((f) => [f, len - f]).sort((p, q) => p - q) : [];
+    P.push([pts[0][0], pts[0][1], level(0)]); for (let i = 0; i + 1 < pts.length; i++) { const p = pts[i], q = pts[i + 1], d = M[i + 1] - M[i]; for (const f of stops) if (f > M[i] + 0.7 && f < M[i + 1] - 0.7) { const t = (f - M[i]) / d; if (f - (P.at(-1)[3] ?? 0) > 0.7) P.push([p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t, level(f), f]); } P.push([q[0], q[1], level(M[i + 1]), M[i + 1]]); }
+    P.forEach((p) => { p.length = 3; }); for (let i = 0; i + 1 < P.length; i++) L.push(L[i] + Math.hypot(P[i + 1][0] - P[i][0], P[i + 1][1] - P[i][1]));
     const o = { id, a, b, kind, name, half, walk, p: P, L, len, decks: [], lanes: KINDS[kind]?.lanes || 1, grown: len / (was || 1) }; ROADS.push(o); return o; };
   for (let i = 0; i < e.length; i += 5) { const kind = names[e[i + 2]], pts = []; for (let q = 0; q < e[i + 4]; q++, k += 3) pts.push([X(l[k]), X(l[k + 1]), Y(l[k + 2])]); const a = JUNCTIONS[e[i]], b = JUNCTIONS[e[i + 1]], r = make(ROADS.length, a, b, kind, data.names[e[i + 3]], KINDS[kind].half, KINDS[kind].walk, pts); a.e.push(r); b.e.push(r); }
   for (const [i, a, b] of data.decks) ROADS[i].decks.push([a * ROADS[i].grown, b * ROADS[i].grown]);
@@ -63,7 +67,7 @@ export const PLOTS = [], HOUSES = [], SHOPS = [];
 { const p = nums(data.plots); for (let i = 0; i < p.length; i += 7) PLOTS.push({ idx: i / 7, x: X(p[i]), z: X(p[i + 1]), y: Y(p[i + 2]), h: H(p[i + 3]), w: PLOT.w, d: PLOT.d, road: p[i + 4], no: p[i + 5], zone: p[i + 6] });
   const q = nums(data.houses); for (let i = 0; i < q.length; i += 6) HOUSES.push({ x: X(q[i]), z: X(q[i + 1]), y: Y(q[i + 2]), h: H(q[i + 3]), w: PLOT.w, d: PLOT.d, road: q[i + 4], no: q[i + 5] });
   const s = nums(data.shops); for (let i = 0; i < s.length; i += 6) SHOPS.push({ id: i / 6, x: X(s[i]), z: X(s[i + 1]), y: Y(s[i + 2]), h: H(s[i + 3]), w: Math.floor(s[i + 4] / 100), d: s[i + 4] % 100, road: s[i + 5] }); }
-for (const k of parks.split(' ')) (k[0] === 's' ? SHOPS : HOUSES)[+k.slice(1)].carpark = k; // these lots are car parks
+for (const k of parks.split(' ')) { const p = (k[0] === 's' ? SHOPS : HOUSES)[+k.slice(1)]; if (p) p.carpark = k; } // these lots are car parks
 export const PLOTS_MAX = PLOTS.length;
 export const DISTRICTS = DISTRICT_NAMES.map((name, id) => ({ id, name, first: PLOTS.findIndex((p) => p.zone === id), count: PLOTS.filter((p) => p.zone === id).length })).filter((d) => d.count);
 export const toWorld = (p, x, z) => { const c = Math.cos(p.h), s = Math.sin(p.h); return [p.x + x * c + z * s, p.z - x * s + z * c]; };
@@ -110,9 +114,9 @@ export function waterLevel(x, z) { const k = key(Math.floor(x / 8) * 1, 0) * 409
 /* What is under a place. y: how high you are, so that somebody under a bridge gets the road below and somebody on it the bridge.
    Fills and returns out: { y, nx, ny, nz, kind: road pave grass dirt sand gravel deck, water: its level or null, deck, road: the road's number or -1 } */
 export function surface(x, z, y = Infinity, out = {}) {
-  const c = cellOf(x, z), top = y + 0.6; out.deck = false; out.road = -1; out.water = null; let best = null, bd = 9, bt = 0, up = null, uy = -Infinity, ut = 0;
-  if (c) for (const s of c.seg) { const r = s.r, t = clamp(((x - s.x) * s.dx + (z - s.z) * s.dz) * s.q, 0, 1), ex = x - s.x - s.dx * t, ez = z - s.z - s.dz * t, w = r.half + r.walk, d2 = ex * ex + ez * ez; if (d2 > w * w) continue; const d = Math.sqrt(d2); if (r.decks.length && onDeck(r, s.s0 + s.l * t)) { const h = s.y + s.dy * t + (d > r.half ? LAND : 0); if (h <= top && h > uy) { up = s; uy = h; ut = t; } continue; } const k = d - r.half; if (k < bd) { bd = k; best = s; bt = t; } }
-  if (up && !(best && best.y + best.dy * bt > uy)) { const l = 1 / Math.sqrt((up.dy / up.l) ** 2 + 1), g = up.dy / up.l; out.y = uy; out.nx = (-g * up.dx * l) / up.l; out.ny = l; out.nz = (-g * up.dz * l) / up.l; out.kind = 'deck'; out.deck = true; out.road = up.r.id; return out; }
+  const c = cellOf(x, z), top = y + 0.6; out.deck = false; out.road = -1; out.water = null; let best = null, bd = 9, bt = 0, up = null, uy = -Infinity, ut = 0, ud = 9;
+  if (c) for (const s of c.seg) { const r = s.r, t = clamp(((x - s.x) * s.dx + (z - s.z) * s.dz) * s.q, 0, 1), ex = x - s.x - s.dx * t, ez = z - s.z - s.dz * t, w = r.half + r.walk, d2 = ex * ex + ez * ez; if (d2 > w * w) continue; const d = Math.sqrt(d2); if (r.decks.length && onDeck(r, s.s0 + s.l * t)) { const h = s.y + s.dy * t + (d > r.half ? LAND : 0); const k = d - r.half; /* of two at about the same height the closer one counts, not the higher one */ if (h <= top && (Math.abs(h - uy) < 1.4 ? k < ud : h > uy)) { up = s; uy = h; ut = t; ud = k; } continue; } const k = d - r.half; if (k < bd) { bd = k; best = s; bt = t; } }
+  if (up && !(best && (Math.abs(best.y + best.dy * bt - uy) < 1.4 ? bd < ud : best.y + best.dy * bt > uy))) { const l = 1 / Math.sqrt((up.dy / up.l) ** 2 + 1), g = up.dy / up.l; out.y = uy; out.nx = (-g * up.dx * l) / up.l; out.ny = l; out.nz = (-g * up.dz * l) / up.l; out.kind = 'deck'; out.deck = true; out.road = up.r.id; return out; }
   if (c && c.nodes.length && (!best || bd > 0)) for (const n of c.nodes) { const w = atJunction(n, x, z); if (w === 1 || (w === 2 && !best)) { const r = n.arms[0].r; out.y = (best && w === 1 ? best.y + best.dy * bt : n.y) + (w === 2 ? LAND : 0); out.nx = out.nz = 0; out.ny = 1; out.kind = w === 1 ? 'road' : 'pave'; out.road = (best?.r || r).id; return out; } }
   if (best) { const r = best.r, g = best.dy / best.l, l = 1 / Math.sqrt(g * g + 1), walk = bd > 0; out.y = best.y + best.dy * bt + (walk && r.kind !== 'dirt' ? LAND : 0); out.nx = (-g * best.dx * l) / best.l; out.ny = l; out.nz = (-g * best.dz * l) / best.l; out.kind = r.kind === 'dirt' ? 'dirt' : walk ? (r.kind === 'road' ? 'gravel' : 'pave') : 'road'; out.road = r.id; return out; }
   const p = c && padAt(x, z); if (p) { out.y = p.y + LAND; out.nx = 0; out.ny = 1; out.nz = 0; out.kind = p.t === 'plot' || p.t === 'house' ? 'grass' : 'pave'; return out; }
@@ -146,19 +150,27 @@ export function districtAt(x, z) { let b = null, bd = Infinity; for (let i = 0; 
 const ZONES = DISTRICT_NAMES.map((_, i) => { let x = 0, z = 0, n = 0; for (const p of PLOTS) if (p.zone === i) { x += p.x; z += p.z; n++; } return n ? [x / n, z / n] : [-250, 480]; });
 /* ---------- everything in one square ---------- */
 const squares = new Map(); for (const [t, l] of [['plots', PLOTS], ['houses', HOUSES], ['shops', SHOPS], ['sites', Object.values(SITES)], ['junctions', JUNCTIONS], ['parks', PARKS]]) for (const p of l) near(Math.round(p.x / AREA), Math.round(p.z / AREA))[t].push(p); for (const r of ROADS) { const m = along(r, r.len / 2); near(Math.round(m.x / AREA), Math.round(m.z / AREA)).roads.push(r); r.mid = [m.x, m.z]; }
-for (const r of ROADS) for (let i = 0; i + 1 < r.p.length; i++) near(Math.round((r.p[i][0] + r.p[i + 1][0]) / 2 / AREA), Math.round((r.p[i][1] + r.p[i + 1][1]) / 2 / AREA)).segs.push({ r, i });
-export function near(i, j) { const k = key(i, j); let q = squares.get(k); if (!q) squares.set(k, (q = { i, j, plots: [], houses: [], shops: [], sites: [], junctions: [], parks: [], roads: [], segs: [] })); return q; }
+for (const r of ROADS) for (let i = 0; i + 1 < r.p.length; i++) near(Math.round((r.p[i][0] + r.p[i + 1][0]) / 2 / AREA), Math.round((r.p[i][1] + r.p[i + 1][1]) / 2 / AREA)).segs.push({ r, i }); for (const q of squares.values()) q.through = [...new Set(q.segs.map((s) => s.r))]; // every road that runs through it, long ones too
+export function near(i, j) { const k = key(i, j); let q = squares.get(k); if (!q) squares.set(k, (q = { i, j, plots: [], houses: [], shops: [], sites: [], junctions: [], parks: [], roads: [], segs: [], through: [] })); return q; }
 
 /* ---------- bridges: what is solid about them ---------- */
 const isDeckAt = (r, s) => r.decks.some((d) => s >= d[0] - 0.01 && s <= d[1] + 0.01);
 // where a pillar of a bridge stands: not on a road below it
 export const PILLAR = { r: 0.95 }, pillarGap = (r) => (r.air ? 30 : 24);
 export function pillarsOf(r, s) { const o = along(r, s, {}), w = r.half + r.walk, list = r.half > 6 ? [-0.55, 0.55] : [0]; return list.map((f) => { const x = o.x + o.dz * w * f, z = o.z - o.dx * w * f; return { x, z, y: o.y }; }).filter((p) => { const q = roadNear(p.x, p.z, 30, (e) => e !== r && !e.air); return !q || q.d > q.r.half + 1.4 || isDeckAt(q.r, q.s); }); }
+// where a bridge has a parapet between s0 and s1 on one side: not where another road joins it, and not where a flyover still lies level with the street
+export function rails(r, s0, s1, side) {
+  const out = [], n = Math.max(1, Math.round((s1 - s0) / 2.5)), w = r.half + r.walk; let from = null;
+  for (let i = 0; i <= n; i++) { const a = s0 + ((s1 - s0) * i) / n, o = along(r, s0 + ((s1 - s0) * Math.min(n - 0.5, i + 0.5)) / n, {}), x = o.x + o.dz * w * side, z = o.z - o.dx * w * side, free = i === n || AIR.some((q) => { if (q === r) return false; const e = nearOn(q, x, z); return e.d < q.half + 0.9 && Math.abs(e.y - o.y) < 1.5; }) || !!beside(r, x, z, o.y) || (r.air && o.y - groundAt(x, z) < 0.3 && !!roadNear(x, z, 12, (q) => !q.air)); if (free) { if (from !== null) out.push([from, a]); from = null; } else if (from === null) from = a; }
+  return out;
+}
+const beside = (r, x, z, y) => { const q = roadNear(x, z, 12, (e) => e !== r && !e.air); return q && q.d < q.r.half + 0.9 && Math.abs(along(q.r, q.s, {}).y - y) < 1.2; };
+function nearOn(r, x, z) { let d = Infinity, y = 0; for (let i = 0; i + 1 < r.p.length; i++) { const a = r.p[i], b = r.p[i + 1], dx = b[0] - a[0], dz = b[1] - a[1], t = clamp(((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz || 1), 0, 1), e = Math.hypot(x - a[0] - dx * t, z - a[1] - dz * t); if (e < d) { d = e; y = a[2] + (b[2] - a[2]) * t; } } return { d, y }; }
 // parapets and pillars whose middle lies in square (i, j), as turned boxes
 export function bridgeWalls(i, j) {
   const out = []; for (const { r, i: v } of near(i, j).segs) {
     const s0 = Math.max(r.L[v], r.t0 || 0), s1 = Math.min(r.L[v + 1], r.len - (r.t1 || 0)), m = (s0 + s1) / 2; if (s1 - s0 < 0.05 || !(r.air || isDeckAt(r, m))) continue; const o = along(r, m, {}), w = r.half + r.walk + 0.2, top = r.walk ? LAND : 0, h = Math.atan2(o.dx, o.dz), ya = along(r, s0, {}).y, yb = along(r, s1, {}).y;
-    for (const q of [w, -w]) out.push({ x: o.x + o.dz * q, z: o.z - o.dx * q, h, W: 0.4, L: s1 - s0 + 0.3, y0: Math.min(ya, yb) - 1, y1: Math.max(ya, yb) + top + 0.95, low: true });
+    for (const e of [1, -1]) for (const [a, b] of rails(r, s0, s1, e)) { const f = along(r, (a + b) / 2, {}), t = (a + b) / 2 - s0, u = (s1 - s0) || 1, y = ya + ((yb - ya) * t) / u, up = (Math.abs(yb - ya) * (b - a)) / u / 2; out.push({ x: f.x + o.dz * w * e, z: f.z - o.dx * w * e, h, W: 0.4, L: b - a + (r.air ? 0.1 : 0.3), y0: y - up - 1, y1: y + up + top + 0.95, low: true }); }
     const D = r.air ? 1.5 : 1.1, thick = { x: o.x, z: o.z, h, W: w * 2, L: s1 - s0, y0: Math.min(ya, yb) - D, y1: Math.min(ya, yb) - 0.12, roof: true }; const g = groundAt(o.x, o.z); if (o.y - g > 2.6) out.push(thick); if (o.y - g < 4 && waterLevel(o.x, o.z) === null) continue; const gap = pillarGap(r); for (let s = (Math.floor(s0 / gap) + 1) * gap; s < s1 + 0.01; s += gap) for (const p of pillarsOf(r, s)) out.push({ x: p.x, z: p.z, h, W: 1.8, L: 1.8, y0: groundAt(p.x, p.z) - 3, y1: p.y - D });
   }
   return out;
