@@ -187,19 +187,19 @@ function shops(sky, mats) {
   }; m.customProgramCacheKey = () => 'shop'; return m;
 }
 // all lettering of the streets shares one picture: every text is drawn into it once
-const sheet = { map: new Map(), x: 0, y: 0, tex: null, c: null }, LW = 2048, LH = 72;
+const sheet = { map: new Map(), x: 0, y: 0, tex: null, c: null }, LW = 2048, LH = 56, first = new Map(); // first: a long name is drawn once, whatever face is asked for later. The city has more names than would fit otherwise
 // lit letters shine in their own colour, dark ones stay dark
 function ownLight(m) { m.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance *= vColor;'); }; m.customProgramCacheKey = () => 'ownlight'; return m; }
-const FONTS = { bold: [700, 58, '"Bricolage Grotesque", Arial, sans-serif'], tall: [700, 66, '"Barlow Condensed", "Arial Narrow", sans-serif', true], fine: ['italic 600', 56, 'Georgia, "Times New Roman", serif'], heavy: [800, 56, '"Bricolage Grotesque", Arial, sans-serif', true] };
+const FONTS = { bold: [700, 45, '"Bricolage Grotesque", Arial, sans-serif'], tall: [700, 52, '"Barlow Condensed", "Arial Narrow", sans-serif', true], fine: ['italic 600', 44, 'Georgia, "Times New Roman", serif'], heavy: [800, 44, '"Bricolage Grotesque", Arial, sans-serif', true] };
 export const FACES = Object.keys(FONTS);
 // street names have a small picture of their own, because there are hundreds: the oldest line is written over when it is full
 const small = { map: new Map(), x: 0, y: 0, tex: null, c: null }, SW = 1024, SH = 40;
 const canvas = (o, size) => { o.c = document.createElement('canvas'); o.c.width = o.c.height = size; o.tex = new THREE.CanvasTexture(o.c); o.tex.anisotropy = 4; o.tex.colorSpace = THREE.SRGBColorSpace; const x = o.c.getContext('2d'); x.fillStyle = 'rgba(255,255,255,0.004)'; x.fillRect(0, 0, size, size); };
 export function letters(text, { face = 'bold', small: little = false } = {}) {
   if (little) { let l = small.map.get(text); if (l) return l; if (!small.c) canvas(small, SW); const x = small.c.getContext('2d'); x.font = '700 31px "Barlow Condensed", "Arial Narrow", sans-serif'; const w = Math.min(SW, Math.ceil(x.measureText(text).width) + 10); if (small.x + w > SW) { small.x = 0; small.y = small.y + 2 * SH > SW ? 0 : small.y + SH; for (const [k, q] of small.map) if (q.row === small.y) small.map.delete(k); x.clearRect(0, small.y, SW, SH); } x.fillStyle = '#ffffff'; x.textBaseline = 'middle'; x.textAlign = 'left'; x.fillText(text, small.x + 5, small.y + SH / 2 + 1); l = { row: small.y, u0: small.x / SW, u1: (small.x + w) / SW, v0: 1 - (small.y + SH) / SW, v1: 1 - small.y / SW, ratio: w / SH }; small.x += w; small.map.set(text, l); small.tex.needsUpdate = true; return l; }
-  const key = face === 'bold' ? text : `${face}|${text}`; let l = sheet.map.get(key); if (l) return l; if (!sheet.c) canvas(sheet, LW); const [weight, px, family, caps] = FONTS[face], t = caps ? text.toUpperCase() : text;
-  const x = sheet.c.getContext('2d'); x.font = `${weight} ${px}px ${family}`; const w = Math.min(LW, Math.ceil(x.measureText(t).width) + 12); if (sheet.x + w > LW) { sheet.x = 0; sheet.y += LH; } if (sheet.y + LH > LW) return sheet.map.values().next().value; // full: any name will do
-  x.fillStyle = '#ffffff'; x.textBaseline = 'middle'; x.textAlign = 'left'; x.fillText(t, sheet.x + 6, sheet.y + LH / 2 + 3); l = { u0: sheet.x / LW, u1: (sheet.x + w) / LW, v0: 1 - (sheet.y + LH) / LW, v1: 1 - sheet.y / LW, ratio: w / LH }; sheet.x += w; sheet.map.set(key, l); sheet.tex.needsUpdate = true; return l;
+  const key = face === 'bold' ? text : `${face}|${text}`; let l = sheet.map.get(key) || (text.length > 6 && first.get(text.toUpperCase())); if (l) return l; if (!sheet.c) canvas(sheet, LW); const [weight, px, family, caps] = FONTS[face], t = caps ? text.toUpperCase() : text;
+  const x = sheet.c.getContext('2d'); x.font = `${weight} ${px}px ${family}`; const w = Math.min(LW, Math.ceil(x.measureText(t).width) + 12); if (sheet.x + w > LW) { sheet.x = 0; sheet.y += LH; } if (sheet.y + LH > LW) return { u0: 1, u1: 1, v0: 0, v1: 0, ratio: 4 }; // full: an empty sign is better than a wrong name
+  x.fillStyle = '#ffffff'; x.textBaseline = 'middle'; x.textAlign = 'left'; x.fillText(t, sheet.x + 6, sheet.y + LH / 2 + 2); l = { u0: sheet.x / LW, u1: (sheet.x + w) / LW, v0: 1 - (sheet.y + LH) / LW, v1: 1 - sheet.y / LW, ratio: w / LH }; sheet.x += w; sheet.map.set(key, l); if (text.length > 6) first.set(text.toUpperCase(), l); sheet.tex.needsUpdate = true; return l;
 }
 // words on a wall: a texture drawn once per text
 const signs = new Map();
