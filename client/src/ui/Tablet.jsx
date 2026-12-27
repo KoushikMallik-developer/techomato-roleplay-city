@@ -1,6 +1,6 @@
 // The tablet of everyone on duty: a home screen with the apps of your service, and everything your work needs behind them.
 import React, { useEffect, useRef, useState } from 'react';
-import { DEPTS, TASKS, RANKS, DESK_PAY, carOf } from '../../../shared/jobs.js';
+import { DEPTS, TASKS, RANKS, DESK_PAY, fleetOf } from '../../../shared/jobs.js';
 import { titleOf, SHIFT } from '../../../shared/orgs.js';
 import { CARS, CAR_SPEC, CAR_COLORS } from '../../../shared/catalog.js';
 import { COURSES } from '../../../shared/life.js';
@@ -10,7 +10,8 @@ import { state, set, useStore } from '../store.js';
 import { spotOf } from '../game.js';
 import { MapView } from './Map.jsx';
 import { Org, payOf } from './Orgs.jsx';
-import { Icon, InTablet, Money, Tabs, carPic, scene, Portrait } from './parts.jsx';
+import { Border } from './Army.jsx';
+import { Icon, InTablet, Money, Tabs, thumb, carPic, scene, Portrait } from './parts.jsx';
 
 const shut = () => set({ panel: null, target: null });
 const far = (g, q) => { const w = g.drive || g.walk; return Math.round(Math.hypot(q.x - w.x, q.z - w.z)); };
@@ -28,20 +29,20 @@ const Head = ({ title, sub, children }) => <header><h2>{title}</h2>{sub && <p>{s
 export function Tablet({ g, first }) {
   const me = useStore((s) => s.me), aim = useStore((s) => s.target), hour = useStore((s) => s.hour), city = useStore((s) => s.city), box = useRef(null), d = me.dept, D = DEPTS[d], lead = !!(me.org?.lead && me.org.id === d), apps = appsOf(d, me.rank, lead), [app, go] = useState(() => { const a = aim?.app || first; return apps.includes(a) ? a : null; }), [pick, setPick] = useState(aim?.id || null);
   useEffect(() => { box.current?.focus(); g.net.send({ t: 'tabHold', on: true }); return () => { set({ tab: {} }); if (state.me?.dept) g.net.send({ t: 'tabHold', on: false }); }; }, []);
-  const open = (k, id = null) => { setPick(id); go(k); }, A = { calls: Calls, team: Team, radio: Radio, people: Files, patients: Files, register: Files, pupils: Files, cars: Plates, wanted: Wanted, cases: Cases, reports: Reports, counter: Counter, lookups: Lookups }[app];
+  const open = (k, id = null) => { setPick(id); go(k); }, A = { calls: Calls, team: Team, radio: Radio, people: Files, patients: Files, register: Files, pupils: Files, cars: Plates, wanted: Wanted, cases: Cases, reports: Reports, counter: Counter, lookups: Lookups, border: Border }[app];
   return <div className="veil" onMouseDown={(e) => e.target === e.currentTarget && shut()}><section ref={box} tabIndex={-1} className="tablet" role="dialog" aria-label={`${D.name} tablet`} style={{ '--c': D.color, '--pic': `url(${scene(d)})` }}>
     <div className="tbar">{app ? <button onClick={() => open(null)}><Icon name="back" size={17} /> Home</button> : <b>{D.full}</b>}<span>{clock(hour)}</span><span>{city?.duty?.[d] || 1} on duty</span><button className="off" onClick={shut} aria-label="Put the tablet away"><Icon name="close" size={17} /></button></div>
     <InTablet.Provider value><div className={`tview ${app ? '' : 'thome'}`} key={app || 'home'}>{!app ? <Start g={g} open={open} apps={apps} lead={lead} /> : app === 'org' ? <Org g={g} only={d} /> : <A g={g} app={app} pick={pick} open={open} />}</div></InTablet.Provider></section></div>;
 }
 function Start({ g, open, apps, lead }) {
-  const me = useStore((s) => s.me), you = useStore((s) => s.you), calls = useStore((s) => s.calls), city = useStore((s) => s.city), med = useStore((s) => s.medicine), chat = useStore((s) => s.chat), [sure, setSure] = useState(false), D = DEPTS[me.dept], list = openCalls(calls, me).filter((c) => !c.taken).sort((a, b) => far(g, a) - far(g, b)), mine = calls[me.task], n = me.done[me.dept] || 0, note = useStore((s) => s.org?.id === me.dept ? s.org.notice : ''), car = carOf(me.dept, me.post), badge = { calls: list.length, org: me.org?.id === me.dept ? me.org.apps : 0, radio: 0 }, last = [...chat].reverse().find((m) => m.ch === 'dept');
+  const me = useStore((s) => s.me), you = useStore((s) => s.you), calls = useStore((s) => s.calls), city = useStore((s) => s.city), med = useStore((s) => s.medicine), chat = useStore((s) => s.chat), [sure, setSure] = useState(false), D = DEPTS[me.dept], list = openCalls(calls, me).filter((c) => !c.taken).sort((a, b) => far(g, a) - far(g, b)), mine = calls[me.task], n = me.done[me.dept] || 0, note = useStore((s) => s.org?.id === me.dept ? s.org.notice : ''), badge = { calls: list.length, org: me.org?.id === me.dept ? me.org.apps : 0, radio: 0 }, last = [...chat].reverse().find((m) => m.ch === 'dept');
   useEffect(() => { if (me.org?.id === me.dept) g.net.send({ t: 'org', id: me.dept }); }, []); const top = mine || list[0], T = top && TASKS[top.kind];
   return <><div className="tside"><div className="tme"><Portrait look={you.look} /><div><b>{you.name}</b><small>{titleOf(me.dept, me.rank, lead)}</small><small>{n} {n === 1 ? 'job' : 'jobs'} done{RANKS[me.rank + 1] > n ? `, ${RANKS[me.rank + 1] - n} more to the next rank` : ''}</small></div></div>
     <div className="tcard">{top ? <><small>{mine ? 'You are on this' : 'Nearest open call'}</small><b>{T.title}</b><p>{mine ? T.steps[mine.step].act : top.note}</p><small>{top.place}, {far(g, top.step ? spotOf(top) : top)} m away</small><div className="rowbtns">{mine ? <button className="btn small ghost" onClick={() => g.net.send({ t: 'drop' })}>Give it back</button> : <button className="btn small" onClick={() => { g.net.send({ t: 'take', id: top.id }); shut(); }}>Take it <Money n={payOf(city, me, me.dept, T.pay + (top.bonus || 0))} size={13} /></button>}</div></> : <><small>Calls</small><b>All quiet right now</b><p>{me.dept === 'school' ? 'Give a lesson at the blackboard in Room 1, or check the answer book in Room 2.' : me.dept === 'gov' ? `At the counter you decide applications and check bills, ${DESK_PAY} each.` : 'The next call comes in shortly.'}</p></>}</div>
     {note && <div className="tcard"><small>Notice</small><p>{note}</p></div>}{last && <button className="tcard" onClick={() => open('radio')}><small>Team chat</small><p><b>{last.name}</b> {last.text}</p></button>}{me.dept === 'medical' && med !== undefined && <div className="tcard"><small>Medicine in the hospital</small><b className={med < 20 ? 'warm' : ''}>{med} doses</b></div>}
     <div className="tshift"><i><b style={{ width: `${((me.shift || 0) / SHIFT) * 100}%` }} /></i><small>Next salary in {SHIFT - (me.shift || 0)} min</small></div></div>
     <div className="tmain"><div className="tapps">{apps.map((k) => { const a = APPS[k]; return <button key={k} onClick={() => open(k)}><i style={{ '--t': a.tone }}><Icon name={a.icon} size={34} />{badge[k] > 0 && <kbd className="hot">{badge[k]}</kbd>}</i><span>{a.name}</span></button>; })}</div>
-      <div className="tdock">{car && <button className="btn" onClick={() => { g.net.send({ t: 'workCar' }); shut(); }}><Icon name="car" /> Get your {CAR_SPEC[car].name.toLowerCase()}</button>}{me.dept === 'gov' && <button className="btn ghost" onClick={() => set({ waypoint: { ...PLACES.gov.desk }, panel: null })}>Go to the counter</button>}<button className="btn ghost" onClick={() => g.net.send({ t: 'tabHelp' })}><Icon name="horn" /> Call for help</button>{sure ? <button className="btn" onClick={() => { g.net.send({ t: 'duty', dept: null }); shut(); }}>Yes, end the shift</button> : <button className="btn ghost" onClick={() => setSure(true)}>Go off duty</button>}</div></div></>;
+      <div className="tdock">{Object.entries(fleetOf(me.dept, me.post)).filter(([, r]) => lead || me.rank >= r).map(([type], i) => <button key={type} className={`btn ${i ? 'ghost' : ''}`} onClick={() => { g.net.send({ t: 'workCar', type }); shut(); }}><Icon name="car" /> Get your {CAR_SPEC[type].name.toLowerCase()}</button>)}{me.dept === 'gov' && <button className="btn ghost" onClick={() => set({ waypoint: { ...PLACES.gov.desk }, panel: null })}>Go to the counter</button>}<button className="btn ghost" onClick={() => g.net.send({ t: 'tabHelp' })}><Icon name="horn" /> Call for help</button>{sure ? <button className="btn" onClick={() => { g.net.send({ t: 'duty', dept: null }); shut(); }}>Yes, end the shift</button> : <button className="btn ghost" onClick={() => setSure(true)}>Go off duty</button>}</div></div></>;
 }
 const where = (c) => (c.step ? spotOf(c) : c);
 function Calls({ g }) {

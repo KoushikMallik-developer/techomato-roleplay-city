@@ -12,6 +12,7 @@ const at = (g, q) => (q.dim ? 'Inside' : placeName(q.x, q.z));
 
 // what each app shows when it opens
 const LISTS = {
+  border: (g) => g.borderView(),
   team(g, p) { return { list: g.onDuty(p.dept).map((q) => { const c = q.task && g.calls.get(q.task), v = q.car && g.cars.get(q.car); return { id: q.id, name: q.name, look: q.look, rank: rankOf(g, q), lead: lead(g, q), x: q.dim ? null : Math.round(q.x), z: q.dim ? null : Math.round(q.z), place: at(g, q), task: c ? TASKS[c.kind].title : null, car: v ? v.type : null, down: !!q.downed }; }) }; },
   async wanted(g) {
     const here = [...g.players.values()].filter((q) => q.wanted.length).map((q) => ({ id: q.id, name: q.name, look: q.look, on: true, wanted: q.wanted })), away = await g.db.q('SELECT id, name, look, wanted FROM citizens WHERE jsonb_typeof(wanted) = \'array\' AND wanted <> \'[]\'::jsonb AND NOT closed ORDER BY seen DESC LIMIT 30');
@@ -25,7 +26,7 @@ const LISTS = {
   async pupils(g) { return { courses: await g.db.q('SELECT course, count(*)::int AS n FROM diplomas GROUP BY course') }; },
 };
 const methods = {
-  async tabShow(p, k) { app(this, p, k); this.send(p, { t: 'tab', app: k, data: LISTS[k] ? await LISTS[k](this, p) : {} }); },
+  async tabShow(p, k) { app(this, p, k); p.tabApp = k; this.send(p, { t: 'tab', app: k, data: LISTS[k] ? await LISTS[k](this, p) : {} }); },
   // every file somebody opens is written down, and nobody can leaf through the whole city
   async lookedUp(p, about, what) {
     need(p.dept, 'You are not on duty any more');
@@ -61,7 +62,7 @@ export default {
   async finished(g, p, c) { await g.db.q('INSERT INTO jobsdone (org, citizen_id, kind, place) VALUES ($1, $2, $3, $4)', [c.dept, p.id, c.kind, String(c.place || '').slice(0, 80)]); if (c.kind === 'downed') await g.treated(c.who, p.id, 'Brought back to their feet'); },
   async newDay(g) { await g.db.q("DELETE FROM jobsdone WHERE at < now() - interval '7 days'"); await g.db.q("DELETE FROM lookups WHERE at < now() - $1 * interval '1 day'", [LOOKUPS.keep]); },
   actions: {
-    tabHold(p, m) { if (m.on) on(p); this.hold2(p, m.on && !p.downed && !p.cuffed ? 'tablet' : null); },
+    tabHold(p, m) { if (m.on) on(p); else p.tabApp = null; this.hold2(p, m.on && !p.downed && !p.cuffed ? 'tablet' : null); },
     async tab(p, m) { need(typeof m.app === 'string', 'No such app'); await this.tabShow(p, m.app); },
     async tabFind(p, m) {
       on(p); app(this, p, FILES[p.dept]); const q = line(m.q, 24).replace(/^#/, ''); need(/^\d{1,9}$/.test(q) || (q.length > 1 && !/^\d+$/.test(q)), 'Type a number, or at least two letters'); const now = Date.now(); need(!(now - (p.findAt || 0) < 400), 'Slow down a little'); p.findAt = now;
