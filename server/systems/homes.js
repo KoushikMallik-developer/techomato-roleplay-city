@@ -48,7 +48,7 @@ const methods = {
   async settle(a) {
     const lease = this.leaseOn(a.plot), let_ = !!lease; // whoever rents it stays
     const r = await this.db.tx(async (t) => {
-      const [x] = await t.q("UPDATE auctions SET state = 'sold' WHERE id = $1 AND state = 'open' AND bidder IS NOT NULL AND ends <= $2 RETURNING plot, bid, bidder, seller", [a.id, new Date()]); if (!x) return null; const bid = Number(x.bid), fee = x.seller ? Math.round(bid * LOT.fee) : 0;
+      const [x] = await t.q("UPDATE auctions SET state = 'sold' WHERE id = $1 AND state = 'open' AND bidder IS NOT NULL AND ends <= $2 RETURNING plot, bid, bidder, seller", [a.id, new Date()]); if (!x) return null; await t.q('SELECT id FROM citizens WHERE id = ANY($1::int[]) ORDER BY id FOR UPDATE', [[x.seller ?? x.bidder, x.bidder]]); /* in number order, so two people who buy from each other at the same moment do not wait on each other */ const bid = Number(x.bid), fee = x.seller ? Math.round(bid * LOT.fee) : 0;
       await t.q('UPDATE plots SET citizen_id = $2, name = CASE WHEN $3 THEN name END, locked = $3 OR idx >= 100000 WHERE idx = $1', [x.plot, x.bidder, let_]); if (!let_) await t.q('DELETE FROM homekeys WHERE plot = $1', [x.plot]); if (x.seller) await t.q('UPDATE citizens SET home = (SELECT min(idx) FROM plots WHERE citizen_id = $1) WHERE id = $1 AND home = $2', [x.seller, x.plot]); if (!let_) await t.q('UPDATE citizens SET home = coalesce(home, $2) WHERE id = $1', [x.bidder, x.plot]);
       let left = null; if (x.seller) left = await bank.change(t, x.seller, bid - fee, `Sold ${a.address}`); const treasury = await bank.treasury(t, x.seller ? fee : bid, 'plots'); return { ...x, bid, fee, left, treasury };
     });
@@ -86,7 +86,7 @@ export default {
         const ends = Math.max(x.ends ? +new Date(x.ends) : now + this.conf.lotMins * 60000, now + LOT.late * 1000); await t.q('UPDATE auctions SET bid = $2, bidder = $3, bids = bids + 1, ends = $4 WHERE id = $1', [a.id, m.amount, p.id, new Date(ends)]); await t.q('INSERT INTO bids (auction, citizen_id, amount) VALUES ($1, $2, $3)', [a.id, p.id, m.amount]); return { money, back, ends, out: mine ? null : x.bidder, was };
       });
       Object.assign(a, { bid: m.amount, bidder: p.id, bidderName: p.name, bids: a.bids + 1, ends: r.ends }); p.money = r.money; this.me(p); this.toast(p, mine ? `Your bid is ${m.amount} now` : `You lead with ${m.amount.toLocaleString('en-US')}. If someone bids more, you get it all back.`, 'good');
-      if (r.out) { const q = this.players.get(r.out); if (q) { q.money = r.back; this.me(q); this.toast(q, `${p.name} bid more for ${a.address}. Your ${r.was} is back in your bank account.`, 'call'); } else await this.tell(r.out, `Outbid at ${a.address}`, `Your bid of ${r.was} came back to your wallet.`); }
+      if (r.out) { const q = this.players.get(r.out); if (q) { q.money = r.back; this.me(q); this.toast(q, `${p.name} bid more for ${a.address}. Your ${r.was} is back in your bank account.`, 'call'); } else await this.tell(r.out, `Outbid at ${a.address}`, `Your bid of ${r.was} is back in your bank account.`); }
       if (a.seller) { const s = this.players.get(a.seller); if (s) this.toast(s, `${p.name} bid ${m.amount} for ${a.address}`, 'call'); } const d = await this.plotData(a.plot); if (d) this.tellPlot(d); if (!(await this.openLots())) this.lotsChanged();
     },
     // a citizen sells a home at auction, with everything that stands on it
