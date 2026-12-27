@@ -172,6 +172,7 @@ The names of the last three makers and their models are a proposal the owner may
 - Paving of public places is drawn in layers up to 5 cm above the ground. `paved(x, z)` in `shared/city.js` lifts vehicles and people onto it. New paving must go through `layer()`.
 - Parked vehicles of the scenery get their solid body from `CAR_SIZE` in `shared/plans.js`. Don't write their size by hand.
 - A flat piece laid on a curved skin flickers. Cut the panel out of the same shell instead.
+- The numbers of a model (normals, colours) are packed. Read them with `fromBufferAttribute` or `getX`, never from `.array`: the cars in driveways (`parkCars` in `engine/props.js`) once did, and looked like crumpled foil when the packing changed. `tests/parked.test.js` and `node parked.js` watch that.
 - A remark with `//` in the middle of one of the long lines swallows the code behind it. Use `/* */`.
 - What fades or moves by itself must get its time from something that runs every frame for every vehicle (`Garage.rank`), not from `update()`: vehicles in the garage at home are never updated.
 - More than 16 pictures in one material breaks on some graphics cards (`tests/cards.test.js`).
