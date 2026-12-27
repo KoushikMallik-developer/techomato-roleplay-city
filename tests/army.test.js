@@ -1,7 +1,8 @@
 // The army: joining, the closed base, patrols along the border, the zone, training and the range
 import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
-import { PLACES, groundAt, tooDeep } from '../shared/city.js';
+import { PLACES, fenceSpots, groundAt, tooDeep } from '../shared/city.js';
+import { fenceIn, fenceSolid } from '../shared/border.js';
 import { BASE, COURSE, COURSE_PASS, EYE, LEGS, PRIZE, RANGE, SECTORS, VISIT, ZONE, boardAt, courseLength, hitOf, inBase, inZone, sway, watchOf } from '../shared/army.js';
 import { BORDER } from '../shared/edge.js';
 import { walled } from '../server/systems/steps.js';
@@ -68,6 +69,14 @@ test('the range: the server works out every shot, and no program shoots faster t
   // an unfinished round never counts
   await s.ask({ t: 'rangeGo' }, 'range'); G(s).aim.at = Date.now() - 1000; await s.ask({ ...aim(0, 1), s: 0.9 }, 'rangeHit'); const end = s.wait('rangeDone'); s.send({ t: 'rangeEnd' }); assert.equal((await end).full, false); await s.close(); await t.close();
 });
+test('a broken fence is a real hole that everybody sees, and it closes when it is mended or the call ends', async () => {
+  const s = await enter(c, 'mend', 'Men Der'); await soldier(s); for (const k of [...g.calls.values()]) if (k.dept === 'army') g.endCall(k, 'test'); await until(() => !g.holes.size); g.spawnAt.army = Infinity;
+  const make = (kind) => { for (let i = 0; i < 400; i++) { const o = g.makeCall('army'); if (o?.kind === kind) return o; if (o) g.endCall(o, 'test'); } throw new Error(`no ${kind}`); }, solid = (id) => { for (let i = -48; i <= 48; i++) for (let j = -48; j <= 48; j++) { const n = fenceIn(i, j).findIndex((o) => o.id === id); if (n >= 0) return !fenceSolid(i, j)[n].gone; } throw new Error('no such piece'); };
+  const o = make('fence'), w = fenceSpots().find((q) => q.id === o.spot); assert.equal(w.kind, 'fence'); assert.ok(w.broken); assert.equal(solid(o.spot), false, 'people get through'); await until(() => s.log.some((m) => m.t === 'fence' && m.id === o.spot && m.broken));
+  const late = await enter(c, 'later', 'La Ter'); assert.ok(late.hello.fence.includes(o.spot)); const bulb = make('beacon'); assert.equal(fenceSpots().find((q) => q.id === bulb.spot).kind, 'lamp'); g.endCall(bulb, 'test'); await until(() => !g.holes.has(bulb.spot));
+  s.send({ t: 'take', id: o.id }); await until(() => s.me.task === o.id); at(s, o); assert.match(await act(s, { t: 'hold', on: true }), /closer/, 'the vehicle has to come along'); g.addCar({ type: 'army_jeep', dept: 'army', work: s.id, x: o.x + 20, z: o.z, h: 0 }); at(s, o); s.send({ t: 'hold', on: true }); await until(() => !g.calls.has(o.id), 'the mending', 12000); await until(() => !g.holes.has(o.spot)); assert.equal(solid(o.spot), true); await until(() => s.log.some((m) => m.t === 'fence' && m.id === o.spot && !m.broken)); await s.close(); await late.close();
+});
+
 test('a recruit becomes a soldier with five jobs and both exercises, eats and rests at the base, and the general can be named', async () => {
   const s = await enter(c, 'recr', 'Rec Ruit'); await soldier(s); await c.db.q("INSERT INTO service (citizen_id, dept, done) VALUES ($1, 'army', 5) ON CONFLICT (citizen_id, dept) DO UPDATE SET done = 5", [s.id]); G(s).done.army = 5; await g.rise(G(s), 'army', 0); assert.equal(G(s).org.rank, 0); await g.trained(G(s), 'course', 60000); assert.equal(G(s).org.rank, 0); await g.trained(G(s), 'range', 59); assert.equal(G(s).org.rank, 0, 'not enough points'); await g.trained(G(s), 'range', 72); assert.equal(G(s).org.rank, 1); await until(() => s.me.army.ready);
   G(s).food = 20; at(s, A.canteen.counter); s.send({ t: 'armyMeal' }); await until(() => G(s).food >= 90); assert.match(await act(s, { t: 'armyMeal' }), /just eaten/); G(s).hp = 40; at(s, A.medical.exam); s.send({ t: 'hold', on: true, k: 'armyHeal' }); await until(() => G(s).hp === 100, 'the rest', 12000);

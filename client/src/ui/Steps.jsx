@@ -17,13 +17,13 @@ export const STEPS = [
   ['out', 'Go outside', (h) => (h === 'touch' ? 'Walk to the door of your room and press the round button.' : <>Walk to the door of your room and press <Key k="E" />.</>), (s) => !s.dim],
   ['job', 'Find work', (h) => <>{h === 'keys' ? <>Press <Key k="J" /></> : 'Open Jobs in the menu'} and choose a team. {CLOSE.map((d) => DEPTS[d].full).join(' and ')} are close to the hotel.</>, (s) => !!(s.me.org || s.me.dept)],
   ['duty', (s) => `Go to ${DEPTS[s.me.org?.id]?.full || 'your workplace'}`, () => 'Work starts at the reception there. A bus stops right beside the hotel.', (s) => !!s.me.dept, (s) => PLACES[s.me.org?.id]?.duty],
-  ['call', 'Finish your first call', (h) => (h === 'keys' ? <>Take a call in the tablet with <Key k="J" />, then follow the yellow line on the small map.</> : 'Take a call in the tablet, then follow the yellow line on the small map.'), (s) => sum(s.me.done) > 0],
+  ['call', 'Finish your first call', (h) => (h === 'keys' ? <>Press <Key k="N" /> for the nearest call, or choose one in the tablet with <Key k="J" />. Then follow the yellow line on the small map.</> : 'Take a call in the tablet, then follow the yellow line on the small map.'), (s) => sum(s.me.done) > 0],
   ['eat', 'Buy something to eat', () => `${SITE_NAMES.store} is always open. Food and water keep you well.`, (s) => Object.keys(s.bag || {}).some((k) => GOODS[k]?.food || GOODS[k]?.drink), () => PLACES.store.door],
   ['home', 'Look for a home', (h) => (h === 'keys' ? <>Plots are sold at auction, flats at the estate agency. Press <Key k="B" /> to see what is on offer.</> : 'Plots are sold at auction, flats at the estate agency. Open Homes in the menu.'), (s) => s.panel === 'homes' || s.panel === 'agency' || !!s.me.plots?.length],
   ['talk', 'Say hello to somebody', (h) => (h === 'keys' ? <>Press <Key k="Enter" /> and write. People near you can read it.</> : 'Open the chat and write. People near you can read it.'), (s) => s.chat.some((m) => m.id === s.you?.id)],
 ];
 export function Steps() {
-  const how = useStore((s) => s.how), work = useStore((s) => !!(s.me.task || s.me.jail || s.me.escort || s.me.downed)), id = useStore((s) => `${s.you?.id} ${s.steps}`), team = useStore((s) => s.me.org?.id), [done, setDone] = useState(read), next = done && STEPS.find(([k]) => !done.includes(k));
+  const how = useStore((s) => s.how), work = useStore((s) => !!(s.me.task || s.me.jail || s.me.escort || s.me.downed || s.course || s.range)), id = useStore((s) => `${s.you?.id} ${s.steps}`), team = useStore((s) => s.me.org?.id), [done, setDone] = useState(read), next = done && STEPS.find(([k]) => !done.includes(k));
   const ready = useStore((s) => (done ? STEPS.filter(([k, , , f]) => !done.includes(k) && f(s)).map(([k]) => k).join() : '')); // a word, so it only counts when it changes
   useEffect(() => { setDone(read()); }, [id]);
   useEffect(() => { if (!ready || !done) return; const l = [...done, ...ready.split(',')]; localStorage.setItem(K(), JSON.stringify(l)); setDone(l); }, [ready]);

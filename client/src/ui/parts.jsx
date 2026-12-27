@@ -20,7 +20,7 @@ export const Logo = ({ size = 30, sub = 'citizens' }) => (
 export const money = (n) => Number(n || 0).toLocaleString('en-IN');
 export const Money = ({ n }) => <span className="money"><i>₹</i>{money(n)}</span>;
 // the name of a key, or of the button that does the same on a controller; nothing on a touch screen
-const PAD = { Tab: 'Start', E: 'A', F: 'X', G: 'LB', T: 'LB', Esc: 'B', R: 'X', M: 'Y', B: 'Back', Enter: 'Menu' };
+const PAD = { Tab: 'Start', E: 'A', F: 'X', G: 'LB', T: 'LB', Esc: 'B', R: 'X', M: 'Y', B: 'Back', Enter: 'Menu', N: 'RB' };
 export const Key = ({ k }) => { const how = useStore((s) => s.how); return how === 'touch' ? null : <kbd>{how === 'pad' ? PAD[k] || 'Menu' : k}</kbd>; };
 // every window belongs to a place in the city or to a thing you carry: a picture or a colour with its sign
 const FACE = { store: ['bag', '#a3271f'], reception: ['user', '#24476b'], trunk: ['bag', '#7a2430'], mirror: ['user', '#6b2d4e'], armyboard: ['star', '#5f6b3c'], drill: ['star', '#5f6b3c'], search: ['search', '#24476b'], map: ['map', '#2f6f8f'], wallet: ['coin', '#8a6a1f'], garage: ['car', '#7a2430'], people: ['users', '#1b6a7a'], person: ['users', '#1b6a7a'], emotes: ['smile', '#8a5608'], help: ['help', '#c8381f'], settings: ['gear', '#4a4f5c'], home: ['home', '#2f5d3a'], homes: ['home', '#2f5d3a'], hotel: ['home', '#7a4a9c'], room: ['home', '#7a4a9c'], agency: ['home', '#1f6f6a'], lift: ['up', '#2f5d6a'], report: ['flag', '#a3271f'], mod: ['shield', '#1f4fa8'], rules: ['shield', '#4a4f5c'], bag: ['bag', '#6b2d4e'], phone: ['phone', '#1f4fa8'], menu: ['menu', '#4a4f5c'], jobs: ['briefcase', '#c8381f'] };

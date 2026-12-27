@@ -5,7 +5,7 @@ import { set, useStore } from '../store.js';
 import { DEPTS } from '../../../shared/jobs.js';
 import { titleOf } from '../../../shared/orgs.js';
 import { Icon, Panel, Money, thumb, Portrait } from './parts.jsx';
-import { openCalls } from './Hud.jsx';
+import { openCalls } from '../work.js';
 
 const R = 52, grab = (e) => { try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* the finger is already gone */ } };
 function Stick({ g }) {

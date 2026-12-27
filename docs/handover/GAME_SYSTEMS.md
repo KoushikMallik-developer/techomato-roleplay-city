@@ -88,6 +88,7 @@ Files `shared/jobs.js`, `shared/orgs.js`, `server/systems/orgs.js`, `client/src/
 | Parcel | 90 | Goods for a shop | 130 |
 | Hospital supplies | 150 | Desk case, textbook case | 45, 60 |
 
+- On duty without a call, the nearest open one shows itself for 14 seconds; N, RB or its button takes it (`client/src/work.js`).
 - Five ranks after 0, 5, 15, 35 and 70 finished jobs, each adds 10% pay. Up to rank 2 jobs are enough; ranks 3 and 4 are confirmed by the leader if there is one.
 - Salary for every 10 active minutes on duty: 40, 55, 75, 100, 130; leaders get 40 more; open work (transport, courier) pays 30.
 - One membership at a time. An application nobody answers is accepted after 24 hours. A dismissed member stays out for 3 days. Police, army and City Hall need three days without an entry in the register.
@@ -219,7 +220,7 @@ The order is the one agreed so far. All numbers are first suggestions and belong
 
 ## 1. Small things first
 
-- **Border posts and fence.** `PLACES.borderPosts` (11), `fenceSpots()` (48, fence or lamp) and `setFence(id, broken)` exist in `shared/border.js`. Look first whether the calls "Fence down" and "Border light out" already use them (search `setFence` in `server/systems/army.js`). If not: choose a spot, `setFence(id, true)` on the server, send a message `fence {id, broken}` to all and the list in `hello`, and `false` when it is mended or the call ends. A post can become a place to report for duty and to rest.
+- **Border posts.** `PLACES.borderPosts` (11, each with `door duty lockers garage tower`) stand in the world and have no use yet. Let soldiers report for duty, rest and take a vehicle there. The fence is connected: a call "Fence down" or "Border light out" breaks a real piece (`fenceSpots`, `setFence` in `server/systems/army.js`), message `fence {id, broken}` to everybody, and it is whole again when the call ends.
 - **Handwork instead of holding E.** Holding E for every repair is the weakest spot of the jobs. Give each a small game of 5 to 12 seconds: join coloured wires (light, power cut, border light), hit the mark at the right moment (pothole, load, fence), turn a dial until it is quiet (pipe, breakdown), pack a list (first-aid box), aim a hose at several flames (fire). The server makes the puzzle from a seed and checks the answer and the time. Holding E stays possible; clean work pays up to 25% more. Works with a thumb.
 
 ## 2. Fuel and charging
