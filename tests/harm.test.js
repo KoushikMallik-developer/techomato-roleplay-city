@@ -57,3 +57,14 @@ test('falls: a kerb does nothing, a bridge hurts, one landing counts once, wheth
   // a car with nobody inside falls too
   const e = g.addCar({ type: 'hatch', x: x + 30, z: Z, h: 0, owner: 99, cond: 100 }); e.y = y0 + 9; e.free = { x: e.x, y: e.y, z: e.z, h: 0, vx: 0, vz: 3, w: 0, m: 1000, I: 2000, W: 1.7, L: 3.9, roll: true }; await until(() => e.cond < 98, 'the empty car to land hard'); await new Promise((r) => setTimeout(r, 600)); assert.ok(e.cond > 88, `${e.cond}`);
 });
+test('what a driver tells about a crash is held against how the car moved: no small bump for a big one, and nobody damages a car they never touched', { timeout: 30000 }, async (t) => {
+  const c = await city(); t.after(() => c.app.close()); const g = c.game, a = await enter(c, 'ann', 'Ann Axle'), b = await enter(c, 'ben', 'Ben Brake'), p = g.players.get(a.id), q = g.players.get(b.id), x = A.x, Z = A.z, wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  const start = async () => { for (const [k, u] of g.cars) { if (u.seats[0]) g.getOut(p); g.cars.delete(k); } g.pairs?.clear(); p.noRam = 0; p.hp = 100; put(c, a, x + 2, Z); const v = g.addCar({ type: 'suv', x, z: Z, h: 0, owner: a.id, cond: 100 }); await a.ask({ t: 'enter', v: v.id }, 'in'); v.real = v.v = 20; v.lim = 60; return v; };
+  // 20 m/s, then a wall. The browser says it was nothing, or says nothing
+  const drive = async (v, stopAt, told, extra) => { let z = Z; for (let i = 0; i < 22; i++) { const sp = i < stopAt ? 20 : 1; z += sp * 0.1; if (i === stopAt && told) a.send({ t: 'bump', f: told, p: 0 }); if (extra) extra(i, z); a.send({ t: 'mv', v: 1, x, z: +z.toFixed(2), h: 0, sp, st: 0 }); await wait(100); } await wait(400); return v; };
+  const honest = await drive(await start(), 8, 19); const lied = await drive(await start(), 8, 1.7), quiet = await drive(await start(), 8, 0); assert.ok(honest.cond < 88 && honest.cond > 75, `${honest.cond}`); assert.ok(lied.cond < 92 && Math.abs(lied.cond - quiet.cond) < 3, `a small bump told: ${lied.cond}, nothing told: ${quiet.cond}`);
+  // driving past a parked car and telling again and again that it was hit
+  const v = await start(), u = g.addCar({ type: 'hatch', x: x + 5, z: Z + 16, h: 0, owner: b.id, cond: 100 }); await drive(v, 99, 0, (i, z) => { if (i > 4) a.send({ t: 'ram', v: u.id, jx: 40000, jz: 0, x: u.x, z: u.z }); }); await wait(2600); assert.ok(u.cond > 99, `the parked car: ${u.cond}`); assert.ok(p.noRam > Date.now(), 'and is not listened to for a while');
+  // really hitting it costs both
+  const w = await start(), k = g.addCar({ type: 'hatch', x, z: Z + 20, h: 0, owner: b.id, cond: 100 }); await drive(w, 8, 11, (i, z) => { if (i === 8) a.send({ t: 'ram', v: k.id, jx: 0, jz: 16000, x: k.x, z: k.z - 1.8 }); }); assert.ok(k.cond < 98, `${k.cond}`); assert.ok(w.cond < 98, `${w.cond}`); assert.equal(p.noRam, 0); assert.ok(q);
+});

@@ -97,7 +97,7 @@ A quick answer pays up to 30% more. Every ten active minutes on duty also pay a 
 
 **Voice.** Hold T to talk to people within about 25 metres; it gets quieter with distance. You are connected to the eight nearest at most. The sound goes from browser to browser. The server only decides who may hear whom, so blocked and muted people are not connected at all.
 
-**Looks.** 20 citizens to choose from when you join. Later, City Hall or a clothes shop changes how you look for 250.
+**Looks and clothes.** A citizen is one body, one face, hair and the clothes they wear, put together in the browser into a single model (`client/src/engine/figure/`). A look is a short text that `shared/looks.js` reads and checks, and the server refuses anything else. Clothes are things (`shared/clothes.js`): bought in a shop, worn, taken off and kept in the bag. The body has a vest and shorts modelled in, with nothing below them, so that is what shows when nothing is worn. Uniforms come with being on duty and are nobody's to keep. There are 20 ready-made looks when you join; City Hall or a clothes shop changes yours for 250.
 
 **Phones and controllers.** The game notices what you use and changes its buttons and hints. On a phone the left thumb walks or steers, the right thumb looks around, two fingers zoom, and the round button does whatever is possible here. In a car there are pedals and a handbrake, and the stick steers finely near its middle. A controller steers with the left stick and drives with the triggers. Building works by dragging and tapping. A controller drives everything, menus included. On a phone the game picks lighter pictures by itself, and it can be added to the home screen.
 

@@ -1,0 +1,11 @@
+// Citizens in the real city: one player with friends around, and a few pictures. node street.js name hour tier views
+import { server, player, join, run, snap } from './world.js'; import { SPAWN } from '../../shared/city.js';
+const T0 = Date.now(), log = (...a) => console.log(((Date.now() - T0) / 1000).toFixed(1), ...a);
+const [, , name = 'street', hour = '15', q = 'high', views = 'abcd', who = ''] = process.argv, S = await server(); const g = await player(S.base, await join(S.base, 'ravi', 'Ravi Menon', 'citizen_m9'), 1600, 900, q); await run([g], 3); log('in');
+const looks = who ? who.split(',') : ['citizen_f1', 'citizen_m2', 'citizen_f6', 'citizen_m10', 'citizen_f7', 'citizen_m3', 'citizen_f9', 'citizen_m6'], says = ['idle', 'idle', 'talk', 'idle', 'wave', 'idle', 'note', 'idle'], X = SPAWN.x, Z = SPAWN.z, H = SPAWN.h;
+await S.do(`globalThis.me = [...G.players.values()].find((p) => p.name === 'Ravi Menon'); G.outOfRoom(me); G.put(me, ${X}, ${Z});`); await run([g], 1);
+await S.do(`globalThis.K = []; const looks = ${JSON.stringify(looks)}; for (let i = 0; i < looks.length; i++) { await friend('kat' + i, ['Asha','Dev','Meera','Kabir','Priya','Arjun','Nisha','Imran'][i % 8] + ' Rao', looks[i]); const p = G.players.get(F.id); K.push(p); G.outOfRoom(p); }
+globalThis.row = (yaw, ahead, side, a) => K.forEach((p, i) => { const u = (i - (K.length - 1) / 2) * side, v = ahead + (i % 2) * (K.length > 2 ? 0.8 : 0); G.put(p, ${X} + Math.sin(yaw) * v - Math.cos(yaw) * u, ${Z} + Math.cos(yaw) * v + Math.sin(yaw) * u); p.h = yaw + Math.PI + u * 0.1; p.a = a[i % 8]; });`); log('friends');
+g.hourFix = Number(hour); const see = async (tag, yaw, dist, pitch, ahead, side, a = says) => { if (!views.includes(tag)) return; await S.do(`row(${yaw}, ${ahead}, ${side}, ${JSON.stringify(a)})`); g.yaw = yaw; g.dist = dist; g.pitch = pitch; await run([g], 6); await snap(g, `${name}_${tag}`); }, still = ['idle'];
+await see('a', H, 3, 0.05, 3.6, 0.95); await see('b', H + Math.PI, 3, 0.05, 3.6, 0.95); await see('c', H + Math.PI, 5, 0, -3.1, 0.75, still); await see('d', H, 5, 0, -3.1, 0.75, still);
+if (g.people3.near) log('layers', g.people3.near.at.size, g.people3.far.at.size, g.people3.shared.at.size, g.people3.near.full, g.people3.far.full); S.stop(); process.exit(0);

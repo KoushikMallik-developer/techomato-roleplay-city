@@ -4,40 +4,17 @@ Nothing in this game copies a real brand, logo or car livery. Shop, car and stre
 
 ## People
 
-Microsoft Rocketbox avatars, https://github.com/microsoft/Microsoft-Rocketbox, MIT licence. Changed: fewer triangles, smaller textures, uniform markings and colours, one shared set of moves per body type, packed as glTF.
+Nobody in the city is a picture of a citizen or of anyone we know. The faces, hair and clothes come from photographed textures of a free library of characters; which of them somebody wears, in which colour and on which body, is each player's choice.
 
-| In the game | Original |
-|---|---|
-| `citizen_m1` | Adults/Male_Adult_04 |
-| `citizen_m2` | Adults/Male_Adult_09 |
-| `citizen_m3` | Adults/Male_Adult_12 |
-| `citizen_m4` | Adults/Male_Adult_17 |
-| `citizen_f1` | Adults/Female_Adult_05 |
-| `citizen_f2` | Adults/Female_Adult_07 |
-| `citizen_f3` | Adults/Female_Adult_08 |
-| `citizen_f4` | Adults/Female_Adult_17 |
-| `citizen_f5` | Adults/Female_Adult_01 |
-| `citizen_f6` | Adults/Female_Adult_03 |
-| `citizen_f7` | Adults/Female_Adult_06 |
-| `citizen_f8` | Adults/Female_Adult_11 |
-| `citizen_f9` | Adults/Female_Adult_12 |
-| `citizen_f10` | Adults/Female_Adult_15 |
-| `citizen_m5` | Adults/Male_Adult_03 |
-| `citizen_m6` | Adults/Male_Adult_08 |
-| `citizen_m7` | Adults/Male_Adult_10 |
-| `citizen_m8` | Adults/Male_Adult_13 |
-| `citizen_m9` | Adults/Male_Adult_15 |
-| `citizen_m10` | Adults/Male_Adult_18 |
-| `medic_m` | Professions/Medical_Male_02 |
-| `medic_f` | Professions/Medical_Female_03 |
-| `police_m` | Professions/Police_Male_03 |
-| `police_f` | Professions/Security_Female_01 |
-| `gov_m` | Professions/Business_Male_02 |
-| `gov_f` | Professions/Business_Female_04 |
-| `roads_m` | Professions/Construction_Male_08 |
-| `roads_f` | Professions/Construction_Female_01 |
-| `fire_m` | Professions/Fire_Male_03 |
-| `fire_f` | Professions/Fire_Female_01 |
+| What | From | Licence |
+|---|---|---|
+| Bodies (`bodies.bin`) | MakeHuman base mesh "hm08" and its adult body and face targets, https://github.com/makehumancommunity/makehuman. Changed: a vest and shorts are modelled into the mesh in place of the skin below them, the age never goes under that of a grown-up, fewer triangles, our own bones and picture layout | CC0 1.0 |
+| Movements (`moves.bin`, `moves2.bin`) | Mesh2Motion, https://github.com/Mesh2Motion/mesh2motion-app, animation library for humans. Changed: fitted to our bones, longer steps, an upright back. Standing at ease, and the movements for arrests, first aid, sweeping, car doors, counters and rowing are made by us (`tools/people/stand.py`, `jobs.py`) | CC0 1.0 |
+| Faces and hair (`heads/`, `fine/*_1`, `*_2`, `hair_*`) | Microsoft Rocketbox, https://github.com/microsoft/Microsoft-Rocketbox, the original files with textures of 2048 px: Business_Female_01, Business_Female_03, Business_Female_04, Business_Male_01, Business_Male_02, Business_Male_03, Business_Male_04, Business_Male_05, Business_Male_06, Business_Male_07, Delivery_Male_01, Female_Adult_01, Female_Adult_02, Female_Adult_03, Female_Adult_04, Female_Adult_05, Female_Adult_06, Female_Adult_07, Female_Adult_08, Female_Adult_09, Female_Adult_11, Female_Adult_12, Female_Adult_13, Female_Adult_14, Female_Adult_15, Female_Adult_17, Female_Party_01, Female_Party_02, Male_Adult_01, Male_Adult_03, Male_Adult_04, Male_Adult_05, Male_Adult_06, Male_Adult_07, Male_Adult_08, Male_Adult_09, Male_Adult_10, Male_Adult_11, Male_Adult_12, Male_Adult_13, Male_Adult_14, Male_Adult_15, Male_Adult_17, Male_Adult_20, Medical_Female_03, Medical_Male_01, Medical_Male_02, Medical_Male_03, Police_Male_01, Police_Male_06, Police_Male_07, Sports_Female_02, Sports_Male_01, Sports_Male_02, Sports_Male_04 | MIT, text below |
+| Clothes, shoes, uniforms (`wear/`, `fine/`) | Microsoft Rocketbox: Business_Female_01, Business_Female_02, Business_Female_03, Business_Female_04, Business_Male_01, Business_Male_02, Business_Male_04, Business_Male_05, Business_Male_06, Business_Male_07, Construction_Female_01, Construction_Male_08, Delivery_Male_01, Female_Adult_01, Female_Adult_02, Female_Adult_03, Female_Adult_04, Female_Adult_05, Female_Adult_07, Female_Adult_08, Female_Adult_09, Female_Adult_11, Female_Adult_12, Female_Adult_13, Female_Adult_14, Female_Adult_15, Female_Adult_17, Fire_Female_01, Fire_Male_03, Gardener_Male_01, Male_Adult_01, Male_Adult_02, Male_Adult_03, Male_Adult_04, Male_Adult_05, Male_Adult_06, Male_Adult_07, Male_Adult_08, Male_Adult_09, Male_Adult_10, Male_Adult_11, Male_Adult_12, Male_Adult_13, Male_Adult_14, Male_Adult_15, Male_Adult_16, Male_Adult_17, Male_Adult_18, Male_Adult_20, Medical_Female_01, Medical_Female_02, Medical_Female_03, Medical_Male_02, Medical_Male_03, Medical_Male_04, Military_Male_02, Military_Male_04, Military_Male_05, Police_Female_01, Police_Male_01, Police_Male_02, Police_Male_03, Security_Female_01, Sports_Female_02. Changed: cut from the bodies they came with, fitted to ours, split into light and two colours so that they can be dyed; flags, badges, makers' marks and printed drawings are painted over, some with our own signs (shield and star, heart with a pulse, flame, sunrise), and the kurti has our own border | MIT, text below |
+| Hats, glasses, bags, watch, bangles, helmets, everything held in the hand | Made by us (`tools/people/extras.py`, `client/src/engine/figure/items.js`) | Ours |
+
+The figures of children in Rocketbox are not used. `tools/people` makes all of these files from the originals.
 
 The licence asks that this text stays with the files:
 
