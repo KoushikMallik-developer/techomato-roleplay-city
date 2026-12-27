@@ -38,6 +38,8 @@ export function roadside(i, j) {
   // the trees and lamps of the parks
   const park = parkIn(i, j); for (const l of ['trees', 'lamps', 'solid']) o[l].push(...park[l]);
   // the gateways of the districts, and nothing right beside their feet
+  // no hydrant, bin or bench in the trunk of a tree or against a pole
+  const shut = new Set(o.things.filter((p) => [o.trees, o.lamps, o.poles].some((l) => l.some((q) => Math.hypot(q.x - p.x, q.z - p.z) < 1.4))).map((p) => `${p.x} ${p.z}`)); if (shut.size) for (const l of ['things', 'solid']) o[l] = o[l].filter((p) => !shut.has(`${p.x} ${p.z}`));
   const clear = clearOf(i, j); for (const l of ['trees', 'lamps', 'poles', 'things', 'solid']) o[l] = o[l].filter((p) => clear(p)); o.feet = feetIn(i, j); for (const f of o.feet) o.solid.push({ x: f.x, z: f.z, h: f.h, W: 1, L: 1, y0: f.y - 0.5, y1: f.y + 8 });
   return o;
 }
