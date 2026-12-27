@@ -18,7 +18,8 @@ const n2 = (n) => n.toLocaleString('en-IN');
 const atAgency = (p) => !p.in && (dist(p, A.desk) < 7 || dist(p, A.board) < 7 || dist(p, A.door) < 5);
 // a citizen's homes and leading bids, counted in the database while their row is locked
 export async function room(t, g, id, but = -1) {
-  await t.q('SELECT id FROM citizens WHERE id = $1 FOR UPDATE', [id]); const [n] = await t.q("SELECT (SELECT count(*) FROM plots WHERE citizen_id = $1) + (SELECT count(*) FROM leases WHERE tenant = $1 AND state = 'open' AND plot <> $2) + (SELECT count(*) FROM auctions WHERE bidder = $1 AND state = 'open') AS n", [id, but]); return Number(n.n) < g.conf.homes;
+  await t.q('SELECT id FROM citizens WHERE id = $1 FOR UPDATE', [id]); // a home somebody rents and bids for is one home
+  const [n] = await t.q("SELECT count(*) AS n FROM (SELECT idx AS plot FROM plots WHERE citizen_id = $1 UNION SELECT plot FROM leases WHERE tenant = $1 AND state = 'open' UNION SELECT plot FROM auctions WHERE bidder = $1 AND state = 'open') h WHERE plot <> $2", [id, but]); return Number(n.n) < g.conf.homes;
 }
 const methods = {
   leaseOn(plot) { return this.leases.get(plot) || null; },
