@@ -32,7 +32,7 @@ export class Herd {
   constructor({ root, reach = 1 }) { Object.assign(this, { root, reach, kinds: new Map(), blocks: new Map(), dark: new Set(), at: new THREE.Vector3(1e9, 0, 0), look: new THREE.Vector3(), moved: true, drawn: 0 }); }
   // steps: [{ geo, mat, depth, to }], the finest first; `to`: up to this many metres. more: further shapes that always go with the first ones (a trunk)
   // r: how large one copy is. cast: throws a shadow, up to `cast` metres when that is a number
-  define(name, steps, { r = 2, cast = false } = {}) { this.kinds.set(name, { name, r, cast: !!cast, steps: steps.map((s) => ({ ...s, to: s.to * this.reach, own: s.cast ?? !!cast, parts: s.parts || [s], n: 0, room: 0, meshes: [] })), end: steps.at(-1).to * this.reach }); }
+  define(name, steps, { r = 2, cast = false } = {}) { this.kinds.set(name, { name, r, cast: !!cast, steps: steps.map((s) => ({ ...s, to: s.to * this.reach, own: s.cast ?? !!cast, parts: s.parts || [s], n: 0, room: 0, meshes: [] })), end: (steps.at(-1)?.to ?? 0) * this.reach }); }
   // what stands in one square: { name: [x, y, z, turn, size, height, colour, own, x, y, ...] }
   put(key, lists) {
     const o = { sets: [] }; let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9, y0 = 1e9, y1 = -1e9;
