@@ -138,4 +138,8 @@ ALTER TABLE modlog ADD COLUMN rank text, ADD COLUMN worth bigint NOT NULL DEFAUL
 UPDATE modlog SET rank = c.role FROM citizens c WHERE c.id = modlog.by_id AND c.role <> 'citizen';
 CREATE INDEX modlog_by ON modlog (by_id, at DESC);
 `,
+// 13: car parks. place: a car park, home:number, or nothing while the car is out. tank: petrol or charge, in percent.
+`
+ALTER TABLE cars ADD COLUMN place text, ADD COLUMN x real, ADD COLUMN z real, ADD COLUMN ready_at timestamptz, ADD COLUMN parked_at timestamptz, ADD COLUMN tank real NOT NULL DEFAULT 100;
+`,
 ];

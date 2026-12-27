@@ -36,7 +36,7 @@ export default {
   before(g, p, m) {
     if (p.cuffed) need(['chat', 'plots', 'report', 'block', 'dm', 'dmOpen', 'phone', 'friend', 'dmFriends', 'voice', 'vsig', 'hold', 'ledger'].includes(m.t) && !(m.t === 'hold' && m.on), 'You are in handcuffs');
     if (p.jail > 0) need(['chat', 'plots', 'report', 'block', 'ledger', 'bail', 'labour', 'emote'].includes(m.t) || m.t.startsWith('mod') || m.t.startsWith('adm'), 'You are in custody');
-    if (p.labour > 0) need(!['taxi', 'duty', 'enter', 'callCar', 'busTo', 'homeVisit', 'eventGo', 'joinMatch', 'lap', 'callTaxi'].includes(m.t), 'Finish your community work first');
+    if (p.labour > 0) need(!['taxi', 'duty', 'enter', 'carOut', 'carIn', 'carMove', 'busTo', 'homeVisit', 'eventGo', 'joinMatch', 'lap', 'callTaxi'].includes(m.t), 'Finish your community work first');
   },
   tick(g, now, dt) {
     for (const p of g.players.values()) {
@@ -84,7 +84,7 @@ export default {
     async bail(p) { need(p.jail > 0, 'You are not in custody'); const cost = bailFor(p.jail); p.money = await bank.fee(this.db, p.id, cost, 'Bail', 'fines'); this.setFree(p, `Bail paid: ${cost}`); },
     labour(p) { need(p.jail > 0, 'You are not in custody'); const n = Math.ceil(p.jail / LABOUR); this.setFree(p, `Clean ${n} spots around City Hall and the park. Leave the centre and you are back in a cell.`); p.labour = n; this.nextLitter(p); this.all({ t: 'who', who: this.card(p) }); },
     async release(p, m) { cop(p); need(p.escort, 'You have nobody with you'); this.release(p); this.me(p); },
-    async impounded(p, m) { need(dist(p, impound) < 6, 'Go to the desk in Police Headquarters'); const g = p.garage.find((c) => c.id === m.id && c.impounded); need(g, 'That car is not here'); p.money = await bank.fee(this.db, p.id, FEES.impound, 'Towed car', 'fines'); await this.db.q('UPDATE cars SET impounded = false WHERE id = $1', [g.id]); g.impounded = false; const s = this.freeSpot(PLACES.police.garage); if (s) { for (const [k, v] of this.cars) if (v.garage === g.id) this.cars.delete(k); this.addCar({ type: g.type, color: g.color, ...s, owner: p.id, garage: g.id, cond: g.cond ?? 100 }); } this.me(p); this.toast(p, s ? 'Your car is outside' : 'Your car is back. Call it from Your cars.', 'good'); },
+    async impounded(p, m) { need(dist(p, impound) < 6, 'Go to the desk in Police Headquarters'); const g = p.garage.find((c) => c.id === m.id && c.impounded); need(g, 'That car is not here'); p.money = await bank.fee(this.db, p.id, FEES.impound, 'Towed car', 'fines'); await this.db.q('UPDATE cars SET impounded = false, place = NULL WHERE id = $1', [g.id]); g.impounded = false; const s = await this.bringOut(p, g, PLACES.police.garage); this.me(p); this.toast(p, s ? 'Your car is outside' : 'Your car is back. It stands in the car park of Police Headquarters.', 'good'); },
   },
 };
 

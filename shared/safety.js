@@ -25,6 +25,8 @@ export const DEFAULTS = {
   hospitalBill: 150, // for that treatment; nobody ends up below zero
   weakSecs: 60, // slow and with little health after being brought back
   medikitPrice: 120, // at the hospital reception, the only place that has them
+  parkFee: 4, // an hour in a busy car park
+  parkMove: 40, // to have a car brought to another car park, before the distance
   staffDay: 50000, // what an admin may give and take in 24 hours, all together, in money
   tellOwner: 20000, // the owner hears about it each time a staff member passes this in 24 hours
   words: [],

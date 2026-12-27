@@ -64,7 +64,7 @@ export class Game {
   }
   // a bonus event set by the staff
   bonus() { const b = this.conf.boost; return b && b.until > Date.now() ? b.pay : 1; }
-  cityInfo() { return { ...this.govInfo(), hour: this.conf.hour, boost: this.bonus() > 1 ? this.conf.boost : null, orgs: this.orgList(), medikit: this.conf.medikitPrice, rings: this.rings, pop: this.pop, treasury: this.treasury, plots: this.plotCount, duty: Object.fromEntries(Object.keys(DEPTS).map((d) => [d, this.onDuty(d).length])) }; }
+  cityInfo() { return { ...this.govInfo(), hour: this.conf.hour, boost: this.bonus() > 1 ? this.conf.boost : null, orgs: this.orgList(), medikit: this.conf.medikitPrice, parkMove: this.conf.parkMove, rings: this.rings, pop: this.pop, treasury: this.treasury, plots: this.plotCount, duty: Object.fromEntries(Object.keys(DEPTS).map((d) => [d, this.onDuty(d).length])) }; }
   get now() { return Date.now() / 1000; }
 
   /* ---------- messages ---------- */
@@ -89,7 +89,7 @@ export class Game {
     const [c] = await this.db.q('SELECT * FROM citizens WHERE id = $1', [id]);
     if (!c || c.closed) throw new Refused('No such citizen');
     const done = Object.fromEntries((await this.db.q('SELECT dept, done FROM service WHERE citizen_id = $1', [id])).map((s) => [s.dept, s.done]));
-    const garage = await this.db.q('SELECT id, type, color, impounded FROM cars WHERE citizen_id = $1 ORDER BY id', [id]);
+    const garage = await this.carsOf(id);
     const first = c.x === null;
     const p = { id, ws, name: c.name, look: c.look, hp: Math.max(20, c.hp), plot: null, plots: new Set(), dim: 0, in: null, x: first ? SPAWN.x + (Math.random() - 0.5) * 10 : c.x, z: first ? SPAWN.z + Math.random() * 4 : c.z, y: 0, h: 0, a: 'idle', sp: 0, budget: 10, moved: Date.now(), dept: null, done, garage, wanted: Array.isArray(c.wanted) ? c.wanted : [], car: null, seat: 0, task: null, downed: 0, chat: [], queue: Promise.resolve(), fast: 0, seen: Date.now() };
     const purses = this.purses; Object.defineProperty(p, 'money', { enumerable: true, get: () => purses.of(id), set(v) { if (purses.open_) purses.m.get(id).money = v; } }); // only the bank changes it. Tests may
@@ -110,7 +110,7 @@ export class Game {
     this.hookNow('leave', p); this.players.delete(p.id);
     if (p.car) this.getOut(p);
     this.dropTask(p, 'left the city');
-    for (const [k, v] of this.cars) if (v.owner === p.id) { this.emptyCar(v); this.cars.delete(k); }
+    for (const [k, v] of this.cars) if (v.owner === p.id && !v.garage) { this.emptyCar(v); this.cars.delete(k); }
     this.all({ t: 'left', id: p.id });
     if (p.dept) this.dutyChanged();
     // whatever they were in the middle of is finished first, so what is written down is how it ended
@@ -180,7 +180,7 @@ export class Game {
   put(p, x, z, h = 0) { if (p.car) this.getOut(p); p.x = x; p.z = z; p.y = 0; p.hold = null; p.h = h; p.budget = 5; this.send(p, { t: 'fix', x, y: 0, z, h, hard: true }); }
 
   /* ---------- cars ---------- */
-  addCar(o) { const v = { id: this.nextId++, v: 0, st: 0, siren: false, seats: Array(SEATS[o.type] || 2).fill(null), used: Date.now(), color: 0, ...o }; v.y ??= heightAt(v.x, v.z); this.cars.set(v.id, v); return v; }
+  addCar(o) { const v = { id: this.nextId++, v: 0, st: 0, siren: false, seats: Array(SEATS[o.type] || 2).fill(null), used: Date.now(), color: 0, ...o }; v.y ??= heightAt(v.x, v.z); this.cars.set(v.id, v); if (v.garage) (this.outs ||= new Map()).set(v.garage, v); return v; }
   emptyCar(v) { for (const id of v.seats) { const p = id && this.players.get(id); if (p) this.getOut(p); } }
   getOut(p) {
     const v = this.cars.get(p.car); const seat = p.seat;
@@ -335,7 +335,7 @@ export class Game {
       if (p.wanted.length && p.wanted.some((w) => now - w.at > (w.jail ? 1800000 : 600000))) { p.wanted = p.wanted.filter((w) => now - w.at <= (w.jail ? 1800000 : 600000)); this.me(p); }
       if (p.dept && now - p.seen > 600000) { this.toast(p, 'You were taken off duty after ten quiet minutes'); this.goOff(p); }
     }
-    if (this.tick % 10 === 0) { this.feedCalls(now); for (const [k, v] of this.cars) if (!v.seats.some(Boolean) && !v.keep && now - v.used > 480000) this.cars.delete(k); }
+    if (this.tick % 10 === 0) { this.feedCalls(now); for (const [k, v] of this.cars) if (!v.seats.some(Boolean) && !v.keep && !v.garage && now - v.used > 480000) this.cars.delete(k); }
     this.hookNow('tick', now, dt);
     if (this.tick % 600 === 0) for (const [id, k] of this.kept) if (now - k.at > 3600000) this.kept.delete(id);
     if (this.tick % 300 === 0) this.countCity().catch((e) => this.log('count failed', e.message));
@@ -428,12 +428,7 @@ const ACTIONS = {
   },
   exit(p) { need(p.car, 'You are not in a car'); this.getOut(p); },
   siren(p, m) { const v = this.cars.get(p.car); if (v && p.seat === 0 && (CAR_SPEC[v.type].siren || CAR_SPEC[v.type].beacon)) v.siren = !!m.on; },
-  callCar(p, m) {
-    need(!p.car, 'You are already in a car'); const g = p.garage.find((c) => c.id === m.id); need(g, 'That is not your car'); need(!g.impounded, 'The police have towed this car. Pay for it at the desk in Police Headquarters.');
-    for (const [k, v] of this.cars) if (v.garage === g.id) { need(!v.seats.some(Boolean), 'Someone is sitting in it'); this.cars.delete(k); }
-    const s = this.kerb(p); need(s, 'There is no room at the kerb here'); this.addCar({ type: g.type, color: g.color, ...s, owner: p.id, garage: g.id, cond: g.cond ?? 100 }); this.toast(p, g.cond < 5 ? 'Your car barely runs. Repair it, or call Roads & Traffic.' : 'Your car is at the kerb', g.cond < 5 ? 'bad' : 'good');
-  },
-  async buyCar(p, m) { need(dist(p, PLACES.dealer.duty) < 14, 'Visit Motor House to buy a car'); const r = await bank.buyCar(this.db, p.id, m.type, m.color); p.money = r.money; p.garage.push({ ...r.car, cond: 100 }); const s = this.freeSpot(PLACES.dealer.garage) || this.kerb(p); if (s) this.addCar({ type: r.car.type, color: r.car.color, ...s, owner: p.id, garage: r.car.id, cond: 100 }); this.me(p); this.toast(p, `The ${CARS[m.type].name} is yours. It is waiting outside.`, 'good'); },
+  async buyCar(p, m) { need(dist(p, PLACES.dealer.duty) < 14, 'Visit Motor House to buy a car'); const r = await bank.buyCar(this.db, p.id, m.type, m.color), g = { ...r.car, cond: 100, place: null, x: null, z: null, ready: 0, since: 0 }; p.money = r.money; p.garage.push(g); const out = await this.bringOut(p, g, PLACES.dealer.garage); this.me(p); this.toast(p, out ? `The ${CARS[m.type].name} is yours. It is waiting outside.` : `The ${CARS[m.type].name} is yours. It stands in the car park of Motor House.`, 'good'); },
 
   async duty(p, m) {
     if (!m.dept) { need(p.dept, 'You are not on duty'); this.goOff(p); this.toast(p, 'You are off duty'); return; }
