@@ -211,7 +211,7 @@ export const WORK_CARS = {
   ambulance: { name: 'Ambulance', style: 'ambulance', vmax: 42, acc: 9, siren: true },
   firetruck: { name: 'Fire engine', style: 'firetruck', vmax: 36, acc: 7, siren: true },
   service: { name: 'Service truck', style: 'service', vmax: 33, acc: 7, beacon: true },
-  utility: { name: 'Works truck', style: 'service', vmax: 33, acc: 7, beacon: true },
+  utility: { name: 'Works truck', style: 'utility', vmax: 33, acc: 7, beacon: true },
   courier: { name: 'Delivery van', style: 'courier', vmax: 34, acc: 7 },
   gov: { name: 'City pool car', style: 'gov', vmax: 38, acc: 8 },
   bus: { name: 'City bus', style: 'bus', vmax: 25, acc: 4.5 },

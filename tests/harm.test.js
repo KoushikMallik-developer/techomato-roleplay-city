@@ -1,8 +1,8 @@
 // Damage: a share of the health by the force of the crash, never everything at once. Doors, bonnet and boot: who may open what, and that none of them can trap or block anybody.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { CAR_SIZE, CAR_SPEC, CARS } from '../shared/catalog.js';
-import { CRASH, HARD, PARTS, breakParts, broken, crewLoss, doorOf, doorsOf, inWorld, isOpen, loadOf, lookOf, lossOf, partOf, standAt, strength, withPart } from '../shared/harm.js';
+import { CAR_SIZE, CAR_SPEC, CARS, SEATS } from '../shared/catalog.js';
+import { CRASH, HARD, PARTS, breakParts, broken, crewLoss, doorOf, doorsOf, fitTo, inWorld, isOpen, loadOf, lookOf, lossOf, partOf, placesOf, standAt, swings, strength, withPart } from '../shared/harm.js';
 import { handling } from '../shared/vehicles.js';
 import { Driver } from '../client/src/drive/driver.js';
 import { specOf } from '../client/src/drive/play.js';
@@ -45,7 +45,7 @@ test('the server: doors open for the owner and nobody else, only close by and st
   // getting in opens the driver's door for a moment. Driving off shuts everything
   await a.ask({ t: 'enter', v: v.id }, 'in'); assert.equal(isOpen(v.open, doorOf('suv', 0)), 1); await until(() => !isOpen(v.open, 1), 'the door to fall shut'); g.setDoor(v, 5, true); v.v = 9; await until(() => !isOpen(v.open, 5), 'the boot to fall shut on the way'); v.v = 0; const out = a.wait('out'); a.send({ t: 'exit' }); await out; const q = g.players.get(a.id); assert.ok(q.x < v.x, 'the driver gets out on the right-hand side');
   // a car passing too close takes an open door with it, and an open door never stops anybody for long
-  g.setDoor(v, 1, true); const u = g.addCar({ type: 'hatch', x: x - 2.1, z: Z + 0.3, h: 0, owner: 99, cond: 100 }); u.v = u.real = 12; await until(() => partOf(v.harm, 'doorFR') === 2, 'the door to be torn off'); assert.equal(isOpen(v.open, 1), 0); assert.ok(v.cond > 98); g.setDoor(v, 1, true); assert.equal(isOpen(v.open, 1), 0, 'a door that is gone does not open'); assert.deepEqual(doorsOf('bus'), []);
+  g.setDoor(v, 1, true); const u = g.addCar({ type: 'hatch', x: x - 2.1, z: Z + 0.3, h: 0, owner: 99, cond: 100 }); u.v = u.real = 12; await until(() => partOf(v.harm, 'doorFR') === 2, 'the door to be torn off'); assert.equal(isOpen(v.open, 1), 0); assert.ok(v.cond > 98); g.setDoor(v, 1, true); assert.equal(isOpen(v.open, 1), 0, 'a door that is gone does not open'); assert.deepEqual(doorsOf('bus'), [0, 2], 'the folding doors of the bus');
 });
 
 test('falls: a kerb does nothing, a bridge hurts, one landing counts once, whether the driver tells or not', { timeout: 30000 }, async (t) => {
@@ -67,4 +67,11 @@ test('what a driver tells about a crash is held against how the car moved: no sm
   const v = await start(), u = g.addCar({ type: 'hatch', x: x + 5, z: Z + 16, h: 0, owner: b.id, cond: 100 }); await drive(v, 99, 0, (i, z) => { if (i > 4) a.send({ t: 'ram', v: u.id, jx: 40000, jz: 0, x: u.x, z: u.z }); }); await wait(2600); assert.ok(u.cond > 99, `the parked car: ${u.cond}`); assert.ok(p.noRam > Date.now(), 'and is not listened to for a while');
   // really hitting it costs both
   const w = await start(), k = g.addCar({ type: 'hatch', x, z: Z + 20, h: 0, owner: b.id, cond: 100 }); await drive(w, 8, 11, (i, z) => { if (i === 8) a.send({ t: 'ram', v: k.id, jx: 0, jz: 16000, x: k.x, z: k.z - 1.8 }); }); assert.ok(k.cond < 98, `${k.cond}`); assert.ok(w.cond < 98, `${w.cond}`); assert.equal(p.noRam, 0); assert.ok(q);
+});
+
+test('harm: the vehicles of the services have doors and lockers of their own, within reach', () => {
+  const near = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]); for (const t of Object.keys(CAR_SPEC)) for (const i of doorsOf(t)) { const [w, l] = CAR_SIZE[t]; for (const [x, z] of placesOf(i, [w, l], t)) { assert.ok(Math.abs(x) > w / 2 + 0.3 || Math.abs(z) > l / 2 + 0.3, `${t} ${i}: inside the vehicle`); assert.ok(Math.abs(x) < w / 2 + 1 && Math.abs(z) < l / 2 + 1, `${t} ${i}`); } assert.ok(near(placesOf(i, [w, l], t)[0], standAt(i, [w, l], t)) < 0.01); }
+  for (const [t, n] of Object.entries(SEATS)) for (let s = 0; s < n; s++) assert.ok(doorsOf(t).includes(doorOf(t, s)), `${t} seat ${s}`);
+  assert.equal(doorOf('bus', 0), 0); assert.equal(doorOf('bus', 17), 2); assert.equal(doorOf('ambulance', 2), 2); assert.ok(!swings('bus', 0) && swings('ambulance', 2) && !swings('firetruck', 4)); assert.equal(placesOf(4, CAR_SIZE.firetruck, 'firetruck').length, 8);
+  const h = withPart(withPart(0, 'doorRL', 2), 'headL', 1); assert.equal(partOf(fitTo('coupe', h), 'doorRL'), 0); assert.equal(partOf(fitTo('coupe', h), 'headL'), 1); assert.equal(partOf(fitTo('sedan', h), 'doorRL'), 2);
 });

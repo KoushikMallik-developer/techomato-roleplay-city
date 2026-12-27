@@ -15,6 +15,8 @@ const SURF = {
   siding: [1.5, { noRough: true, rough: 0.8, n: 1.1 }], shingle: [2, { noRough: true, rough: 0.95, n: 0.8 }], ashlar: [2.4, { noRough: true, rough: 0.88, n: 0.8 }],
   roof_clay: [2.4, { noRough: true, rough: 0.85, normal: 'roof_n' }], roof_slate: [2.4, { noRough: true, rough: 0.7, normal: 'roof_n' }], bark: [1, { noRough: true, rough: 1 }],
 };
+// lamps shine in their own colour: a blue lamp is blue at night too
+const own = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n\ttotalEmissiveRadiance *= vColor.rgb;'); }, tinted = (m) => { m.onBeforeCompile = own; return m; };
 export class Materials {
   constructor({ loader = new THREE.TextureLoader(), aniso = 8, base = '', plain = false } = {}) { this.plain = plain; // plain: without bumps and shine maps, for slow computers
     this.left = 0; this.loader = loader; this.aniso = aniso; this.base = base; this.m = new Map(); this.tex = new Map(); this.night = 0; this.pending = []; this.sky = { night: { value: 0 }, day: { value: 1 } }; }
@@ -43,7 +45,7 @@ export class Materials {
       case 'glass': return S({ color: 0x9db4c2, roughness: 0.06, metalness: 0.85, envMapIntensity: 1.25 });
       case 'glassLit': return S({ color: 0x9db4c2, roughness: 0.08, metalness: 0.8, emissive: 0xffc98a, emissiveIntensity: 0, envMapIntensity: 1.2 });
       // the inside of public buildings: bright by lamp light, dark when the power is out
-      case 'ceil': return S({ map: this.texture('ceiling_c.webp', 1.2, true), roughness: 1, emissive: 0xffffff, emissiveMap: this.texture('ceiling_c.webp', 1.2, true), emissiveIntensity: 0.5 });
+      case 'ceil': return tinted(S({ map: this.texture('ceiling_c.webp', 1.2, true), roughness: 1, emissive: 0xffffff, emissiveMap: this.texture('ceiling_c.webp', 1.2, true), emissiveIntensity: 0.5 }));
       case 'lining': return S({ map: this.texture('wall_plaster_white_c.webp', 3, true), roughness: 0.95, emissive: 0xfff6ea, emissiveIntensity: 0.13 });
       case 'daylight': { const n = 64, a = new Uint8Array(n * 4), C = (h) => new THREE.Color(h).convertLinearToSRGB(), mix = [[0, '#6f8a52'], [0.3, '#8da568'], [0.36, '#dfe8ea'], [0.6, '#c3dcf0'], [1, '#8dbce6']]; for (let i = 0; i < n; i++) { const t = i / (n - 1); let k = 0; while (mix[k + 1][0] < t) k++; const c = C(mix[k][1]).lerp(C(mix[k + 1][1]), (t - mix[k][0]) / (mix[k + 1][0] - mix[k][0])); a.set([c.r * 255, c.g * 255, c.b * 255, 255], i * 4); } const t = new THREE.DataTexture(a, 1, n); t.colorSpace = THREE.SRGBColorSpace; t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true; const m = new THREE.MeshBasicMaterial({ map: t }); m.color.setScalar(0.06 + this.sky.day.value * 0.95); return m; }
       case 'shade': { const n = 32, a = new Uint8Array(n * 4); for (let i = 0; i < n; i++) a[i * 4 + 3] = Math.round(150 * (i / (n - 1)) ** 2.2); const t = new THREE.DataTexture(a, 1, n); t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true; return new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }); }
@@ -56,11 +58,11 @@ export class Materials {
       case 'plates': { letters(' ', { small: true }); return ownLight(new THREE.MeshStandardMaterial({ map: small.tex, vertexColors: true, transparent: true, depthWrite: false, roughness: 0.6, emissive: 0xffffff, emissiveMap: small.tex, emissiveIntensity: 0.06, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })); }
       // letters that shine: neon and lit signs
       case 'bright': { letters(' '); const m = new THREE.MeshBasicMaterial({ map: sheet.tex, vertexColors: true, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }); m.color.setScalar(0.9 + (this.night || 0) * 1.6); return m; }
-      case 'glow': return S({ emissive: 0xffe2b0, emissiveIntensity: 0.2, roughness: 0.5 });
+      case 'glow': return tinted(S({ emissive: 0xffe2b0, emissiveIntensity: 0.2, roughness: 0.5 }));
       case 'slab': { const m = S({ normalMap: this.texture('floor_concrete_n.webp', 3), roughnessMap: this.texture('floor_concrete_r.webp', 3), roughness: 1 }); return m; }
       // the light that a street lamp throws on the ground; costs no real lamp
       case 'pool': { const n = 64, a = new Uint8Array(n * n * 4); for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const d = Math.hypot(x - 31.5, y - 31.5) / 31.5, v = Math.max(0, 1 - d) ** 1.7 * 255; a.set([v, v, v, 255], (y * n + x) * 4); } const t = new THREE.DataTexture(a, n, n); t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true; const m = new THREE.MeshBasicMaterial({ map: t, vertexColors: true, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8 }); m.color.setScalar(this.night || 0); m.visible = (this.night || 0) > 0.02; return m; }
-      case 'lampOn': return S({ emissive: 0xfff4e0, emissiveIntensity: 0.9, roughness: 0.6 });
+      case 'lampOn': return tinted(S({ emissive: 0xfff4e0, emissiveIntensity: 0.9, roughness: 0.6 }));
       case 'screen': return S({ color: 0x0b0e14, roughness: 0.15, emissive: 0x2c5a8c, emissiveIntensity: 0.5 });
       case 'water': return new THREE.MeshStandardMaterial({ color: 0x2f8fa8, roughness: 0.05, metalness: 0.25, transparent: true, opacity: 0.86 });
       case 'ceramic': return S({ color: 0xf6f6f4, roughness: 0.12 });
