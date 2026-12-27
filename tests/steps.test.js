@@ -1,0 +1,61 @@
+// Walking and driving are checked on the server. Honest people, on good and bad connections, never notice; nobody gets through a wall, into the air or faster than their legs.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { city } from './helpers.js';
+import { Mute, dice } from './chaos.js';
+import { Walker, Driver } from '../client/src/engine/body.js';
+import { setEdge } from '../shared/edge.js';
+import { P, SPAWN, plotInfo, toWorld, blockPlan, nodePos } from '../shared/city.js';
+import { homeShape } from '../shared/build.js';
+import { BLUEPRINTS } from '../shared/blueprints.js';
+import { CAR_SPEC, CAR_SIZE } from '../shared/catalog.js';
+import { RUN, freeWay } from '../server/systems/steps.js';
+
+const real = Date.now; let ahead = 0; Date.now = () => 1.8e12 + ahead;
+const c = await city({ game: { run: false } }), g = c.game; test.after(async () => { Date.now = real; await c.app.close(); });
+let n = 0; const join = async () => { const { id } = (await c.signUp(`walker${n}`, `Walker ${String.fromCharCode(65 + n++)}a`)).body, ws = new Mute(); await g.join(id, ws); const p = g.players.get(id); g.leaveRoom(p); p.still = 0; return p; };
+// how: how the messages arrive. steady: one by one. bursts: held back for up to two seconds, then all at once, as on a train
+function post(p, how, R) { let held = [], free = 0; const box = { fixes: [], send(m) { held.push(m); if (how === 'steady' || ahead >= free) box.flush(); }, flush() { for (const m of held) { const x = p.fixes, was = [p.x, p.z]; g.move(p, JSON.parse(JSON.stringify(m))); if (p.x !== m.x || p.z !== m.z) box.fixes.push([was, m, p.fixes !== x ? 'too far' : 'wall', p.y]); else if (Math.abs(p.y - m.y) > 0.02) box.fixes.push(['height', m, p.y]); } held = []; if (how === 'bursts' && R() < 0.05) free = ahead + R() * 2000; } }; return box; }
+const tell = (w) => ({ t: 'mv', x: +w.x.toFixed(2), y: +w.y.toFixed(2), z: +w.z.toFixed(2), h: 0, a: 'run', sp: +w.sp.toFixed(2) });
+for (const how of ['steady', 'bursts']) test(`honest walkers run, jump and climb all over the city (${how})`, { timeout: 60000 }, async () => {
+  const R = dice(how === 'steady' ? 5 : 6), p = await join(); setEdge(g.rings); const homes = new Map(); let steps = 0, up = 0;
+  const mine = []; for (let k = 0; k < 3; k++) { const idx = await g.givePlot(p.id); mine.push(idx); const d = await g.plotData(idx); d.pieces = BLUEPRINTS[idx % BLUEPRINTS.length].pieces.map((q, id) => ({ id: id + 1, ...q })); d.locked = false; homes.set(idx, { shape: homeShape(d.pieces) }); }
+  for (let trip = 0; trip < 80; trip++) {
+    const at = trip % 3 === 0 ? toWorld(plotInfo(mine[trip % 9 / 3]), R() * 16 - 8, R() * 20 - 4) : [R() * P * 5 - P * 2.5, R() * P * 5 - P * 2.5]; const w = new Walker(...at); g.place(p, w.x, w.z); let dir = R() * 7, run = true, jump = false; const box = post(p, how, R); let last = 0; for (let k = 0; k < 40; k++) { w.step(1 / 60, { x: 0, z: 0 }, false, false, homes); ahead += 1000 / 60; }
+    if (Math.hypot(w.x - at[0], w.z - at[1]) > 0.02) continue; g.place(p, w.x, w.z);
+    for (let k = 0; k < 60 * 14; k++) { const fps = 60; if (R() < 0.02) dir = R() * 7; if (R() < 0.01) run = !run; jump = R() < 0.03; w.step(1 / fps, { x: Math.sin(dir), z: Math.cos(dir) }, run, jump, homes); ahead += 1000 / fps; if (ahead - last > 100) { last = ahead; steps++; box.send(tell(w)); if (w.y > 0.8) up++; if (box.fixes.length) break; } }
+    box.flush(); assert.deepEqual(box.fixes.slice(0, 1), [], `trip ${trip}`);
+  } assert.ok(steps > 3500, `${steps} steps`); assert.ok(up > 20, `${up} times above the ground`);
+});
+for (const how of ['steady', 'bursts']) test(`honest drivers race through the streets (${how})`, { timeout: 60000 }, async () => {
+  const R = dice(8), p = await join(); let far = 0; setEdge(g.rings);
+  for (let trip = 0; trip < 24; trip++) {
+    const type = ['sedan', 'coupe', 'van', 'hatch'][trip % 4], d = new Driver({ type, x: nodePos(Math.floor(R() * 4) - 2) + 2.5, z: (Math.floor(R() * 5) - 2) * P, h: 0 }, CAR_SPEC[type], CAR_SIZE[type]), v = g.addCar({ type, x: d.x, z: d.z, h: 0, owner: p.id }); if (p.car) g.getOut(p); p.x = v.x; p.z = v.z; p.car = v.id; p.seat = 0; v.seats[0] = p.id; p.fresh = true; p.budget = 8; const box = post(p, how, R); let last = 0, turn = 0, gas = 1;
+    for (let k = 0; k < 60 * 14; k++) { if (R() < 0.03) turn = R() < 0.5 ? 0 : R() * 2 - 1; if (R() < 0.01) gas = R() < 0.8 ? 1 : -1; const x = d.x, z = d.z; d.step(1 / 60, gas, turn, R() < 0.01, []); far += Math.hypot(d.x - x, d.z - z); ahead += 1000 / 60; if (ahead - last > 100) { last = ahead; box.send({ t: 'mv', v: 1, x: +d.x.toFixed(2), y: +d.y.toFixed(2), z: +d.z.toFixed(2), h: d.h, sp: +d.v.toFixed(2), st: 0 }); if (box.fixes.length) break; } }
+    box.flush(); assert.deepEqual(box.fixes.slice(0, 1), [], `${type}, trip ${trip}`); assert.ok(!v.lies, 'an honest speed is believed'); g.getOut(p); g.cars.delete(v.id);
+  } assert.ok(far > 1200, `${far} m`);
+});
+const from = (p, x, z, y = 0.12) => { g.place(p, x, z); ahead += 3000; g.move(p, { x, y, z, h: 0, sp: 0, a: 'idle' }); assert.equal(p.x, x); };
+test('nobody walks or drives through a building, however slowly', async () => {
+  const p = await join(), b = [-1, 0, 1].flatMap((i) => [-1, 0, 1].flatMap((j) => blockPlan(i, j).solid)).filter((s) => !s.loose && !s.carOnly && s.y0 < 1 && s.y1 > 3 && s.x1 - s.x0 > 6 && s.z1 - s.z0 > 6)[0]; assert.ok(b); const z = (b.z0 + b.z1) / 2; from(p, b.x0 - 1, z);
+  for (let k = 0, x = b.x0 - 1; k < 60 && x < b.x1 + 2; k++) { x += 0.5; ahead += 100; g.move(p, { x, y: 0.12, z, h: 0, sp: 5, a: 'run' }); } assert.ok(p.x < b.x0 + 0.1, `${p.x} against ${b.x0}`);
+  ahead += 2000; g.move(p, { x: b.x1 + 0.5, y: 0.12, z, h: 0, sp: 5, a: 'run' }); assert.ok(p.x < b.x0 + 0.1, 'not in one long step either');
+  for (const y of [5, 40, 900]) { ahead += 100; g.move(p, { x: b.x0 + 0.6, y, z, h: 0, sp: 5, a: 'run' }); assert.ok(p.x < b.x0 + 0.1, 'and not above it'); }
+});
+test('nobody hangs in the air, and nobody runs faster than people do', async () => {
+  const p = await join(); from(p, SPAWN.x, SPAWN.z); for (let k = 0; k < 40; k++) { ahead += 100; g.move(p, { x: p.x, y: 0.12 + k * 0.4, z: p.z, h: 0, sp: 0, a: 'idle' }); assert.ok(p.y < 1.7, `${p.y}`); } assert.ok(p.y < 0.3, `back on the ground: ${p.y}`);
+  let x = p.x = 0, z0 = p.z = nodePos(0) + 1; from(p, 0, z0); const t0 = ahead; let way = 0; for (let k = 0; k < 600; k++) { ahead += 100; const z = p.z + (p.z > z0 + 30 ? -0.95 : 0.95), was = p.z; g.move(p, { x, y: 0, z: k % 60 < 30 ? was + 0.95 : was - 0.95, h: 0, sp: 9.5, a: 'run' }); way += Math.abs(p.z - was); } assert.ok(way / ((ahead - t0) / 1000) < RUN * 1.1, `${way / ((ahead - t0) / 1000)} m/s`); assert.ok(p.sp <= RUN + 0.5);
+  for (const m of [{ x: NaN, z: 0, h: 0 }, { x: '1', z: 0, h: 0 }, { x: 0, z: 1e300, h: 0 }, { x: 0, z: null, h: 0 }]) { const at = [p.x, p.z]; g.move(p, m); assert.deepEqual([p.x, p.z], at); } g.move(p, { x: p.x, y: 0, z: p.z, h: 0, a: 'down', sp: 0 }); assert.equal(p.a, 'idle');
+});
+test('a driver who tells the wrong speed is measured instead', async () => {
+  const p = await join(), v = g.addCar({ type: 'coupe', x: 2.5 + nodePos(0), z: 0, h: 0, owner: p.id }); p.car = v.id; p.seat = 0; v.seats[0] = p.id; p.x = v.x; p.z = v.z; p.fresh = true; let dir = 1, sp = 0; for (let k = 0; k < 260; k++) { ahead += 116; sp = Math.min(25, sp + 0.6); if (Math.abs(p.z) > 170) { dir = -Math.sign(p.z); } g.move(p, { v: 1, x: p.x, y: 0, z: p.z + dir * sp * 0.116, h: 0, sp: 0.5 }); } assert.ok(v.lies && v.lies.v > 15, JSON.stringify(v.lies));
+});
+test('round a corner is fine, through it is not', () => { const wall = [{ x0: 0, x1: 0.3, z0: -5, z1: 5 }]; assert.ok(freeWay(wall, { x: -0.3, z: 4.8 }, { x: 0.5, z: 5.2 }, 1.2)); assert.ok(!freeWay(wall, { x: -0.3, z: 0 }, { x: 0.6, z: 0 }, 1.3)); assert.ok(freeWay(wall, { x: -1, z: 4 }, { x: 1.5, z: 4 }, 6)); });
+test('a jump under a ceiling ends at the ceiling, not outside the wall', () => { // on a desk in a room 3.2 high
+  const w = new Walker(-88.28, -109.41); w.y = 1.32; w.air = false; const z = w.z; let top = 0; for (let k = 0; k < 120; k++) { w.step(1 / 60, { x: 0, z: 0 }, false, k === 2); top = Math.max(top, w.y); assert.ok(Math.hypot(w.x + 88.28, w.z - z) < 0.6, `still in the room: ${w.x} ${w.z}`); } assert.ok(top > 1.4 && top < 1.75, `${top}`);
+});
+test('up the stairs of a home and off the roof again, seen by the server all the way', async () => {
+  const p = await join(), idx = await g.givePlot(p.id), d = await g.plotData(idx), q = plotInfo(idx), at = (x, z) => toWorld(q, x, z); d.pieces = BLUEPRINTS.find((b) => b.id === 'family').pieces.map((x, id) => ({ id: id + 1, ...x })); d.locked = false; const homes = new Map([[idx, { shape: homeShape(d.pieces) }]]), w = new Walker(...at(0, 19)); g.place(p, w.x, w.z); const box = post(p, 'steady', Math.random); let last = 0, top = 0;
+  const go = (x, z, s = 12) => { const [tx, tz] = at(x, z); for (let i = 0; i < s * 60; i++) { const dx = tx - w.x, dz = tz - w.z, l = Math.hypot(dx, dz); if (l < 0.25) return; w.step(1 / 60, { x: dx / l, z: dz / l }, s < 3, s < 3 && i === 3, homes); ahead += 1000 / 60; if (ahead - last > 100) { last = ahead; box.send(tell(w)); top = Math.max(top, p.y); } } };
+  for (const [x, z] of [[0, 16], [1, 8], [1, 3.5], [-2, -1], [-3, -4.4], [-5, -4.6], [-5, 0]]) go(x, z); assert.ok(top > 3.1, `upstairs, ${top}`); for (let k = 0; k < 12; k++) go(-6 + (k * 7) % 12, 6 - (k * 5) % 13, 2.5); go(0, 19, 2.9); assert.deepEqual(box.fixes.slice(0, 1), []);
+});

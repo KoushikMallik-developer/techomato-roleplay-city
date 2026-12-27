@@ -19,12 +19,13 @@ import { DEFAULTS } from '../shared/safety.js';
 import { inside } from './systems/roads.js';
 import { handling } from '../shared/vehicles.js';
 import { heightAt } from '../shared/ground.js';
+import { RUN, footing, heightFor, mayStep } from './systems/steps.js';
 
 const { Refused } = bank;
 const BREATH = { most: 60, each: 15 }; // messages of one player: so many at once, so many a second
 // what a citizen who comes back in the same hour still has to wait for, and what the police still look for
 const KEPT = ['robAt', 'helpAt', 'studied', 'bookAt', 'aidAt', 'healedAt', 'strangers', 'reported', 'reportAt', 'looks', 'chat', 'loot', 'askedAt', 'fightAt', 'ticketAt', 'findAt', 'breath', 'breathAt'];
-const FOOT = 7.2; // fastest anyone runs, m/s
+const FOOT = RUN * 1.04; // how fast the allowance of someone on foot fills, m/s
 const r2 = (v) => Math.round(v * 100) / 100;
 const pickOf = (a) => a[Math.floor(Math.random() * a.length)];
 const num = (v) => typeof v === 'number' && Number.isFinite(v);
@@ -91,7 +92,7 @@ export class Game {
     const done = Object.fromEntries((await this.db.q('SELECT dept, done FROM service WHERE citizen_id = $1', [id])).map((s) => [s.dept, s.done]));
     const garage = await this.carsOf(id);
     const first = c.x === null;
-    const p = { id, ws, name: c.name, look: c.look, hp: Math.max(20, c.hp), plot: null, plots: new Set(), dim: 0, in: null, x: first ? SPAWN.x + (Math.random() - 0.5) * 10 : c.x, z: first ? SPAWN.z + Math.random() * 4 : c.z, y: 0, h: 0, a: 'idle', sp: 0, budget: 10, moved: Date.now(), dept: null, done, garage, wanted: Array.isArray(c.wanted) ? c.wanted : [], car: null, seat: 0, task: null, downed: 0, chat: [], queue: Promise.resolve(), fast: 0, seen: Date.now() };
+    const p = { id, ws, name: c.name, look: c.look, hp: Math.max(20, c.hp), plot: null, plots: new Set(), dim: 0, in: null, x: first ? SPAWN.x + (Math.random() - 0.5) * 10 : c.x, z: first ? SPAWN.z + Math.random() * 4 : c.z, y: 0, h: 0, a: 'idle', sp: 0, fresh: true, budget: 10, moved: Date.now(), dept: null, done, garage, wanted: Array.isArray(c.wanted) ? c.wanted : [], car: null, seat: 0, task: null, downed: 0, chat: [], queue: Promise.resolve(), fast: 0, seen: Date.now() };
     const purses = this.purses; Object.defineProperty(p, 'money', { enumerable: true, get: () => purses.of(id), set(v) { if (purses.open_) purses.m.get(id).money = v; } }); // only the bank changes it. Tests may
     p.newHere = first; this.unstick(p); await this.hook('join', p, c); const kept = this.kept.get(id); if (kept) Object.assign(p, kept.o); this.kept.delete(id); if (this.stopping) throw new Refused('The city is restarting');
     this.players.set(id, p); ws.enter?.(id);
@@ -148,26 +149,29 @@ export class Game {
 
   /* ---------- moving ---------- */
   move(p, m) {
-    const now = Date.now(), dt = Math.min(1.5, (now - p.moved) / 1000);
+    const now = Date.now(), dt = Math.max(0, Math.min(2.2, (now - p.moved) / 1000));
     p.moved = now;
     if (!num(m.x) || !num(m.z) || !num(m.h)) return;
     if (p.downed || p.cuffed) return;
     if (p.pen && Math.hypot(m.x - p.pen.x, m.z - p.pen.z) > p.pen.r) { this.send(p, { t: 'fix', x: p.x, y: p.y, z: p.z, h: p.h }); return; }
     if (p.in) { if (!this.inRoom(p, m, dt)) return; }
-    else if (p.still > now || !this.mayPass(p, m)) { this.send(p, { t: 'fix', x: p.x, y: p.y, z: p.z, h: p.h }); return; }
+    else if (p.still > now) { this.send(p, { t: 'fix', x: p.x, y: p.y, z: p.z, h: p.h }); return; }
     const v = p.car && this.cars.get(p.car), driving = v && p.seat === 0;
     if (v && !driving) { p.x = v.x; p.z = v.z; return; }
     if (!!m.v !== !!driving) return; // a message from before getting in or out
-    let vmax = FOOT * 1.1; if (driving) { const top = CAR_SPEC[v.type].vmax * 1.12 * slowOf(v.cond ?? 100) + (v.cond < 30 ? 4 : 0); v.lim = Math.min(v.lim ?? 14, (v.real ?? 0) + 15) + handling(v.type).pull * 1.7 * dt; vmax = Math.min(top, v.lim); if (inside(m.x, m.z, heightAt(m.x, m.z, Math.min(num(m.y) ? m.y : 0, (p.y || 0) + 9)))) { this.send(p, { t: 'fix', x: p.x, y: p.y, z: p.z, h: p.h }); return; } } // a car needs time to get fast
+    let vmax = FOOT; if (driving) { const top = CAR_SPEC[v.type].vmax * 1.12 * slowOf(v.cond ?? 100) + (v.cond < 30 ? 4 : 0); v.lim = Math.min(v.lim ?? 14, (v.real ?? 0) + 15) + handling(v.type).pull * 1.7 * dt; vmax = Math.min(top, v.lim); if (inside(m.x, m.z, heightAt(m.x, m.z, Math.min(num(m.y) ? m.y : 0, (p.y || 0) + 9)))) { this.send(p, { t: 'fix', x: p.x, y: p.y, z: p.z, h: p.h }); return; } } // a car needs time to get fast
     // a travel allowance that fills with time: lag is forgiven, teleporting is not
-    p.budget = Math.min(p.budget + vmax * dt, vmax * 1.6 + 3);
+    p.budget = Math.max(p.budget, Math.min(p.budget + vmax * dt, driving ? vmax * 1.6 + 3 : vmax * 2.2 + 1));
     const d = Math.hypot(m.x - p.x, m.z - p.z), [ex, ez] = p.in ? [m.x, m.z] : hold(m.x, m.z, this.rings, driving);
     if (d > p.budget + 0.5 || Math.hypot(m.x - ex, m.z - ez) > 0.6) { this.send(p, { t: 'fix', x: p.x, y: p.y, z: p.z, h: p.h }); p.fixes = (p.fixes || 0) + 1; return; }
-    p.budget -= d; if (driving) this.wearDown(v, d * WEARS); p.x = m.x; p.z = m.z; p.h = m.h; p.y = num(m.y) ? Math.max(-60, Math.min(driving ? heightAt(m.x, m.z, Math.min(m.y, (p.y || 0) + 9)) + 12 : 900, m.y)) : 0;
-    p.sp = num(m.sp) ? Math.max(-15, Math.min(60, m.sp)) : 0;
-    p.a = typeof m.a === 'string' && m.a.length < 10 ? m.a : 'idle';
+    // the way there has to be free, and nobody hangs in the air
+    let y = 0; if (p.in) y = num(m.y) ? Math.max(-1, Math.min(4, m.y)) : 0; else if (driving) y = num(m.y) ? Math.max(-60, Math.min(heightAt(m.x, m.z, Math.min(m.y, (p.y || 0) + 9)) + 12, m.y)) : 0; else { if (p.fresh) { p.y = num(m.y) ? Math.min(m.y, footing(this, m.x, m.z, m.y + 0.3)) : 0; p.air = p.base = null; } y = heightFor(this, p, m, now); }
+    if (!p.in && d > 0.01 && (!mayStep(this, p, m, y, driving ? d * 1.3 + 2 : Math.max(d * 1.2 + 0.4, FOOT * dt + 0.8), !!driving) || (!driving && !this.mayPass(p, m)))) { this.send(p, { t: 'fix', x: p.x, y: p.y, z: p.z, h: p.h }); this.odd?.(p, 'wall'); return; } p.fresh = false;
+    p.budget -= d; if (driving) this.wearDown(v, d * WEARS); p.x = m.x; p.z = m.z; p.h = m.h; p.y = y;
+    p.sp = num(m.sp) ? (driving ? Math.max(-15, Math.min(60, m.sp)) : Math.max(0, Math.min(RUN + 0.4, m.sp))) : 0;
+    p.a = typeof m.a === 'string' && /^[a-z]{1,9}$/i.test(m.a) && m.a !== 'down' ? m.a : 'idle';
     if (d > 0.05) p.seen = now;
-    if (driving) { v.x = p.x; v.y = p.y; v.z = p.z; v.h = p.h; v.v = p.sp; v.st = num(m.st) ? Math.max(-1, Math.min(1, m.st)) : 0; v.used = now; v.at = now; v.real = (v.real ?? 0) * 0.7 + (dt > 0.02 ? Math.min(70, d / dt) : 0) * 0.3; this.hookNow('drove', p, v, m, d, dt); }
+    if (driving) { v.x = p.x; v.y = p.y; v.z = p.z; v.h = p.h; v.v = p.sp; v.st = num(m.st) ? Math.max(-1, Math.min(1, m.st)) : 0; v.used = now; v.at = now; v.real = Math.min(70, (v.real ?? 0) * Math.exp(-dt / 0.6) + d / 0.6); /* metres a second, over about half a second. Messages that arrive all at once count just the same */ this.hookNow('drove', p, v, m, d, dt); }
   }
   // someone who left the game where a new street or building stands now is put on the pavement in front of it
   unstick(p) {
@@ -177,7 +181,7 @@ export class Game {
   }
   // puts someone somewhere in the open city. A room they were in is left behind
   place(p, x, z, h = 0) { if (p.in) this.outOfRoom(p); this.put(p, x, z, h); }
-  put(p, x, z, h = 0) { if (p.car) this.getOut(p); p.x = x; p.z = z; p.y = 0; p.hold = null; p.h = h; p.budget = 5; this.send(p, { t: 'fix', x, y: 0, z, h, hard: true }); }
+  put(p, x, z, h = 0) { if (p.car) this.getOut(p); p.x = x; p.z = z; p.y = 0; p.fresh = true; p.air = p.base = null; p.hold = null; p.h = h; p.budget = 5; this.send(p, { t: 'fix', x, y: 0, z, h, hard: true }); }
 
   /* ---------- cars ---------- */
   addCar(o) { const v = { id: this.nextId++, v: 0, st: 0, siren: false, seats: Array(SEATS[o.type] || 2).fill(null), used: Date.now(), color: 0, ...o }; v.y ??= heightAt(v.x, v.z); this.cars.set(v.id, v); if (v.garage) (this.outs ||= new Map()).set(v.garage, v); return v; }
@@ -185,8 +189,8 @@ export class Game {
   getOut(p) {
     const v = this.cars.get(p.car); const seat = p.seat;
     p.car = null; p.seat = 0; p.a = 'idle';
-    if (v) { if (v.seats[seat] === p.id) v.seats[seat] = null; if (seat === 0) { this.rollOn(v); if (!v.free) v.v = 0; v.hand = 0; v.lim = v.was = v.top = undefined; v.siren = false; } const s = (CAR_SIZE[v.type]?.[0] || 1.9) / 2 + 0.7, k = seat ? -1 : 1; p.x = v.x + Math.cos(v.h) * s * k; p.z = v.z - Math.sin(v.h) * s * k; p.h = v.h; }
-    p.budget = 8; p.fast = 0;
+    if (v) { if (v.seats[seat] === p.id) v.seats[seat] = null; if (seat === 0) { this.rollOn(v); if (!v.free) v.v = 0; v.hand = 0; v.lim = v.was = v.top = v.odo = v.lies = undefined; v.siren = false; } const s = (CAR_SIZE[v.type]?.[0] || 1.9) / 2 + 0.7, k = seat ? -1 : 1; p.x = v.x + Math.cos(v.h) * s * k; p.z = v.z - Math.sin(v.h) * s * k; p.h = v.h; }
+    p.budget = 8; p.fast = 0; p.fresh = true;
     this.send(p, { t: 'out', x: p.x, z: p.z, h: p.h });
   }
   freeSpot(list) { return list.find((g) => ![...this.cars.values()].some((v) => dist(v, g) < 4.5)); }
@@ -307,9 +311,9 @@ export class Game {
     for (const v of this.cars.values()) {
       const d = v.seats[0] && this.players.get(v.seats[0]);
       if (!d) continue;
-      const sp = Math.min(Math.abs(v.v), v.real ?? 0); // what the driver says, but never more than they really covered
+      const sp = v.lies ? v.lies.v : Math.min(Math.abs(v.v), v.real ?? 0); // what the driver says, but never more than they really covered
       if (sp > 5) for (const p of this.players.values()) {
-        if (p.car || p.downed || p === d || Math.abs(p.y - (v.y ?? 0)) > 1.5 || p.dim) continue;
+        if (p.car || p.downed || p === d || Math.abs(p.y - (v.y ?? 0)) > 1.75 || p.dim) continue;
         const dx = p.x - v.x, dz = p.z - v.z, f = dx * Math.sin(v.h) + dz * Math.cos(v.h), s = dx * Math.cos(v.h) - dz * Math.sin(v.h), [w, l] = CAR_SIZE[v.type];
         if (Math.abs(f) < l / 2 + 0.5 && Math.abs(s) < w / 2 + 0.35 && now - (p.hitAt || 0) > 1500) { p.hitAt = now; this.hurt(p, Math.round((sp - 3) * 6), d); }
       }
