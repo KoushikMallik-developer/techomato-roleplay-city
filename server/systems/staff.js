@@ -19,8 +19,13 @@ export function act(g, p, right, fn) {
 // the person it is about: never yourself, never your own rank or above
 export async function targetOf(g, p, id) {
   need(Number.isInteger(id) && id > 0 && id < 2147483648, 'Choose a citizen'); need(id !== p.id, 'That is you');
-  const [c] = await g.db.q('SELECT id, name, username, username_key, role, closed FROM citizens WHERE id = $1', [id]); need(c && !c.closed, 'There is no citizen with that number');
+  const [c] = await g.db.q('SELECT id, name, username, username_key, role, closed, muted_until > now() AS muted, banned_until > now() AS banned FROM citizens WHERE id = $1', [id]); need(c && !c.closed, 'There is no citizen with that number');
   c.role = roleOf(c); need(above(p.role, c.role), `${c.name} is ${article(c.role)}, so you cannot do that`); return c;
+}
+// what someone of a higher rank decided stays as it is: it is neither lifted nor made shorter from below. hours: how far back it can matter
+export async function notAbove(g, p, id, action, hours = null) {
+  if (p.role === 'owner') return; const [l] = await g.db.q("SELECT rank FROM modlog WHERE about = $1 AND action = $2 AND ($3::int IS NULL OR at > now() - $3::int * interval '1 hour') ORDER BY id DESC LIMIT 1", [id, action, hours]);
+  need(!l || !above(l.rank, p.role), `${l && l.rank === 'owner' ? 'The city owner' : `A person with the rank of ${(ROLE_NAMES[l?.rank] || '').toLowerCase()}`} decided that. Ask them.`);
 }
 export const article = (role) => (role === 'owner' ? 'the city owner' : role === 'senior' ? 'an admin' : `a ${ROLE_NAMES[role].toLowerCase()}`);
 export const reason = (what, text) => { const why = line(text, 300); need(!WHY.has(what) || why.length > 2, 'Say why. It goes into the staff log.'); return why; };

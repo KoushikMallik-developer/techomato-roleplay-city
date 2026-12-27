@@ -1,8 +1,8 @@
 // Safe to open: roles, muting and removing, blocking, reports with the lines the reporter really saw, and city settings.
 import { REPORTS, DEFAULTS } from '../../shared/safety.js';
 import { ROLES, ROLE_NAMES, ROLE_TEXT, above, can, level, mayGive } from '../../shared/ranks.js';
-import { act, staff, log, lines, reason, targetOf, tellOwner, article } from './staff.js';
-import { NAME_RE, linkFor, roleOf } from '../auth.js';
+import { act, staff, log, lines, reason, targetOf, tellOwner, article, notAbove } from './staff.js';
+import { NAME_RE, linkFor, ownerKey, roleOf } from '../auth.js';
 import { need, line, para, whole, Refused } from './util.js';
 
 const words = (g) => (Array.isArray(g.conf.words) ? g.conf.words : []).filter((w) => w.length > 1);
@@ -17,16 +17,16 @@ export async function tellStaff(g) { await openReports(g); for (const q of g.pla
 const POWERS = {
   async warn(p, c, m) { const why = line(m.note, 300); need(why.length > 2, 'Say what the warning is about'); await this.tell(c.id, 'A warning from a moderator', why); return why; },
   async mute(p, c, m) {
-    need(whole(m.mins, 1, 43200), 'Choose for how long'); const until = Date.now() + m.mins * 60000; await this.db.q('UPDATE citizens SET muted_until = $2 WHERE id = $1', [c.id, new Date(until)]);
+    need(whole(m.mins, 1, 43200), 'Choose for how long'); if (c.muted) await notAbove(this, p, c.id, 'mute'); const until = Date.now() + m.mins * 60000; await this.db.q('UPDATE citizens SET muted_until = $2 WHERE id = $1', [c.id, new Date(until)]);
     const q = this.players.get(c.id); if (q) q.mutedUntil = until; await this.tell(c.id, `You are muted for ${mins(m.mins)}`, line(m.note, 300) || 'You can still play, but nobody hears you until then.'); return `${mins(m.mins)}. ${line(m.note, 300)}`;
   },
-  async unmute(p, c) { await this.db.q('UPDATE citizens SET muted_until = NULL WHERE id = $1', [c.id]); const q = this.players.get(c.id); if (q) { q.mutedUntil = 0; this.toast(q, 'You can speak again', 'good'); } return ''; },
+  async unmute(p, c) { if (c.muted) await notAbove(this, p, c.id, 'mute'); await this.db.q('UPDATE citizens SET muted_until = NULL WHERE id = $1', [c.id]); const q = this.players.get(c.id); if (q) { q.mutedUntil = 0; this.toast(q, 'You can speak again', 'good'); } return ''; },
   async ban(p, c, m) {
-    need(whole(m.mins, 0, 525600), 'Choose for how long'); if (!m.mins) await staff(this, p, 'banForever'); const why = line(m.note, 300); need(why.length > 2, 'Say why. They will see it.');
+    need(whole(m.mins, 0, 525600), 'Choose for how long'); if (!m.mins) await staff(this, p, 'banForever'); if (c.banned) await notAbove(this, p, c.id, 'ban'); const why = line(m.note, 300); need(why.length > 2, 'Say why. They will see it.');
     await this.db.tx(async (t) => { await t.q('UPDATE citizens SET banned_until = $2, ban_reason = $3 WHERE id = $1', [c.id, m.mins ? new Date(Date.now() + m.mins * 60000) : new Date('9999-01-01'), why]); await t.q('DELETE FROM sessions WHERE citizen_id = $1', [c.id]); await t.q('DELETE FROM tokens WHERE citizen_id = $1', [c.id]); });
-    const q = this.players.get(c.id); if (q) await this.remove(q, `You were removed from the city${m.mins ? ` for ${mins(m.mins)}` : ''}: ${why}`); if (!m.mins) await tellOwner(this, p, 'Someone was removed for good', `${ROLE_NAMES[p.role]} ${p.name} (#${p.id}) removed ${c.name} (#${c.id}) for good: ${why}`); return `${m.mins ? mins(m.mins) : 'for good'}. ${why}`;
+    await this.joining.get(c.id)?.catch(() => {}); const q = this.players.get(c.id); if (q) await this.remove(q, `You were removed from the city${m.mins ? ` for ${mins(m.mins)}` : ''}: ${why}`); if (!m.mins) await tellOwner(this, p, 'Someone was removed for good', `${ROLE_NAMES[p.role]} ${p.name} (#${p.id}) removed ${c.name} (#${c.id}) for good: ${why}`); return `${m.mins ? mins(m.mins) : 'for good'}. ${why}`;
   },
-  async unban(p, c) { await this.db.q('UPDATE citizens SET banned_until = NULL, ban_reason = NULL WHERE id = $1', [c.id]); return ''; },
+  async unban(p, c) { if (c.banned) await notAbove(this, p, c.id, 'ban'); await this.db.q('UPDATE citizens SET banned_until = NULL, ban_reason = NULL WHERE id = $1', [c.id]); return ''; },
   async rename(p, c, m) {
     const name = line(m.name, 24); need(NAME_RE.test(name), 'Citizen names are 3 to 24 letters'); await this.db.q('UPDATE citizens SET name = $2 WHERE id = $1', [c.id, name]);
     const q = this.players.get(c.id); if (q) { q.name = name; this.all({ t: 'who', who: this.card(q) }); this.send(q, { t: 'renamed', name }); } for (const d of this.plots.values()) if (d.owner === c.id) d.ownerName = name; await this.tell(c.id, 'Your name was changed', `A moderator changed your name in the city to ${name}.`); return `${c.name} is now ${name}`;
@@ -54,7 +54,7 @@ const methods = {
 
 export default {
   methods,
-  async start(g) { await openReports(g); },
+  async start(g) { await openReports(g); const o = ownerKey(); if (o && !(await g.db.q('SELECT 1 AS x FROM citizens WHERE username_key = $1', [o])).length && g.pop > 0) console.warn('  OWNER is a username that nobody has, so nobody runs the city. Sign up first, then set OWNER to that username.'); },
   async join(g, p, c) {
     if (c.banned_until && new Date(c.banned_until) > new Date()) throw new Refused('Removed from the city');
     Object.assign(p, { role: roleOf(c), mutedUntil: c.muted_until ? +new Date(c.muted_until) : 0, heard: [], blocks: new Set((await g.db.q('SELECT other FROM blocks WHERE citizen_id = $1', [p.id])).map((r) => r.other)), email: c.email, emailOk: c.email_ok });

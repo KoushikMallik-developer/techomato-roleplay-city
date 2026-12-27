@@ -112,7 +112,7 @@ export const sellPieces = (db, id, plot, ids, reason) => db.tx(async (t) => {
 export const buyCar = (db, id, type, color) => db.tx(async (t) => {
   const c = Object.hasOwn(CARS, type) && CARS[type];
   if (!c || !Number.isInteger(color) || !CAR_COLORS[color]) throw new Refused('That car is not for sale');
-  const [n] = await t.q('SELECT count(*)::int AS n FROM cars WHERE citizen_id = $1', [id]);
+  await t.q('SELECT id FROM citizens WHERE id = $1 FOR UPDATE', [id]); const [n] = await t.q('SELECT count(*)::int AS n FROM cars WHERE citizen_id = $1', [id]);
   if (n.n >= 5) throw new Refused('Your garage is full: five cars at most');
   const money = await change(t, id, -c.price, `Bought a ${c.name}`); await treasury(t, c.price, 'build');
   const [r] = await t.q('INSERT INTO cars (citizen_id, type, color) VALUES ($1, $2, $3) RETURNING id, type, color, impounded', [id, type, color]);

@@ -3,6 +3,7 @@ import { EVENTS, EVENT, STREETS, TRACK, whereOf } from '../../shared/life.js';
 import { homeGate } from '../../shared/homes.js';
 import * as bank from '../bank.js';
 import { need, dist, line, whole, free, pickOf } from './util.js';
+import { act, log, targetOf } from './staff.js';
 
 const OWN = [['run', 'City run'], ['football', 'Football for everyone'], ['race', 'Around the centre'], ['party', 'Music in the park']];
 const methods = {
@@ -43,7 +44,10 @@ export default {
       need(typeof m.kind === 'string' && Object.hasOwn(EVENTS, m.kind), 'Choose what it is'); const K = EVENTS[m.kind], place = K.spots ? m.place : K.at || 'street'; need(!K.spots || K.spots.includes(place), 'Choose a place'); const name = line(m.name, 40); need(/^[\p{L}\p{M}\p{N}' .,!?&:-]{3,40}$/u.test(name) && this.mask(name) === name, 'Event names are 3 to 40 letters or numbers'); need(whole(m.mins, EVENT.minWait, EVENT.maxWait), 'It can start in 2 minutes to 24 hours'); this.speak(p); need(p.role !== 'citizen' || !this.events.some((e) => e.by === p.id), 'You have planned one already'); need(this.events.length < 30, 'The calendar is full'); need(!(p.jail > 0), 'Not right now');
       const at = Date.now() + m.mins * 60000, free_ = this.mayor?.id === p.id; if (!free_) p.money = await bank.fee(this.db, p.id, EVENT.fee, `Event: ${name}`, 'events'); await this.addEvent({ by: p.id, kind: m.kind, name, place, at }); this.me(p); this.toast(p, `${name} is in the calendar`, 'good');
     },
-    eventDrop(p, m) { const e = this.events.find((x) => x.id === m.id); need(e && (e.by === p.id || p.role !== 'citizen'), 'That is not your event'); need(e.state === 'planned', 'It has started already'); this.closeEvent(e, 'dropped'); for (const id of e.going) { const q = this.players.get(id); if (q && q !== p) this.toast(q, `${e.name} is called off`, 'bad'); } this.toast(p, 'The event is called off'); },
+    async eventDrop(p, m) {
+      const e = this.events.find((x) => x.id === m.id), drop = () => { need(this.events.includes(e) && e.state === 'planned', 'It has started already'); this.closeEvent(e, 'dropped'); }; need(e && (e.by === p.id || p.role !== 'citizen'), 'That is not your event');
+      if (e.by === p.id) drop(); else await act(this, p, 'event', async () => { if (e.by) await targetOf(this, p, e.by); drop(); await log(this, p, e.by || null, 'called off an event', e.name); });
+      for (const id of e.going) { const q = this.players.get(id); if (q && q !== p) this.toast(q, `${e.name} is called off`, 'bad'); } this.toast(p, 'The event is called off'); },
     eventJoin(p, m) { const e = this.events.find((x) => x.id === m.id); need(e, 'That event is over'); if (m.on) e.going.add(p.id); else e.going.delete(p.id); this.tellEvents(); },
     // a ride to the place, a little before and while it is on
     async eventGo(p, m) { free(p); need(!p.dept, 'Go off duty first'); const e = this.events.find((x) => x.id === m.id); need(e, 'That event is over'); need(e.state === 'on' || e.at - Date.now() < 600000, 'Come back ten minutes before it starts'); const s = this.spotOfEvent(e); if (e.place === 'home') { const d = await this.plotData(e.plot); d.guests ||= new Set(); d.guests.add(p.id); this.tellPlot(d); } p.money = await bank.fee(this.db, p.id, 5, 'Taxi', 'transport'); this.place(p, s.x + (Math.random() - 0.5) * 5, s.z + (Math.random() - 0.5) * 3); e.going.add(p.id); this.me(p); this.tellEvents(); if (e.kind === 'race') this.toast(p, 'Call your car with V and wait at the line', 'info'); },
