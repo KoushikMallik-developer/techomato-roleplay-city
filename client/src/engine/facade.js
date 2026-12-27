@@ -1,6 +1,7 @@
 // The building kit for city fronts: windows set back between piers and spandrels, openings you can look through, cornices, balconies, shopfronts, awnings and everything that stands on a roof.
 import * as THREE from 'three';
 import { LAND, hash2 } from '../../../shared/city.js';
+import { SHOP_KINDS } from './materials.js';
 
 export const DARK = '#2b2e33', CREAM = '#f1ece0', STONE = '#e9e3d6';
 const M4 = (x, y, z) => new THREE.Matrix4().makeTranslation(x, y, z);
@@ -21,6 +22,8 @@ export function pane(k, x0, x1, y0, y1, z, u0, u1, v0, v1, mirror = 0) {
   k.quad('win', [x0, y0, z], [x1, y0, z], [x1, y1, z], [x0, y1, z], '#ffffff', [[u0, v0], [u1, v0], [u1, v1], [u0, v1]]);
   const p = k.part('win'), c = p.col, n = p.nv * 3 - 12; [[0, 0], [1, 0], [1, 1], [0, 1]].forEach(([u, v], i) => { c[n + i * 3] = u; c[n + i * 3 + 1] = v; c[n + i * 3 + 2] = mirror; });
 }
+// a piece of a shop window. The shop behind it begins at X0 and is W wide and H high; kind: see SHOP_KINDS in materials.js
+export function shopPane(k, x0, x1, y0, y1, z, X0, W, H, kind) { k.quad('shop', [x0, y0, z], [x1, y0, z], [x1, y1, z], [x0, y1, z], '#ffffff', [[x0 - X0, y0], [x1 - X0, y0], [x1 - X0, y1], [x0 - X0, y1]]); const p = k.part('shop'), n = p.nv * 3 - 12; for (let i = 0; i < 4; i++) { p.col[n + i * 3] = (SHOP_KINDS.indexOf(kind) + 0.5) / 12; p.col[n + i * 3 + 1] = W / 32; p.col[n + i * 3 + 2] = H / 8; } }
 const strip = (k, mat, x0, x1, y0, y1, z, c) => k.quad(mat, [x0, y0, z], [x1, y0, z], [x1, y1, z], [x0, y1, z], c);
 // frame and bars of a window, front faces only
 export function frame(k, x0, x1, y0, y1, z, c, { bars = 1, rails = [], t = 0.07, mat = 'paint' } = {}) {

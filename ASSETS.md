@@ -139,7 +139,7 @@ Also Poly Haven, CC0, the same files as in Techomato GameHub: `sky/day.hdr` (Mod
 - Cars: the procedural cars from Techomato GameHub (`src/games/midnight/cars3d.js`), plus an ambulance, a fire engine and a service truck built the same way.
 - All buildings, streets, lamps, traffic lights, trees, roofs, kitchens, bathrooms, televisions, lamps and pools: drawn by the code in `client/src/engine`.
 - Hats, glasses, bags, food and tools: drawn by the code in `client/src/engine/wear.js` and `things.js`. Clothes colours are laid over the original clothes.
-- Grass, bark, paving (`pave_bond`, `pave_slab`, `pave_sett`), dark brick, ceiling and roof tile textures: generated. The leafy twigs `leaf_a` and `leaf_b` are drawn by `tests/visual/leaves.py`.
+- Grass, bark, paving (`pave_bond`, `pave_slab`, `pave_sett`), dark brick, ceiling and roof tile textures: generated. The leaves, grass and flowers (`foliage`), the insides of shop windows (`shops`) and the cracks, covers and fallen leaves on the ground (`decals`) are modelled and drawn by `tests/visual/foliage.js`, `shopwindows.js` and `decals.js`.
 - `siding`, `shingle` and `ashlar` (wooden boards, roof shingles, cut stone): generated.
 - The map (`map/land.jpg`) and the far view (`map/far.*`): worked out by `tools/world`.
 - `road_c`: made from the asphalt photo texture above.
