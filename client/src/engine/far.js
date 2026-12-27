@@ -21,14 +21,14 @@ export class Far {
     this.root = new THREE.Group(); this.scene.add(this.root); this.ready = this.fetch(base, load).catch((e) => console.warn('far view', e));
   }
   async fetch(base, load) {
-    const f = `${base}/assets/map/far`, pic = `${f}${this.small ? '_s' : ''}.jpg`, [buf, tex] = load ? await load(`${f}.bin`, pic) : await Promise.all([grab(`${f}.bin`), new Pictures().loadAsync(pic)]);
-    if (this.gone) return; tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = this.small ? 2 : 8; tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping; this.pic = tex; this.steps = this.build(buf, tex);
+    const f = `${base}/assets/map/far`, pic = `${f}${this.small ? '_s' : ''}.jpg`, wood = `${base}/assets/map/trees.bin`, [buf, tex, trees] = load ? await load(`${f}.bin`, pic, wood) : await Promise.all([grab(`${f}.bin`), new Pictures().loadAsync(pic), grab(wood).catch(() => null)]);
+    if (this.gone) return; tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = this.small ? 2 : 8; tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping; this.pic = tex; this.steps = this.build(buf, tex, trees ? new Int16Array(trees) : new Int16Array(0));
   }
   // a bit of work for the first frames. true: everything is there
   work(ms = 2) { if (!this.steps) return false; const t = performance.now(); while (performance.now() - t < ms) if (this.steps.next().done) { this.steps = null; this.done = true; return true; } return false; }
   mat(o, extra = {}) { return new THREE.ShaderMaterial({ fog: true, ...o, uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), ...this.own, ...extra } }); }
-  *build(buf, tex) {
-    const [tag, nx, nz, nb, nt] = new Int32Array(buf, 0, 5); if (tag !== 0x46415233 || nx !== FAR.nx || nz !== FAR.nz) throw new Error('far.bin does not fit this version'); let at = 20; const Y = new Int16Array(buf, at, nx * nz); at += (nx * nz + ((nx * nz) % 2)) * 2; const B = new Int16Array(buf, at, nb * 12); at += nb * 24; const T = new Int16Array(buf, at, nt * 4);
+  *build(buf, tex, T) {
+    const [tag, nx, nz, nb] = new Int32Array(buf, 0, 5); if (tag !== 0x46415233 || nx !== FAR.nx || nz !== FAR.nz) throw new Error('far.bin does not fit this version'); let at = 20; const Y = new Int16Array(buf, at, nx * nz); at += (nx * nz + ((nx * nz) % 2)) * 2; const B = new Int16Array(buf, at, nb * 12);
     /* the land, in pieces, so that what lies behind the camera is not drawn */
     const st = this.small ? 2 : 1, S = FAR.step, wide = (nx - 1) * S, deep = (nz - 1) * S, h = (a, b) => Y[Math.max(0, Math.min(nz - 1, b)) * nx + Math.max(0, Math.min(nx - 1, a))] / 20;
     const land = this.mat({ vertexShader: `varying vec3 vP, vN; #include <fog_pars_vertex>
@@ -67,18 +67,20 @@ export class Far {
     for (const l of groups.values()) { const n = l.length, A = new Float32Array(n * 4), S2 = new Float32Array(n * 4), K = new Float32Array(n * 4), D = new Float32Array(n * 2), b = new THREE.Box3(), v = new THREE.Vector3(); l.forEach((o, i) => { A.set([B[o], B[o + 1], B[o + 2], B[o + 7]], i * 4); S2.set([B[o + 3], B[o + 4], B[o + 5], B[o + 6]], i * 4); K.set([B[o + 8], B[o + 9], B[o + 10], B[o + 11]], i * 4); b.expandByPoint(v.set(B[o] / 4, B[o + 2] / 20, B[o + 1] / 4)); });
       const g = new THREE.InstancedBufferGeometry(); g.instanceCount = n; for (const k of ['position', 'normal']) g.setAttribute(k, shape.attributes[k]); g.setIndex(shape.index); for (const [k, a, s] of [['iA', A, 4], ['iB', S2, 4], ['iC', K, 4], ['iD', D, 2]]) g.setAttribute(k, new THREE.InstancedBufferAttribute(a, s)); g.boundingSphere = b.getBoundingSphere(new THREE.Sphere()); g.boundingSphere.radius += 60; this.root.add(new THREE.Mesh(g, box)); yield; }
     /* trees */
-    const wood = this.mat({ vertexShader: `${HEAD} attribute vec4 iA; uniform float uPx; varying vec3 vN, vC;
+    const wood = this.mat({ vertexShader: `${HEAD} attribute vec4 iA, aOut; attribute vec3 aFir; uniform float uPx; varying vec3 vN, vC, vW;
       #include <fog_pars_vertex>
-      void main(){ bool fir = iA.w > 5000.0; float s = (fir ? iA.w - 10000.0 : iA.w) / 1000.0 * uPx, k = fract(iA.x * 0.31 + iA.y * 0.17); vec3 p = position; if (fir) { p.xz *= (1.0 - p.y) * 1.25 + 0.04; p *= vec3(3.2, 13.0, 3.2); } else { p.xz *= sin(min(p.y, 1.0) * 2.6 + 0.35) * 1.05; p *= vec3(4.6, 9.0, 4.6); }
-        vec3 w = p * s + vec3(iA.x / 4.0, iA.z / 20.0, iA.y / 4.0); vN = normalize(vec3(position.x, 0.75, position.z)); vC = (fir ? vec3(0.028, 0.05, 0.026) : mix(vec3(0.05, 0.085, 0.026), vec3(0.085, 0.11, 0.032), k)) * (0.75 + 0.9 * position.y);
+      const vec3 LEAF[8] = vec3[8](vec3(0.105, 0.155, 0.042), vec3(0.125, 0.17, 0.045), vec3(0.085, 0.135, 0.04), vec3(0.04, 0.07, 0.034), vec3(0.11, 0.155, 0.045), vec3(0.52, 0.27, 0.33), vec3(0.36, 0.13, 0.03), vec3(0.5, 0.13, 0.045));
+      const vec3 BIG[8] = vec3[8](vec3(4.7, 9.0, 4.7), vec3(3.8, 10.0, 3.8), vec3(5.0, 9.4, 5.0), vec3(3.7, 11.0, 3.7), vec3(3.4, 9.0, 3.4), vec3(3.0, 6.6, 3.0), vec3(3.8, 10.0, 3.8), vec3(3.0, 6.6, 3.0));
+      void main(){ int kind = int(iA.w / 1000.0); bool fir = kind == 3; float s = (iA.w - float(kind) * 1000.0) / 100.0 * uPx, k = fract(iA.x * 0.31 + iA.y * 0.17), q = k * 6.28; vec3 p = fir ? aFir : position; if (kind == 4) { if (aOut.w > 0.01) { p.y = 0.8 + (p.y - 0.55) * 0.34 - dot(p.xz, p.xz) * 0.13; } else p.y *= 1.6; } p *= BIG[kind]; p.xz = mat2(cos(q), sin(q), -sin(q), cos(q)) * p.xz;
+        vec3 w = p * s + vec3(iA.x / 4.0, iA.z / 20.0, iA.y / 4.0); vN = normalize(aOut.xyz); vN.xz = mat2(cos(q), sin(q), -sin(q), cos(q)) * vN.xz; vW = w; vC = aOut.w < 0.01 ? vec3(0.07, 0.05, 0.036) : LEAF[kind] * (0.85 + 0.3 * k) * (0.5 + 0.9 * (fir ? aFir.y : aOut.w));
         vec4 mvPosition = viewMatrix * vec4(w, 1.0); if (here(iA.xy / 4.0) || -(viewMatrix * vec4(iA.x / 4.0, iA.z / 20.0, iA.y / 4.0, 1.0)).z > 3600.0) mvPosition = vec4(0.0, 0.0, 9.0, 1.0); gl_Position = projectionMatrix * mvPosition;
         #include <fog_vertex>
-      }`, fragmentShader: `${HEAD} varying vec3 vN, vC;
+      }`, fragmentShader: `${HEAD} varying vec3 vN, vC, vW;
       #include <fog_pars_fragment>
-      void main(){ gl_FragColor = vec4(lit(vC, normalize(vN)), 1.0); ${END}
-      }` }); if (this.small) this.own.uPx = wood.uniforms.uPx = { value: 1.35 };
-    const use = this.small ? Math.floor(nt / 3) : nt, tree = treeShape(), woods = new Map(); for (let n = 0; n < use; n++) { const key = `${Math.floor(T[n * 4] / 4 / CELL)},${Math.floor(T[n * 4 + 1] / 4 / CELL)}`; if (!woods.has(key)) woods.set(key, []); woods.get(key).push(n * 4); if (n % 6000 === 5999) yield; }
-    for (const l of woods.values()) { const A = new Float32Array(l.length * 4), b = new THREE.Box3(), v = new THREE.Vector3(); l.forEach((o, i) => { A.set([T[o], T[o + 1], T[o + 2], T[o + 3]], i * 4); b.expandByPoint(v.set(T[o] / 4, T[o + 2] / 20, T[o + 1] / 4)); }); const g = new THREE.InstancedBufferGeometry(); g.instanceCount = l.length; g.setAttribute('position', tree.attributes.position); g.setIndex(tree.index); g.setAttribute('iA', new THREE.InstancedBufferAttribute(A, 4)); g.boundingSphere = b.getBoundingSphere(new THREE.Sphere()); g.boundingSphere.radius += 20; this.root.add(new THREE.Mesh(g, wood)); yield; }
+      void main(){ vec3 a = vW * 1.9; float n = sin(a.x + sin(a.y * 1.3) * 1.7) * sin(a.y * 1.1 + sin(a.z) * 1.6) * sin(a.z * 0.9 + sin(a.x * 0.8) * 1.9), f = 1.0 - smoothstep(150.0, 700.0, distance(vW, cameraPosition)); gl_FragColor = vec4(lit(vC * (1.0 + n * 0.85 * f), normalize(vN + vec3(n, 0.0, -n) * 0.5 * f)), 1.0); ${END}
+      }` }); if (this.small) this.own.uPx = wood.uniforms.uPx = { value: 1.25 };
+    const nt = T.length / 4, tree = treeShape(), woods = new Map(), WOOD = this.small ? 960 : 480; for (let n = 0; n < nt; n++) { if (this.small && n % 3) continue; const key = `${Math.floor(T[n * 4] / 4 / WOOD)},${Math.floor(T[n * 4 + 1] / 4 / WOOD)}`; if (!woods.has(key)) woods.set(key, []); woods.get(key).push(n * 4); if (n % 6000 === 5999) yield; }
+    this.woods = []; let done = 0; for (const l of woods.values()) { const A = new Float32Array(l.length * 4), b = new THREE.Box3(), v = new THREE.Vector3(); l.forEach((o, i) => { A.set([T[o], T[o + 1], T[o + 2], T[o + 3]], i * 4); b.expandByPoint(v.set(T[o] / 4, T[o + 2] / 20, T[o + 1] / 4)); }); const g = new THREE.InstancedBufferGeometry(); g.instanceCount = l.length; for (const a of ['position', 'aFir', 'aOut']) g.setAttribute(a, tree.attributes[a]); g.setIndex(tree.index); g.setAttribute('iA', new THREE.InstancedBufferAttribute(A, 4)); g.boundingSphere = b.getBoundingSphere(new THREE.Sphere()); g.boundingSphere.radius += 20; const m = new THREE.Mesh(g, wood); this.root.add(m); this.woods.push({ m, g, n: l.length, b }); if (++done % 6 === 0) yield; }
     /* the sea */
     const sea = this.mat({ vertexShader: `varying vec3 vP;\n#include <fog_pars_vertex>\nvoid main(){ vec4 q = modelMatrix * vec4(position, 1.0); vP = q.xyz; vec4 mvPosition = viewMatrix * q; gl_Position = projectionMatrix * mvPosition;\n#include <fog_vertex>\n}`, fragmentShader: `${HEAD} varying vec3 vP; uniform vec3 uTop, uHaze;\n#include <fog_pars_fragment>
       void main(){ if (here(vP.xz)) discard; vec3 v = normalize(cameraPosition - vP), n = normalize(vec3(sin(vP.x * 0.021 + vP.z * 0.013) * 0.02, 1.0, sin(vP.z * 0.027 - vP.x * 0.009) * 0.02)); float f = 0.03 + 0.97 * pow(1.0 - max(dot(v, n), 0.14), 5.0); vec3 r = reflect(-v, n);
@@ -100,9 +102,11 @@ export class Far {
   sky(sky) { sky.dome.material.depthTest = false; this.scene.add(sky.dome); }
   // the light of this moment. sky: engine/sky.js
   light(sky) { const o = this.own, I = sky.scene.environmentIntensity; o.uSunDir.value.copy(sky.u.sunDir.value); o.uSun.value.copy(sky.sun.color).multiplyScalar(sky.sun.intensity / Math.PI); o.uSky.value.copy(sky.fill.color).multiplyScalar(sky.fill.intensity / Math.PI + I * 0.52); o.uLow.value.copy(sky.fill.groundColor).multiplyScalar(sky.fill.intensity / Math.PI + I * 0.3); o.uNight.value = sky.night; if (this.top) { this.top.value.copy(sky.u.top.value); this.haze.value.copy(sky.u.low.value); } if (this.lamps) this.lamps.visible = sky.night > 0.05; }
+  // the farther a wood is, the fewer of its trees are drawn. They stand in the list in a mixed order, so it grows thin evenly
+  thin(p) { if (this.seen && this.seen.distanceToSquared(p) < 400) return; (this.seen ||= new THREE.Vector3()).copy(p); for (const w of this.woods) { const d = w.b.distanceToPoint(p); w.m.visible = d < 3600; w.g.instanceCount = Math.ceil(w.n * Math.min(1, ((this.small ? 260 : 600) / Math.max(d, 1)) ** 0.9)); } }
   // the whole picture: first what is far, then the scene on top of it. away: inside a room outside the city, where only the sky is needed
   paint(renderer, scene, cam, away = false) {
-    const c = this.cam; if (c.fov !== cam.fov || c.aspect !== cam.aspect) { c.fov = cam.fov; c.aspect = cam.aspect; c.updateProjectionMatrix(); } cam.updateMatrixWorld(); cam.matrixWorld.decompose(c.position, c.quaternion, c.scale); this.root.visible = !away; const was = renderer.autoClear;
+    const c = this.cam; if (c.fov !== cam.fov || c.aspect !== cam.aspect) { c.fov = cam.fov; c.aspect = cam.aspect; c.updateProjectionMatrix(); } cam.updateMatrixWorld(); cam.matrixWorld.decompose(c.position, c.quaternion, c.scale); this.root.visible = !away; if (this.woods && !away) this.thin(c.position); const was = renderer.autoClear;
     renderer.render(this.scene, c); renderer.autoClear = false; renderer.clearDepth(); renderer.render(scene, cam); renderer.autoClear = was;
   }
   dispose() { this.gone = true; this.root.traverse((m) => { m.geometry?.dispose(); m.material?.dispose(); }); this.pic?.dispose(); this.mask.dispose(); }
@@ -114,4 +118,11 @@ function houseShape() {
   quad([-h, 1, h], [h, 1, h], [h, 2, 0], [-h, 2, 0], [0, 0.7, 0.7]); quad([h, 1, -h], [-h, 1, -h], [-h, 2, 0], [h, 2, 0], [0, 0.7, -0.7]); for (const s of [-1, 1]) { const k = p.length / 3; p.push(s * h, 1, h, s * h, 1, -h, s * h, 2, 0); for (let i = 0; i < 3; i++) n.push(s, 0, 0); idx.push(k, k + 1, k + 2); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(n, 3)); g.setIndex(idx); return g;
 }
-function treeShape() { const p = [], idx = [], K = 5; for (const y of [0.1, 0.45]) for (let i = 0; i < K; i++) p.push(Math.cos((i / K) * 6.2832 + y * 2), y, Math.sin((i / K) * 6.2832 + y * 2)); p.push(0, 1, 0); for (let i = 0; i < K; i++) { const a = i, b = (i + 1) % K; idx.push(a, a + K, b, b, a + K, b + K, a + K, 2 * K, b + K); } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setIndex(idx); return g; }
+// three clumps of leaves on a stem. The same points make the three tiers of a fir (aFir). aOut: which way the leaves look, and how high in the crown, 0 for the stem
+function treeShape() {
+  const p = [], f = [], o = [], idx = [], K = 5; for (const [n, [x, y, z, r, h]] of [[-0.36, 0.5, 0.14, 0.68, 0.27], [0.38, 0.55, -0.22, 0.64, 0.27], [-0.02, 0.74, 0.1, 0.6, 0.26]].entries()) {
+    const b = p.length / 3, F = [0.16, 0.42, 0.68][n], W = [1, 0.74, 0.46][n]; for (let i = 0; i < K; i++) { const t = ((i + n * 0.4) / K) * 6.2832, l = 1 + Math.sin(i * 2.4 + n * 1.9) * 0.16, u = Math.cos(t) * l, v = Math.sin(t) * l; p.push(x + u * r, y + Math.sin(i * 3.1 + n) * 0.06, z + v * r); f.push(u * W, F, v * W); o.push(u, 0.5, v, y); }
+    p.push(x, y + h, z, x, y - h * 0.8, z); f.push(0, F + 0.34, 0, 0, F - 0.02, 0); o.push(0, 1, 0, y + h, 0, -0.6, 0, y - h); for (let i = 0; i < K; i++) { const c = b + i, d = b + ((i + 1) % K); idx.push(c, b + K, d, d, b + K + 1, c); }
+  }
+  const b = p.length / 3; p.push(-0.05, 0, 0, 0.05, 0, 0, 0, 0.5, 0, 0, 0, 0.05); f.push(-0.07, 0, 0, 0.07, 0, 0, 0, 0.3, 0, 0, 0, 0.07); for (let i = 0; i < 4; i++) o.push(0, 1, 0, 0); idx.push(b, b + 1, b + 2, b + 1, b + 3, b + 2, b + 3, b, b + 2); const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('aFir', new THREE.Float32BufferAttribute(f, 3)); g.setAttribute('aOut', new THREE.Float32BufferAttribute(o, 4)); g.setIndex(idx); return g;
+}
