@@ -194,12 +194,12 @@ export class Game {
     if (!p.in && this.gateHolds(p, m)) { this.send(p, { t: 'fix', x: p.x, y: p.y, z: p.z, h: p.h }); return; }
     if (!p.in && d > 0.01 && (!mayStep(this, p, m, y, driving ? d * 1.3 + 2 : Math.max(d * 1.2 + 0.4, FOOT * dt + 0.8), !!driving) || !this.mayPass(p, m))) { this.send(p, { t: 'fix', x: p.x, y: p.y, z: p.z, h: p.h }); this.odd(p, 'wall'); return; } p.fresh = false;
     if (!p.in && !driving && num(m.y) && Math.abs(y - m.y) > 1) { this.send(p, { t: 'fix', x: m.x, y, z: m.z, h: m.h }); } // both have to agree whether they are on the bridge or below it
-    p.budget -= d; if (driving) this.wearDown(v, d * WEARS); p.x = m.x; p.z = m.z; p.h = m.h; p.y = y; if (!p.in && !driving) { this.inOrOut(p); if (p.run) this.onCourse(p); }
-    p.sp = num(m.sp) ? (driving ? Math.max(-15, Math.min(60, m.sp)) : Math.max(0, Math.min(RUN + 0.4, m.sp))) : 0;
+    p.at = num(m.ts) ? Math.max(p.at || 0, now - 1500, Math.min(now, m.ts)) : now; /* when it was measured, by the clock of the city. It only decides how smoothly others see it */ p.budget -= d; if (driving) this.wearDown(v, d * WEARS); p.x = m.x; p.z = m.z; p.h = m.h; p.y = y; if (!p.in && !driving) { this.inOrOut(p); if (p.run) this.onCourse(p); }
+    p.sp = num(m.sp) ? (driving ? Math.max(-15, Math.min(95, m.sp)) : Math.max(0, Math.min(RUN + 0.4, m.sp))) : 0;
     p.a = SHOWS.has(m.a) || (m.a === 'aimlong' && p.aim) ? m.a : 'idle';
     if (d > 0.05) p.seen = now;
     if (!p.in && !driving && !p.air && !tooDeep(p.x, p.z, p.y)) p.dry = { x: p.x, y: p.y, z: p.z };
-    if (driving) { v.x = p.x; v.y = p.y; v.z = p.z; v.h = p.h; v.v = p.sp; v.st = num(m.st) ? Math.max(-1, Math.min(1, m.st)) : 0; v.used = now; v.at = now; v.real = Math.min(70, (v.real ?? 0) * Math.exp(-dt / 0.6) + d / 0.6); /* metres a second, over about half a second. Messages that arrive all at once count just the same */ this.hookNow('drove', p, v, m, d, dt); }
+    if (driving) { v.x = p.x; v.y = p.y; v.z = p.z; v.h = p.h; v.v = p.sp; v.st = num(m.st) ? Math.max(-1, Math.min(1, m.st)) : 0; v.used = now; v.at = p.at; for (let i = 1; i < v.seats.length; i++) { const q = v.seats[i] && this.players.get(v.seats[i]); if (q) { q.x = v.x; q.y = v.y; q.z = v.z; q.seen = now; } } /* whoever rides along is where the car is */ v.real = Math.min(105, (v.real ?? 0) * Math.exp(-dt / 0.6) + d / 0.6); /* metres a second, over about half a second. Messages that arrive all at once count just the same */ this.hookNow('drove', p, v, m, d, dt); }
   }
   // how high they are. On foot nobody stays in the air for longer than a jump or a fall takes, and nobody is below the ground
   // someone who left the game where a new street or building stands now is put on the pavement in front of it
@@ -392,8 +392,8 @@ export class Game {
     const g = {}; for (const p of this.players.values()) { const c = p.task && moving(this.calls.get(p.task)); if (c) g[p.id] = c; }
     const d = {}; for (const p of this.players.values()) if (p.dim) d[p.id] = p.dim;
     const frame = { now, g, d,
-      p: [...this.players.values()].map((q) => [q.id, r2(q.x), r2(q.y), r2(q.z), r2(q.h), q.downed ? 'down' : q.a, q.car || 0, q.seat]),
-      v: [...this.cars.values()].map((v) => [v.id, v.type, v.color, ...ahead(v, now), r2(v.v), r2(v.st), (v.siren ? 1 : 0) | (v.hand ? 2 : 0) | (v.over ? 4 : 0), v.seats[0] || 0, v.seats.every((s, i) => !i || s) ? 1 : 0, v.owner || 0, r2((v.cond ?? 100) / 10), v.dents || 0, r2(v.y ?? heightAt(v.x, v.z)), v.garage || 0, ...(v.open || v.harm ? [v.open || 0, v.harm || 0] : [])]),
+      p: [...this.players.values()].map((q) => [q.id, r2(q.x), r2(q.y), r2(q.z), r2(q.h), q.downed ? 'down' : q.a, q.car || 0, q.seat, ...(q.at && now - q.at > 0 ? [Math.min(2000, now - q.at)] : [])]),
+      v: [...this.cars.values()].map((v) => [v.id, v.type, v.color, r2(v.x), r2(v.z), r2(v.h), r2(v.v), r2(v.st), (v.siren ? 1 : 0) | (v.hand ? 2 : 0) | (v.over ? 4 : 0), v.seats[0] || 0, v.seats.every((s, i) => !i || s) ? 1 : 0, v.owner || 0, r2((v.cond ?? 100) / 10), v.dents || 0, r2(v.y ?? heightAt(v.x, v.z)), v.garage || 0, ...(v.seats[0] && v.at && now > v.at ? [v.open || 0, v.harm || 0, Math.min(2000, now - v.at)] : v.open || v.harm ? [v.open || 0, v.harm || 0] : [])]),
     };
     this.links?.frame(frame); // the doors work out what their own players see
     const here = []; for (const p of this.players.values()) if (p.ws?.readyState === 1 && !p.ws.door && p.ws.bufferedAmount < 400000) { p.ws.id = p.id; here.push(p.ws); }
@@ -422,8 +422,6 @@ export class Game {
   plotChange(d, gone, added, by, n) { this.plan(d); const was = d.outer; d.pieces = d.pieces.filter((q) => !gone.includes(q.id)).concat(added); const lot = this.lotOn(d.idx); if (lot) lot.pieces = d.pieces.length; const m = { t: 'pieces', plot: d.idx, gone, added, by: by.id, n }; if (isFlat(d.idx)) { for (const q of this.inside(flatDim(d.idx))) this.send(q, m); } else if (!this.stopping) this.tellPieces(d, was, m, by); }
 }
 
-// where a car is at this moment: its driver last told us up to a tenth of a second ago. Without this it would jump back and forth on other screens
-const ahead = (v, now) => { const s = v.seats[0] && v.at ? Math.max(0, Math.min(0.15, (now - v.at) / 1000)) : 0; return [r2(v.x + Math.sin(v.h) * v.v * s), r2(v.z + Math.cos(v.h) * v.v * s), r2(v.h)]; };
 const moving = (c) => (c?.who && !c.step && ['downed', 'clinic', 'breakdown'].includes(c.kind) ? [r2(c.x), r2(c.z)] : undefined); // where the citizen who called is now
 const need = (ok, why) => { if (!ok) throw new Refused(why); };
 // what a message may look like at all, whatever kind it is: short, plain values, and lists only where a list belongs. Everything after this can rely on it

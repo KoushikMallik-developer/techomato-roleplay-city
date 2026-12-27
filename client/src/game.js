@@ -24,6 +24,7 @@ import { Booth, Portraits } from './engine/booth.js';
 import { faces } from './faces.js';
 import { heightAt, surface } from '../../shared/ground.js';
 import { Traffic, Chase, specOf } from './drive/play.js';
+import { Trail } from './drive/motion.js';
 import { Ball, Stage, Blaze, Leak, Spray, Marker, callObject, deptColor } from './engine/fx.js';
 import { Builder } from './engine/builder.js';
 import { Sound } from './engine/audio.js';
@@ -45,16 +46,10 @@ const PHONE = globalThis.matchMedia?.('(pointer: coarse)').matches && !globalThi
 export const QUALITY = { low: { shadow: 0, radius: 1, ratio: PHONE ? 1.25 : 0.8, homes: 45, see: PHONE ? 20 : 35 }, medium: { shadow: 2048, radius: 2, ratio: PHONE ? 1.6 : 1, homes: 70, see: PHONE ? 35 : 60 }, high: { shadow: 4096, radius: 3, ratio: 2, homes: 110, see: 80 } };
 export const groundY = (q) => q.y ?? standY(q.x, q.z); // places know their height; a point on the map does not
 const lerp = (a, b, f) => a + (b - a) * f, lerpA = (a, b, f) => a + ((((b - a) % 6.28319) + 9.42478) % 6.28319 - 3.14159) * f;
-const FEET = {}; const DELAY = 170; // others are shown this many ms in the past, so there is always a next position to move towards
+const FEET = {};
 export const clothesFor = (who) => outfitOf(who, who.dept && DEPTS[who.dept].uniform);
 // where the current step of a call happens
 export function spotOf(c) { const s = TASKS[c.kind].steps[c.step]; return s?.to ? PLACES[c.dept][s.to] : c.goal || c; }
-
-class Track { // the last few known positions of something that moves
-  constructor() { this.b = []; }
-  add(t, x, y, z, h, v = 0, st = 0) { const l = this.b.at(-1); if (l && Math.hypot(l.x - x, l.z - z) > 40) this.b = []; this.b.push({ t, x, y, z, h, v, st }); if (this.b.length > 12) this.b.shift(); }
-  at(t) { const b = this.b; if (!b.length) return null; let i = b.length - 1; while (i > 0 && b[i].t > t) i--; const p = b[i], q = b[i + 1]; if (!q) return p; if (t <= p.t) return p; const f = (t - p.t) / (q.t - p.t); return { x: lerp(p.x, q.x, f), y: lerp(p.y, q.y, f), z: lerp(p.z, q.z, f), h: lerpA(p.h, q.h, f), v: lerp(p.v, q.v, f), st: lerp(p.st, q.st, f) }; }
-}
 
 // inside a building the bar on top says what its sign says
 const signName = (s) => s && (s.length < 4 ? s : s.toLowerCase().replace(/(^|\s)\S/g, (c) => c.toUpperCase()));
@@ -194,9 +189,9 @@ export class Game {
   on_mark(m) { this.pin = { ...m, until: performance.now() + 90000 }; }
   on_s(m) {
     const seen = new Set(); this.taskAt = m.g;
-    for (const [id, x, y, z, h, a, car, seat] of m.p) { seen.add(id); let p = this.people.get(id); if (!p) { const w = this.who.get(id); if (!w) continue; p = { o: new Person(this.people3, w.look, clothesFor(w)), k: new Track() }; p.o.hold(w.h); this.tag(p, w); this.scene.add(p.o.root); this.people.set(id, p); } p.k.add(m.now, x, y, z, h); p.a = a; p.car = car; p.seat = seat; }
+    const here = this.net ? this.net.now() : m.now; for (const [id, x, y, z, h, a, car, seat, age = 0] of m.p) { seen.add(id); let p = this.people.get(id); if (!p) { const w = this.who.get(id); if (!w) continue; p = { o: new Person(this.people3, w.look, clothesFor(w)), k: new Trail() }; p.o.hold(w.h); this.tag(p, w); this.scene.add(p.o.root); this.people.set(id, p); } p.k.add(m.now, age, here, { x, y, z, h }); p.a = a; p.car = car; p.seat = seat; }
     for (const [id, p] of this.people) if (!seen.has(id)) { p.o.dispose(); this.people.delete(id); }
-    seen.clear(); for (const [id, type, color, x, z, h, v, st, siren, d, r, owner, cond, dents, y, garage, open, harm] of m.v) { seen.add(id); let c = this.cars.get(id); if (!c) { c = { o: this.cars3.make(CAR_SPEC[type].style, LIVERY[type] || CAR_COLORS[color], { text: garage ? plateOf(garage) : `TC ${String(1 + (id % 9)).padStart(2, '0')} G ${String(id % 10000).padStart(4, '0')}`, yellow: PAID.has(type) }), type }; this.scene.add(c.o.root); this.cars.set(id, c); } this.traffic.row(c, m.now, x, z, h, v, st, siren, d, dents, y, open, harm); c.health = cond * 10; c.cond = cond; c.d = d; c.o.driven = !!d; c.r = r; c.owner = owner; c.garage = garage; }
+    seen.clear(); for (const [id, type, color, x, z, h, v, st, siren, d, r, owner, cond, dents, y, garage, open, harm, age] of m.v) { seen.add(id); let c = this.cars.get(id); if (!c) { c = { o: this.cars3.make(CAR_SPEC[type].style, LIVERY[type] || CAR_COLORS[color], { text: garage ? plateOf(garage) : `TC ${String(1 + (id % 9)).padStart(2, '0')} G ${String(id % 10000).padStart(4, '0')}`, yellow: PAID.has(type) }), type }; this.scene.add(c.o.root); this.cars.set(id, c); } this.traffic.row(c, m.now, x, z, h, v, st, siren, d, dents, y, open, harm, age, here); c.health = cond * 10; c.cond = cond; c.d = d; c.o.driven = !!d; c.r = r; c.owner = owner; c.garage = garage; }
     for (const [id, c] of this.cars) if (!seen.has(id)) { c.o.dispose(); this.cars.delete(id); }
   }
   tag(p, w) { p.tag?.removeFromParent(); p.tag = nameTag(`${w.mayor ? 'Mayor ' : ''}${w.name}${p.talking ? '  \u25CF' : ''}`, w.id, p.talking ? '#7fe0a0' : w.mayor ? '#ffd35a' : w.team ? { red: '#ff8d73', blue: '#8dbcff' }[w.team] : w.dept ? deptColor(w.dept) : '#ffffff'); p.o.root.add(p.tag); }
@@ -253,16 +248,16 @@ export class Game {
   start() { let last = performance.now(), n = 0, at = last; const loop = (now) => { this.raf = requestAnimationFrame(loop); if (this.pace.frame(now - last) && this.ready) { this.usePace(); const p = { ...state.pace, [this.quality]: this.pace.step }; set({ pace: p, step: this.pace.step }); try { localStorage.setItem('tc_pace', JSON.stringify(p)); } catch { /* private window */ } } const dt = Math.min(0.1, (now - last) / 1000); last = now; n++; if (now - at > 1000) { if (Math.abs(state.fps - n) > 3 || state.readout) set({ fps: n, slowest: Math.round(this.pace.worst), work: this.work && { ...this.work }, step: this.pace.step }); this.work = { game: 0, draw: 0 }; n = 0; at = now; } try { this.frame(dt); } catch (e) { oops('picture', e); } }; this.raf = requestAnimationFrame(loop); }
   stop() { cancelAnimationFrame(this.raf); faces.get = null; this.booth = null; this.studio3?.dispose(); this.people3.dispose(); this.voice.off(); this.net?.close(); this.sound.c?.close(); this.renderer.dispose(); }
   frame(dt) {
-    const t0 = performance.now(); this.t += dt; this.pad?.update(dt); if (!this.walk) return; const server = (this.net ? this.net.now() : Date.now()) / 1000, at = server * 1000 - DELAY; this.move(dt); const me = this.drive || this.walk;
-    if (this.ride && !this.drive) { const c = this.cars.get(this.ride)?.m; if (c) Object.assign(this.walk, { x: c.x, z: c.z, h: c.h, y: this.cars.get(this.ride).o.root.position.y }); }
+    const t0 = performance.now(); this.t += dt; this.pad?.update(dt); if (!this.walk) return; const server = (this.net ? this.net.now() : Date.now()) / 1000, now = server * 1000; this.move(dt); const me = this.drive || this.walk;
+    if (this.ride && !this.drive) this.along();
     // the streets ahead are prepared before we get there: `soon` is where we are in a few seconds
     const v = this.drive ? this.drive.v : 0, soon = Math.abs(v) > 4 ? [me.x + Math.sin(me.h) * v * 2.4, me.z + Math.cos(me.h) * v * 2.4] : null, all = this.city.update(me.x, me.z, this.ready ? 0 : 3, soon);
     if (this.ready) { const here = this.city.blocks.has(`${Math.round(me.x / P)},${Math.round(me.z / P)}`); this.jobs.run(here ? 3 : 12, here ? 8e5 : 4e6); } else if (!all) set({ loading: Math.min(80, 80 * (this.city.blocks.size / (2 * this.q.radius + 1) ** 2)) }); else this.warmUp(server);
-    this.inside?.update(dt); this.others(dt, at); this.city.animate(server); if (this.ready) this.rooms.update(this.t, dt, this.city.blocks, me.x, me.z, [...(this.ride ? [] : [this.walk]), ...[...this.people.values()].filter((p) => !p.car).map((p) => p.o.root.position)]); for (const f of this.callFx.values()) f.update?.(this.t);
+    this.inside?.update(dt); this.others(dt, now); if (this.ride && !this.drive) this.along(); this.city.animate(server); if (this.ready) this.rooms.update(this.t, dt, this.city.blocks, me.x, me.z, [...(this.ride ? [] : [this.walk]), ...[...this.people.values()].filter((p) => !p.car).map((p) => p.o.root.position)]); for (const f of this.callFx.values()) f.update?.(this.t);
     const hour = this.build?.day ? 11 : this.hourFix ?? state.city?.hour ?? dayTime(server); if (this.build) this.build.camera(this.cam, dt, this.keys); else if (this.army.aim) this.army.view(this.cam, dt); else this.camera(dt); this.city.look(this.cam, dt); this.sky.update(hour, this.build ? { x: this.build.info.x, y: this.build.y, z: this.build.info.z } : me, this.t); this.far.light(this.sky); this.cars3.frame(); this.inside?.glow?.(this.sky); if (this.far.steps && this.ready) this.far.work(1.5); if (Math.abs((this.wasNight ?? -1) - this.sky.night) > 0.01) { this.wasNight = this.sky.night; this.mats.setNight(this.sky.night); this.cars3.setNight(this.sky.night); this.trees.setNight(this.sky.night); }
     this.lights(me); this.ball.update(dt); for (const s of this.stages.values()) s.update(server, this.sky.night); this.sound.music(this.party || 0, server); this.voice.update(); this.build?.update(this.cam); this.homesNear(dt, me); this.markers(me);
     if (this.t - (this.slow || -1) > 0.15) { this.slow = this.t; this.look4(me, hour); this.stagesNear(me); }
-    if (this.t - this.sent > 0.1) { this.sent = this.t; this.tellServer(); }
+    if (this.t - this.sent >= 0.1) { this.sent = Math.max(this.sent + 0.1, this.t - 0.05); this.tellServer(); } // ten times a second on average, whatever the frame rate
     this.people3.tick(); const t1 = performance.now(); if (this.shadowEvery > 1) this.renderer.shadowMap.needsUpdate = (this.n = (this.n || 0) + 1) % this.shadowEvery === 0; if (this.booth) this.booth.frame(dt, this.w, this.h); else this.far.paint(this.renderer, this.scene, this.cam, this.cam.position.z > 4600); if (this.work) { this.work.game = Math.max(this.work.game, t1 - t0); this.work.draw = Math.max(this.work.draw, performance.now() - t1); }
   }
   move(dt) {
@@ -281,10 +276,12 @@ export class Game {
     if (this.down) return 'down'; const fell = this.fell - performance.now(); if (fell > 0) return fell > FALLS.up ? 'down' : 'up'; if (this.army.aim) return 'aimlong'; const s = this.walk.sp; if (this.holding) return this.holding.act?.startsWith('Reviv') ? 'treat' : { aidbox: 'work', clinic: 'note', downed: 'treat', patrol: 'note', report: 'note', inspect: 'note', light: 'work', pothole: 'dig', debris: 'work', blaze: 'hose', parcel: 'work', leak: 'fix', powercut: 'work', meter: 'note', bins: 'sweep', border: 'note', tracks: 'kneel', fence: 'fix', beacon: 'work', crossing: 'note' }[this.calls.get(state.me?.task)?.kind] || 'work';
     if (state.me?.cuffed) return 'cuffed'; if (state.me?.weak > 0) return 'weak'; return s > 3.2 ? 'run' : s > 0.25 ? 'walk' : this.emote || 'idle';
   }
-  others(dt, at) {
+  // riding along: we are where the car is drawn in this very picture, or it would jump to and fro before our eyes
+  along() { const c = this.cars.get(this.ride), r = c?.o.root; if (r && c.m) Object.assign(this.walk, { x: r.position.x, z: r.position.z, h: r.rotation.y, y: r.position.y }); }
+  others(dt, now) {
     if (this.self) { const w = this.walk; const c = this.cam.position; this.self.root.visible = !this.ride && !(this.build) && this.dist > 0.9 && Math.hypot(c.x - w.x, c.y - w.y - 1.5, c.z - w.z) > (state.panel ? 2.4 : 0.8); // a wall can push the camera right behind your head: then it would fill the picture
       this.self.root.position.set(w.x, w.y + this.soles(this, w.x, w.z, dt), w.z); this.self.root.rotation.y = w.h; const a = this.moveName(), o = this.self; if (a !== o.a && a !== o.once) o.play(a); o.air = w.air && w.off > 0.12; if (this.voice.level !== undefined) o.speak(this.voice.level); this.self.update(dt, w.sp); }
-    const crowd = (p, vis) => { const s = p.k.at(at); if (!s) return; const r = p.o.root, d = Math.hypot(r.position.x - s.x, r.position.z - s.z); p.sp = THREE.MathUtils.damp(p.sp || 0, dt > 0 ? Math.min(8, d / dt) : 0, 9, dt); r.position.set(s.x, this.inside ? s.y + this.inside.y : s.y + this.soles(p, s.x, s.z, dt), s.z); r.rotation.y = s.h; r.visible = vis; const a = p.a, gy = standY(s.x, s.z, s.y + 0.4); p.o.air = !this.inside && s.y > gy + 0.25 && Math.abs(s.y - (p.y0 ?? s.y)) > dt * 1.6; p.y0 = s.y; if (a !== p.o.a) p.o.play(a); if (vis) p.o.watch(this.cam, dt, p.sp); };
+    const crowd = (p, vis) => { const s = p.k; if (!s.b.length) return; s.step(now, dt); const r = p.o.root, d = Math.hypot(r.position.x - s.x, r.position.z - s.z); p.sp = THREE.MathUtils.damp(p.sp || 0, dt > 0 ? Math.min(8, d / dt) : 0, 9, dt); r.position.set(s.x, this.inside ? s.y + this.inside.y : s.y + this.soles(p, s.x, s.z, dt), s.z); r.rotation.y = s.h; r.visible = vis; const a = p.a, gy = standY(s.x, s.z, s.y + 0.4); p.o.air = !this.inside && s.y > gy + 0.25 && Math.abs(s.y - (p.y0 ?? s.y)) > dt * 1.6; p.y0 = s.y; if (a !== p.o.a) p.o.play(a); if (vis) p.o.watch(this.cam, dt, p.sp); };
     for (const p of this.people.values()) crowd(p, !p.car);
     this.clerks.update(dt, this.walk); this.army.update(dt, this.drive || this.walk); this.sound.siren(this.traffic.others(dt));
     // on two wheels one is seen: the figures sit on what they ride, lean with it and hold the handlebar
@@ -333,7 +330,7 @@ export class Game {
     if (part && part.n === bootOf(part.type) && e?.panel === 'trunk') part = null; // the lid opens with the window of the trunk
     const key = JSON.stringify([e, car, part]); if (key !== this.nearKey) { this.nearKey = key; set({ near: e || car || part ? { e, car, part } : null }); } const place = state.dim ? state.dimName || this.inside?.name : state.house !== null ? state.houseName : signName(roomAt(me.x, me.z)?.sign) || placeName(me.x, me.z), kmh = this.drive ? Math.round(Math.abs(this.drive.v) * 3.6) : null; if (place !== state.place || Math.abs(hour - state.hour) > 0.016 || kmh !== state.kmh) set({ place, hour, kmh });
   }
-  tellServer() { if (!this.net || this.down || state.me?.cuffed) return; const d = this.drive, w = this.walk; if (this.ride && !d) return; if (d) this.net.send({ t: 'mv', v: 1, x: +d.x.toFixed(2), y: +d.y.toFixed(2), z: +d.z.toFixed(2), h: +(d.h % 6.28319).toFixed(3), sp: +d.v.toFixed(2), st: +(d.steer / 0.45).toFixed(2), ...(d.skid > 0.45 && { k: 1 }) }); else this.net.send({ t: 'mv', x: +w.x.toFixed(2), y: +(w.y - (this.inside?.y || 0)).toFixed(2), z: +w.z.toFixed(2), h: +(w.h % 6.28319).toFixed(3), a: this.moveName(), sp: +w.sp.toFixed(2) }); }
+  tellServer() { if (!this.net || this.down || state.me?.cuffed) return; const d = this.drive, w = this.walk; if (this.ride && !d) return; if (d) this.net.send({ t: 'mv', v: 1, x: +d.x.toFixed(2), y: +d.y.toFixed(2), z: +d.z.toFixed(2), h: +(d.h % 6.28319).toFixed(3), sp: +d.v.toFixed(2), ts: Math.round(this.net.now()), st: +(d.steer / 0.45).toFixed(2), ...(d.skid > 0.45 && { k: 1 }) }); else this.net.send({ t: 'mv', x: +w.x.toFixed(2), y: +(w.y - (this.inside?.y || 0)).toFixed(2), z: +w.z.toFixed(2), h: +(w.h % 6.28319).toFixed(3), a: this.moveName(), sp: +w.sp.toFixed(2), ts: Math.round(this.net.now()) }); }
 }
 const PAID = new Set(['taxi', 'bus', 'auto', 'courier', 'minitruck', 'lorry', 'school']); // yellow number plates
 const LIVERY = { police: '#17191d', taxi: '#e2b21a', utility: '#2f6f8f', gov: '#1e1e22', courier: '#e8e8e4', school: '#e0a51c' };
