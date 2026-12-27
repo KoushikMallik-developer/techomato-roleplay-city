@@ -75,11 +75,11 @@ export const SPAWN = { ...at('hotel', -4, 27, Math.PI) };
 /* ---------- car parks: open lots with marked bays, one near every home, shop and public place ---------- */
 {
   const names = new Map(), of = (p, q) => { const [x, z] = toWorld(p, q.x, q.z); return { x, z, y: p.y + LAND, h: p.h + q.h }; };
-  // bays (also called spots): in the order of the numbers painted on them, 2.8 by 5.5 metres or longer. w, d: the whole lot
+  // bays: in the order of the numbers painted on them, 2.8 by 5.5 metres or longer. w, d: the whole lot
   PLACES.parkings = [...W.SHOPS, ...W.HOUSES].filter((p) => p.carpark).map((p) => {
     const street = W.ROADS[p.road].name, n = (names.get(street) || 0) + 1; names.set(street, n);
     const bays = carpark(p).bays.map((b) => ({ n: b.n, ...of(p, b), len: b.len, wid: b.wid, charge: !!b.charge, wheel: !!b.wheel }));
-    return { id: p.carpark, kind: 'public', name: n > 1 ? `${street} ${n}` : street, x: p.x, z: p.z, y: p.y + LAND, h: p.h, w: p.w, d: p.d, bays, spots: bays, busy: W.landUse(p.x, p.z) === 'city' };
+    return { id: p.carpark, kind: 'public', name: n > 1 ? `${street} ${n}` : street, x: p.x, z: p.z, y: p.y + LAND, h: p.h, w: p.w, d: p.d, bays, size: bays.length, busy: W.landUse(p.x, p.z) === 'city' };
   });
 }
 

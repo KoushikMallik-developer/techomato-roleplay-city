@@ -49,7 +49,7 @@ export const RULES = [
   'The total is the number of pieces times the price.',
   'The bill must fit the budget that is left.',
 ];
-export const FEES = { impound: 200, clinic: 60, hospital: 150, speeding: 120, camera: 60, homeName: 100 };
+export const FEES = { impound: 200, impoundShare: 2, clinic: 60, hospital: 150, speeding: 120, camera: 60, homeName: 100 };
 export const LIMIT = 19.4; // 70 km/h
 export const CAUGHT = 26; // 94 km/h: this is where speeding is recorded
 export const EMOTES = { wave: 'Wave', dance: 'Dance', cheer: 'Cheer', talk: 'Talk', sit: 'Sit', note: 'Take notes' };

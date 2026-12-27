@@ -35,7 +35,7 @@ const methods = {
   // after a plot changed hands: everyone sees the new sign, and the old and new owner their lists
   async handed(idx, ...people) {
     const old = this.plots.get(idx); if (old && typeof old.then !== 'function' && old.mates) for (const m of old.mates) { const q = this.players.get(m.id); if (q?.keys.delete(idx)) this.me(q); } this.plots.delete(idx); const [r] = await this.db.q('SELECT citizen_id FROM plots WHERE idx = $1', [idx]); if (r?.citizen_id) this.owned.add(idx); else this.owned.delete(idx);
-    for (const id of people) { const q = id && this.players.get(id); if (!q) continue; await this.ownHomes(q); this.me(q); this.all({ t: 'who', who: this.card(q) }); this.setDark(q); await this.hook('homeChanged', q); } const d = await this.plotData(idx); if (d) { this.clearFlat(d, 'The home has changed hands'); this.tellPlot(d); if (!isFlat(idx)) for (const q of this.players.values()) if (dist(q, homeInfo(idx)) < 260) this.send(q, { t: 'plot', d: this.plotFor(q, d) }); }
+    for (const id of people) { const q = id && this.players.get(id); if (!q) continue; await this.ownHomes(q); this.me(q); this.all({ t: 'who', who: this.card(q) }); this.setDark(q); await this.hook('homeChanged', q); } const d = await this.plotData(idx); if (d) { this.clearFlat(d, 'The home has changed hands'); this.tellPlot(d); if (!isFlat(idx)) for (const q of this.players.values()) if (dist(q, homeInfo(idx)) < 260 && (q.knows ||= new Set()).add(idx)) this.send(q, { t: 'plot', d: this.plotFor(q, d) }); }
   },
   // gives the next free plot without an auction. For the staff
   async givePlot(id, limit = false) {

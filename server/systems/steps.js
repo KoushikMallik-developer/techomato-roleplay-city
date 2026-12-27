@@ -14,9 +14,11 @@ function between(g, a, b, r, clear, head, light = false) {
 }
 const own = (s, x, z) => { const a = x - s.x, b = z - s.z; return [a * s.c - b * s.s, a * s.s + b * s.c]; }; // a point as the box sees it: across, along
 const within = (s, x, z, e) => { const [u, v] = own(s, x, z); return Math.abs(u) < s.W / 2 - e && Math.abs(v) < s.L / 2 - e; };
+// how deep somebody may be in the edge of a box before they count as in it. Entering and leaving use the same depth, or a thin wall could be crossed in two steps
+const skin = (s) => Math.min(EPS, s.W / 4, s.L / 4);
 // does the straight line from a to b pass through a box?
 function through(s, ax, az, bx, bz) {
-  const e = Math.min(EPS, s.W / 4, s.L / 4), [au, av] = own(s, ax, az), [bu, bv] = own(s, bx, bz); let t0 = 0, t1 = 1;
+  const e = skin(s), [au, av] = own(s, ax, az), [bu, bv] = own(s, bx, bz); let t0 = 0, t1 = 1;
   for (const [o, d, k] of [[au, bu - au, s.W / 2 - e], [av, bv - av, s.L / 2 - e]]) { if (Math.abs(d) < 1e-9) { if (Math.abs(o) >= k) return false; continue; } const u = (-k - o) / d, v = (k - o) / d; t0 = Math.max(t0, Math.min(u, v)); t1 = Math.min(t1, Math.max(u, v)); if (t0 >= t1) return false; }
   return true;
 }
@@ -30,10 +32,9 @@ export function freeWay(l, a, b, reach) {
   return false;
 }
 // may this person or car get from where it is to (m.x, m.z)? y is the height that was agreed on already. Whatever somebody stands in already does not hold them
-// (a step may end EPS deep in a wall, so only somebody deeper than that is let out)
 export function mayStep(g, p, m, y, reach, car = false) {
-  const a = { x: p.x, z: p.z, y: p.y }, b = { x: m.x, z: m.z, y }, l = between(g, a, b, reach > 6 ? 6 : reach, car ? 0.8 : TALL, car ? 1.2 : 1.3).filter((s) => !within(s, a.x, a.z, Math.min(EPS * 1.5, s.W / 3, s.L / 3))); if (!l.length) return true;
-  return !l.some((s) => within(s, b.x, b.z, 0.15)) && freeWay(l, a, b, reach);
+  const a = { x: p.x, z: p.z, y: p.y }, b = { x: m.x, z: m.z, y }, l = between(g, a, b, reach > 6 ? 6 : reach, car ? 0.8 : TALL, car ? 1.2 : 1.3).filter((s) => !within(s, a.x, a.z, skin(s))); if (!l.length) return true;
+  return !l.some((s) => within(s, b.x, b.z, skin(s))) && freeWay(l, a, b, reach);
 }
 // the highest thing somebody can stand on here that is not above lim. Infinity: a home nobody has looked at yet, so nothing is known
 export function footing(g, x, z, lim) {
@@ -54,5 +55,5 @@ export function heightFor(g, p, m, now) {
   if (want <= f + 0.3) { p.air = null; p.base = want; return want; }
   // counted in messages as well, ten a second: after a pause a whole fall arrives in one moment
   const a = (p.air ||= { at: now, n: 0, y: want }); a.down = want < a.y; a.y = want; const t = Math.max(0, Math.min((now - a.at) / 1000, ++a.n * 0.2) - 1.5); if (want <= Math.max(f, base - 6.75 * t * t) + JUMP) return want;
-  g.odd?.(p, 'air'); p.air = null; p.base = f; return f;
+  g.odd(p, 'air'); p.air = null; p.base = f; return f;
 }

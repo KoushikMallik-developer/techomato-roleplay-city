@@ -16,18 +16,27 @@ export async function hashPass(p) { const salt = crypto.randomBytes(16); return 
 export async function checkPass(p, stored) { const [s, h] = stored.split(':'); const a = Buffer.from(h, 'base64'); return crypto.timingSafeEqual(a, await scrypt(p, Buffer.from(s, 'base64'), a.length)); }
 const DUMMY = await hashPass(crypto.randomBytes(9).toString('hex'));
 
-export const NAME_RE = /^[\p{L}\p{M}][\p{L}\p{M}' .-]{1,22}[\p{L}\p{M}.]$/u;
+const NAME_RE = /^[\p{L}\p{M}][\p{L}\p{M}' .-]{1,22}[\p{L}\p{M}.]$/u;
+// letters nobody can see, towers of accents, and look-alike letters of two alphabets in one name
+const GHOST = /[\u034F\u061C\u115F\u1160\u17B4\u17B5\u180B-\u180F\u2800\u3164\uFFA0\uFE00-\uFE0F]|\p{Cf}|\p{M}{4}|^\p{M}/u, MIXED = (s) => [/\p{Script=Latin}/u, /\p{Script=Cyrillic}/u, /\p{Script=Greek}/u].filter((r) => r.test(s)).length > 1;
+// a name made of these words alone sounds like the people who run the city
+const OFFICE = new Set('the a city admin admins administrator administrators moderator moderators mod mods owner system server staff team support official techomato hall office helper help citizens game master chief senior'.split(' '));
+export function citizenName(v) {
+  const name = String(v ?? '').trim().replace(/\s+/g, ' ').normalize('NFC'); if (!NAME_RE.test(name) || GHOST.test(name) || (name.match(/\p{L}/gu) || []).length < 2) throw new Refused('Citizen names are 3 to 24 letters');
+  if (MIXED(name)) throw new Refused('Please write the name in one alphabet'); if (name.toLowerCase().split(/[\s.'-]+/).filter(Boolean).every((w) => OFFICE.has(w))) throw new Refused('That name belongs to the city office. Please choose another one'); return name;
+}
 // Who runs the city: the username in OWNER when it is set, otherwise citizen number 1.
 export const ownerKey = () => String(process.env.OWNER || '').trim().toLowerCase();
 export const roleOf = (c) => { const o = ownerKey(); return (o ? c.username_key === o : c.id === 1) ? 'owner' : Object.hasOwn(ROLES, c.role) && c.role !== 'owner' ? c.role : 'citizen'; };
 const emailOf = (v) => { const e = String(v ?? '').trim(); if (!e) return null; if (e.length > 200 || !EMAIL_RE.test(e)) throw new Refused('That email address does not look right'); return e; };
-const strong = (p) => { if (p.length < 8 || p.length > 200) throw new Refused('Passwords need at least 8 characters'); return p; };
+// the first ones every guesser tries
+const EASY = new Set('password password1 password12 password123 passw0rd p@ssw0rd p@ssword 12345678 123456789 1234567890 11223344 12341234 87654321 qwertyui qwertyuiop qwerty12 qwerty123 1q2w3e4r 1qaz2wsx asdfghjk asdfghjkl zxcvbnm1 iloveyou iloveyou1 abcd1234 abc12345 abcdefgh a1b2c3d4 india123 techomato citizens letmein1 welcome1 welcome123 admin123 administrator football cricket1 baseball superman princess sunshine trustno1 dragon12 monkey12 computer internet'.split(' '));
+const strong = (p, user = '') => { if (p.length < 8 || p.length > 200) throw new Refused('Passwords need at least 8 characters'); const l = p.toLowerCase(), u = user.toLowerCase(); if (EASY.has(l) || new Set(l).size < 3 || (u && l.replace(/\d{0,4}$/, '') === u.replace(/\d{0,4}$/, ''))) throw new Refused('That password is one of the first anybody would guess. Please choose another one'); return p; };
 const banText = (c) => `You were removed from the city${new Date(c.banned_until).getFullYear() > 9000 ? '' : ` until ${new Date(c.banned_until).toUTCString().slice(5, 22)} UTC`}: ${c.ban_reason}`;
 export async function register(db, b, conf = DEFAULTS) {
-  const username = String(b?.username ?? '').trim(), password = String(b?.password ?? ''), name = String(b?.name ?? '').trim().replace(/\s+/g, ' ').normalize('NFC');
+  const username = String(b?.username ?? '').trim(), password = String(b?.password ?? '');
   if (!/^[A-Za-z0-9_]{3,20}$/.test(username)) throw new Refused('Usernames are 3 to 20 letters, numbers or underscores');
-  strong(password); const email = emailOf(b?.email);
-  if (!NAME_RE.test(name)) throw new Refused('Citizen names are 3 to 24 letters');
+  strong(password, username); const email = emailOf(b?.email), name = citizenName(b?.name);
   if (!LOOKS.includes(b?.look)) throw new Refused('Choose how your citizen looks');
   if (conf.words.some((w) => w.length > 1 && `${name} ${username}`.toLowerCase().includes(w))) throw new Refused('Please choose another name');
   if (b?.agree !== true) throw new Refused(`You need to be ${conf.minAge} or older and accept the city rules`);
@@ -49,6 +58,14 @@ export async function openSession(db, id) {
   return token;
 }
 export const cookieFor = (token, secure) => `${COOKIE}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${token ? DAYS * 86400 : 0}${secure ? '; Secure' : ''}`;
+// a device somebody signed in from before carries a mark that only their password could have made. While strangers guess at an account, it still gets in
+export const KNOWN = 'tc_known';
+const markOf = (c) => crypto.createHmac('sha256', c.pass).update(`known ${c.id}`).digest('base64url');
+export async function knownFor(db, id, secure) { const [c] = await db.q('SELECT id, pass FROM citizens WHERE id = $1', [id]); return `${KNOWN}=${id}.${markOf(c)}; Path=/api/; HttpOnly; SameSite=Strict; Max-Age=31536000${secure ? '; Secure' : ''}`; }
+export async function isKnown(db, req, username) {
+  const m = (req.headers.cookie || '').split(/;\s*/).find((c) => c.startsWith(`${KNOWN}=`))?.slice(KNOWN.length + 1).match(/^(\d{1,9})\.([\w-]{43})$/); if (!m) return false;
+  const [c] = await db.q('SELECT id, pass FROM citizens WHERE id = $1 AND username_key = $2', [Number(m[1]), username]); return !!c && crypto.timingSafeEqual(Buffer.from(m[2]), Buffer.from(markOf(c)));
+}
 const read = (req) => (req.headers.cookie || '').split(/;\s*/).find((c) => c.startsWith(`${COOKIE}=`))?.slice(COOKIE.length + 1);
 export async function whoIs(db, req) {
   const tok = read(req);
@@ -81,19 +98,12 @@ export const verify = (db, b) => db.tx(async (t) => {
 });
 // changes a signed-in citizen makes to their own account; each needs the password again
 export async function account(db, mail, id, keep, b) {
-  const [c] = await db.q('SELECT id, pass, name, role, username_key FROM citizens WHERE id = $1', [id]); if (!(await checkPass(String(b?.password ?? '').slice(0, 200), c.pass))) throw new Refused('That is not your password');
-  if (b.what === 'password') { const pass = await hashPass(strong(String(b.next ?? ''))); await db.tx(async (t) => { await t.q('UPDATE citizens SET pass = $2 WHERE id = $1', [id, pass]); await t.q('DELETE FROM sessions WHERE citizen_id = $1 AND token_hash <> $2', [id, keep]); await t.q("DELETE FROM tokens WHERE citizen_id = $1 AND kind = 'reset'", [id]); }); return { text: 'Your password is changed. Other devices were signed out.' }; }
+  const [c] = await db.q('SELECT id, pass, name, username, role, username_key FROM citizens WHERE id = $1', [id]); if (!(await checkPass(String(b?.password ?? '').slice(0, 200), c.pass))) throw new Refused('That is not your password');
+  if (b.what === 'password') { const pass = await hashPass(strong(String(b.next ?? ''), c.username)); await db.tx(async (t) => { await t.q('UPDATE citizens SET pass = $2 WHERE id = $1', [id, pass]); await t.q('DELETE FROM sessions WHERE citizen_id = $1 AND token_hash <> $2', [id, keep]); await t.q("DELETE FROM tokens WHERE citizen_id = $1 AND kind = 'reset'", [id]); }); return { text: 'Your password is changed. Other devices were signed out.' }; }
   if (b.what === 'email') { const email = emailOf(b.email); await db.tx(async (t) => { await t.q('UPDATE citizens SET email = $2, email_ok = false WHERE id = $1', [id, email]); await t.q('DELETE FROM tokens WHERE citizen_id = $1', [id]); }); if (email) await askConfirm(db, mail, id, c.name, email); return { email, text: !email ? 'Your email is removed' : mail.on ? 'Open the link in the mail we sent you to confirm it' : 'Saved' }; }
   if (b.what === 'close') {
     if (roleOf(c) === 'owner') throw new Refused('The city owner cannot leave the city'); const [lot] = await db.q("SELECT 1 AS x FROM auctions WHERE state = 'open' AND (bidder = $1 OR seller = $1)", [id]); if (lot) throw new Refused('You are in an auction. Wait until it is over, then close your account.');
     await db.tx(async (t) => { await t.q("UPDATE citizens SET closed = true, name = 'Former citizen', username = 'closed ' || id, username_key = 'closed ' || id, pass = $2, email = NULL, email_ok = false, role = 'citizen' WHERE id = $1", [id, await hashPass(crypto.randomBytes(24).toString('hex'))]); await t.q('UPDATE plots SET name = NULL WHERE citizen_id = $1', [id]); await t.q('UPDATE orgs SET lead = NULL WHERE lead = $1', [id]); for (const q of ['sessions', 'tokens', 'notices', 'blocks', 'members', 'applications', 'treatments']) await t.q(`DELETE FROM ${q} WHERE citizen_id = $1`, [id]); }); return { closed: true, text: 'Your account is closed' };
   }
   throw new Refused('Nothing to change');
-}
-
-// a small sliding window per key, enough to slow down guessing
-export class Limiter {
-  constructor(max, ms) { this.max = max; this.ms = ms; this.m = new Map(); }
-  hit(key) { const now = Date.now(); const a = (this.m.get(key) || []).filter((t) => now - t < this.ms); a.push(now); this.m.set(key, a); if (this.m.size > 5000) for (const [k, v] of this.m) if (now - v.at(-1) > this.ms) this.m.delete(k); return a.length <= this.max; }
-  clear(key) { this.m.delete(key); }
 }

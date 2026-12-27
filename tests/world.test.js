@@ -1,6 +1,6 @@
 // The world is drawn by a program and kept as data. This checks the whole of it: plots, streets, water, bridges, and that one can get everywhere.
 import { test } from 'node:test'; import assert from 'node:assert/strict';
-import * as C from '../shared/city.js'; import { hold, BORDER } from '../shared/edge.js';
+import * as C from '../shared/city.js'; import { hold, BORDER } from '../shared/edge.js'; import { PARKINGS, PARK, bayAt } from '../shared/parking.js';
 const all = [...Array(C.PLOTS_MAX).keys()].map((n) => C.plotInfo(n)), some = (l, n) => l.filter((_, i) => i % n === 0);
 
 test('10,000 plots, each found from its middle, level, dry, and off the road', () => {
@@ -35,4 +35,10 @@ test('from every stop, car park and public door one can drive to City Hall', () 
 test('the world ends without a hole: nobody gets past the border, wherever they walk', () => {
   const B = C.BOUNDS; for (let k = 0; k < 720; k++) { const a = (k / 720) * Math.PI * 2, x = Math.cos(a) * 9000, z = Math.sin(a) * 9000, [u, v] = hold(x, z); if (C.inCell(x, z)) continue; assert.ok(u >= B.x0 - 1 && u <= B.x1 + 1 && v >= B.z0 - 1 && v <= B.z1 + 1, `${u}, ${v}`); const [p, q] = hold(u, v); assert.ok(Math.hypot(p - u, q - v) < 0.5, 'and stays where it is put'); }
   for (const p of some(all, 11)) { const [x, z] = hold(p.x, p.z); assert.ok(x === p.x && z === p.z, `plot ${p.idx} lies outside`); } for (const s of Object.values(C.SITES)) { const [x, z] = hold(s.x, s.z); assert.ok(x === s.x && z === s.z, s.id); } assert.ok(BORDER);
+});
+test('car parks: enough of them, with room, apart from each other and from walls', () => {
+  assert.ok(PARKINGS.length >= 250); for (const p of PARKINGS) { const all = p.bays; assert.ok(all.length > 2 && p.name && PARK[p.id] === p); assert.equal(bayAt(all[2]).k, p); all.forEach((a, i) => all.slice(i + 1).forEach((b) => assert.ok(Math.hypot(a.x - b.x, a.z - b.z) > 2.75)));
+    for (const b of p.bays) { assert.ok(b.wid >= 2.8 && b.len >= 5.5); const hit = C.solidsNear(b.x, b.z, 1).filter((o) => !o.loose && o.W && C.inBox(o, b.x, b.z, 0.9)); assert.equal(hit.length, 0, `${p.name} bay ${b.n}`); assert.ok(Math.abs(C.landY(b.x, b.z) - b.y) < 0.05, `${p.name} bay ${b.n} lies on the ground`); }
+    // from the lot straight out to the street nothing is in the way
+    for (let u = p.d / 2 - 4; u < p.d / 2 + 3; u += 0.5) for (const w of [-1.6, 1.6]) { const x = p.x + Math.sin(p.h) * u + Math.cos(p.h) * w, z = p.z + Math.cos(p.h) * u - Math.sin(p.h) * w; assert.equal(C.solidsNear(x, z, 1).filter((o) => !o.loose && o.W && C.inBox(o, x, z, 0.8)).length, 0, `way out of ${p.name}`); } }
 });

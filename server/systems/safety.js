@@ -2,7 +2,7 @@
 import { REPORTS, DEFAULTS } from '../../shared/safety.js';
 import { ROLES, ROLE_NAMES, ROLE_TEXT, above, can, level, mayGive } from '../../shared/ranks.js';
 import { act, staff, log, lines, reason, targetOf, tellOwner, article, notAbove } from './staff.js';
-import { NAME_RE, linkFor, ownerKey, roleOf } from '../auth.js';
+import { citizenName, linkFor, ownerKey, roleOf } from '../auth.js';
 import { need, line, para, whole, Refused } from './util.js';
 
 const words = (g) => (Array.isArray(g.conf.words) ? g.conf.words : []).filter((w) => w.length > 1);
@@ -28,7 +28,7 @@ const POWERS = {
   },
   async unban(p, c) { if (c.banned) await notAbove(this, p, c.id, 'ban'); await this.db.q('UPDATE citizens SET banned_until = NULL, ban_reason = NULL WHERE id = $1', [c.id]); return ''; },
   async rename(p, c, m) {
-    const name = line(m.name, 24); need(NAME_RE.test(name), 'Citizen names are 3 to 24 letters'); await this.db.q('UPDATE citizens SET name = $2 WHERE id = $1', [c.id, name]);
+    const name = citizenName(line(m.name, 24)); await this.db.q('UPDATE citizens SET name = $2 WHERE id = $1', [c.id, name]);
     const q = this.players.get(c.id); if (q) { q.name = name; this.all({ t: 'who', who: this.card(q) }); this.send(q, { t: 'renamed', name }); } for (const d of this.plots.values()) if (d.owner === c.id) d.ownerName = name; await this.tell(c.id, 'Your name was changed', `A moderator changed your name in the city to ${name}.`); return `${c.name} is now ${name}`;
   },
   async renameHome(p, c) { for (const pl of await this.db.q('UPDATE plots SET name = NULL WHERE citizen_id = $1 RETURNING idx', [c.id])) { const d = await this.plotData(pl.idx); d.name = null; this.tellPlot(d); } await this.tell(c.id, 'Your home name was removed', 'A moderator took the name off your sign. You can ask City Hall for another one.'); return ''; },

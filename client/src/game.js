@@ -1,7 +1,7 @@
 // The game in the browser: draws the city, moves you, and shows what the server says about everyone else.
 import * as THREE from 'three';
 import { P, PLACES, LAND, SPAWN, plotInfo, plotsOfBlock, openPlots, plotAt, placeName, landY, standY, toLocal, toWorld, roomAt } from '../../shared/city.js';
-import { parkAt } from '../../shared/parking.js';
+import { bayAt, homeAt, openTo } from '../../shared/parking.js';
 import { CAR_SPEC, CAR_SIZE, CAR_COLORS } from '../../shared/catalog.js';
 import { DEPTS, TASKS, dayTime, carOf } from '../../shared/jobs.js';
 import { WEAK_PACE } from '../../shared/care.js';
@@ -26,6 +26,7 @@ import { Net } from './net.js';
 import { DOWN_MAY } from '../../shared/care.js';
 import { isFlat, flatIdx, flatOf, homeInfo } from '../../shared/homes.js';
 import { state, set, toast } from './store.js';
+import { oops, tellTo } from './oops.js';
 import { Inside, blink } from './play/inside.js';
 import { hallOffer, pointNear } from './points.js';
 import { thingFor } from './play/things.js';
@@ -60,18 +61,18 @@ export class Game {
     this.goal = new Marker('#ffd35a', true); this.goal.root.visible = false; this.scene.add(this.goal.root); this.spray = new Spray(); this.scene.add(this.spray.root);
     this.pace = new Pace({ on: state.auto !== false, step: state.auto !== false ? state.pace?.[quality] || 0 : 0 }); this.quality = quality; this.usePace(); this.nights = new THREE.Group(); this.scene.add(this.nights); // the lamps are all in one group: by day it is switched off, so the graphics card does not work for them
     this.lamps = Array.from({ length: q.shadow ? 7 : 4 }, () => { const l = new THREE.PointLight(0xffd9a0, 0, 24, 1.6); this.nights.add(l); return l; }); this.beams = [-1, 1].map(() => { const l = new THREE.SpotLight(0xfff2dc, 0, 60, 0.5, 0.6, 1.3); this.nights.add(l, l.target); return l; });
-    this.city.onBlock = (i, j, on) => this.block(i, j, on); this.ui = set; this.traffic = new Traffic(this); this.chase = new Chase(); this.ball = new Ball(); this.scene.add(this.ball.root); this.stages = new Map(); this.voice = new Voice(this); if (socket) this.net = new Net((m) => this.on(m), (s) => set({ link: s })); if (this.net) this.net.mute = (m) => this.down && !DOWN_MAY.has(m.t) && !['ping', 'see'].includes(m.t); // knocked out: nothing but the call for a medic
+    this.city.onBlock = (i, j, on) => this.block(i, j, on); this.ui = set; this.traffic = new Traffic(this); this.chase = new Chase(); this.ball = new Ball(); this.scene.add(this.ball.root); this.stages = new Map(); this.voice = new Voice(this); if (socket) this.net = new Net((m) => this.on(m), (s) => set({ link: s })); tellTo((m) => { if (this.net?.ws.readyState === 1) this.net.ws.send(JSON.stringify(m)); }); if (this.net) this.net.mute = (m) => this.down && !DOWN_MAY.has(m.t) && !['ping', 'see'].includes(m.t); // knocked out: nothing but the call for a medic
   }
   say(t, k) { toast(t, k); if (k === 'bad') this.sound.bad(); }
 
   /* ---------- what the server tells us ---------- */
-  on(m) { const f = this[`on_${m.t}`]; if (f) f.call(this, m); }
+  on(m) { const f = this[`on_${m.t}`]; if (f) try { f.call(this, m); } catch (e) { oops(`message ${m.t}`, e); } }
   on_hello(m) {
     this.net.sync(m.now); this.net.send({ t: 'see', n: this.q.see }); this.you = m.you; this.who = new Map(m.people.map((p) => [p.id, p])); for (const p of this.people.values()) p.o.dispose(); this.people.clear(); for (const c of this.cars.values()) c.o.dispose(); this.cars.clear(); this.drive = null; this.ride = null; this.inside?.dispose(); this.inside = null;
     set({ you: m.you, rules: m.rules, account: m.account, medicine: m.medicine, bag: m.bag, wear: m.you.wear || {}, deal: null, lots: m.lots || [], dim: 0, city: m.city, people: Object.fromEntries(this.who), car: null, events: m.events || [], match: m.match || null, voice: { can: m.voice, on: false, open: this.voice.open, live: false, talkers: [] }, lesson: null }); if (this.voice.on) { this.voice.off(); } this.city.broken = new Set(m.broken); this.on_shops({ list: m.shops }); this.city.setOut(m.out); this.dark = new Set(m.dark);
     if (!this.walk || m.first) { this.walk = new Walker(m.you.x, m.you.z, m.first ? SPAWN.h : 0, m.you.y); this.yaw = m.first ? SPAWN.h : 0; } else Object.assign(this.walk, { x: m.you.x, z: m.you.z, y: m.you.y ?? standY(m.you.x, m.you.z), sp: 0 }); if (!this.self) { this.self = new Person(this.people3, uniformFor(m.you)); this.scene.add(this.self.root); } else this.self.setLook(uniformFor(m.you)); this.self.wear(wearFor(m.you)); for (const h of this.homes.keys()) this.askPlots([h]); if (m.first) set({ help: true });
   }
-  on_me(m) { if (this.you && m.plot !== undefined && m.plot !== this.you.plot) { this.you.plot = m.plot; this.you.address = m.plots.find((q) => q.idx === m.plot)?.address || null; set({ you: { ...this.you } }); } const up = m.money - this.money; this.money = m.money; const was = state.me; if (was && was.role !== m.role) set({ mod: null, admHome: null, admList: null, admSee: null, admLog: null, admStaff: null, resetLink: null }); set({ me: m, moneyUp: was && up ? { v: up, k: performance.now() } : state.moneyUp || null }); if (this.you && this.you.dept !== m.dept) { this.you.dept = m.dept; if (m.dept && state.panel === 'duty') set({ panel: 'jobs' }); this.self?.setLook(uniformFor(this.you)); } if (this.you && !!this.you.vest !== !!m.labour) { this.you.vest = m.labour ? 1 : 0; this.self?.setLook(uniformFor(this.you)); } this.litter(m.labour?.at); if (!!m.downed !== !!this.down) { this.down = !!m.downed; document.body?.classList?.toggle('knocked', this.down); if (this.down) { document.exitPointerLock?.(); set({ panel: null, target: null, typing: false, near: null, hold: null, desk: null, case: null, theory: null, deal: null }); this.closeBuild(); this.keys = {}; this.eHold = false; this.holding = null; this.stick.x = this.stick.y = 0; this.stick.gas = null; } this.voice.gate(); } }
+  on_me(m) { if (this.you && m.plot !== undefined && m.plot !== this.you.plot) { this.you.plot = m.plot; this.you.address = m.plots.find((q) => q.idx === m.plot)?.address || null; set({ you: { ...this.you } }); } const up = m.money - this.money; this.money = m.money; const was = state.me; if (was && was.role !== m.role) set({ mod: null, admHome: null, admList: null, admSee: null, admLog: null, admStaff: null, admOdd: null, resetLink: null }); set({ me: m, moneyUp: was && up ? { v: up, k: performance.now() } : state.moneyUp || null }); if (this.you && this.you.dept !== m.dept) { this.you.dept = m.dept; if (m.dept && state.panel === 'duty') set({ panel: 'jobs' }); this.self?.setLook(uniformFor(this.you)); } if (this.you && !!this.you.vest !== !!m.labour) { this.you.vest = m.labour ? 1 : 0; this.self?.setLook(uniformFor(this.you)); } this.litter(m.labour?.at); if (!!m.downed !== !!this.down) { this.down = !!m.downed; document.body?.classList?.toggle('knocked', this.down); if (this.down) { document.exitPointerLock?.(); set({ panel: null, target: null, typing: false, near: null, hold: null, desk: null, case: null, theory: null, deal: null }); this.closeBuild(); this.keys = {}; this.eHold = false; this.holding = null; this.stick.x = this.stick.y = 0; this.stick.gas = null; } this.voice.gate(); } }
   on_city(m) { const { t: _, ...city } = m; set({ city }); }
   on_who(m) { this.who.set(m.who.id, m.who); const p = this.people.get(m.who.id); if (p) { p.o.setLook(uniformFor(m.who)); p.o.wear(wearFor(m.who)); this.tag(p, m.who); } else if (m.who.id === this.you?.id) { if (this.you.look !== m.who.look) { this.you.look = m.who.look; this.self?.setLook(uniformFor(this.you)); set({ you: { ...this.you } }); } this.self?.wear(wearFor(m.who)); } set({ people: Object.fromEntries(this.who) }); }
   on_join(m) { this.on_who(m); toast(`${m.who.name} (#${m.who.id}) entered the city`); }
@@ -85,6 +86,7 @@ export class Game {
   on_mod(m) { set({ mod: m }); }
   on_admHome(m) { set({ admHome: m }); }
   on_admList(m) { set((s) => ({ admList: m.skip && s.admList ? { ...m, list: [...s.admList.list, ...m.list] } : m })); }
+  on_admOdd(m) { set({ admOdd: m.list }); }
   on_admStaff(m) { set({ admStaff: m }); }
   on_admSee(m) { set({ admSee: m.c }); }
   on_admLog(m) { set((s) => ({ admLog: m.before && s.admLog ? { ...m, list: [...s.admLog.list, ...m.list] } : m })); }
@@ -220,7 +222,7 @@ export class Game {
   }
   /* ---------- every frame ---------- */
   resize(w, h) { this.w = w; this.h = h; this.renderer.setPixelRatio(Math.min(globalThis.devicePixelRatio || 1, this.q.ratio) * (this.ratio / this.q.ratio)); this.renderer.setSize(w, h, false); this.cam.aspect = w / h; this.cam.updateProjectionMatrix(); }
-  start() { let last = performance.now(), n = 0, at = last; const loop = (now) => { this.raf = requestAnimationFrame(loop); if (this.pace.frame(now - last) && this.ready) { this.usePace(); const p = { ...state.pace, [this.quality]: this.pace.step }; set({ pace: p, step: this.pace.step }); try { localStorage.setItem('tc_pace', JSON.stringify(p)); } catch { /* private window */ } } const dt = Math.min(0.1, (now - last) / 1000); last = now; n++; if (now - at > 1000) { if (Math.abs(state.fps - n) > 3 || state.readout) set({ fps: n, slowest: Math.round(this.pace.worst), work: this.work && { ...this.work }, step: this.pace.step }); this.work = { game: 0, draw: 0 }; n = 0; at = now; } this.frame(dt); }; this.raf = requestAnimationFrame(loop); }
+  start() { let last = performance.now(), n = 0, at = last; const loop = (now) => { this.raf = requestAnimationFrame(loop); if (this.pace.frame(now - last) && this.ready) { this.usePace(); const p = { ...state.pace, [this.quality]: this.pace.step }; set({ pace: p, step: this.pace.step }); try { localStorage.setItem('tc_pace', JSON.stringify(p)); } catch { /* private window */ } } const dt = Math.min(0.1, (now - last) / 1000); last = now; n++; if (now - at > 1000) { if (Math.abs(state.fps - n) > 3 || state.readout) set({ fps: n, slowest: Math.round(this.pace.worst), work: this.work && { ...this.work }, step: this.pace.step }); this.work = { game: 0, draw: 0 }; n = 0; at = now; } try { this.frame(dt); } catch (e) { oops('picture', e); } }; this.raf = requestAnimationFrame(loop); }
   stop() { cancelAnimationFrame(this.raf); this.voice.off(); this.net?.close(); this.sound.c?.close(); this.renderer.dispose(); }
   frame(dt) {
     const t0 = performance.now(); this.t += dt; this.pad?.update(dt); if (!this.walk) return; const server = (this.net ? this.net.now() : Date.now()) / 1000, at = server * 1000 - DELAY; this.move(dt); const me = this.drive || this.walk;
@@ -280,7 +282,7 @@ export class Game {
     if (this.inside && !this.down) e = this.inside.offer(me); else if (state.hall && !this.down) e = hallOffer(me, state);
     else if (!this.down && !this.build && s) {
       const st = c && TASKS[c.kind].steps[c.step]; const g = c && this.callSpot(c); if (st && !st.auto && near(g, st.r) && (!this.ride || st.car)) e = { label: st.act, hold: true };
-      if (!e && this.drive && Math.abs(this.drive.v) < 1.5) { const v = this.cars.get(this.ride), k = v?.garage && v.owner === this.you.id && parkAt(this.drive, (s.plots || []).map((q) => q.idx)); if (k) e = { label: `Park here: ${k.name}`, send: { t: 'carIn' } }; }
+      if (!e && this.drive && Math.abs(this.drive.v) < 1.5) { const v = this.cars.get(this.ride), o = v?.garage && bayAt(this.drive); if (o ? openTo(o.k, s.org?.id) : v?.garage && homeAt(this.drive, (s.plots || []).map((q) => q.idx)) !== null) e = { label: 'Put it into the garage', send: { t: 'carIn' } }; }
       if (!e && !this.ride) {
         if (s.dept === 'gov' && near(PLACES.gov.desk, 3.6)) e = { label: 'Take the next paper', send: { t: 'deskNext' } };
         if (!e && s.team && state.match?.state === 'play' && near(this.ball.to, 1.9)) e = { label: 'Kick the ball', kick: true };
@@ -288,7 +290,7 @@ export class Game {
         for (const d of Object.keys(DEPTS)) if (!e && near(PLACES[d].duty, d === 'courier' ? 4 : 2.6)) e = s.dept === d ? { label: `${DEPTS[d].name} desk`, panel: 'jobs' } : s.dept ? null : { label: `Work here: ${DEPTS[d].role}`, panel: 'duty', target: d };
         if (!e && near(PLACES.dealer.duty, 5)) e = { label: 'Look at cars', panel: 'dealer' };
         if (!e) { let b = 3; for (const [id, p] of this.people) { const d = p.o.root.position.distanceTo(this.self.root.position); if (!p.car && d < b) { b = d; const q = this.who.get(id); e = p.o.a === 'down' ? (s.dept === 'medical' || state.bag?.medikit > 0 ? { label: `Revive ${q?.name || 'them'}`, hold: { k: 'revive', id } } : { label: `${q?.name || 'Someone'} is knocked out. A medikit helps`, panel: 'person', target: id }) : q?.wanted && s.dept === 'police' && !s.escort ? { label: `Arrest ${q.name}`, hold: { k: 'arrest', id } } : { label: `${q?.name || 'Citizen'} (#${id})`, panel: 'person', target: id }; } } }
-        let b = 4.6; for (const [id, q] of this.cars) { const p = q.o.root.position, d = Math.hypot(p.x - me.x, p.z - me.z) - q.o.T.L / 2 + 1.6 + (Math.abs(p.y - me.y) > 3 ? 99 : 0), mine = q.owner === this.you.id || s.test?.car === id || (s.dept && q.type === carOf(s.dept, s.post)); if (d < b && (q.d ? !q.r : mine)) { b = d; car = { id, label: q.d ? 'Get in as passenger' : 'Drive' }; } }
+        let b = 4.6; for (const [id, q] of this.cars) { const p = q.o.root.position, d = Math.hypot(p.x - me.x, p.z - me.z) - q.o.T.L / 2 + 1.6 + (Math.abs(p.y - me.y) > 3 ? 99 : 0), mine = q.owner === this.you.id || (q.garage && s.lent?.includes(q.garage)) || s.test?.car === id || (s.dept && q.type === carOf(s.dept, s.post)); if (d < b && (q.d ? !q.r : mine)) { b = d; car = { id, label: q.d ? 'Get in as passenger' : 'Drive' }; } }
       }
     }
     const key = JSON.stringify([e, car]); if (key !== this.nearKey) { this.nearKey = key; set({ near: e || car ? { e, car } : null }); } const place = state.dim ? state.dimName || this.inside?.name : signName(roomAt(me.x, me.z)?.sign) || placeName(me.x, me.z), kmh = this.drive ? Math.round(Math.abs(this.drive.v) * 3.6) : null; if (place !== state.place || Math.abs(hour - state.hour) > 0.016 || kmh !== state.kmh) set({ place, hour, kmh });

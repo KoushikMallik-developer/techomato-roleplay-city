@@ -219,3 +219,4 @@ body.knocked canvas.world { filter: grayscale(1) contrast(1.08) brightness(.5); 
 .places .park { background: #1f5fcc; border-radius: 6px; } .adm main > h3 { margin: 0 0 10px; } .adm main > h3.gap { margin-top: 22px; }
 /* a long name or a long price moves the buttons to a second line instead of out of the picture */
 .citymap > * { min-width: 0; } .places li { flex-wrap: wrap; } .places li > span { flex: 1 1 calc(100% - 44px); min-width: 0; overflow-wrap: anywhere; } .places li > .btn { flex: none; }
+.garage p { margin: 6px 0; } .garage .rowbtns { flex-wrap: wrap; } .garage .keys { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 10px; padding-top: 10px; border-top: 1px solid #ffffff14; } .garage .keys small { flex: 1 1 100%; }

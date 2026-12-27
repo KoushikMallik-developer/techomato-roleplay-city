@@ -4,6 +4,8 @@ import '@fontsource/bricolage-grotesque/700.css'; import '@fontsource/bricolage-
 import './styles.css';
 import { Game } from './game.js';
 import { state, set, useStore } from './store.js';
+import { oops } from './oops.js';
+import { Safe } from './ui/Safe.jsx';
 import { opening, askSite } from './opening.js';
 import { Pad, touch, how, coarse } from './input.js';
 import Gate from './ui/Gate.jsx'; import Hud from './ui/Hud.jsx'; import Panels from './ui/Panels.jsx'; import Build from './ui/Build.jsx'; import { Logo } from './ui/parts.jsx'; import { Notices, Announce } from './ui/Safety.jsx';
@@ -18,7 +20,7 @@ function Opening({ g, fail, load, link }) {
   return <div className="loading" role="status"><Logo size={44} />{!o.bad && <div className="meter"><b style={{ width: `${Math.max(6, load)}%` }} /></div>}<p className={o.bad ? 'why' : ''}>{o.text}</p>{o.more && <p>{o.more}</p>}{o.act && <button className="btn" onClick={() => (o.act === 'door' ? location.reload() : (setSite(null), g?.net?.again()))}>{o.act === 'door' ? 'Go to sign in' : 'Try now'}</button>}</div>;
 }
 function City() {
-  const cv = useRef(null), [g, setG] = useState(null), [fail, setFail] = useState(''), load = useStore((s) => s.loading), link = useStore((s) => s.link), build = useStore((s) => s.build), ready = load >= 100;
+  const cv = useRef(null), [g, setG] = useState(null), [fail, setFail] = useState(''), load = useStore((s) => s.loading), link = useStore((s) => s.link), build = useStore((s) => s.build), panel = useStore((s) => s.panel), ready = load >= 100;
   useEffect(() => {
     let game; try { game = new Game({ canvas: cv.current }); } catch (e) { console.error(e); setFail('Your browser could not start 3D graphics. Turn on hardware acceleration in its settings, or try another browser.'); return; }
     const c = cv.current, size = () => game.resize(window.innerWidth, window.innerHeight), locked = () => document.pointerLockElement === c, typing = (e) => /INPUT|TEXTAREA|SELECT/.test(e.target.tagName) && e.target.type !== 'checkbox'; let turn = false; size(); game.pad = new Pad(game); if (coarse()) how('touch'); const fingers = touch(game, c); game.start(); setG(game);
@@ -31,10 +33,11 @@ function City() {
     return () => { for (const [t, n, f, o] of on) t.removeEventListener(n, f, o); fingers(); game.stop(); };
   }, []);
   useEffect(() => { if (ready && state.help) set({ panel: 'help', help: false }); }, [ready]);
-  return <><canvas ref={cv} className="world" />{g && ready && <><Hud g={g} />{build ? <Build g={g} /> : <Panels g={g} />}<Notices /><Announce /></>}
+  return <><canvas ref={cv} className="world" />{g && ready && <><Hud g={g} />{build ? <Safe name="building"><Build g={g} /></Safe> : <Safe name={`window ${panel}`} window><Panels g={g} /></Safe>}<Safe name="notices"><Notices /></Safe><Safe name="announcement"><Announce /></Safe></>}
     {!ready && link !== 'moved' && <Opening g={g} fail={fail} load={load} link={link} />}
     {ready && link === 'lost' && <div className="lost">Connection lost. Trying again.</div>}{link === 'moved' && <div className="loading"><Logo size={44} /><p>{state.bye}</p><button className="btn" onClick={() => location.reload()}>{/else/.test(state.bye) ? 'Play here instead' : 'Back to the door'}</button></div>}</>;
 }
 const linked = (() => { const m = /^#(reset|verify)=([\w-]{20,100})$/.exec(location.hash); if (m) history.replaceState(null, '', '/'); return m && { kind: m[1], token: m[2] }; })();
 function App() { const [s, setS] = useState(null); useEffect(() => { const fonts = Promise.all(['700 40px "Instrument Sans"', '800 40px "Bricolage Grotesque"', '700 40px "Bricolage Grotesque"'].map((f) => document.fonts?.load(f))).catch(() => {}); /* street signs are drawn with these */ Promise.all([fetch('/api/me').then((r) => r.json()), fonts]).then(([m]) => setS(m)).catch(() => setS({ me: null })); }, []); if (!s) return null; return s.me && !linked ? <City /> : <Gate city={s.city} link={linked} onIn={(id) => { if (linked) location.reload(); else setS({ ...s, me: { id } }); }} />; }
-createRoot(document.getElementById('root')).render(<App />);
+window.addEventListener('error', (e) => oops('page', e.error || e.message)); window.addEventListener('unhandledrejection', (e) => oops('page', e.reason));
+createRoot(document.getElementById('root'), { onCaughtError: () => {}, onUncaughtError: (e) => oops('screen', e) }).render(<App />);

@@ -11,7 +11,7 @@ import { HOME_CONF, homeInfo, homeGate } from '../../shared/homes.js';
 import { CARE_CONF } from '../../shared/care.js';
 import { roleOf } from '../auth.js';
 import { carRow } from './parking.js';
-import { CAR_CONF, parkInfo, placeOf as standsAt } from '../../shared/parking.js';
+import { CAR_CONF } from '../../shared/parking.js';
 import { give } from './goods.js';
 import { act, staff, log, lines, notAbove, reason, targetOf, used, within } from './staff.js';
 import { need, line, whole, dist } from './util.js';
@@ -40,7 +40,7 @@ const DO = {
   },
   async car(p, c, m) {
     need(typeof m.type === 'string' && Object.hasOwn(CARS, m.type), 'Choose a car'); need(whole(m.color, 0, CAR_COLORS.length - 1), 'Choose a colour'); await within(this, p, CARS[m.type].price || 0); const [k] = await this.db.q('SELECT count(*)::int AS n FROM cars WHERE citizen_id = $1', [c.id]); need(k.n < CARS_MAX, 'They have enough cars');
-    const [r] = await this.db.q('INSERT INTO cars (citizen_id, type, color) VALUES ($1, $2, $3) RETURNING *', [c.id, m.type, m.color]), q = this.players.get(c.id), [h] = await this.db.q('SELECT min(idx) AS idx FROM plots WHERE citizen_id = $1', [c.id]), g = carRow(r); g.place = standsAt(g, new Set(h.idx === null ? [] : [h.idx])); await this.db.q('UPDATE cars SET place = $2, parked_at = now() WHERE id = $1', [g.id, g.place]); if (q) { q.garage.push(g); this.me(q); word(this, q, p, `The city office gave you a ${CARS[m.type].name}. It stands at ${parkInfo(g.place).name}.`); } return [CARS[m.type].name, CARS[m.type].price || 0];
+    const [r] = await this.db.q('INSERT INTO cars (citizen_id, type, color) VALUES ($1, $2, $3) RETURNING *', [c.id, m.type, m.color]), q = this.players.get(c.id), g = carRow(r); if (q) { q.garage.push(g); this.me(q); word(this, q, p, `The city office gave you a ${CARS[m.type].name}. It is in your garage: take it out at any car park.`); } return [CARS[m.type].name, CARS[m.type].price || 0];
   },
   async carGone(p, c, m) { need(whole(m.car, 1, 2147483647), 'Choose a car'); const [o] = await this.db.q('SELECT type FROM cars WHERE id = $1 AND citizen_id = $2', [m.car, c.id]); need(o, 'That car is gone already'); await within(this, p, CARS[o.type]?.price || 0); const [r] = await this.db.q('DELETE FROM cars WHERE id = $1 AND citizen_id = $2 RETURNING type', [m.car, c.id]); need(r, 'That car is gone already'); for (const [k, v] of this.cars) if (v.garage === m.car) { this.emptyCar(v); this.cars.delete(k); } const q = this.players.get(c.id); if (q) { q.garage = q.garage.filter((x) => x.id !== m.car); this.me(q); word(this, q, p, `The city office took back your ${CARS[r.type]?.name || 'car'}`, 'bad'); } return [CARS[r.type]?.name || r.type, CARS[r.type]?.price || 0]; },
   async carFix(p, c, m) { need(whole(m.car, 1, 2147483647), 'Choose a car'); const [r] = await this.db.q('UPDATE cars SET cond = 100, impounded = false WHERE id = $1 AND citizen_id = $2 RETURNING type', [m.car, c.id]); need(r, 'That car is gone'); for (const v of this.cars.values()) if (v.garage === m.car) v.cond = 100; const q = this.players.get(c.id); if (q) { const g = q.garage.find((x) => x.id === m.car); if (g) { g.cond = 100; g.impounded = false; } this.me(q); } return CARS[r.type]?.name || r.type; },

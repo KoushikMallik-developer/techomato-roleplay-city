@@ -142,7 +142,17 @@ CREATE INDEX modlog_by ON modlog (by_id, at DESC);
 `
 ALTER TABLE cars ADD COLUMN place text, ADD COLUMN x real, ADD COLUMN z real, ADD COLUMN ready_at timestamptz, ADD COLUMN parked_at timestamptz, ADD COLUMN tank real NOT NULL DEFAULT 100;
 `,
-  // 14: the city has hills and bridges now, so a saved place needs a height
+// 14: what cannot come from honest play, one line for each citizen, kind and day
+`
+CREATE TABLE oddities (citizen_id int NOT NULL REFERENCES citizens(id), kind text NOT NULL, day date NOT NULL, n int NOT NULL, note text, at timestamptz NOT NULL DEFAULT now(), PRIMARY KEY (citizen_id, kind, day));
+CREATE INDEX oddities_at ON oddities (at DESC);
+`,
+// 15: keys lent to friends. They end when the car changes hands.
+`
+CREATE TABLE carkeys (car bigint NOT NULL REFERENCES cars(id) ON DELETE CASCADE, citizen_id int NOT NULL REFERENCES citizens(id) ON DELETE CASCADE, at timestamptz NOT NULL DEFAULT now(), PRIMARY KEY (car, citizen_id));
+CREATE INDEX carkeys_citizen ON carkeys (citizen_id);
+`,
+  // 16: the city has hills and bridges now, so a saved place needs a height
   `
 ALTER TABLE citizens ADD COLUMN y real;
 `,
