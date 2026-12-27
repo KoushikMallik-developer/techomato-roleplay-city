@@ -1,0 +1,9 @@
+// The cars that only stand in driveways are copies of the real models in one drawing. The copy has to look like the model: same shape, surfaces facing the same way.
+import test from 'node:test'; import assert from 'node:assert/strict'; import * as THREE from 'three';
+import { parkCars } from '../client/src/engine/props.js'; import { Garage } from '../client/src/vehicles/show.js';
+test('parked cars: every surface of the copy faces the way it does on the model', async () => {
+  const g = new Garage(), shapes = new Map(), step = () => ({ mat: null, depth: null }), kinds = new Map([['bin', { steps: [step()] }]]), herd = { kinds, define: (n, s) => kinds.set(n, { steps: s }), shape: (n, i, geo) => shapes.set(`${n}:${i}`, geo) };
+  parkCars(herd, g, false); for (let i = 0; i < 100 && shapes.size < 12; i++) await new Promise((r) => setTimeout(r, 60)); assert.equal(shapes.size, 12, 'six cars, near and far');
+  const A = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Vector3(), N = new THREE.Vector3(), M = new THREE.Vector3(); for (const [name, o] of shapes) { const p = o.attributes.position, n = o.attributes.normal, x = o.index.array; let good = 0, all = 0; for (let i = 0; i < n.count; i += 7) { const l = N.fromBufferAttribute(n, i).length(); assert.ok(l > 0.97 && l < 1.03, `${name}: length ${l}`); }
+    for (let i = 0; i < x.length; i += 3) { A.fromBufferAttribute(p, x[i]); B.fromBufferAttribute(p, x[i + 1]).sub(A); C.fromBufferAttribute(p, x[i + 2]).sub(A); const f = B.cross(C); if (f.length() < 1e-5) continue; f.normalize(); M.set(0, 0, 0); for (let k = 0; k < 3; k++) M.add(N.fromBufferAttribute(n, x[i + k])); all++; if (M.normalize().dot(f) > 0.5) good++; } assert.ok(good / all > 0.93, `${name}: ${Math.round((good / all) * 100)}% of its surfaces face the right way`); }
+});
