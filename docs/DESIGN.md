@@ -1,5 +1,7 @@
 # How the city works, and what comes next
 
+This page is about the game. How the program is made, tested and put online is in [handover/SYSTEM_DESIGN.md](handover/SYSTEM_DESIGN.md).
+
 ## The idea
 
 A roleplay city where the players are the city. There are no computer people but one receptionist in each office: nobody else walks, drives, calls or buys in this city unless a real citizen does it. If you call the police, a person comes. When nobody is on duty, machines and screens do the least that is needed, so one citizen alone can still earn, eat, heal, travel and take the driving test.
