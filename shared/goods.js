@@ -1,4 +1,5 @@
 // What shops sell and what citizens carry. cost = wholesale, price = what the city's own shop asks.
+import { CRASH, strength } from './harm.js';
 import { ITEM } from './catalog.js';
 export const DYES = ['#a8432f', '#24476b', '#2f5d3a', '#e8e4da', '#1e1f23', '#c58a1c', '#6b2d4e', '#7f9bb0', '#d98ca0', '#5a4a42'];
 export const DYE_NAMES = ['Red', 'Navy', 'Green', 'White', 'Black', 'Mustard', 'Plum', 'Sky blue', 'Pink', 'Brown'];
@@ -28,7 +29,7 @@ export const wearOf = (k) => GOODS[k]?.wear;
 /* ---------- body and car ---------- */
 export const NEEDS = { food: 100 / 3600, drink: 100 / 2700, start: 80 }; // how much goes each second: an hour without food, 45 minutes without water
 export const WEARS = 1 / 1400; // a car loses one point of 100 every 1.4 km
-export const slowOf = (cond) => (cond < 5 ? 0.18 : cond < 30 ? 0.6 : 1); // top speed of a worn car
+export const slowOf = (cond, weak) => Math.max(0.45, strength(cond, weak ? { ...CRASH, weak } : CRASH)); // top speed of a worn car. Whether its engine still runs: strength() in harm.js
 
 /* ---------- bank, water and power ---------- */
 export const BANK = { rate: 0.01, cap: 50000, loanFee: 0.05, loanBase: 1500, loanJob: 60, loanMax: 20000, back: 0.2, room: 100000 };

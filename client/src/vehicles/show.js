@@ -2,7 +2,8 @@
 import * as THREE from 'three';
 import { BUILD } from './models.js';
 import { make, seatsOf } from './make.js';
-import { geometry, vehicleMaterials } from './material.js';
+import { geometry, shadowMaterial, vehicleMaterials } from './material.js';
+import { PART, pose } from './openings.js';
 import { LIGHT } from './mesh.js';
 import { streets } from './street.js';
 import { plateGeometry, plateMaterial } from './plates.js';
@@ -25,7 +26,7 @@ export class Garage {
   // a level of detail is made beside the game and comes back as numbers
   ask(t, q) {
     if (t.want[q]) return; t.want[q] = true; if (this.worker === undefined) { try { this.worker = typeof Worker === 'undefined' ? null : new Worker(new URL('./worker.js', import.meta.url), { type: 'module' }); } catch { this.worker = null; } if (this.worker) { this.worker.onmessage = ({ data }) => { const f = this.jobs.get(data.id); this.jobs.delete(data.id); if (data.e) console.warn('vehicle', data.e); else f?.(data.d); }; this.worker.onerror = () => { const l = [...this.jobs.values()]; this.worker = null; this.jobs.clear(); for (const f of l) f(null); }; } }
-    const done = (d) => { d ||= make(t.type, q); const set = {}; for (const [name, p] of Object.entries(d.parts)) set[name] = { solid: p.solid && geometry(p.solid), glass: p.glass && geometry(p.glass) }; t.lod[q] = { set, wheel: d.wheel && geometry(d.wheel), wheel2: d.wheel2 && geometry(d.wheel2) }; if (d.plates.length) t.plates = d.plates; };
+    const done = (d) => { d ||= make(t.type, q); const set = {}; for (const [name, p] of Object.entries(d.parts)) set[name] = { solid: p.solid && geometry(p.solid), glass: p.glass && geometry(p.glass) }; t.lod[q] = { set, wheel: d.wheel && geometry(d.wheel), wheel2: d.wheel2 && geometry(d.wheel2) }; if (d.plates.length) t.plates = d.plates; if (d.hinges) t.hinges = d.hinges; };
     if (!this.worker) return done(null); const id = ++this.n; this.jobs.set(id, done); this.worker.postMessage({ id, type: t.type, q });
   }
   get waiting() { return this.jobs.size; }
@@ -39,7 +40,7 @@ export class Vehicle3 {
     const kit = garage.kind(type), t = (this.t = this.T = kit.base || kit); this.kit = kit.base ? kit : null; this.garage = garage; this.type = type; this.own = own; this.root = new Root(this); this.mats = garage.paint(color, own); this.lights = this.mats.own.uLights.value; this.mats.own.uHalf.value.set(t.W / 2, t.L / 2); this.level = -1; this.plate = plate;
     this.wheels = t.wheels.map(([x, z, w]) => ({ position: new THREE.Vector3(x, (w || t.b.wheels).R, z), R: (w || t.b.wheels).R, flip: x < 0 ? Math.PI : 0, front: z > 0, steer: 0, roll: 0 })); this.body = new THREE.Mesh(EMPTY, this.mats.solid); this.body.castShadow = this.body.receiveShadow = true; this.glass = new THREE.Mesh(EMPTY, this.mats.glass); this.glass.renderOrder = 1; this.turning = new THREE.InstancedMesh(EMPTY, garage.wheelMat, this.wheels.length); this.turning.castShadow = this.turning.receiveShadow = true; this.turning.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.5, 0), t.size);
     const under = new THREE.Mesh(FLOOR, garage.shade); under.scale.set(t.W + 0.75, 1, t.L + 0.75); under.position.y = 0.022; under.renderOrder = -1; under.userData.shared = true; this.root.add(under); for (const m of [this.body, this.glass, this.turning]) { m.userData.shared = true; m.visible = false; this.root.add(m); } if (this.kit) { this.more = new THREE.Mesh(EMPTY, garage.mats({ map: this.kit.art || null, share: this.mats.own }).solid); this.more.castShadow = this.more.receiveShadow = true; this.more.userData.shared = true; this.more.visible = false; this.root.add(this.more); } const b = t.b, hx = b.eyes?.[0] ?? t.W * 0.36, hy = b.eyes?.[1] ?? t.H * 0.43, tx = b.eyes?.[2] ?? t.W * 0.4, ty = b.eyes?.[3] ?? t.H * 0.56; this.halo = new THREE.Mesh(halos(hx, hy, t.L / 2 + 0.03, tx, ty, -t.L / 2 - 0.01), HALO); this.pool = new THREE.Mesh(POOL, garage.beam); this.pool.position.set(0, 0.05, t.L / 2 + 7.2); this.pool.scale.set(t.W * 3.4, 1, 15); for (const m of [this.halo, this.pool]) { m.visible = false; m.userData.shared = true; m.renderOrder = 2; this.root.add(m); }
-    this.place(); this.spin = 0; this.roll = this.pitch = this.v = 0; this.dents = 0; this.tails = []; if (own) this.root.userData.own = true;
+    this.place(); this.spin = 0; this.roll = this.pitch = this.v = 0; this.dents = 0; this.harm = 0; this.want = new Float32Array(7); this.now = new Float32Array(7); this.tails = []; if (own) this.root.userData.own = true;
   }
   get ready() { return !!(this.t.lod[2] || this.t.lod[1]); }
   look(camera) {
@@ -53,14 +54,14 @@ export class Vehicle3 {
   }
   thaw(dt) { if (!this.fading?.[0].visible) return; this.fade.value += dt / 0.3; if (this.fade.value >= 1) { for (const f of this.fading) f.visible = false; this.garage.ghosts--; } }
   show(q) {
-    this.ghost(q); this.level = q; const l = this.t.lod[q], s = l.set.body; this.body.geometry = s.solid; this.body.visible = true; this.glass.visible = !!s.glass; if (s.glass) this.glass.geometry = s.glass; this.turning.visible = !!l.wheel; if (l.wheel) this.turning.geometry = l.wheel;
+    this.ghost(q); this.level = q; const l = this.t.lod[q], s = l.set.body; this.body.geometry = (this.apart && s.solid.userData.open) || s.solid; this.body.visible = true; this.glass.visible = !!s.glass; if (s.glass) this.glass.geometry = s.glass; this.turning.visible = !!l.wheel; if (l.wheel) this.turning.geometry = l.wheel;
     if (this.more) { const x = this.kit.lod[q] || this.kit.lod[1] || this.kit.lod[2], g = x?.set.body?.solid; this.more.visible = !!g; if (g) this.more.geometry = g; if (!this.kit.lod[q]) this.level = -1; }
-    if (q !== 2 && this.plate && this.t.plates) { this.sign ||= this.root.add(Object.assign(new THREE.Mesh(plateGeometry(this.plate.text, this.t.plates, this.plate.yellow), plateMaterial()), { receiveShadow: true })) && this.root.children[this.root.children.length - 1]; } if (this.sign) this.sign.visible = q !== 2;
+    if (q !== 2 && this.plate && this.t.plates) { this.sign ||= this.root.add(Object.assign(new THREE.Mesh(plateGeometry(this.plate.text, this.t.plates, this.plate.yellow), plateMaterial()), { receiveShadow: true })) && this.root.children[this.root.children.length - 1]; } if (this.sign) this.sign.visible = q !== 2 && !this.apart?.signs; for (const m of this.apart?.signs || []) m.visible = q !== 2;
   }
   place() { this.wheels.forEach((w, i) => { E.set(w.flip ? -w.roll : w.roll, w.steer + w.flip, 0); Q.setFromEuler(E); M4.compose(w.position, Q, ONE); this.turning.setMatrixAt(i, M4); }); this.turning.instanceMatrix.needsUpdate = true; }
   // v: speed m/s, st: steering -1..1. own: the physics of the car you drive. turn, tip: how fast somebody else's car turns, and the slope it stands on
   update(dt, v = 0, st = 0, siren = false, t = 0, own = null, turn = 0, tip = 0) {
-    this.thaw(dt);
+    this.thaw(dt); if (this.stir) this.swing(dt);
     const acc = dt > 0 ? (v - this.v) / dt : 0, two = this.wheels.length === 2, n = this.wheels.length; this.v = v; const step = v * dt; let moved = Math.abs(step) > 1e-5 || Math.abs(st - (this.st || 0)) > 0.004; this.st = st;
     this.wheels.forEach((w, i) => { const o = own?.wheels[n === 4 ? [1, 0, 3, 2][i] : i]; w.steer = w.front ? st * 0.5 : 0; if (!(own?.hand && !w.front && Math.abs(v) > 1)) w.roll = (w.roll + step / w.R) % 6.283185; if (o && !two) { const y = w.R + o.up; if (Math.abs(y - w.position.y) > 5e-4) { w.position.y = y; moved = true; } } }); if (moved && this.level !== 2) this.place();
     const d = THREE.MathUtils; if (own) { this.pitch = -Math.atan(own.pitch); this.roll = two ? own.roll : Math.atan(own.roll); } else { this.pitch = d.damp(this.pitch, d.clamp(-acc * 0.0045, -0.035, 0.045) - tip, 7, dt); this.roll = d.damp(this.roll, two ? d.clamp(-Math.atan((v * turn) / 9.81), -0.85, 0.85) : d.clamp(v * turn * 0.0052, -0.075, 0.075), 7, dt); } this.root.rotation.x = this.pitch; this.root.rotation.z = this.roll;
@@ -72,7 +73,23 @@ export class Vehicle3 {
   }
   // two bits for each of the eight parts of the body, 0 = whole .. 3 = crumpled. The graphics card bends the skin
   dent(n) { if (n === this.dents || !this.own) return; this.dents = n; for (let i = 0; i < 8; i++) this.mats.own.uDent.value[i] = (n >> (i * 2)) & 3; }
-  dispose() { if (this.fading) { if (this.fading[0].visible) this.garage.ghosts--; for (const f of this.fading) f.material.dispose(); } this.root.removeFromParent(); this.turning.dispose(); this.sign?.geometry.dispose(); this.halo.geometry.dispose(); this.needles?.dispose(); if (this.own) { this.mats.solid.dispose(); this.mats.glass.dispose(); } this.more?.material.dispose(); }
+  // open: one bit for each part from the left front door (1) to the boot (32). harm: what is broken, see shared/parts.js. load: how full the boot is, 0..3
+  state(open = 0, harm = null, load = 0, at = false) {
+    let l = 0; for (let i = 1; i < 7; i++) { const w = (open >> (i - 1)) & 1; if (w !== this.want[i]) { this.want[i] = w; l = 1; } if (at) this.now[i] = w; } if (harm !== null && JSON.stringify(harm) !== this.hurt) { this.hurt = JSON.stringify(harm); this.broken = harm; l = 1; } if (load !== this.load) { this.load = load; l = 1; } if (l) this.stir = true;
+  }
+  swing(dt) {
+    if (!this.t.hinges) { if (this.kit || this.ready) this.stir = !!this.t.want[1] && !this.t.lod[1]; return; } let moving = false; for (let i = 1; i < 7; i++) { const a = this.now[i], b = this.want[i]; if (a === b) continue; this.now[i] = b > a ? Math.min(b, a + dt * (i > 4 ? 1.3 : 2.2)) : Math.max(b, a - dt * (i > 4 ? 1.6 : 2.6)); moving = true; }
+    const h = this.broken, some = moving || this.now.some((x) => x > 0) || !!h?.any; if (!some) { if (this.apart) this.whole(); this.stir = false; return; } const A = this.apart || this.split(), ease = (x) => x * x * (3 - 2 * x);
+    pose(this.t.hinges, { open: Array.from(this.now, ease), gone: h?.gone, hang: h?.hang, load: this.load }, A.list); A.uPart.value.forEach((m, i) => m.fromArray(A.list[i])); const c = this.t.hinges; A.uCut.value.set(c.cutF, c.cutR, h?.gone?.[PART.bumperFront] ? 1 : 0, h?.gone?.[PART.bumperRear] ? 1 : 0); for (let i = 0; i < 16; i++) A.uGlass.value[i] = h?.glass?.[i] || 0; const L = h?.lamps || [0, 0, 0, 0]; A.uLamp.value.set(...L.map((x) => (x ? 0 : 1)));
+    if (A.signs) this.t.plates.forEach((p, i) => { A.signs[i].matrix.fromArray(A.list[p.part || 0]); if (p.part === PART.bumperFront || p.part === PART.bumperRear) A.signs[i].visible = this.level !== 2 && !h?.gone?.[p.part]; A.signs[i].matrixWorldNeedsUpdate = true; }); if (!moving) this.stir = false;
+  }
+  // from now on every part has a place of its own
+  split() {
+    const parts = { uPart: { value: Array.from({ length: 16 }, () => new THREE.Matrix4()) }, uCut: { value: new THREE.Vector4() }, uGlass: { value: new Float32Array(16) }, uLamp: { value: new THREE.Vector4(1, 1, 1, 1) } }, m = this.garage.mats({ share: this.mats.own, parts }), A = (this.apart = { ...parts, list: undefined, m, depth: shadowMaterial(this.mats.own, parts) }); A.list = pose(this.t.hinges, { open: [] }); this.body.material = m.solid; this.glass.material = m.glass; this.body.customDepthMaterial = A.depth;
+    if (this.more) { A.old = this.more.material; A.kit = this.garage.mats({ map: this.kit.art || null, share: this.mats.own, parts }); this.more.material = A.kit.solid; this.more.customDepthMaterial = A.depth; } if (this.plate && this.t.plates) A.signs = this.t.plates.map((p) => { const s = new THREE.Mesh(plateGeometry(this.plate.text, [p], this.plate.yellow), plateMaterial()); s.receiveShadow = true; s.matrixAutoUpdate = false; s.userData.shared = true; this.root.add(s); return s; }); const q = this.level; if (q >= 0) { this.level = -1; this.show(q); } return A;
+  }
+  whole() { const A = this.apart; this.apart = null; this.body.material = this.mats.solid; this.glass.material = this.mats.glass; this.body.customDepthMaterial = undefined; if (this.more) { this.more.material = A.old; this.more.customDepthMaterial = undefined; A.kit.solid.dispose(); A.kit.glass.dispose(); } for (const s of A.signs || []) { s.removeFromParent(); s.geometry.dispose(); } A.m.solid.dispose(); A.m.glass.dispose(); A.depth.dispose(); const q = this.level; if (q >= 0) { this.level = -1; this.show(q); } }
+  dispose() { if (this.apart) { const A = this.apart; A.m.solid.dispose(); A.m.glass.dispose(); A.depth.dispose(); A.kit?.solid.dispose(); A.kit?.glass.dispose(); for (const s of A.signs || []) s.geometry.dispose(); } if (this.fading) { if (this.fading[0].visible) this.garage.ghosts--; for (const f of this.fading) f.material.dispose(); } this.root.removeFromParent(); this.turning.dispose(); this.sign?.geometry.dispose(); this.halo.geometry.dispose(); this.needles?.dispose(); if (this.own) { this.mats.solid.dispose(); this.mats.glass.dispose(); } this.more?.material.dispose(); }
 }
 // at night: a glow in front of every lamp, and the light of the headlamps on the road
 const NEEDLE = new THREE.BoxGeometry(0.003, 0.036, 0.001).translate(0, 0.012, 0), RED = new THREE.MeshBasicMaterial({ color: '#ff5a26', toneMapped: false }), Q2 = new THREE.Quaternion(), AXIS = new THREE.Vector3(0, 0, 1), POOL = new THREE.PlaneGeometry(1, 1, 1, 6).rotateX(-Math.PI / 2), HALO = new THREE.MeshBasicMaterial({ map: spot(), vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false, fog: false });

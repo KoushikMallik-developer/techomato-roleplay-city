@@ -24,7 +24,8 @@ const methods = {
     return { car: v.garage, type: v.type, owner: v.owner, space: spaceOf(v.type, this.conf.trunk), puts: !o.search, takes: !o.search };
   },
   async trunkShow(p, open = false) {
-    const o = p.trunk, a = this.trunkNow(p), items = Object.fromEntries((await (a.org ? this.db.q('SELECT item, qty FROM orgtrunk WHERE org = $1 ORDER BY item', [a.org]) : this.db.q('SELECT item, qty FROM trunk WHERE car = $1 ORDER BY item', [a.car]))).filter((r) => isGood(r.item)).map((r) => [r.item, r.qty])), see = a.org ? a.takes : a.owner === p.id;
+    const o = p.trunk, a = this.trunkNow(p), items = Object.fromEntries((await (a.org ? this.db.q('SELECT item, qty FROM orgtrunk WHERE org = $1 ORDER BY item', [a.org]) : this.db.q('SELECT item, qty FROM trunk WHERE car = $1 ORDER BY item', [a.car]))).filter((r) => isGood(r.item)).map((r) => [r.item, r.qty])), see = a.org ? a.takes : a.owner === p.id, there = a.org ? this.cars.get(o.v) : this.outCar(a.car), sum = Object.values(items).reduce((s, n) => s + n, 0);
+    if (there) this.bootLook(there, sum ? 1 + Math.floor((2.99 * sum) / Math.max(1, a.space)) : 0); // everyone sees how full it is, nobody what it is
     const log = see ? (await this.db.q(`SELECT l.item, l.n, l.at, c.name, l.citizen_id AS id FROM trunklog l JOIN citizens c ON c.id = l.citizen_id WHERE ${a.org ? 'l.org' : 'l.car'} = $1 ORDER BY l.id DESC LIMIT 12`, [a.org || a.car])).filter((r) => isGood(r.item)).map((r) => ({ ...r, at: +new Date(r.at) })) : null;
     if (p.trunk !== o) return;
     this.send(p, { t: 'trunk', key: keyOf(a), org: a.org || null, name: a.org ? `Store of ${DEPTS[a.org].full}` : `${CARS[a.type]?.name || 'Car'}, ${plateOf(a.car)}`, items, space: a.space, puts: a.puts, takes: a.takes, search: o.search || null, log, ...(open && { open }) });

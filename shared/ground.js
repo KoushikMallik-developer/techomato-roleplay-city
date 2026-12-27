@@ -12,7 +12,9 @@ let now = plain;
 export const surface = (x, z, y = Infinity, out = {}) => now(x, z, y, out);
 export const setSurface = (f) => { now = f || plain; }; // another landscape, for tests
 const T = {}; export const heightAt = (x, z, y) => surface(x, z, y, T).y;
+// how much higher the ground is at the nose of a long car going uphill. The slab of a steep bridge there is what it drives on, not what it runs into
+export const climb = (x, z, y, half) => { const ny = Math.max(0.5, surface(x, z, y, T).ny ?? 1); return (Math.sqrt(1 - ny * ny) / ny) * half + 0.12 + half * 0.08; };
 // a free place in the left lane, to bring a car back to that lies in water or under the map
 export const nearestRoad = city.nearestRoad;
 // solid things around a point, without the light ones that a car knocks over. y: only what stands in the way of a car at that height
-export function solidsNear(x, z, r, y = 0, out = []) { const l = city.solidsNear(x, z, r, out); let n = 0; for (const s of l) if (!s.loose && s.y1 > y + 0.35 && s.y0 < y + 1.6) l[n++] = s; l.length = n; return l; }
+export function solidsNear(x, z, r, y = 0, out = []) { const l = city.solidsNear(x, z, r, out), up = climb(x, z, y, Math.min(r, 4.5)); let n = 0; for (const s of l) if (!s.loose && s.y1 > y + 0.35 + (s.roof || s.under ? up : 0) && s.y0 < y + 1.6) l[n++] = s; l.length = n; return l; }

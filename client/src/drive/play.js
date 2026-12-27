@@ -2,6 +2,7 @@
 import { surface, heightAt } from '../../../shared/ground.js';
 import { CAR_SIZE, CAR_SPEC } from '../../../shared/catalog.js';
 import { slowOf } from '../../../shared/goods.js';
+import { CRASH, OPENS, doorsOf, inWorld, isOpen, loadOf, lookOf, partOf as part, standAt, strength } from '../../../shared/harm.js';
 import { partOf, push } from '../../../shared/physics.js';
 import { Driver } from './driver.js';
 import { Motion } from './motion.js';
@@ -9,14 +10,18 @@ import { Effects } from './effects.js';
 import { Loose } from './loose.js';
 import { around } from '../engine/body.js';
 
-export const specOf = (type, cond) => ({ ...CAR_SPEC[type], vmax: CAR_SPEC[type].vmax * slowOf(cond) });
+const flats = (harm) => ['tyreFL', 'tyreFR', 'tyreRL', 'tyreRR'].reduce((n, id) => n + part(harm, id), 0);
+export const specOf = (type, cond, harm = 0, weak = CRASH.weak) => { const n = flats(harm); return { ...CAR_SPEC[type], vmax: CAR_SPEC[type].vmax * slowOf(cond, weak) * (n ? 0.6 : 1), power: strength(cond, { ...CRASH, weak }), hold: 1 - 0.13 * n }; };
+const LIDS = ['door', 'door', 'door', 'door', 'bonnet', 'boot'];
 const TALL = { city: 1.57, hatch: 1.53, evhatch: 1.56, compact: 1.52, sedan: 1.5, eighties: 1.48, family: 1.48, coupe: 1.35, taxi: 1.52, school: 1.57, micro: 1.68, grand: 1.84, offroad: 1.86, pickup: 1.86, suv: 1.74, big: 1.88, seven: 1.75, mini: 1.68, evsuv: 1.7, tall: 1.67, police: 1.9, classic: 1.62, van: 2.05, courier: 2.05, ambulance: 2.8, firetruck: 3.1, service: 2.3, utility: 2.3, bus: 3.2, auto: 1.75, lorry: 3, army_truck: 2.9, minitruck: 1.85, army_jeep: 1.85, scooter: 1.1, bike: 1.1 };
 const GROUND = {};
 export class Traffic {
   constructor(game) { this.g = game; this.fx = new Effects(game.scene); this.loose = new Loose({ scene: game.scene, mats: game.mats, amber: game.cars3.mat.amber }); this.met = new Map(); this.send = 0; this.blow = null; this.shove = new Map(); this.shake = 0; this.list = []; }
   // a row about a car from the server
-  row(c, now, x, z, h, v, st, flags, driver, dents, y) { c.m ||= new Motion(c.type, CAR_SIZE[c.type]); c.m.H = TALL[c.type] || 1.45; c.m.add(now, x, z, h, v, st, !!driver); c.m.y = y; c.siren = !!(flags & 1); c.slides = !!(flags & 2); c.o.dent?.(dents || 0); }
-  start(m) { const d = new Driver(m, specOf(m.type, m.cond ?? 100), CAR_SIZE[m.type]); this.met.clear(); this.shove.clear(); this.blow = null; this.back = 0; return d; }
+  row(c, now, x, z, h, v, st, flags, driver, dents, y, open = 0, harm = 0) { c.m ||= new Motion(c.type, CAR_SIZE[c.type]); c.m.H = TALL[c.type] || 1.45; c.m.add(now, x, z, h, v, st, !!driver); c.m.y = y; c.siren = !!(flags & 1); c.slides = !!(flags & 2); c.o.dent?.(dents || 0); if (open !== (c.open || 0) || harm !== (c.harm || 0) || c.stated === undefined) { const g = this.g, shut = (c.open || 0) & ~open & 63, opened = open & ~(c.open || 0) & 63; if (c.stated && (shut || opened)) { const p = g.cam.position; g.sound.door?.(!!shut, Math.hypot(p.x - x, p.z - z)); } if (g.ride !== undefined && c === g.cars.get(g.ride) && g.drive && flats(harm) !== flats(c.harm)) g.drive.tune(specOf(c.type, c.health ?? 100, harm, this.g.carWeak)); c.open = open; c.harm = harm; c.o.state?.(open & 63, lookOf(harm), loadOf(open), c.stated === undefined); c.stated = true; } }
+  // the door or lid somebody on foot stands at
+  partNear(id, c, me, mine) { const m = c.m; if (!m || Math.abs(m.v || 0) > 1) return null; let best = null, b = 1.25; for (const n of doorsOf(c.type)) { const s = inWorld(m, standAt(n, CAR_SIZE[c.type])), d = Math.hypot(s.x - me.x, s.z - me.z), open = !!isOpen(c.open, n); if (d > b || !(mine || open) || part(c.harm, OPENS[n]) > 1) continue; b = d; best = { id, n, open, label: `${open ? 'Close' : 'Open'} the ${LIDS[n]}` }; } return best; }
+  start(m) { const d = new Driver(m, specOf(m.type, m.cond ?? 100, this.g.cars.get(m.v)?.harm, this.g.carWeak), CAR_SIZE[m.type]); this.met.clear(); this.shove.clear(); this.blow = null; this.back = 0; return d; }
 
   // we get out: the car goes on from where we saw it
   leave() { const g = this.g, d = g.drive, m = g.cars.get(g.ride)?.m; if (!d || !m) return; m.ex = d.x - m.x; m.ez = d.z - m.z; m.eh = 0; }
@@ -28,10 +33,10 @@ export class Traffic {
     d.step(dt, gas, turn, hand, near, g.homes, (kind, dv, k, o, out) => this.hit(kind, dv, k, o, out));
     if (d.bump > 1.4) { g.sound.bump(d.bump); this.shake = Math.min(1, this.shake + d.bump * 0.07); } if (g.t - this.send > 0.1) this.flush(); if (d.wet > 1.4 && g.t - (this.wetAt || -9) > 3) { this.wetAt = g.t; g.net?.send({ t: 'wet' }); }
     const c = g.cars.get(g.ride); if (c) { c.o.root.position.set(d.x, d.y, d.z); c.o.root.rotation.y = d.h; c.o.update(dt, d.v, d.steer / 0.45, c.siren, g.t, d); }
-    g.sound.engine(d.v, d.gas > 0.1, d.rpm, d.t.voice); g.sound.skid?.(d.skid); this.marks('me', d, d.wheels.map((w) => [w.x, w.g, w.z, w.slip * Math.min(1, d.speed / 6)]), d.t); this.back = d.v < -1 ? this.back + dt : 0;
+    if (d.power === 0) g.sound.engine(null); else g.sound.engine(d.v, d.gas > 0.1, d.rpm, d.t.voice); g.sound.skid?.(d.skid); this.marks('me', d, d.wheels.map((w) => [w.x, w.g, w.z, w.slip * Math.min(1, d.speed / 6)]), d.t); this.back = d.v < -1 ? this.back + dt : 0;
   }
   hit(kind, dv, k, o, out) {
-    const g = this.g, d = g.drive; if (dv > 2.2) this.fx.crash(k.px, d.y + 0.55, k.pz, k.nx, k.nz, dv); if (dv > 2.6 && (!this.blow || dv > this.blow.f)) this.blow = { f: dv, p: partOf(d, k.px, k.pz) };
+    const g = this.g, d = g.drive; if (dv > 2.2) this.fx.crash(k.px, d.y + 0.55, k.pz, k.nx, k.nz, dv); if (dv > 2.6 && (!this.blow || dv > this.blow.f)) this.blow = { f: dv, p: kind === 'land' ? 8 : partOf(d, k.px, k.pz) };
     if (kind !== 'car') return; this.met.set(o.id, g.t + 0.45); const s = this.shove.get(o.id) || { jx: 0, jz: 0 }; s.jx += out.jx; s.jz += out.jz; s.x = k.px; s.z = k.pz; this.shove.set(o.id, s); if (o.free) o.hold(0.3, around(o.x, o.z, null, 7).filter((q) => !q.loose && q.y1 > 0.5 && q.y0 < 1.6));
   }
   flush() { const g = this.g; this.send = g.t; if (this.blow) { g.net?.send({ t: 'bump', f: +this.blow.f.toFixed(1), p: this.blow.p }); this.blow = null; } for (const [v, s] of this.shove) { const m = this.g.cars.get(v)?.m; if (m && Math.hypot(s.jx, s.jz) > m.m * 0.04) g.net?.send({ t: 'ram', v, jx: Math.round(s.jx), jz: Math.round(s.jz), x: +s.x.toFixed(2), z: +s.z.toFixed(2) }); } this.shove.clear(); }
@@ -39,10 +44,11 @@ export class Traffic {
   on_push(m) { const g = this.g, d = g.drive; if (!d || m.v !== g.ride || (this.met.get(m.by) || 0) > g.t) return; push(d, m.jx, m.jz, m.x, m.z); const dv = Math.hypot(m.jx, m.jz) / d.m; this.met.set(m.by, g.t + 0.6); if (dv > 1.2) { this.shake = Math.min(1, this.shake + dv * 0.07); g.sound.bump(dv); this.fx.crash(m.x, d.y + 0.55, m.z, 0, 0, dv); } }
 
   /* ---------- everyone else's ---------- */
+  smoke(c, m, dt) { const cond = c.health ?? 100, weak = this.g.carWeak ?? CRASH.weak; if (cond >= weak || !(c.d || cond > CRASH.dead)) return; const k = 1 - cond / weak; c.puff = (c.puff || 0) + dt * (1.5 + 7 * k); if (c.puff < 1) return; c.puff = 0; const p = inWorld(m, [0, m.L * 0.42]); this.fx.puff(p.x + (Math.random() - 0.5) * 0.7, (c.y ?? m.y ?? 0) + 0.95, p.z + (Math.random() - 0.5) * 0.7, (m.vx || 0) * 0.3, (m.vz || 0) * 0.3, 0.4 + k * 0.6, k > 0.6 ? [0.2, 0.2, 0.21] : [0.75, 0.75, 0.77], 0.12 + 0.3 * k, 1.5); }
   others(dt) {
     const g = this.g, now = g.net ? g.net.now() : Date.now(), eye = g.cam.position; let siren = 0; this.list.length = 0;
     for (const [id, c] of g.cars) {
-      const m = c.m; if (!m) continue; m.step(now, dt); const mine = id === g.ride && g.drive; if (mine) { if (c.siren) siren = 1; this.list.push(g.drive); continue; } const r = c.o.root, far = Math.hypot(m.x - eye.x, m.z - eye.z); r.visible = far < 260; if (c.siren) siren = Math.max(siren, 1 - far / 160); if (!r.visible) continue; if (far < 130) this.list.push(m);
+      const m = c.m; if (!m) continue; m.step(now, dt); if (Math.hypot(m.x - eye.x, m.z - eye.z) < 70) this.smoke(c, id === g.ride && g.drive ? g.drive : m, dt); const mine = id === g.ride && g.drive; if (mine) { if (c.siren) siren = 1; this.list.push(g.drive); continue; } const r = c.o.root, far = Math.hypot(m.x - eye.x, m.z - eye.z); r.visible = far < 260; if (c.siren) siren = Math.max(siren, 1 - far / 160); if (!r.visible) continue; if (far < 130) this.list.push(m);
       const s = Math.sin(m.h) * m.L * 0.32, k = Math.cos(m.h) * m.L * 0.32, hy = (c.y ?? m.y ?? 0) + 0.3, near = Math.abs(hy - 0.3 - (m.y ?? 0)) > 1.5 ? (m.y ?? 0) + 0.3 : hy, high = !m.driven && m.y > heightAt(m.x, m.z, near) + 0.4, a = high ? m.y : heightAt(m.x + s, m.z + k, near), b = high ? m.y : heightAt(m.x - s, m.z - k, near), f = 1 - Math.exp(-14 * dt); c.y = c.y === undefined ? (a + b) / 2 : c.y + ((a + b) / 2 - c.y) * f; c.tip = (c.tip || 0) + ((a - b) / (m.L * 0.64) - (c.tip || 0)) * f; r.position.set(m.x, c.y, m.z); r.rotation.y = m.h; c.o.update(dt, m.driven ? m.v : m.vx * Math.sin(m.h) + m.vz * Math.cos(m.h), m.st, c.siren, g.t, null, m.w, c.tip);
       if (far < 90) { const bad = c.slides || (!m.driven && Math.hypot(m.vx, m.vz) > 1.5); if (bad || c.marked) { const sn = Math.sin(m.h), cs = Math.cos(m.h), t = m.t || m; this.marks(id, m, c.o.wheels.map((w) => [m.x + sn * w.position.z + cs * w.position.x, c.y, m.z + cs * w.position.z - sn * w.position.x, bad ? 0.7 : 0]), t); c.marked = bad; } }
     }

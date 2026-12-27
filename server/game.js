@@ -7,6 +7,7 @@ import { DEPTS, TASKS, carOf, DESK_PAY, FEES, EMOTES, RULES, rankOf } from '../s
 import { COUNCIL, fineFor } from '../shared/government.js';
 import { titleOf } from '../shared/orgs.js';
 import { WEARS, slowOf } from '../shared/goods.js';
+import { CRASH, doorOf, strength } from '../shared/harm.js';
 import { ITEM, CAR_SPEC, CARS, CAR_SIZE, SEATS } from '../shared/catalog.js';
 import { cleanPiece, replaces } from '../shared/build.js';
 import { BLUEPRINTS } from '../shared/blueprints.js';
@@ -73,7 +74,7 @@ export class Game {
   }
   // a bonus event set by the staff
   bonus() { const b = this.conf.boost; return b && b.until > Date.now() ? b.pay : 1; }
-  cityInfo() { return { ...this.govInfo(), hour: this.conf.hour, boost: this.bonus() > 1 ? this.conf.boost : null, orgs: this.orgList(), medikit: this.conf.medikitPrice, carsOut: this.conf.carsOut, pop: this.pop, treasury: this.treasury, plots: this.plotCount, duty: Object.fromEntries(Object.keys(DEPTS).map((d) => [d, this.onDuty(d).length])) }; }
+  cityInfo() { return { ...this.govInfo(), hour: this.conf.hour, boost: this.bonus() > 1 ? this.conf.boost : null, orgs: this.orgList(), medikit: this.conf.medikitPrice, carsOut: this.conf.carsOut, carWeak: this.conf.carWeak, pop: this.pop, treasury: this.treasury, plots: this.plotCount, duty: Object.fromEntries(Object.keys(DEPTS).map((d) => [d, this.onDuty(d).length])) }; }
   get now() { return Date.now() / 1000; }
 
   /* ---------- messages ---------- */
@@ -176,7 +177,7 @@ export class Game {
     if (!v && !p.in && num(m.y) && tooDeep(m.x, m.z, m.y) && surface(m.x, m.z, m.y, SP).water > m.y + 0.9) { this.send(p, { t: 'fix', x: p.x, y: p.y, z: p.z, h: p.h }); return; } // nobody walks along the bottom of the river
     if (v && !driving) { p.x = v.x; p.y = v.y; p.z = v.z; return; }
     if (!!m.v !== !!driving) return; // a message from before getting in or out
-    let vmax = FOOT; if (driving) { const top = CAR_SPEC[v.type].vmax * 1.12 * slowOf(v.cond ?? 100) + (v.cond < 30 ? 4 : 0); v.lim = Math.min(v.lim ?? 14, (v.real ?? 0) + 15) + handling(v.type).pull * 1.7 * dt; vmax = Math.min(top, v.lim); if (inside(m.x, m.z, heightAt(m.x, m.z, Math.min(num(m.y) ? m.y : p.y, p.y + 9)))) { this.send(p, { t: 'fix', x: p.x, y: p.y, z: p.z, h: p.h }); return; } } // a car needs time to get fast
+    let vmax = FOOT; if (driving) { const weak = this.conf.carWeak, power = strength(v.cond ?? 100, { ...CRASH, weak }), fell = Math.max(0, p.y - (num(m.y) ? m.y : p.y)); if (power) v.dying = null; else { v.dying ??= (v.real ?? 0) + 6; v.dying = Math.max(2.4, Math.sqrt(v.dying ** 2 + 19.6 * Math.min(3, fell)) - 0.25 * dt); } const top = power ? CAR_SPEC[v.type].vmax * 1.12 * slowOf(v.cond ?? 100, weak) + (v.cond < weak ? 5 : 0) : v.dying + (v.pushed && now - v.pushed.at < 4000 ? v.pushed.v : 0); v.lim = Math.min(v.lim ?? 14, (v.real ?? 0) + 15) + handling(v.type).pull * 1.7 * dt; vmax = Math.min(top, v.lim); if (inside(m.x, m.z, heightAt(m.x, m.z, Math.min(num(m.y) ? m.y : p.y, p.y + 9)))) { this.send(p, { t: 'fix', x: p.x, y: p.y, z: p.z, h: p.h }); return; } } // a car needs time to get fast
     // a travel allowance that fills with time: lag is forgiven, teleporting is not
     p.budget = Math.max(p.budget, Math.min(p.budget + vmax * dt, driving ? vmax * 1.6 + 3 : vmax * 2.2 + 1));
     const d = Math.hypot(m.x - p.x, m.z - p.z), [ex, ez] = p.in ? [m.x, m.z] : hold(m.x, m.z);
@@ -219,8 +220,8 @@ export class Game {
   }
   getOut(p) {
     const v = this.cars.get(p.car); const seat = p.seat;
-    p.car = null; p.seat = 0; p.a = 'idle';
-    if (v) { if (v.seats[seat] === p.id) v.seats[seat] = null; if (seat === 0) { this.rollOn(v); if (!v.free) v.v = 0; v.hand = 0; v.lim = v.was = v.top = v.odo = v.lies = undefined; v.siren = false; } [p.x, p.z] = this.besideCar(p, v, seat ? -1 : 1); p.y = standY(p.x, p.z, (v.y ?? p.y) + 0.5); p.h = v.h; }
+    p.car = null; p.seat = 0; p.a = 'idle'; p.belt = false;
+    if (v) { this.passDoor(v, seat); if (v.seats[seat] === p.id) v.seats[seat] = null; if (seat === 0) { this.rollOn(v); if (!v.free) v.v = 0; v.hand = 0; v.lim = v.was = v.top = v.odo = v.lies = undefined; v.siren = false; } [p.x, p.z] = this.besideCar(p, v, doorOf(v.type, seat) % 2 ? -1 : 1); p.y = standY(p.x, p.z, (v.y ?? p.y) + 0.5); p.h = v.h; }
     p.budget = 8; p.fast = 0; p.fresh = true;
     this.send(p, { t: 'out', x: p.x, y: p.y, z: p.z, h: p.h });
   }
@@ -381,7 +382,7 @@ export class Game {
     const d = {}; for (const p of this.players.values()) if (p.dim) d[p.id] = p.dim;
     const frame = { now, g, d,
       p: [...this.players.values()].map((q) => [q.id, r2(q.x), r2(q.y), r2(q.z), r2(q.h), q.downed ? 'down' : q.a, q.car || 0, q.seat]),
-      v: [...this.cars.values()].map((v) => [v.id, v.type, v.color, ...ahead(v, now), r2(v.v), r2(v.st), (v.siren ? 1 : 0) | (v.hand ? 2 : 0), v.seats[0] || 0, v.seats.every((s, i) => !i || s) ? 1 : 0, v.owner || 0, r2((v.cond ?? 100) / 10), v.dents || 0, r2(v.y ?? heightAt(v.x, v.z)), v.garage || 0]),
+      v: [...this.cars.values()].map((v) => [v.id, v.type, v.color, ...ahead(v, now), r2(v.v), r2(v.st), (v.siren ? 1 : 0) | (v.hand ? 2 : 0), v.seats[0] || 0, v.seats.every((s, i) => !i || s) ? 1 : 0, v.owner || 0, r2((v.cond ?? 100) / 10), v.dents || 0, r2(v.y ?? heightAt(v.x, v.z)), v.garage || 0, ...(v.open || v.harm ? [v.open || 0, v.harm || 0] : [])]),
     };
     this.links?.frame(frame); // the doors work out what their own players see
     const here = []; for (const p of this.players.values()) if (p.ws?.readyState === 1 && !p.ws.door && p.ws.bufferedAmount < 400000) { p.ws.id = p.id; here.push(p.ws); }

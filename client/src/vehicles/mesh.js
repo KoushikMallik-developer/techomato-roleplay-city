@@ -34,12 +34,16 @@ const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 
 class Layer {
-  constructor() { this.pos = []; this.nor = []; this.col = []; this.surf = []; this.uv = []; this.idx = []; this.n = 0; }
-  pack() { const n = this.n, nor = new Int8Array(n * 4), idx = n > 65535 ? new Uint32Array(this.idx) : new Uint16Array(this.idx); for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) nor[i * 4 + k] = Math.round(this.nor[i * 3 + k] * 127); return { n, pos: new Float32Array(this.pos), nor, col: new Uint8Array(this.col), surf: new Uint8Array(this.surf), uv: new Uint16Array(this.uv), idx }; }
+  constructor() { this.pos = []; this.nor = []; this.col = []; this.surf = []; this.uv = []; this.idx = []; this.more = []; this.n = 0; }
+  pack() { const n = this.n, nor = new Int8Array(n * 4), l = this.more.length ? this.idx.concat(this.more) : this.idx, idx = n > 65535 ? new Uint32Array(l) : new Uint16Array(l); for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) nor[i * 4 + k] = Math.round(this.nor[i * 3 + k] * 127); return { n, pos: new Float32Array(this.pos), nor, col: new Uint8Array(this.col), surf: new Uint8Array(this.surf), uv: new Uint16Array(this.uv), idx, shown: this.idx.length }; }
 }
 export class Mesh {
   // q: 0 = seen from close by, 1 = from across the street, 2 = far away, 3 = close by, but light enough for phones and full car parks: the shapes of 0 with fewer points
-  constructor(q = 0) { this.lite = q === 3; this.q = q === 3 ? 0 : q; this.parts = { body: { solid: new Layer(), glass: new Layer() } }; this.part = 'body'; this.T = [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0]; this.stack = []; this.flip = false; }
+  constructor(q = 0) { this.lite = q === 3; this.q = q === 3 ? 0 : q; this.parts = { body: { solid: new Layer(), glass: new Layer() } }; this.part = 'body'; this.T = [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0]; this.stack = []; this.flip = false; this.tag = 0; this.zone = null; }
+  // everything fn draws belongs to one part of the vehicle (see openings.js). zone: a function that tells the part from the place
+  as(tag, fn) { const o = [this.tag, this.zone]; this.tag = tag; this.zone = null; fn(this); [this.tag, this.zone] = o; return this; }
+  by(zone, fn) { const o = this.zone; this.zone = zone; fn(this); this.zone = o; return this; }
+  spot(p) { const T = this.T; return [T[0] * p[0] + T[1] * p[1] + T[2] * p[2] + T[9], T[3] * p[0] + T[4] * p[1] + T[5] * p[2] + T[10], T[6] * p[0] + T[7] * p[1] + T[8] * p[2] + T[11]]; }
   into(name) { this.parts[name] ||= { solid: new Layer(), glass: new Layer() }; this.part = name; return this; }
   // draws fn moved, turned (radians, order y x z) or mirrored left to right
   at(x, y, z, fn, ry = 0, rx = 0, rz = 0) {
@@ -52,11 +56,13 @@ export class Mesh {
   both(fn) { fn(this, 1); return this.mirror(fn); }
   layer(m) { return this.parts[this.part][m.a !== undefined ? 'glass' : 'solid']; }
   v(L, p, n, m, uv) {
-    const T = this.T; L.pos.push(T[0] * p[0] + T[1] * p[1] + T[2] * p[2] + T[9], T[3] * p[0] + T[4] * p[1] + T[5] * p[2] + T[10], T[6] * p[0] + T[7] * p[1] + T[8] * p[2] + T[11]); const q = norm(T[0] * n[0] + T[1] * n[1] + T[2] * n[2], T[3] * n[0] + T[4] * n[1] + T[5] * n[2], T[6] * n[0] + T[7] * n[1] + T[8] * n[2]); L.nor.push(q[0], q[1], q[2]);
+    const T = this.T, w = this.spot(p); L.pos.push(w[0], w[1], w[2]); const q = norm(T[0] * n[0] + T[1] * n[1] + T[2] * n[2], T[3] * n[0] + T[4] * n[1] + T[5] * n[2], T[6] * n[0] + T[7] * n[1] + T[8] * n[2]); L.nor.push(q[0], q[1], q[2]);
     let l = m.l; if (this.flip && (l === LIGHT.left || l === LIGHT.right)) l = l === LIGHT.left ? LIGHT.right : LIGHT.left;
-    L.col.push(m.c[0], m.c[1], m.c[2], Math.round((m.a ?? m.p) * 255)); L.surf.push(Math.round(m.r * 255), Math.round(m.m * 255), Math.round(m.k * 255), l * 16); L.uv.push(uv ? Math.round(clamp(uv[0], 0, 1) * 65000) + 535 : 0, uv ? Math.round(clamp(uv[1], 0, 1) * 65000) + 535 : 0); return L.n++;
+    L.col.push(m.c[0], m.c[1], m.c[2], Math.round((m.a ?? m.p) * 255)); L.surf.push(Math.round(m.r * 255), Math.round(m.m * 255), Math.round(m.k * 255), l * 16 + (this.zone ? this.zone(...w) : this.tag)); L.uv.push(uv ? Math.round(clamp(uv[0], 0, 1) * 65000) + 535 : 0, uv ? Math.round(clamp(uv[1], 0, 1) * 65000) + 535 : 0); return L.n++;
   }
-  t(L, a, b, c) { if (this.flip) L.idx.push(a, c, b); else L.idx.push(a, b, c); }
+  t(L, a, b, c) { const l = this.within ? L.more : L.idx; if (this.flip) l.push(a, c, b); else l.push(a, b, c); }
+  // only to be seen while something stands open or is broken: it costs nothing on a closed car
+  hide(fn) { const o = this.within; this.within = true; fn(this); this.within = o; return this; }
   tri(a, b, c, m, n = null) { const L = this.layer(m); n ||= cross(sub(b, a), sub(c, a)); if (Math.hypot(...n) < 1e-12) return; const N = norm(...n); this.t(L, this.v(L, a, N, m), this.v(L, b, N, m), this.v(L, c, N, m)); }
   // four corners, counter-clockwise seen from outside. uv: [u0, v0, u1, v1], a goes to u0 v0 and c to u1 v1
   quad(a, b, c, d, m, uv = null) { const L = this.layer(m), n = norm(...cross(sub(c, a), sub(d, b))), q = uv && [[uv[0], uv[1]], [uv[2], uv[1]], [uv[2], uv[3]], [uv[0], uv[3]]], i = this.v(L, a, n, m, q?.[0]), j = this.v(L, b, n, m, q?.[1]), k = this.v(L, c, n, m, q?.[2]), l = this.v(L, d, n, m, q?.[3]); this.t(L, i, j, k); this.t(L, i, k, l); }
@@ -99,3 +105,6 @@ export class Mesh {
 }
 import { Earcut } from 'three/src/extras/Earcut.js';
 export const cut = (pts, holes = []) => { const flat = [], at = []; for (const p of pts) flat.push(p[0], p[1]); for (const h of holes) { at.push(flat.length / 2); for (const p of h) flat.push(p[0], p[1]); } return Earcut.triangulate(flat, at, 2); };
+// where the part depends on the place (by), every shape belongs whole to the part its middle lies in
+const mean = (l) => { const o = [0, 0, 0]; for (const p of l) for (let i = 0; i < 3; i++) o[i] += p[i] / l.length; return o; }, xyz = (x, y, z) => [x, y, z];
+for (const [name, at] of Object.entries({ tri: (...a) => mean(a.slice(0, 3)), quad: (...a) => mean(a.slice(0, 4)), net: (l) => mean(l.flat()), box: xyz, soft: xyz, lathe: xyz, cyl: xyz, tube: (l) => mean(l), plate: (out, plane, a, b) => mean(out.map(([p, q]) => (plane === 'zy' ? [(a + b) / 2, q, p] : plane === 'xy' ? [p, q, (a + b) / 2] : [p, (a + b) / 2, q]))) })) { const f = Mesh.prototype[name]; Mesh.prototype[name] = function (...a) { return this.zone ? this.as(this.zone(...this.spot(at(...a))), () => f.apply(this, a)) : f.apply(this, a); }; }
