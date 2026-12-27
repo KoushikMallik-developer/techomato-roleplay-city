@@ -1,0 +1,5 @@
+// The first minutes of a new citizen are bright (client/src/play/dawn.js)
+import test from 'node:test'; import assert from 'node:assert/strict'; import { dawn, LONG, RUN } from '../client/src/play/dawn.js';
+test('somebody who arrives at night sees the day for ten minutes', () => { for (const h of [0, 3.9, 6, 17, 19.5, 23.9]) for (let s = 0; s <= LONG; s += 30) { const v = dawn(h, s); assert.ok(v >= 7.5 && v <= 16.5, `${h} ${s} ${v}`); } });
+test('then the clock runs forward to the hour of the city, without a jump', () => { for (const h of [0, 4, 6.5, 18, 22]) { let was = dawn(h, LONG); for (let s = LONG; s <= LONG + RUN; s += 1 / 30) { const v = dawn(h, s), d = (v - was + 24) % 24; assert.ok(d < 0.02 || d > 23.999, `${h} ${s} ${was} ${v}`); was = v; } assert.ok(Math.abs(was - h) < 0.01 || Math.abs(was - h) > 23.99); } });
+test('nothing changes by day, for others, or later', () => { assert.equal(dawn(12, 40), 12); assert.equal(dawn(3, -5), 3); assert.equal(dawn(3, NaN), 3); assert.equal(dawn(3, 5000), 3); });
