@@ -36,7 +36,7 @@ export class Sky {
     this.night = THREE.MathUtils.clamp(1 - (si - 0.3) / 1.3, 0, 1) * (hour < 7 || hour > 17.5 ? 1 : 0); this.u.top.value.copy(top); this.u.low.value.copy(low); this.u.sunCol.value.copy(sc); this.u.night.value = this.night; this.u.time.value = t; this.scene.fog.color.copy(low).lerp(top, 0.12); if (this.renderer.toneMapping === THREE.ACESFilmicToneMapping) film(this.scene.fog.color, this.renderer.toneMappingExposure); this.scene.fog.near = lerp(140, 90, this.night); this.scene.fog.far = 640;
     this.sun.color.copy(sc); this.sun.intensity = si; this.fill.intensity = am * lerp(0.6, 0.4, this.night); this.fill.color.copy(top).lerp(C('#ffffff'), 0.45); this.scene.environmentIntensity = am * lerp(0.76, 0.62, this.night);
     // the shadow map moves in whole texels so edges do not shimmer
-    const s = (this.reach * 2) / this.sun.shadow.mapSize.x; const fx = Math.round(focus.x / s) * s, fz = Math.round(focus.z / s) * s; this.sun.target.position.set(fx, 0, fz); this.sun.position.set(fx, 0, fz).addScaledVector(dir, 200); this.dome.position.set(focus.x, 0, focus.z);
+    const s = (this.reach * 2) / this.sun.shadow.mapSize.x; const fx = Math.round(focus.x / s) * s, fz = Math.round(focus.z / s) * s; const fy = Math.round((focus.y || 0) / 2) * 2; this.sun.target.position.set(fx, fy, fz); this.sun.position.set(fx, fy, fz).addScaledVector(dir, 200); this.dome.position.set(focus.x, focus.y || 0, focus.z);
     const e = hour < 5.8 || hour > 19.3 ? 'night' : hour < 7.6 || hour > 17.6 ? 'sunset' : 'day'; if (this.was !== e && this.env[e]) { this.scene.environment = this.env[e]; this.was = e; }
   }
 }

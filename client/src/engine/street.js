@@ -1,7 +1,7 @@
 // Greenery and street furniture: lawns, hedges, flower beds, market stalls, café tables, bikes, lamps, playgrounds, parking bays.
 // Where they stand and how big they are is in shared/city.js, so the server and everybody's screen agree on what is solid.
 import * as THREE from 'three';
-import { hash2 } from '../../../shared/city.js';
+import { hash2, LAND } from '../../../shared/city.js';
 import { Kit } from './kit.js';
 import { M4, DARK, roundLow } from './facade.js';
 
@@ -72,9 +72,9 @@ export function footShade(k, b, y, r = 2.2) { const X = b.w / 2, Z = b.d / 2, uv
 // wild grass and flowers on plots nobody has built on yet: one mesh for all six plots of a block
 let tuft = null;
 function tuftKit() { const k = new Kit(); for (let i = 0; i < 7; i++) { const a = i * 0.9 + 0.3, h = 0.26 + (i % 3) * 0.09, x = Math.cos(a), z = Math.sin(a), c = ['#d9f0a8', '#c4e08c', '#e8f5bd'][i % 3]; for (const s of [1, -1]) k.tri('grass', ...(s > 0 ? [[-z * 0.05, 0, x * 0.05], [z * 0.05, 0, -x * 0.05]] : [[z * 0.05, 0, -x * 0.05], [-z * 0.05, 0, x * 0.05]]), [x * 0.2, h, z * 0.2], c); } for (const [x, z, h, c] of [[0.08, 0.04, 0.42, '#fff6d8'], [-0.1, 0.09, 0.36, '#ffe27a'], [0, -0.13, 0.3, '#ffd2dc']]) k.geo('grass', petal, c, new THREE.Matrix4().makeScale(0.045, 0.03, 0.045).setPosition(x, h, z)); const n = k.part('grass').nor; for (let i = 0; i < n.length; i += 3) { n[i] = n[i + 2] = 0; n[i + 1] = 1; } return k; }
-export function wildPlots(mats, plots, W, D, y, lite) {
+export function wildPlots(mats, plots, W, D, lite) {
   tuft ||= tuftKit().build(mats).children[0].geometry; const each = lite ? 20 : 54, m = new THREE.InstancedMesh(tuft, mats.get('grass'), plots.length * each), M = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), all = [];
-  plots.forEach((p, n) => { for (let i = 0; i < each; i++) { const g = Math.floor(i / 9), cx = (hash2(g, p.idx, 1) - 0.5) * (W - 5), cz = (hash2(g, p.idx, 2) - 0.5) * (D - 7), x = Math.max(1 - W / 2, Math.min(W / 2 - 1, cx + (hash2(i, p.idx, 3) - 0.5) * 4.6)), z = Math.max(1 - D / 2, Math.min(D / 2 - 2, cz + (hash2(i, p.idx, 4) - 0.5) * 4.6)), s = 0.7 + hash2(i, p.idx, 5) * 1.3; M.compose(new THREE.Vector3(p.x + x, y, p.z + (p.rot === 2 ? -z : z)), q.setFromAxisAngle(up, i * 1.7), new THREE.Vector3(s, s * 0.9, s)); m.setMatrixAt(n * each + i, M); all.push(M.clone()); } });
+  plots.forEach((p, n) => { for (let i = 0; i < each; i++) { const g = Math.floor(i / 9), cx = (hash2(g, p.idx, 1) - 0.5) * (W - 5), cz = (hash2(g, p.idx, 2) - 0.5) * (D - 7), x = Math.max(1 - W / 2, Math.min(W / 2 - 1, cx + (hash2(i, p.idx, 3) - 0.5) * 4.6)), z = Math.max(1 - D / 2, Math.min(D / 2 - 2, cz + (hash2(i, p.idx, 4) - 0.5) * 4.6)), s = 0.7 + hash2(i, p.idx, 5) * 1.3; const c = Math.cos(p.h), n2 = Math.sin(p.h); M.compose(new THREE.Vector3(p.x + x * c + z * n2, p.y + LAND + 0.01, p.z - x * n2 + z * c), q.setFromAxisAngle(up, i * 1.7), new THREE.Vector3(s, s * 0.9, s)); m.setMatrixAt(n * each + i, M); all.push(M.clone()); } });
   m.receiveShadow = true; m.computeBoundingSphere(); const none = new THREE.Matrix4().makeScale(0, 0, 0);
   m.userData.show = (idx, on) => { const n = plots.findIndex((p) => p.idx === idx); if (n < 0) return; for (let i = n * each; i < (n + 1) * each; i++) m.setMatrixAt(i, on ? all[i] : none); m.instanceMatrix.needsUpdate = true; }; return m;
 }

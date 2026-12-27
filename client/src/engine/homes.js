@@ -63,7 +63,7 @@ export async function pieceObject(p, { mats, furn, trees }) {
   g.add(k.build(mats)); return g;
 }
 export class HomeView {
-  constructor({ scene, mats, furn, trees, idx, jobs = null, base = null }) { const p = homeInfo(idx); Object.assign(this, { base, mats, furn, trees, idx, jobs, info: p, pieces: [], shape: homeShape([]), lights: [], doors: [] }); this.root = new THREE.Group(); this.root.position.set(p.x, p.y ?? LAND, p.z); this.root.rotation.y = p.rot === 2 ? Math.PI : 0; scene.add(this.root); this.levels = []; this.cut = 9; }
+  constructor({ scene, mats, furn, trees, idx, jobs = null, base = null }) { const p = homeInfo(idx); Object.assign(this, { base, mats, furn, trees, idx, jobs, info: p, pieces: [], shape: homeShape([]), lights: [], doors: [] }); this.root = new THREE.Group(); this.root.position.set(p.x, p.y + LAND, p.z); this.root.rotation.y = p.h; scene.add(this.root); this.levels = []; this.cut = 9; }
   // meta: {owner, ownerName, name, locked}
   // base: what is built into a flat. It is drawn and walked on like the rest, but it is not the owner's
   set(pieces, meta) { this.pieces = this.base ? [...this.base, ...pieces.filter((p) => p.id > -1000)] : pieces; if (meta) this.meta = { ...this.meta, ...meta }; if (this.base) this.meta.locked = true; this.shape = homeShape(this.pieces, this.meta?.locked); if (this.jobs && !this.levels.length && this.pieces.length) this.jobs.add(`home ${this.idx}`, this.making(), () => 30); else this.rebuild(); this.board(); this.onBuilt?.(this.idx, pieces.length > 0); }

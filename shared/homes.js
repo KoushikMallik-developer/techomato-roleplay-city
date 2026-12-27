@@ -63,7 +63,7 @@ SETS.flat = S('flat', 'Flat', tower, [-5.75, -4.75, 5.75, 4.75], FLAT_BASE, { in
 const hallRoom = PLACES.flats?.hall && roomAt(PLACES.flats.hall.lift.x, PLACES.flats.hall.lift.z);
 if (hallRoom) { const at = (q) => ({ x: q.x - hallRoom.x, z: q.z - hallRoom.z, h: q.h }), h = PLACES.flats.hall; SETS.hall = { id: 'hall', name: 'Hallway', world: true, x: hallRoom.x, z: hallRoom.z, y: 0, box: [-hallRoom.w / 2, -hallRoom.d / 2, hallRoom.w / 2, hallRoom.d / 2], pieces: [], spots: { in: at(h.lift), lift: at(h.lift), doors: h.doors.map(at) } }; }
 // where a home is and what it is called, for plots and flats alike
-export const homeInfo = (idx) => (isFlat(idx) ? { idx, x: SETS.flat.x, z: SETS.flat.z, y: SETS.flat.y + LAND, rot: 0, i: null, j: null, flat: true, address: `Flat ${flatOf(idx).no}, ${TOWER}` } : plotInfo(idx));
+export const homeInfo = (idx) => (isFlat(idx) ? { idx, x: SETS.flat.x, z: SETS.flat.z, y: SETS.flat.y, h: 0, i: null, j: null, flat: true, address: `Flat ${flatOf(idx).no}, ${TOWER}` } : plotInfo(idx));
 export const homeGate = (idx) => (isFlat(idx) ? PLACES.flats.door : plotGate(idx));
 export const FLAT_CATS = new Set(['living', 'kitchen', 'bed', 'bath', 'light']);
 // null when a piece may stand in this home, otherwise the reason. letTo: someone rents it, so walls and floors stay as they are

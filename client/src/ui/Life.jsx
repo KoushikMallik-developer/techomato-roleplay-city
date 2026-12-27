@@ -1,7 +1,7 @@
 // Phone, school, sports, events, buses and shared homes.
 import React, { useEffect, useRef, useState } from 'react';
 import { COURSES, LESSON, MARK, TEAMS, EVENTS, EVENT, SPOTS, HOME, NEW_LOOK, whereOf } from '../../../shared/life.js';
-import { STOPS, PLACES } from '../../../shared/city.js';
+import { STOPS, LINES, PLACES } from '../../../shared/city.js';
 import { HOTEL, homeGate, homeInfo } from '../../../shared/homes.js';
 import { BUS_FARE, cabFare, DEPTS } from '../../../shared/jobs.js';
 import { LOOKS } from '../../../shared/catalog.js';
@@ -84,7 +84,7 @@ export function PlayCards({ g }) {
 }
 
 /* ---------- buses ---------- */
-export function BusStop({ g }) { const at = useStore((s) => s.target), here = STOPS[at], drivers = useStore((s) => Object.values(s.people).filter((p) => p.dept === 'transport').length); if (!here) return null; return <Panel wide title={here.name} sub={`Line ${here.line}. ${drivers ? 'A citizen may be driving: wave the bus down and press F, a ticket is ' : 'The driverless shuttle takes you along. A ticket is '}${BUS_FARE}, and ${BUS_FARE * 2} if you change lines.`} onClose={close}><div className="lines">{[1, 2].map((n) => <div key={n}><h3>Line {n}{n === 1 ? ', around the centre' : ', around the city'}</h3><ul>{STOPS.filter((s) => s.line === n).map((s) => <li key={s.id} className={s.id === at ? 'here' : ''}><i /><span>{s.name}</span>{s.id === at ? <small>You are here</small> : <button className="btn small ghost" onClick={() => { g.net.send({ t: 'busTo', to: s.id }); close(); }}>Go <Money n={n === here.line ? BUS_FARE : BUS_FARE * 2} size={12} /></button>}</li>)}</ul></div>)}</div></Panel>; }
+export function BusStop({ g }) { const at = useStore((s) => s.target), here = STOPS[at], drivers = useStore((s) => Object.values(s.people).filter((p) => p.dept === 'transport').length); if (!here) return null; return <Panel wide title={here.name} sub={`Line ${here.line}. ${drivers ? 'A citizen may be driving: wave the bus down and press F, a ticket is ' : 'The driverless shuttle takes you along. A ticket is '}${BUS_FARE}, and ${BUS_FARE * 2} if you change lines.`} onClose={close}><div className="lines">{LINES.map((l, i) => ({ ...l, n: i + 1 })).map(({ n, name }) => <div key={n}><h3>Line {n}, {name.toLowerCase()}</h3><ul>{STOPS.filter((s) => s.line === n).map((s) => <li key={s.id} className={s.id === at ? 'here' : ''}><i /><span>{s.name}</span>{s.id === at ? <small>You are here</small> : <button className="btn small ghost" onClick={() => { g.net.send({ t: 'busTo', to: s.id }); close(); }}>Go <Money n={n === here.line ? BUS_FARE : BUS_FARE * 2} size={12} /></button>}</li>)}</ul></div>)}</div></Panel>; }
 
 /* ---------- homes and looks ---------- */
 export function Household({ g, idx }) {

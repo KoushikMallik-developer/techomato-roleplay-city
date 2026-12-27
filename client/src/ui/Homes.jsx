@@ -1,8 +1,9 @@
 // Homes: the plots up for auction, the homes you have, the hotel for everyone who has none yet, and your room there.
 import React, { useEffect, useState } from 'react';
-import { P, INNER, PLOT, PLACES, plotsOfBlock, plotInfo, plotGate } from '../../../shared/city.js';
+import { PLOT, PLACES, plotInfo } from '../../../shared/city.js';
 import { HOTEL, LOT, LET, nextBid, isFlat, homeGate } from '../../../shared/homes.js';
 import { Plan } from './Agency.jsx';
+import { Spot } from './Map.jsx';
 import { set, useStore } from '../store.js';
 import { Panel, Icon, Money, Tabs, money } from './parts.jsx';
 
@@ -10,11 +11,8 @@ const close = () => set({ panel: null, target: null });
 const far = (g, q) => { const w = g.drive || g.walk; return Math.round(Math.hypot(q.x - w.x, q.z - w.z)); };
 const left = (ms) => { const s = Math.max(0, Math.ceil(ms / 1000)); return s >= 86400 ? `${Math.floor(s / 86400)} d ${Math.floor((s % 86400) / 3600)} h` : s >= 3600 ? `${Math.floor(s / 3600)} h ${Math.floor((s % 3600) / 60)} min` : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 function useNow(g) { const [, tick] = useState(0); useEffect(() => { const t = setInterval(() => tick((n) => n + 1), 1000); return () => clearInterval(t); }, []); return g.net?.now?.() ?? Date.now(); }
-// the block from above, with this plot marked
-export function Where({ idx }) {
-  if (isFlat(idx)) return <Plan flat />; const p = plotInfo(idx), R = INNER + 6, X = (v) => ((v - p.i * P + R) / (2 * R)) * 120, Z = (v) => ((v - p.j * P + R) / (2 * R)) * 120, w = (PLOT.w / (2 * R)) * 120, d = (PLOT.d / (2 * R)) * 120, g = plotGate(idx);
-  return <span className="where2"><svg viewBox="0 0 120 120" role="img" aria-label={`${p.address}, seen from above`}><rect width="120" height="120" fill="#3a3d45" /><rect x="8" y="8" width="104" height="104" rx="4" fill="#4d6b45" />{plotsOfBlock(p.i, p.j).map((n) => { const q = plotInfo(n), on = n === idx; return <rect key={n} x={X(q.x) - w / 2} y={Z(q.z) - d / 2} width={w} height={d} rx="2" fill={on ? '#c8381f' : '#6f9160'} stroke={on ? '#ffd35a' : '#40583a'} strokeWidth={on ? 2.4 : 1} />; })}<circle cx={X(g.x)} cy={Z(g.z)} r="3.2" fill="#ffd35a" /></svg></span>;
-}
+// the streets around it from above, with this plot marked
+export function Where({ idx }) { if (isFlat(idx)) return <Plan flat />; const p = plotInfo(idx); return <span className="where2"><Spot x={p.x} z={p.z} plot={idx} label={`${p.address}, seen from above`} /></span>; }
 function Lot({ g, a, you, now, cash, pick }) {
   const n = nextBid(a), [v, setV] = useState(''), bid = Number(v || n), lead = a.bidder === you.id, own = a.seller === you.id, have = cash + (lead ? a.bid : 0), t = a.ends ? a.ends - now : null, soon = t !== null && t < 60000;
   return <article className={`lot ${lead ? 'lead' : ''} ${pick ? 'pick' : ''}`} ref={(e) => pick && e?.scrollIntoView?.({ block: 'nearest' })}><Where idx={a.plot} /><div><h3>{a.address}</h3><small>{a.seller ? `${own ? 'You sell this' : `Sold by ${a.sellerName}`}, ${a.pieces ? `with ${a.pieces} pieces` : a.flat ? 'empty flat' : 'empty plot'}${a.let ? `, let for ${a.let} a day` : ''}` : `Empty plot, ${PLOT.w} x ${PLOT.d} m`}. {far(g, homeGate(a.plot))} m from you.</small>

@@ -1,7 +1,7 @@
 // The car you drive: the physics from shared/physics.js in the streets, homes and walls around you.
 import { Vehicle, blocks } from '../../../shared/physics.js';
 import { surface, heightAt } from '../../../shared/ground.js';
-import { here, hold } from '../../../shared/edge.js';
+import { hold } from '../../../shared/edge.js';
 import { around, floorY } from '../engine/body.js';
 
 export class Driver extends Vehicle {
@@ -11,7 +11,7 @@ export class Driver extends Vehicle {
     const w = this.world, high = this.y, reach = this.L / 2 + 1.5 + this.speed * dt; w.solids = around(this.x, this.z, homes, reach).filter((s) => !s.loose && blocks(s, high)); w.others = others || [];
     for (const q of this.wheels) q.floor = homes && q.kind === 'grass' ? floorY(q.x, q.z, this.y, homes) : -Infinity; // a garage floor or a terrace
     super.step(dt, gas, turn, hand, w, hit);
-    if (here()) { const [x, z] = hold(this.x, this.z, here(), true); if (x !== this.x) { this.blow(this.vx, hit); this.x = x; this.vx = 0; } if (z !== this.z) { this.blow(this.vz, hit); this.z = z; this.vz = 0; } }
+    { const [x, z] = hold(this.x, this.z); if (x !== this.x) { this.blow(this.vx, hit); this.x = x; this.vx = 0; } if (z !== this.z) { this.blow(this.vz, hit); this.z = z; this.vz = 0; } }
     return this;
   }
   blow(v, hit) { const dv = Math.abs(v); if (dv > this.bump) this.bump = dv; if (dv > 1) hit?.('wall', dv, { px: this.x + Math.sin(this.h) * this.L * 0.5, pz: this.z + Math.cos(this.h) * this.L * 0.5, nx: 0, nz: 0 }, null); }

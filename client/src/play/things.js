@@ -17,5 +17,5 @@ const OBJECTS = {
 // what a call looks like on the street, or nothing when there is nothing to see
 export function thingFor(c, mats) {
   const draw = OBJECTS[c.kind]; if (!draw) return callObject(c, mats);
-  const k = new Kit(), g = new THREE.Group(); draw(k, c); g.add(k.build(mats)); g.position.set(c.x, landY(c.x, c.z), c.z); return g;
+  const k = new Kit(), g = new THREE.Group(); draw(k, c); g.add(k.build(mats)); g.position.set(c.x, c.y ?? landY(c.x, c.z), c.z); return g;
 }
