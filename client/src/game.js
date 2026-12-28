@@ -43,6 +43,7 @@ import { oops, tellTo } from './oops.js';
 import { Inside, blink } from './play/inside.js';
 import { GarageRoom } from './play/garage.js';
 import { FALLS, bootOf } from '../../shared/harm.js';
+import { pumpOf, suits } from '../../shared/pumps.js';
 import { hallOffer, pointNear } from './points.js';
 import { thingFor } from './play/things.js';
 
@@ -175,6 +176,8 @@ export class Game {
   on_belt(m) { if (state.car) set({ car: { ...state.car, belt: m.on } }); this.sound.click?.(); }
   on_cond(m) { if (this.drive && m.v === this.ride) { this.drive.tune(specOf(state.car.type, m.c, this.cars.get(m.v)?.harm, state.city?.carWeak, this.traffic.dry)); set({ car: { ...state.car, cond: m.c } }); } }
   // n: what is in the tank or the battery. null: nobody needs to fill up
+  on_pumpAt(m) { set({ pumpAt: m }); } on_pump(m) { const was = state.pump; set({ pump: m.o }); if (m.o?.on && !was?.on) { set({ pumpDone: null }); this.sound.click(); } else if (was?.on && m.o && !m.o.on) this.sound.call(); else if (m.o?.on) this.sound.pump(m.o.kind === 'electric'); }
+  on_pumpDone(m) { set({ pump: null, pumpDone: m }); this.sound.paid(); } on_pumpOpen(m) { set({ panel: 'pump', target: { st: m.st, bay: m.bay } }); }
   on_fuel(m) { if (m.v !== this.ride || !state.car) return; const dry = m.n === 0; set({ car: { ...state.car, fuel: m.n ?? undefined } }); if (this.drive && dry !== this.traffic.dry) { this.traffic.dry = dry; this.drive.tune(specOf(state.car.type, state.car.cond ?? 100, this.cars.get(m.v)?.harm, state.city?.carWeak, dry)); } }
   on_atm(m) { set({ atm: { i: m.i, k: performance.now() } }); if (m.i !== null) this.sound.call(); }
   on_reception(m) { set({ reception: m }); }
@@ -341,6 +344,7 @@ export class Game {
     else if (!this.down && !this.build && s) {
       const st = c && TASKS[c.kind].steps[c.step]; const g = c && this.callSpot(c); if (st && !st.auto && near(g, st.r) && (!this.ride || st.car)) e = { label: st.act, hold: true };
       if (!e && this.drive && Math.abs(this.drive.v) < 1.5) { const v = this.cars.get(this.ride), o = v?.garage && bayAt(this.drive); if (o ? openTo(o.k, s.org?.id) : v?.garage && homeAt(this.drive, (s.plots || []).map((q) => q.idx)) !== null) e = { label: 'Put it into the garage', send: { t: 'carIn' } }; }
+      if (!e && this.drive && Math.abs(this.drive.v) < 1.5 && state.car?.fuel !== undefined && state.car.fuel < 97) { const o = pumpOf(this.drive); if (o && suits(o.s, state.car.type)) e = { label: o.s.kind === 'charge' ? 'Get out and charge' : 'Get out and fill up', send: { t: 'pumpOut' } }; }
       if (!e && !this.ride) {
         if (s.dept === 'gov' && near(PLACES.gov.desk, 3.6)) e = { label: 'Take the next paper', send: { t: 'deskNext' } };
         if (!e && s.team && state.match?.state === 'play' && near(this.ball.to, 1.9)) e = { label: 'Kick the ball', kick: true };

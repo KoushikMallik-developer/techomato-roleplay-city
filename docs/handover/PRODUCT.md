@@ -32,7 +32,7 @@ Sign up, get a number (1, 2, 3 and so on) and 5,000 rupees, shape a person, wake
 - **World:** 8.6 by 8.1 km, 30 districts, rivers, lake, coast, mountains, bridges, a flyover, 10,000 plots, police and hospital headquarters, army base, border with 11 posts, prison, five gang areas, 27 fuel stations.
 - **Staff:** owner, chief admin, admin, senior moderator, moderator, a log of every action, coordinates.
 
-Several of these are places only so far: the prison, the gang areas and the fuel stations have no roleplay behind them yet. See `ROADMAP.md`.
+Several of these are places only so far: the prison and the gang areas have no roleplay behind them yet. See `ROADMAP.md`.
 
 ## Left out on purpose
 
