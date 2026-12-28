@@ -5,6 +5,7 @@ import { groundOf, houseKind } from '../../../shared/city.js';
 import { noise } from '../../../shared/terrain.js';
 import { yardOf } from '../../../shared/dressing.js';
 import { trodden, parkAt } from '../../../shared/parks.js';
+import { built } from '../../../shared/shore.js';
 
 const pick = (l, f) => l[Math.min(l.length - 1, Math.floor(f * l.length))];
 const LEAF = [0xffffff, 0xf2f6e0, 0xe4efd0, 0xfaf6dc, 0xdcebd2], FALL = [0xffc890, 0xffb070, 0xffdc80], GRASS = [0xffffff, 0xe8f0c8, 0xd8e8b8, 0xf4f0d0], SHORT = [0xa8bd7e, 0x9db572, 0xb4c482, 0x94ac6c], OLD = ['oak', 'neem', 'maple'];
@@ -23,7 +24,7 @@ export class Turf {
   constructor(herd, lite, built) { Object.assign(this, { herd, built, on: new Map(), reach: lite ? 7 : 17, step: lite ? 0.75 : 0.4, last: null, v: 0 }); }
   // is this a place where short grass grows? Returns how high the ground is there, or null
   at(x, z) {
-    if (trodden(x, z)) return null;
+    if (trodden(x, z) || built(x, z, 0.1)) return null;
     const p = padAt(x, z); if (!p) { surface(x, z, Infinity, S); return S.kind === 'grass' && S.water === null && !S.deck ? S.y : null; } if (p.carpark || p.t === 'shop' || (p.t === 'site' && p.id !== 'garden')) return null;
     const dx = x - p.x, dz = z - p.z, c = Math.cos(p.h), s = Math.sin(p.h), u = dx * c - dz * s, w = dx * s + dz * c; if (p.t === 'site') return groundOf(p.id).plan.pave.some((q) => Math.abs(u - q.x) < q.w / 2 + 0.1 && Math.abs(w - q.z) < q.d / 2 + 0.1) ? null : p.y + LAND; if (p.t === 'plot' && !hasHouse(p)) return this.built(p.idx) ? null : p.y + LAND; const kind = houseKind(p), Y = yardOf(p, kind); if (!Y) return kind === 'brownstone' && w < p.d / 2 - 21.2 ? p.y + LAND : null;
     if ((w > Y.back - 0.2 && w < Y.face + 0.2 && u > Y.x0 - 0.2 && u < Y.x1 + 0.2) || (u > Y.drive[0] - 0.2 && u < Y.drive[2] + 0.2 && w > Y.drive[1] - 6) || (Math.abs(u - Y.door) < 0.85 && w > Y.face - 0.3 && w < p.d / 2)) return null; return p.y + LAND;

@@ -33,6 +33,7 @@ import { Sound } from './engine/audio.js';
 import { PITCH, whereOf } from '../../shared/life.js';
 import { Voice } from './voice.js';
 import { Net } from './net.js';
+import { dawn, arrived, arrival } from './play/dawn.js';
 import { DOWN_MAY } from '../../shared/care.js';
 import { isFlat, isGarage, flatIdx, flatOf, homeInfo } from '../../shared/homes.js';
 import { state, set, toast } from './store.js';
@@ -73,7 +74,7 @@ export class Game {
   /* ---------- what the server tells us ---------- */
   on(m) { const f = this[`on_${m.t}`]; if (f) try { f.call(this, m); } catch (e) { oops(`message ${m.t}`, e); } }
   on_hello(m) {
-    this.net.sync(m.now); this.net.send({ t: 'see', n: this.q.see }); this.you = m.you; this.who = new Map(m.people.map((p) => [p.id, p])); for (const p of this.people.values()) p.o.dispose(); this.people.clear(); for (const c of this.cars.values()) c.o.dispose(); this.cars.clear(); this.drive = null; this.ride = null; this.inside?.dispose(); this.inside = null;
+    this.net.sync(m.now); this.came = m.first ? arrived(m.now / 1000) : arrival(); this.net.send({ t: 'see', n: this.q.see }); this.you = m.you; this.who = new Map(m.people.map((p) => [p.id, p])); for (const p of this.people.values()) p.o.dispose(); this.people.clear(); for (const c of this.cars.values()) c.o.dispose(); this.cars.clear(); this.drive = null; this.ride = null; this.inside?.dispose(); this.inside = null;
     { const l = new Set(m.fence || []); for (const s of fenceSpots()) setFence(s.id, l.has(s.id)); }
     set({ you: m.you, rules: m.rules, account: m.account, medicine: m.medicine, bag: m.bag, wear: m.you.wear || {}, deal: null, lots: m.lots || [], pins: m.pins || [], share: !!m.share, mapSee: null, dim: 0, city: m.city, people: Object.fromEntries(this.who), car: null, events: m.events || [], match: m.match || null, voice: { can: m.voice, on: false, open: this.voice.open, live: false, talkers: [] }, lesson: null }); if (this.voice.on) { this.voice.off(); } this.city.broken = new Set(m.broken); this.on_shops({ list: m.shops }); this.city.setOut(m.out); this.dark = new Set(m.dark);
     if (!this.walk || m.first) { this.walk = new Walker(m.you.x, m.you.z, m.first ? SPAWN.h : 0, m.you.y); this.yaw = m.first ? SPAWN.h : 0; } else Object.assign(this.walk, { x: m.you.x, z: m.you.z, y: m.you.y ?? standY(m.you.x, m.you.z), sp: 0 }); if (!this.self) { this.self = new Person(this.people3, null, [], { fine: true }); this.scene.add(this.self.root); } this.self.dress(m.you.look, clothesFor(m.you)); this.self.hold(m.you.h); for (const h of this.homes.keys()) this.askPlots([h]); if (m.first) set({ help: true });
@@ -171,7 +172,9 @@ export class Game {
   on_dark(m) { this.dark = new Set(m.plots); }
   get carWeak() { return state.city?.carWeak; }
   on_belt(m) { if (state.car) set({ car: { ...state.car, belt: m.on } }); this.sound.click?.(); }
-  on_cond(m) { if (this.drive && m.v === this.ride) { this.drive.tune(specOf(state.car.type, m.c, this.cars.get(m.v)?.harm, state.city?.carWeak)); set({ car: { ...state.car, cond: m.c } }); } }
+  on_cond(m) { if (this.drive && m.v === this.ride) { this.drive.tune(specOf(state.car.type, m.c, this.cars.get(m.v)?.harm, state.city?.carWeak, this.traffic.dry)); set({ car: { ...state.car, cond: m.c } }); } }
+  // n: what is in the tank or the battery. null: nobody needs to fill up
+  on_fuel(m) { if (m.v !== this.ride || !state.car) return; const dry = m.n === 0; set({ car: { ...state.car, fuel: m.n ?? undefined } }); if (this.drive && dry !== this.traffic.dry) { this.traffic.dry = dry; this.drive.tune(specOf(state.car.type, state.car.cond ?? 100, this.cars.get(m.v)?.harm, state.city?.carWeak, dry)); } }
   on_atm(m) { set({ atm: { i: m.i, k: performance.now() } }); if (m.i !== null) this.sound.call(); }
   on_reception(m) { set({ reception: m }); }
   on_store(m) { set({ store: m }); }
@@ -261,7 +264,7 @@ export class Game {
     const v = this.drive ? this.drive.v : 0, soon = Math.abs(v) > 4 ? [me.x + Math.sin(me.h) * v * 2.4, me.z + Math.cos(me.h) * v * 2.4] : null, all = this.city.update(me.x, me.z, this.ready ? 0 : 3, soon);
     if (this.ready) { const here = this.city.blocks.has(`${Math.round(me.x / P)},${Math.round(me.z / P)}`); this.jobs.run(here ? 3 : 12, here ? 8e5 : 4e6); } else if (!all) set({ loading: Math.min(80, 80 * (this.city.blocks.size / (2 * this.q.radius + 1) ** 2)) }); else this.warmUp(server);
     this.inside?.update(dt); this.others(dt, now); if (this.ride && !this.drive) this.along(); this.city.animate(server); if (this.ready) this.rooms.update(this.t, dt, this.city.blocks, me.x, me.z, [...(this.ride ? [] : [this.walk]), ...[...this.people.values()].filter((p) => !p.car).map((p) => p.o.root.position)]); for (const f of this.callFx.values()) f.update?.(this.t);
-    const hour = this.build?.day ? 11 : this.hourFix ?? state.city?.hour ?? dayTime(server); if (this.build) this.build.camera(this.cam, dt, this.keys); else if (this.army.aim) this.army.view(this.cam, dt); else this.camera(dt); this.city.look(this.cam, dt); this.sky.update(hour, this.build ? { x: this.build.info.x, y: this.build.y, z: this.build.info.z } : me, this.t); this.far.light(this.sky); this.cars3.frame(); this.inside?.glow?.(this.sky); if (this.far.steps && this.ready) this.far.work(1.5); if (Math.abs((this.wasNight ?? -1) - this.sky.night) > 0.01) { this.wasNight = this.sky.night; this.mats.setNight(this.sky.night); this.cars3.setNight(this.sky.night); this.trees.setNight(this.sky.night); }
+    const hour = this.build?.day ? 11 : this.hourFix ?? state.city?.hour ?? (this.came ? dawn(dayTime(server), server - this.came) : dayTime(server)); if (this.build) this.build.camera(this.cam, dt, this.keys); else if (this.army.aim) this.army.view(this.cam, dt); else this.camera(dt); this.city.look(this.cam, dt); this.sky.update(hour, this.build ? { x: this.build.info.x, y: this.build.y, z: this.build.info.z } : me, this.t); this.far.light(this.sky); this.cars3.frame(); this.inside?.glow?.(this.sky); if (this.far.steps && this.ready) this.far.work(1.5); if (Math.abs((this.wasNight ?? -1) - this.sky.night) > 0.01) { this.wasNight = this.sky.night; this.mats.setNight(this.sky.night); this.cars3.setNight(this.sky.night); this.trees.setNight(this.sky.night); }
     this.lights(me); this.ball.update(dt); for (const s of this.stages.values()) s.update(server, this.sky.night); this.sound.music(this.party || 0, server); this.voice.update(); this.build?.update(this.cam); this.homesNear(dt, me); this.markers(me);
     if (this.t - (this.slow || -1) > 0.15) { this.slow = this.t; this.look4(me, hour); this.stagesNear(me); }
     if (this.t - this.sent >= 0.1) { this.sent = Math.max(this.sent + 0.1, this.t - 0.05); this.tellServer(); } // ten times a second on average, whatever the frame rate

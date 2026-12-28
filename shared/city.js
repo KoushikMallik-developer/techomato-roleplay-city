@@ -7,6 +7,7 @@ import { groundPlan } from './plans.js';
 import { GANGS, GARAGE } from './gangs.js';
 import { ROOMS, roomShape } from './rooms.js';
 import { roadside as bySide } from './roadside.js';
+import { shoreIn } from './shore.js';
 import { avoid } from './gates.js';
 import { guardSolid } from './guards.js';
 import { POSTS, TOWER, borderPosts as postSites, fenceSolid } from './border.js';
@@ -85,7 +86,8 @@ export const PLACES = {
   hotel: spots('hotel', 'hotel'), agency: spots('agency', 'agency'), store: spots('store', 'store'), gunshop: spots('gunshop', 'gunshop'),
   fbi: { ...spots('fbi', 'fbi'), garage: cars('fbi', [[9, 13], [15, 13], [23, 13], [29, 13]]) },
   flats: { ...spots('flats', 'flats'), hall: { lift: { x: hall.x + hall.inside.spots.lift[0], z: hall.z + hall.inside.spots.lift[1], y: LAND, h: Math.PI / 2 }, doors: hall.inside.spots.doors.map(([x, z]) => ({ x: hall.x + x, z: hall.z + z, y: LAND, h: 0 })) } },
-  hospitalBed: at('hospital', -12, 4),
+  // where people wake up after being knocked out: along the ward, between the two rows of beds. The first one is the usual one
+  hospitalBed: { ...at('hospital', -22.6, -15), more: [[-22.6, -20.5], [-24.6, -18], [-24.6, -13], [-22.6, -11], [-24.6, -23]].map(([x, z]) => at('hospital', x, z)) },
 };
 // the rentable shops of Market Row: the till, and the place in front of the counter. The number is the shop's own
 export const MARKET = ground.market.plan.buildings.filter((b) => b.room === 'shop').sort((a, b) => a.shop - b.shop).map((b) => { const f = ([x, z, r = 0]) => at('market', b.x + x, b.z + z, (r * Math.PI) / 2, b.inside.base || 0); return { shop: b.shop, till: f(b.inside.spots.till), front: f(b.inside.spots.duty) }; });
@@ -191,6 +193,7 @@ export function blockPlan(i, j) {
   for (const s of STOPS) if (Math.round(s.shelter.x / P) === i && Math.round(s.shelter.z / P) === j) { const p = { ...s.shelter, r: 0 }; q.props.push(p); const c = Math.cos(p.h), n = Math.sin(p.h); q.solid.push(sized(p.t === 'shelter' ? { x: p.x - n * 0.5, z: p.z - c * 0.5, h: p.h, W: 3.4, L: 0.12, y0: p.y, y1: p.y + 2.4 } : { x: p.x, z: p.z, h: p.h, W: 0.16, L: 0.16, y0: p.y, y1: p.y + 3 })); }
   for (const a of PLACES.atms) if (a.box && Math.round(a.box.x / P) === i && Math.round(a.box.z / P) === j) { q.props.push({ t: 'cashpoint', r: 0, ...a.box }); q.solid.push(sized({ x: a.box.x, z: a.box.z, h: a.box.h, W: 1.15, L: 0.8, y0: a.box.y, y1: a.box.y + 2.35 })); }
   for (const b of roadside(i, j).solid) q.solid.push(sized({ ...b }));
+  for (const d of shoreIn(i, j).decks) q.decks.push(sized({ ...d }));
   const lot = (p, kind) => { for (const [x0, z0, x1, z1, top, low = 0, small] of lotShape(p, kind)) q.solid.push(boxAt(p, { x0, z0, x1, z1, y0: low ? LAND + low : -0.5, y1: LAND + top, low: !!small })); };
   for (const p of near.shops) lot(p, shopKind(p)); for (const p of near.houses) lot(p, houseKind(p));
   for (const p of near.plots) { if (W.hasHouse(p)) lot(p, houseKind(p)); else for (const b of FENCE) q.solid.push(boxAt(p, b)); }

@@ -6,6 +6,7 @@ import { lanesOf } from './lanes.js';
 import { FUEL } from './lots.js';
 import { feetIn, clearOf } from './gates.js';
 import { parkIn, parkAt } from './parks.js';
+import { shoreIn, built } from './shore.js';
 
 const WATCH = Object.values(SITES).filter((s) => s.id.startsWith('post_')); // the army keeps the view around its posts free
 const S = {}, on = (x, z, kind) => { surface(x, z, Infinity, S); return S.kind === kind && !S.deck ? S.y : null; };
@@ -43,17 +44,20 @@ export function roadside(i, j) {
     else if (t === 'bed') { o.things.push({ t, x, z, y, h, w: 4.6, d: 2.6, r: 0 }); o.solid.push({ x, z, h, W: 4.6, L: 2.6, y0: y - 0.5, y1: y + 0.42, low: true }); if (q < 0.12) o.trees.push({ x, y: y + 0.3, z, s: 0.8 + q * 2, k: 0, road: r?.r.id ?? 0, inBed: true }); }
     else { o.things.push({ t, x, z, y, h }); post(x, z, y, t === 'seat' ? 0.45 : 0.2, t === 'globe' ? 3.4 : 0.9, t !== 'globe'); } }
   // the trees and lamps of the parks
-  const park = parkIn(i, j); for (const l of ['trees', 'lamps', 'solid']) o[l].push(...park[l]);
+  const park = parkIn(i, j), shore = shoreIn(i, j); for (const l of ['trees', 'lamps', 'solid']) o[l].push(...park[l], ...shore[l]);
   // the gateways of the districts, and nothing right beside their feet
   // no hydrant, bin or bench in the trunk of a tree or against a pole
   const shut = new Set(o.things.filter((p) => [o.trees, o.lamps, o.poles].some((l) => l.some((q) => !q.inBed && Math.hypot(q.x - p.x, q.z - p.z) < 1.4))).map((p) => `${p.x} ${p.z}`)); if (shut.size) for (const l of ['things', 'solid']) o[l] = o[l].filter((p) => !shut.has(`${p.x} ${p.z}`));
   const clear = clearOf(i, j); for (const l of ['trees', 'lamps', 'poles', 'things', 'solid']) o[l] = o[l].filter((p) => clear(p)); o.feet = feetIn(i, j); for (const f of o.feet) o.solid.push({ x: f.x, z: f.z, h: f.h, W: 1, L: 1, y0: f.y - 0.5, y1: f.y + 8 });
   return o;
 }
+// no two trees of a wood stand closer than R metres (Poisson scatter): of two that do, only the one with the higher number grows. It needs no order, so squares fit together without a seam
+const seed = (X, Z) => [(X + 0.15 + 0.7 * hash2(X, Z, 412)) * 8 - AREA / 2, (Z + 0.15 + 0.7 * hash2(X, Z, 413)) * 8 - AREA / 2];
+const alone = (X, Z, x, z, R) => { const own = hash2(X, Z, 417); for (let u = -1; u <= 1; u++) for (let v = -1; v <= 1; v++) { if (!u && !v) continue; const [a, b] = seed(X + u, Z + v); if ((a - x) * (a - x) + (b - z) * (b - z) < R * R && hash2(X + u, Z + v, 417) > own) return false; } return true; };
 // trees that grow by themselves: forests in the hills, groups in the meadows, rows at the edge of fields
 export function wild(i, j) {
   const o = [], g = 8; for (let a = 0; a < 12; a++) for (let b = 0; b < 12; b++) { const X = i * 12 + a, Z = j * 12 + b, q = hash2(X, Z, 411), x = (i - 0.5) * AREA + (a + 0.15 + 0.7 * hash2(X, Z, 412)) * g, z = (j - 0.5) * AREA + (b + 0.15 + 0.7 * hash2(X, Z, 413)) * g, use = landUse(x, z), n = noise(x / 46, z / 46, 414);
-    if (use === 'city' || parkAt(x, z) || q > (use === 'forest' ? 0.42 + 0.3 * n : use === 'meadow' ? 0.02 + 0.2 * Math.max(0, n - 0.1) : 0.012)) continue; surface(x, z, Infinity, S); if (S.kind !== 'grass' && S.kind !== 'dirt') continue; if (S.road >= 0 || S.ny < 0.8 || S.y > 330 || S.water !== null || padAt(x, z)) continue; const near2 = roadNear(x, z, 20, () => true); if (near2 && near2.d < (near2.r.name === 'Border Track' ? 19 : near2.r.half + near2.r.walk + 3)) continue; if (WATCH.some((p) => Math.abs(p.x - x) < 27 && Math.abs(p.z - z) < 27)) continue; if (riverAt(x, z)?.d < 6) continue; const y = S.y; if (S.y > 260 && q > 0.2) continue; o.push({ x, y: y - 0.1, z, s: 0.9 + hash2(X, Z, 415) * 0.9, k: hash2(X, Z, 416) < 0.45 ? 0 : 1 }); }
+    if (use === 'city' || parkAt(x, z) || q > (use === 'forest' ? 0.5 + 0.32 * n : use === 'meadow' ? 0.02 + 0.2 * Math.max(0, n - 0.1) : 0.012) || !alone(X, Z, x, z, 4.6)) continue; surface(x, z, Infinity, S); if (S.kind !== 'grass' && S.kind !== 'dirt') continue; if (S.road >= 0 || S.ny < 0.8 || S.y > 330 || S.water !== null || padAt(x, z)) continue; const near2 = roadNear(x, z, 20, () => true); if (near2 && near2.d < (near2.r.name === 'Border Track' ? 19 : near2.r.half + near2.r.walk + 3)) continue; if (WATCH.some((p) => Math.abs(p.x - x) < 27 && Math.abs(p.z - z) < 27)) continue; if (riverAt(x, z)?.d < 6 || built(x, z, 1.2)) continue; const y = S.y; if (S.y > 260 && q > 0.2) continue; o.push({ x, y: y - 0.1, z, s: 0.9 + hash2(X, Z, 415) * 0.9, k: hash2(X, Z, 416) < 0.45 ? 0 : 1 }); }
   return o;
 }
 // is this in front of somebody's gate, door or drive?
