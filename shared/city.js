@@ -85,7 +85,8 @@ export const PLACES = {
   hotel: spots('hotel', 'hotel'), agency: spots('agency', 'agency'), store: spots('store', 'store'), gunshop: spots('gunshop', 'gunshop'),
   fbi: { ...spots('fbi', 'fbi'), garage: cars('fbi', [[9, 13], [15, 13], [23, 13], [29, 13]]) },
   flats: { ...spots('flats', 'flats'), hall: { lift: { x: hall.x + hall.inside.spots.lift[0], z: hall.z + hall.inside.spots.lift[1], y: LAND, h: Math.PI / 2 }, doors: hall.inside.spots.doors.map(([x, z]) => ({ x: hall.x + x, z: hall.z + z, y: LAND, h: 0 })) } },
-  hospitalBed: at('hospital', -12, 4),
+  // where people wake up after being knocked out: along the ward, between the two rows of beds. The first one is the usual one
+  hospitalBed: { ...at('hospital', -22.6, -15), more: [[-22.6, -20.5], [-24.6, -18], [-24.6, -13], [-22.6, -11], [-24.6, -23]].map(([x, z]) => at('hospital', x, z)) },
 };
 // the rentable shops of Market Row: the till, and the place in front of the counter. The number is the shop's own
 export const MARKET = ground.market.plan.buildings.filter((b) => b.room === 'shop').sort((a, b) => a.shop - b.shop).map((b) => { const f = ([x, z, r = 0]) => at('market', b.x + x, b.z + z, (r * Math.PI) / 2, b.inside.base || 0); return { shop: b.shop, till: f(b.inside.spots.till), front: f(b.inside.spots.duty) }; });
