@@ -11,7 +11,7 @@ import { item, fitItem } from './figure/items.js';
 
 // pictures: how large, and how many of them, for people close by, for everybody else, and for what all share
 const TIERS = { studio: { near: [1024, 60], far: [512, 4], base: [512, 60] }, high: { near: [1024, 22], far: [256, 230], base: [512, 42] }, medium: { near: [512, 36], far: [256, 200], base: [512, 42] }, low: { near: [512, 20], far: [128, 220], base: [256, 42] } };
-const LOD = { high: [9, 30], medium: [7, 22], low: [4.5, 14] }, STEP = { walk: 1.81, walk_f: 1.64, jog: 3.4, run: 4.4, limp: 0.95 };
+const LOD = { high: [9, 30], medium: [7, 22], low: [4.5, 14] }, STEP = { walk: 1.79, walk_f: 1.6, jog: 3.1, run: 4.5, limp: 0.95 };
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v), ss = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }, damp = THREE.MathUtils.damp;
 const ATTR = [['position', 'pos', 3, false], ['normal', 'nor', 4, true], ['uv', 'uv', 2, true], ['part', 'part', 4, false], ['lid', 'lid', 4, true], ['say', 'say', 4, true], ['grin', 'grin', 4, true], ['uv2', 'uv2', 2, true], ['skinIndex', 'bone', 4, false], ['skinWeight', 'weight', 4, true]];
 const ARMS = /^(clavicle|upperarm|lowerarm|hand|thumb|index|middle|ring|pinky)/, BALL = new THREE.Sphere(new THREE.Vector3(0, 1, 0), 2.2);
@@ -86,7 +86,7 @@ export class Person {
     for (const x of this.on) { const sx = x.key === 'in' || x.key === 'seat' ? {} : ACTS[x.key] || {}, w = x.w * x.w * (3 - 2 * x.w); if (w > 0.001) sample(x.clip, this.time(x, sx, dt), w, Q, P); }
     if (left > 0.001) {
       const v = Math.max(0, this.sp), limp = s.limp && C.limp; if (this.life > this.standAt) { this.standAt = this.life + 14 + rnd() * 22; this.stand0 = this.stand; this.stand = this.stands ? this.stands[Math.floor(rnd() * this.stands.length)] : rnd() < 0.5 ? 0 : 1; this.standT = 0; } this.standT = Math.min(1, (this.standT ?? 1) + dt / 1.1);
-      const wi = 1 - ss(0.08, 0.7, v), wr = ss(4.2, 6.2, v), wj = ss(1.9, 3.6, v) * (1 - wr), ww = 1 - wi - wr * (1 - wi) - wj * (1 - wi) > 0 ? (1 - wi) * (1 - wr - wj) : 0, walk = limp || C[`walk${f}`] || C.walk, L = limp ? STEP.limp : STEP[`walk${f}`], run = 1 - wi || 1, len = (ww * L + wj * (1 - wi) * STEP.jog + wr * (1 - wi) * STEP.run) / run || L; this.phase = (this.phase + (dt * Math.max(v, 0.25)) / len) % 1;
+      const wi = 1 - ss(0.08, 0.7, v), wr = ss(4.2, 6.2, v), wj = ss(1.9, 3.6, v) * (1 - wr), ww = 1 - wi - wr * (1 - wi) - wj * (1 - wi) > 0 ? (1 - wi) * (1 - wr - wj) : 0, walk = limp || C[`walk${f}`] || C.walk, L = limp ? STEP.limp : STEP[`walk${f}`], run = 1 - wi || 1, leg = this.f ? 0.9 : 1, len = (ww * L + wj * (1 - wi) * STEP.jog * leg + wr * (1 - wi) * STEP.run * leg) / run || L; this.phase = (this.phase + (dt * Math.max(v, 0.25)) / len) % 1;
       if (wi > 0.001) { const name = (n) => C[(n ? `idle${n + 1}` : 'idle') + f] || C.idle, k = ss(0, 1, this.standT); sample(name(this.stand), this.life, left * wi * k, Q, P); if (k < 0.999) sample(name(this.stand0 || 0), this.life, left * wi * (1 - k), Q, P); }
       if (ww > 0.001) sample(walk, this.phase * walk.dur, left * ww, Q, P); if (wj > 0.001) sample(C.jog, this.phase * C.jog.dur, left * wj * (1 - wi), Q, P); if (wr > 0.001) sample(C.run, this.phase * C.run.dur, left * wr * (1 - wi), Q, P);
     }

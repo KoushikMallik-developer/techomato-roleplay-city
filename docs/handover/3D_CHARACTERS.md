@@ -19,7 +19,7 @@ Everything a person or another AI needs to go on with the citizens. Read `ASSETS
 | Standing, arrests, first aid, sweeping, car doors, counter, rowing and more | made by us: `stand.py`, `jobs.py` | ours |
 | Faces, clothes, shoes, uniforms | Microsoft Rocketbox, the 2048 px originals | MIT, text in `ASSETS.md` |
 | Hair, long and short | made by us: `cards.py`. A few men keep the painted hair of their photograph, one woman her own short cut | ours |
-| Hats, glasses, bags, helmets, things in the hand | made by us: `extras.py`, `client/src/engine/figure/items.js` | ours |
+| Hats, glasses, bags, helmets, things in the hand | made by us: `extras.py`, `more.py` (sari with blouse, headscarf, kufi, dupatta, juttis), `client/src/engine/figure/items.js` | ours |
 
 Rocketbox also holds figures of children. They are not used, and must not be. Badges, flags and brand names on the originals are painted over (`unbrand`, `clean_signs` in `photo.py`). Emblems are invented.
 
@@ -130,15 +130,17 @@ Koushik: "the characters should look far better", "make everything best", "no fu
 
 ## Done
 
-Bodies, 53 faces, 38 hairstyles, 254 pieces and colours of clothing, 15 uniforms, the menu at sign-up and in the city, the small pictures, the server's checks, moving old citizens over (migration 19), walking, running and standing.
+Bodies, 53 faces, 38 hairstyles, more than 290 pieces and colours of clothing, 16 uniforms (`fbi` is a dark suit, `fbi_field` plain clothes), the menu at sign-up and in the city, the small pictures, the server's checks, moving old citizens over (migration 19), walking, running and standing.
+
+Body build (`build.js`, `mix`): the middle of the sliders is somebody with some muscle and little fat. Skin of arms, hands and legs is photographed (`paint.py`, `photographed`). Standing: weight on one straight leg, hips and shoulders tip against each other, shoulders hang (`stand.py`). Walk and run are mirrored and averaged, so left and right swing alike; `long` in `moves.py` sets the length of the step, and `STEP` in `people.js` must be the metres that a standing foot travels back in one cycle, or feet slide. Skin has pores near by and the eye a small light of the sky (`skin.js`).
 
 ## Open, in the order I would take it
 
-1. **Men's heads** were not rebuilt with the newest `heads.py` (ears that lie right, no body looking through the face, painted hair turned into skin). They look fine; do it when something else changes there.
-2. **Faces up close**: relief of the skin, light in the eyes, livelier look. Everything is in `skin.js` (parts 1 to 3).
-3. **Hem of the vest**: slightly wavy at the neck, because the layout of the coarse body is uneven there. A number at each point was tried and is worse; a finer mesh along the hem would do it.
+1. **Hem of the vest**: slightly wavy at the neck and arms, because the layout of the coarse body is uneven there. A number at each point was tried and is worse; a finer mesh along the hem would do it.
+2. Some short styles (fringe, crop) end in loose tufts on the forehead; let `cards.py` lay the front row closer.
+3. The women's T-shirt has two small notches at the neckline.
 4. Knees on slopes: a foot turned uphill bends the knee a little more than a person would.
-5. Shoes for kurtis (sandals, juttis), more kinds of trouser folds, headscarf and kufi cap, sari, dupatta, helmets for cycles and motorcycles, pilot's headset, life jacket.
+5. Helmets for cycles and motorcycles, pilot's headset, life jacket, more kinds of trouser folds.
 6. A walk of its own for stairs and steep hills (the feet already find them), falling, landing and swimming; sitting in every kind of vehicle.
 7. Hair that moves with the wind and with the step.
 8. A look at everything in a real browser on real phones. So far it was only seen in our own drawing tool.
