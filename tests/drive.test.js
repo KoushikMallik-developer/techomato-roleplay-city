@@ -88,3 +88,25 @@ test('getting in: the car stands still, whatever its number, and a rolling car r
   const at = { v: 240, type: 'sedan', x: A.x, z: A.z + 40, h: Math.PI }, d = new Driver(at, CAR_SPEC.sedan, CAR_SIZE.sedan); for (let i = 0; i < 60; i++) d.step(1 / 60, 0, 0, false); assert.ok(d.speed < 0.05 && Math.abs(d.z - A.z - 40) < 0.05, `${d.speed} ${d.z}`);
   assert.ok(Math.abs(new Driver({ ...at, go: 5 }, CAR_SPEC.sedan, CAR_SIZE.sedan).speed - 5) < 0.1 || new Driver({ ...at, go: 5 }, CAR_SPEC.sedan, CAR_SIZE.sedan).vz < -4.9);
 });
+test('down a steep hill a cycle gets faster than its rider can pedal, and nobody is pulled back for it', async () => {
+  const c = await city({ game: { run: false } }), g = c.game, real = Date.now; let ahead = 0; Date.now = () => 1.8e12 + ahead;
+  try {
+    const { id } = (await c.signUp('freewheel', 'Free Wheel')).body, box = { readyState: 1, bufferedAmount: 0, send() {}, close() {}, terminate() {}, on() {} }; await g.join(id, box); const p = g.players.get(id); g.leaveRoom(p); setOpened(200);
+    let fast = 0, runs = 0, fixes = 0; const spec = CAR_SPEC.cycle, size = CAR_SIZE.cycle;
+    for (const [x, z, h] of [[1311.09, -3710.58, 0.93], [-3461.85, 638.03, 0.05], [834.33, -3749.29, 1.87], [-3132.5, -3909.8, 0.9], [-3342.09, -3702.24, 3.77], [-3898.23, -1526.22, 4.78], [1322.65, -3170.86, 1.01], [-3946.92, -3765.84, 2.62]]) {
+      const d = new Driver({ type: 'cycle', x, z, y: landY(x, z), h }, spec, size), v = g.addCar({ type: 'cycle', x, y: d.y, z, h, owner: id, cond: 100 }); g.place(p, x, z, h, d.y); ahead += 3000; v.seats[0] = id; p.car = v.id; p.seat = 0; p.fresh = true; p.budget = 8; let last = ahead; const before = p.fixes || 0;
+      for (let i = 0; i < 60 * 25 && !(d.wet > 0.2); i++) { d.step(1 / 60, 1, 0, false, []); ahead += 1000 / 60; if (ahead - last < 100) continue; last = ahead; g.move(p, { t: 'mv', v: 1, x: d.x, y: d.y, z: d.z, h: d.h, sp: d.v, st: 0 }); if ((p.fixes || 0) > before) break; if (Math.abs(d.v) > spec.vmax * 1.2) fast++; }
+      runs++; fixes += (p.fixes || 0) - before; g.getOut(p); g.cars.delete(v.id);
+    }
+    assert.ok(fast > 60, `hardly ever fast: ${fast}`); assert.equal(fixes, 0, `${fixes} of ${runs}`);
+  } finally { Date.now = real; await c.close?.(); }
+});
+test('hopping up and down on the spot does not make a vehicle faster', async () => {
+  const c = await city({ game: { run: false } }), g = c.game, real = Date.now; let ahead = 0; Date.now = () => 1.8e12 + ahead;
+  try {
+    const { id } = (await c.signUp('hopperx', 'Hop Per')).body, box = { readyState: 1, bufferedAmount: 0, send() {}, close() {}, terminate() {}, on() {} }; await g.join(id, box); const p = g.players.get(id); g.leaveRoom(p);
+    const v = g.addCar({ type: 'cycle', x: A.x, y: landY(A.x, A.z), z: A.z, h: 0, owner: id, cond: 100 }); g.place(p, A.x, A.z, 0, v.y); v.seats[0] = id; p.car = v.id; p.seat = 0; p.fresh = true; let most = 0;
+    for (let i = 0; i < 300; i++) { ahead += 50; g.move(p, { t: 'mv', v: 1, x: v.x, y: landY(A.x, A.z) + (i % 2 ? 1.2 : 0), z: v.z + 0.02, h: 0, sp: 1, st: 0 }); most = Math.max(most, v.downhill || 0); }
+    assert.ok(most < 3, `gained ${most} m`);
+  } finally { Date.now = real; await c.close?.(); }
+});

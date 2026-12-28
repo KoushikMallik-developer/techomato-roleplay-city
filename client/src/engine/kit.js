@@ -16,6 +16,9 @@ class Part {
     b.setIndex(new THREE.BufferAttribute(n < 65536 ? Uint16Array.from(this.idx.subarray(0, this.ni)) : this.idx.slice(0, this.ni), 1)); b.computeBoundingSphere(); return b;
   }
 }
+// thin poles and pipes get fewer sides, since nobody can count them, and each shape is made once
+const slim = (r, seg) => (r <= 0.03 ? Math.min(seg, 5) : r <= 0.07 ? Math.min(seg, 6) : r <= 0.14 ? Math.min(seg, 8) : seg), tubes = new Map();
+const tube = (a, b, h, seg) => { const key = `${a},${b},${h},${seg}`; let g = tubes.get(key); if (!g) { if (tubes.size > 600) tubes.clear(); tubes.set(key, (g = new THREE.CylinderGeometry(a, b, h, seg))); } return g; };
 export class Kit {
   constructor() { this.parts = new Map(); this.ox = 0; this.oy = 0; this.oz = 0; this.c = 1; this.s = 0; }
   // where the next shapes go: position and turn around the vertical
@@ -60,9 +63,9 @@ export class Kit {
     }
     const I = p.idx, f = p.ni; if (g.index) { const a = g.index.array; for (let i = 0; i < k; i++) I[f + i] = n + a[i]; } else for (let i = 0; i < k; i++) I[f + i] = n + i; p.ni += k; return this;
   }
-  cyl(mat, x, y, z, r0, r1, h, color, seg = 10, m = null) { const g = new THREE.CylinderGeometry(r1, r0, h, seg); const t = new THREE.Matrix4().makeTranslation(x, y + h / 2, z); return this.geo(mat, g, color, m ? m.clone().multiply(t) : t); }
+  cyl(mat, x, y, z, r0, r1, h, color, seg = 10, m = null) { const g = tube(r1, r0, h, slim(Math.max(r0, r1), seg)); const t = new THREE.Matrix4().makeTranslation(x, y + h / 2, z); return this.geo(mat, g, color, m ? m.clone().multiply(t) : t); }
   // rounded box for furniture and vehicles
-  soft(mat, x, y, z, w, h, d, r, color, ry = 0, seg = 3) { const m = new THREE.Matrix4().makeRotationY(ry).setPosition(x, y + h / 2, z); return this.geo(mat, roundBox(w, h, d, r, seg), color, m); }
+  soft(mat, x, y, z, w, h, d, r, color, ry = 0, seg = r <= 0.035 ? 1 : r <= 0.08 ? 2 : 3) { const m = new THREE.Matrix4().makeRotationY(ry).setPosition(x, y + h / 2, z); return this.geo(mat, roundBox(w, h, d, r, seg), color, m); }
   build(mats, o) { const g = new THREE.Group(); for (const m of this.pieces(mats, o)) g.add(m); return g; }
   // the same, one mesh at a time
   *pieces(mats, { cast = true, receive = true, noCast = [] } = {}) {

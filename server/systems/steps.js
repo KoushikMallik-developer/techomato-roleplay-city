@@ -71,7 +71,7 @@ export function heightFor(g, p, m, now) {
 }
 // how high a car can be. It climbs no faster than a steep road does, and what is in the air comes down again
 export function carHeight(p, m, now) {
-  const d = Math.hypot(m.x - p.x, m.z - p.z), y = Number.isFinite(m.y) ? Math.min(m.y, p.y + 1.5 + d * 1.1) : p.y, f = heightAt(m.x, m.z, y); let up = f; if (y > f + 1.5) for (let k = 0; k < 16; k++) up = Math.max(up, heightAt(m.x + Math.sin(k * 0.785) * (k < 8 ? 1.2 : 2.4), m.z + Math.cos(k * 0.785) * (k < 8 ? 1.2 : 2.4), y + 0.8)); // two wheels on the edge of a bridge hold it as well
+  const d = Math.hypot(m.x - p.x, m.z - p.z), y = Number.isFinite(m.y) ? Math.min(m.y, p.y + 1.5 + d * 1.1) : p.y, f = heightAt(m.x, m.z, y); let up = f; if (y > f + 1.5) for (let k = 0; k < 24; k++) { const R = k < 8 ? 1.2 : k < 16 ? 2.4 : 3.3; up = Math.max(up, heightAt(m.x + Math.sin(k * 0.785) * R, m.z + Math.cos(k * 0.785) * R, y + 0.8)); } // two wheels on the edge of a bridge hold it as well
   if (y <= up + 1.5) { p.fly = null; return Math.max(f - 6, y); }
   const a = (p.fly ||= { at: now, n: 0, y: p.y + 3 }), t = Math.max(0, Math.min((now - a.at) / 1000, ++a.n * 0.2) - 1.5); const most = Math.max(f + 1.5, a.y - 4 * t * t); if (y <= most) return y; return Math.min(y, most);
 }
