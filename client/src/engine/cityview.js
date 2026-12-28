@@ -35,7 +35,10 @@ import { ground, streets } from './land.js';
 import { water, sea, waterMaterial } from './water.js';
 import { edges } from './track.js';
 import { signTexture } from './materials.js';
+import { Fades } from './fade.js';
 
+// materials of small things: see near()
+const SMALL = new Set(['decal', 'plates', 'poster', 'grate', 'fabric_cloth', 'rope']);
 const LAMP_H = 6.2, ARMY = { ...BASE, ...GANG, ...PRISON, ...BORDER };
 // how high above the block the flat things lie
 const FLAT = { bays: 0.064, arrow: 0.066, hatch: 0.068, courtlines: 0.064, grate: 0.004, gravel: 0.06, lawn: 0.03, bed: 0.05 };
@@ -101,9 +104,9 @@ function flagTexture() {
 }
 
 export class CityView {
-  constructor({ scene, mats, cars = null, radius = 2, lite = false, base = null, loadFar = null }) {
+  constructor({ scene, mats, cars = null, radius = 2, reach = radius * P, lite = false, base = null, loadFar = null }) {
     this.lite = lite; // fewer flowers, bikes and lights on strings, for phones and slow computers
-    Object.assign(this, { scene, mats, cars, radius, blocks: new Map(), jobs: new Jobs(), at: { x: 0, z: 0 }, clock: { value: 0 } }); this.out = new Set(); this.shops = []; this.root = new THREE.Group(); this.root.name = 'city'; scene.add(this.root); this.herd = new Herd({ root: this.root, reach: lite ? 0.8 : radius > 2 ? 1.2 : 1 }); this.trees = new Leaves(mats, this.clock, lite); this.trees.stock(this.herd); stockProps(this.herd, mats, this.clock, lite); stockAir(this.herd, mats, this.clock, lite); this.birds = new Birds(this.root, this.clock, lite); this.halos = new Halos(this.root, mats, lite, this.clock); this.motes = lite ? null : new Motes(this.root, this.clock); gates(); cinemas(); this.marks = new Marks(this.root, mats, lite); this.jobs.add('marks', this.marks.build(NOCAST), () => 300); this.turf = new greens.Turf(this.herd, lite, (idx) => this.built?.has(idx)); if (cars?.garage) parkCars(this.herd, cars.garage, lite); this.broken = new Set(); this.signals = new Signals(this.root);
+    Object.assign(this, { scene, mats, cars, radius, reach, blocks: new Map(), fades: new Fades(), soft: false, jobs: new Jobs(), at: { x: 0, z: 0 }, clock: { value: 0 } }); this.out = new Set(); this.shops = []; this.root = new THREE.Group(); this.root.name = 'city'; scene.add(this.root); this.herd = new Herd({ root: this.root, reach: lite ? 0.8 : radius > 2 ? 1.2 : 1 }); this.trees = new Leaves(mats, this.clock, lite); this.trees.stock(this.herd); stockProps(this.herd, mats, this.clock, lite); stockAir(this.herd, mats, this.clock, lite); this.birds = new Birds(this.root, this.clock, lite); this.halos = new Halos(this.root, mats, lite, this.clock); this.motes = lite ? null : new Motes(this.root, this.clock); gates(); cinemas(); this.marks = new Marks(this.root, mats, lite); this.jobs.add('marks', this.marks.build(NOCAST), () => 300); this.turf = new greens.Turf(this.herd, lite, (idx) => this.built?.has(idx)); if (cars?.garage) parkCars(this.herd, cars.garage, lite); this.broken = new Set(); this.signals = new Signals(this.root);
     this.sea = waterMaterial(this.clock, lite); this.far = base === null ? null : new Far({ base, scene, small: lite, load: loadFar });
     const offFence = onFence((i, j) => { if (this.blocks.has(`${i},${j}`)) this.again(`${i},${j}`); });
     const offPlots = onOpened((a, b) => { const again = new Set(); for (let n = a; n < b; n++) { const p = plotInfo(n); if (p && this.blocks.has(`${p.i},${p.j}`)) again.add(`${p.i},${p.j}`); } for (const k of again) this.again(k); }); this.off = () => { offPlots(); offFence(); };
@@ -111,10 +114,11 @@ export class CityView {
   // keeps the squares near (x, z). New ones become jobs, the nearest first; run them with jobs.run(). go: [x, z], where the player will be soon.
   // max: build up to this many squares at once, right now (while loading)
   update(x, z, max = 0, go = null) {
-    this.at.x = x; this.at.z = z; const R = this.radius, want = new Map();
-    for (const [px, pz] of go ? [[x, z], go] : [[x, z]]) { const ci = Math.round(px / P), cj = Math.round(pz / P); for (let i = ci - R; i <= ci + R; i++) for (let j = cj - R; j <= cj + R; j++) if ((i * P > BOUNDS.x0 - P && i * P < BOUNDS.x1 + P && j * P > BOUNDS.z0 - P && j * P < BOUNDS.z1 + P) || (j === CELLS.j && i === ci)) want.set(`${i},${j}`, [i, j]); }
-    for (const [k, [i, j]] of want) if (!this.blocks.has(k) && !this.jobs.has(k)) this.jobs.add(k, this.making(i, j), () => Math.hypot(i * P - this.at.x, j * P - this.at.z));
-    const far = (i, j) => [[x, z], ...(go ? [go] : [])].every(([a, b]) => Math.max(Math.abs(i - Math.round(a / P)), Math.abs(j - Math.round(b / P))) > R + 1);
+    this.at.x = x; this.at.z = z; const spots = go ? [[x, z], go] : [[x, z]], aim = go ? { x: (x + go[0]) / 2, z: (z + go[1]) / 2 } : this.at, want = new Map(), n = Math.ceil(this.reach / P + 0.5), edge = (a, b) => Math.max(0, Math.abs(a - b * P) - P / 2); this.aim = aim;
+    for (const [px, pz] of spots) { const ci = Math.round(px / P), cj = Math.round(pz / P); for (let i = ci - n; i <= ci + n; i++) for (let j = cj - n; j <= cj + n; j++) if (((i * P > BOUNDS.x0 - P && i * P < BOUNDS.x1 + P && j * P > BOUNDS.z0 - P && j * P < BOUNDS.z1 + P) || (j === CELLS.j && i === ci)) && Math.hypot(edge(px, i), edge(pz, j)) < this.reach) want.set(`${i},${j}`, [i, j]); }
+    for (const [k, [i, j]] of want) if (!this.blocks.has(k) && !this.jobs.has(k)) this.jobs.add(k, this.making(i, j), () => Math.hypot(i * P - this.aim.x, j * P - this.aim.z)); this.wants = want.size;
+    // a square stays a good bit longer than it takes to come, so that nothing comes and goes when somebody turns round
+    const far = (i, j) => spots.every(([a, b]) => Math.hypot(edge(a, i), edge(b, j)) > this.reach + 70);
     for (const [k, b] of this.blocks) if (far(b.i, b.j)) { this.remove(k); break; } // one a frame
     for (const j of [...this.jobs.list]) if (/^-?\d+,-?\d+$/.test(j.key) && !want.has(j.key)) { const [i, q] = j.key.split(',').map(Number); if (far(i, q)) this.jobs.stop(j.key); }
     if (max) for (const k of [...want.keys()].filter((q) => !this.blocks.has(q)).map((q) => [q, want.get(q)]).sort((a, b) => Math.hypot(a[1][0] * P - x, a[1][1] * P - z) - Math.hypot(b[1][0] * P - x, b[1][1] * P - z)).slice(0, max)) this.jobs.finish(k[0]);
@@ -140,7 +144,7 @@ export class CityView {
       }
       yield; for (const m of k.pieces(mats, { noCast: NOCAST })) { parts.push(m); yield; }
       const old = this.blocks.get(`${i},${j}`); parts.sort((a, b) => b.geometry.attributes.position.count - a.geometry.attributes.position.count); if (old) g.visible = false; this.root.add(g); for (const m of parts) { g.add(m); yield bytesOf(m); } for (const m of late) { g.add(m); yield bytesOf(m); }
-      const own = {}; for (const [n, l] of Object.entries(put)) own[n] = Float32Array.from(l); yield; const b = { i, j, g, plan, flags, jets, beams, lamps: side ? side.lamps : [], signals: side ? side.signals : [] }; done = true; if (old) { this.clear(old.g); g.visible = true; } this.blocks.set(`${i},${j}`, b); this.herd.put(`${i},${j}`, own); if (!cell) for (const p of here.plots) this.meadow(p); this.relight(); this.dress(b); this.far?.square(i, j, true); this.onBlock?.(i, j, true);
+      const own = {}; for (const [n, l] of Object.entries(put)) own[n] = Float32Array.from(l); yield; const b = { i, j, g, plan, flags, jets, beams, lamps: side ? side.lamps : [], signals: side ? side.signals : [] }; done = true; if (old) { this.fades.stop(old.g); this.clear(old.g); g.visible = true; } this.blocks.set(`${i},${j}`, b); this.herd.put(`${i},${j}`, own); if (!cell) for (const p of here.plots) this.meadow(p); this.relight(); this.dress(b); this.near(b); if (this.soft && !old && !cell) this.fades.start(g, 1, () => this.far?.square(i, j, true)); else this.far?.square(i, j, true); this.onBlock?.(i, j, true);
     } finally { if (!done) { k.parts.clear(); this.clear(g); } } // given up halfway
   }
   // a public place: its paving, furniture and buildings, drawn in its own metres and then turned to where it stands
@@ -157,6 +161,8 @@ export class CityView {
     return { g, trees, put, flags, jets, beams: keep.beams };
   }
   add(i, j) { for (const _ of this.making(i, j)); }
+  // small things on walls and roads that nobody can make out from afar are left out there
+  near(b) { const d = Math.hypot(Math.max(0, Math.abs(this.at.x - b.i * P) - P / 2), Math.max(0, Math.abs(this.at.z - b.j * P) - P / 2)), on = d < (this.lite ? 90 : 150); if (b.close === on) return; b.close = on; b.g.traverse((m) => { if (m.isMesh && SMALL.has(m.name)) m.visible = on; }); }
   // the traffic lights of all squares are one drawing
   relight() { this.signals.set([...this.blocks.values()].flatMap((b) => b.signals)); this.halos.set([...this.blocks.values()].flatMap((b) => (this.out.has(`${b.i},${b.j}`) ? [] : b.lamps))); }
   // plots somebody has built on lose their wild grass
@@ -171,11 +177,11 @@ export class CityView {
     b.g.traverse((m) => { const u = m.userData, s = u.shop !== undefined && this.shops.find((q) => q.id === u.shop), text = s && s.name ? s.name.toUpperCase() : u.own; if (u.shop === undefined || u.shows === text) return; u.shows = text; const { t, ratio } = signTexture(text, u.look); m.material.map = m.material.emissiveMap = t; m.material.needsUpdate = true; m.scale.set(ratio / u.ratio, 1, 1); });
   }
   clear(g) { g.removeFromParent(); g.traverse((o) => { if (o.isMesh && !o.userData.shared) o.geometry.dispose(); }); }
-  remove(k) { const b = this.blocks.get(k); this.clear(b.g); this.blocks.delete(k); this.herd.drop(k); for (const p of near(b.i, b.j).plots) this.herd.drop(`plot ${p.idx}`); this.far?.square(b.i, b.j, false); this.relight(); this.onBlock?.(b.i, b.j, false); }
+  remove(k) { const b = this.blocks.get(k); this.fades.stop(b.g); if (this.soft && b.j !== CELLS.j) this.fades.start(b.g, -1, () => this.clear(b.g)); else this.clear(b.g); this.blocks.delete(k); this.herd.drop(k); for (const p of near(b.i, b.j).plots) this.herd.drop(`plot ${p.idx}`); this.far?.square(b.i, b.j, false); this.relight(); this.onBlock?.(b.i, b.j, false); }
   // once a frame, when the camera stands where it will be drawn from
   look(cam, dt = 0.016) { const p = cam.position; this.turf.update(p.x, p.z, dt); this.herd.update(cam); this.halos.look(cam, this.tall || 720); this.motes?.look(cam, this.tall || 720, dt, this.mats.night || 0); this.birds.update(p.x, landY(p.x, p.z), p.z, toSea(p.x, p.z), this.mats.night || 0); }
   animate(t, cam = null) {
-    this.clock.value = t % 3600; const run = this.mats.m.get('bulbs'); if (run) run.map.offset.x = Math.floor(t * 7) / -4 % 1; this.marks.look(this.at.x, this.at.z, t, this.mats.night || 0); if (cam) this.look(cam); this.signals.show(t, this.broken);
+    this.clock.value = t % 3600; this.fades.update(); for (const b of this.blocks.values()) this.near(b); const run = this.mats.m.get('bulbs'); if (run) run.map.offset.x = Math.floor(t * 7) / -4 % 1; this.marks.look(this.at.x, this.at.z, t, this.mats.night || 0); if (cam) this.look(cam); this.signals.show(t, this.broken);
     for (const b of this.blocks.values()) {
       if (b.beams.length) sweep(b.beams, t, this.mats.night);
       for (const f of b.flags) { const p = f.geometry.attributes.position, s = f.geometry.parameters?.width > 4 ? 0.3 : 1; for (let i = 0; i < p.count; i++) { const x = p.getX(i); p.setZ(i, Math.sin(x * 2.4 * s - t * (s < 1 ? 2.6 : 5)) * 0.1 * x); } p.needsUpdate = true; }

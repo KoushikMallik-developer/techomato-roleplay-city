@@ -144,6 +144,7 @@ A flat hallway, hotel room or home inside lies far outside the city and is share
 - At most 16 pictures in one surface (`tests/cards.test.js` guards it).
 - Everything of one surface in a square becomes one mesh. Use existing surfaces from `materials.js`.
 - Heavy work is a generator in `jobs.js`. Work things out for one square when somebody comes near, never for the whole world at the first use.
+- **Nothing may pop up.** `client/src/engine/range.js` says how many metres the real streets reach around the player: 180 on Fast, 290 on Balanced, 400 on Best, and further ahead of a moving car. `fade.js` lets a square come and go point by point over the simple far shapes. Trees stay as long as their square, street things and parked cars are seen up to about 250 m. After anything that moves a tree run `node tools/world/trees.mjs`; `tests/far.test.js` checks it. `node popin.js medium 30 4` in `tests/visual` says how far ahead streets are ready at 30 m/s on a computer a quarter as fast.
 - Measure with `node frames.js medium` and `node frames.js low` in `tests/visual`. `node tris.js medium` says what the triangles of one picture are spent on, `node who.js` which lines of code make them.
 - The view into the distance was half of all triangles once. `thin()` in `far.js` now draws fewer trees and small houses the farther they are, and only the upper half of a far tree.
 - `Kit` in `kit.js` gives thin poles and small rounded boxes fewer sides by itself. Leave the number of sides out unless a shape needs more.
