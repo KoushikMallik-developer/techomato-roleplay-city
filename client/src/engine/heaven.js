@@ -72,7 +72,7 @@ export class Heaven {
     if (!this.noisy) { this.draw(this.mNoise, this.noise); this.noisy = true; this.mNoise.dispose(); }
     if (Math.abs(sunEl - (this.airAt ?? 9)) > 0.002) { this.airAt = sunEl; this.mAir.uniforms.uSun.value.set(Math.cos(sunEl), Math.sin(sunEl), 0); this.draw(this.mAir, this.air); }
     // the first map is painted at once, behind the loading screen. When the hour jumps, a few tiles more a picture; in the ordinary run one, so the whole sky takes a second or two
-    const all = this.side * this.side, first = this.new === undefined; if (!first && (Math.abs(sunEl - this.was) > 0.06 || Math.abs(t - this.now) > 30)) { this.at = 0; this.rush = 2; } this.now = t;
+    const all = this.side * this.side, first = this.new === undefined || Math.abs(sunEl - this.was) > 0.35; /* another time of day altogether: everything at once, or white clouds of noon would hang in the night */ if (first) this.at = this.rush = 0; if (!first && (Math.abs(sunEl - this.was) > 0.06 || Math.abs(t - this.now) > 30)) { this.at = 0; this.rush = 2; } this.now = t;
     let n = first ? all : this.rush ? 6 : 1; while (n-- > 0) {
       if (this.at === 0) { const u = this.u; u.uSun.value.copy(light); u.uSunCol.value.copy(col); u.uTop.value.copy(top); u.uLow.value.copy(low); u.uCover.value = cover; u.uWind.value.set(t * WIND[0], t * WIND[1]); this.when[this.k] = t; this.was = sunEl; }
       const i = this.at % this.side, j = Math.floor(this.at / this.side), w = this.tile; this.draw(this.mCloud, this.maps[this.k], i * w, j * w, w, w);

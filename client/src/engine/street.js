@@ -2,7 +2,7 @@
 // Where they stand and how big they are is in shared/city.js, so the server and everybody's screen agree on what is solid.
 import * as THREE from 'three';
 import { hash2, LAND } from '../../../shared/city.js';
-import { M4, DARK, roundLow } from './facade.js';
+import { M4, DARK, roundLow } from './facade.js'; import { stain } from './evening.js';
 
 const flat = (k, m, x, z, w, d, y, c) => k.quad(m, [x - w / 2, y, z + d / 2], [x + w / 2, y, z + d / 2], [x + w / 2, y, z - d / 2], [x - w / 2, y, z - d / 2], c);
 const rot = (x, y, z, m) => m.setPosition(x, y, z), R = () => new THREE.Matrix4();
@@ -29,7 +29,7 @@ export const STREET = {
       const g = (geo, x, y, z, rx = 0, rz = 0) => k.geo('metal', geo, B, R().makeRotationFromEuler(new THREE.Euler(rx, 0, rz)).setPosition(x, y, z)); g(new THREE.LatheGeometry([[0.36, 0], [0.34, 0.5], [0.24, 1], [0.27, 1.3], [0.29, 1.5], [0.14, 1.66], [0, 1.68]].map(([a, b]) => new THREE.Vector2(a, b)), 18), 0, 1.61, 0); g(new THREE.SphereGeometry(0.155, 16, 12).scale(0.9, 1.15, 1), 0, 3.46, 0); g(new THREE.CylinderGeometry(0.07, 0.08, 0.2, 10), 0, 3.29, 0); g(new THREE.CapsuleGeometry(0.075, 0.55, 4, 10), -0.32, 2.82, 0.05, 0, -0.2); g(new THREE.CapsuleGeometry(0.075, 0.5, 4, 10), 0.34, p.v > 0 ? 3.28 : 2.85, 0.12, p.v > 0 ? 0 : -0.7, p.v > 0 ? -0.35 : 0.1); if (p.v > 0) { g(new THREE.CylinderGeometry(0.1, 0.05, 0.22, 10), 0.46, 3.7, 0.12); k.box('glow', 0.46, 3.78, 0.12, 0.12, 0.12, 0.12, '#fff0c8'); } else g(new THREE.BoxGeometry(0.3, 0.22, 0.06), 0.3, 2.72, 0.42, -0.5); }
     k.box('metal', 0, 0.7, 0.61, 0.6, 0.32, 0.02, '#c99a3a', 'n');
   },
-  globe(k) { k.cyl('metal', 0, 0, 0, 0.13, 0.1, 0.35, DARK, 10); k.cyl('metal', 0, 0.35, 0, 0.05, 0.04, 2.6, DARK, 8); k.cyl('metal', 0, 2.92, 0, 0.12, 0.16, 0.08, DARK, 10); k.geo('glow', new THREE.SphereGeometry(0.21, 10, 7), '#fff3dc', M4(0, 3.2, 0)); },
+  globe(k) { k.cyl('metal', 0, 0, 0, 0.13, 0.1, 0.35, DARK, 10); k.cyl('metal', 0, 0.35, 0, 0.05, 0.04, 2.6, DARK, 8); k.cyl('metal', 0, 2.92, 0, 0.12, 0.16, 0.08, DARK, 10); k.geo('glow', new THREE.SphereGeometry(0.21, 10, 7), '#fff3dc', M4(0, 3.2, 0)); stain(k, 0, 0.03, 0, 8.5, 8.5, '#a8895c'); },
   bin(k) { k.cyl('metal', 0, 0, 0, 0.22, 0.25, 0.86, '#3f5a48', 14); for (let i = 0; i < 8; i++) k.box('timber_planks', Math.cos(i * 0.7854) * 0.25, 0.08, Math.sin(i * 0.7854) * 0.25, 0.08, 0.7, 0.08, '#c9a77c', 'tb'); k.cyl('metal', 0, 0.86, 0, 0.27, 0.27, 0.06, DARK, 14); k.cyl('metal', 0, 0.92, 0, 0.18, 0.16, 0.01, '#0f1114', 12); },
   bikes(k, p) { const s = seedOf(p), C = ['#c8381f', '#1f6fa8', '#2f7a43', '#e0a11b', '#23272c', '#e7e2d6']; for (let i = 0; i < 4; i++) { const z = -0.6 + i * 0.4; bar(k, 'metal', [0.05, 0, z], [0.05, 0.75, z], 0.025, '#9aa1a6'); bar(k, 'metal', [0.75, 0, z], [0.75, 0.75, z], 0.025, '#9aa1a6'); bar(k, 'metal', [0.05, 0.75, z], [0.75, 0.75, z], 0.025, '#9aa1a6'); if (hash2(i, s, 4) < (k.lite ? 0.3 : 0.7)) bike(k, z + 0.14, C[(i + s) % 6]); } },
   board(k) { for (const x of [-0.5, 0.5]) k.box('metal', x, 0, 0, 0.08, 2.1, 0.1, DARK); k.box('gloss', 0, 0.75, 0, 0.96, 1.25, 0.07, '#f3f1ec'); for (const s of [-1, 1]) { k.box('paint', 0, 1.7, s * 0.04, 0.9, 0.24, 0.01, '#1b6a7a'); k.box('paint', -0.02, 0.84, s * 0.04, 0.84, 0.78, 0.01, '#cfe0c3'); for (const [x, y, w, h] of [[-0.2, 1, 0.3, 0.05], [0.12, 0.88, 0.05, 0.6], [-0.1, 1.28, 0.5, 0.05]]) k.box('paint', x, y, s * 0.048, w, h, 0.01, '#8d9297'); k.box('paint', 0.05, 1.12, s * 0.052, 0.08, 0.08, 0.01, '#c8381f'); } },
