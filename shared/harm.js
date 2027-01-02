@@ -65,6 +65,7 @@ const TWO = new Set(['coupe', 'rosvanta', 'astrelle', 'offroad', 'army_jeep']), 
 // the vehicles of the services open in their own way. doors: which of the six there are. z: how far in front of the middle each door is. at: where one stands for a lid, and where it is. names: what people call them
 const side = (...z) => z.flatMap((n) => [[1, n], [-1, n]]);
 const WINGS = { doors: [0, 1, 4, 5], z: [0.2, 0.2], names: { 4: 'front boot', 5: 'engine cover' }, still: [0, 1], seats: [1, 0], boot: 4 }; // engine in the middle, doors that open upwards
+const BARE = { doors: [], z: [], still: [0, 1, 2, 3] }; // boats and helicopters: one steps in over the side
 const FORMS = {
   auto: { doors: [], z: [], still: [0, 1, 2, 3] },
   corvanto: WINGS, sylphor: WINGS, aurenza: WINGS,
@@ -76,6 +77,7 @@ const FORMS = {
   army_carrier: { doors: [0, 1, 5], z: [1.42, 1.42], names: { 0: 'left hatch', 1: 'right hatch', 5: 'ramp' }, still: [0, 1], seats: [1, 0, 5] },
   van: { doors: [0, 1, 2, 4, 5], z: [0.76, 0.76, -0.28], names: { 2: 'sliding door', 5: 'rear doors' }, still: [2], seats: [1, 0] },
   super: WINGS,
+  rowboat: BARE, jetski: BARE, boat: BARE, boat_police: BARE, fishing: BARE, yacht: BARE, helicopter: BARE, heli_police: BARE, heli_doctor: BARE, heli_army: BARE,
 };
 FORMS.utility = FORMS.service; FORMS.courier = FORMS.van; FORMS.police_van = { ...FORMS.van, seats: [1, 0, 2, 2, 2, 2, 2, 2] };
 const NAMES = ['door', 'door', 'door', 'door', 'bonnet', 'boot'];

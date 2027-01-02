@@ -2,7 +2,7 @@
 // So a car is in exactly one place: in its owner's garage, out in the city, or towed.
 import * as city from './city.js';
 import { homeGate, isFlat } from './homes.js';
-import { CARS } from './catalog.js';
+import { CAR_SPEC } from './catalog.js';
 import { SETTINGS } from './harm.js';
 import { FUEL_CONF } from './fuel.js';
 const { PLACES } = city;
@@ -10,7 +10,7 @@ const { PLACES } = city;
 export const PARKINGS = PLACES.parkings.map((k) => ({ kind: 'public', for: 'car', ...k, id: String(k.id) }));
 export const PARK = Object.fromEntries(PARKINGS.map((k) => [k.id, k]));
 // cars and everything else on wheels, 'air' for the pads at the airport, 'boat' for the berths in the harbour. Each kind comes out and goes in only at its own places
-export const kindOf = (type) => CARS[type]?.for || 'car';
+export const kindOf = (type) => CAR_SPEC[type]?.for || 'car';
 export const GOES = { car: 'a car park, or home', air: 'the pads at the airport', boat: 'the harbour' };
 // public ones are for everyone; the others belong to an organisation, and the impound lot only gives towed cars back
 export const openTo = (k, org = null) => !!k && (k.kind === 'public' || k.kind === org);
@@ -27,12 +27,12 @@ function* round(q) { const i = Math.floor(q.x / CELL), j = Math.floor(q.z / CELL
 // where q lies in a bay: across and along
 export const within = (b, q) => { const s = Math.sin(b.h || 0), c = Math.cos(b.h || 0), x = q.x - b.x, z = q.z - b.z; return [Math.abs(x * c - z * s), Math.abs(x * s + z * c)]; };
 // the bay someone on foot stands in or right beside
-export function bayNear(q, reach = 3.4) { let best = null, d = reach; for (const o of round(q)) if (level(o.b, q)) { const e = away(o.b, q); if (e < d) { d = e; best = o; } } return best; }
+export function bayNear(q, reach = 3.4) { let best = null, d = reach; for (const o of round(q)) if (level(o.b, q)) { const e = o.k.for === 'car' ? away(o.b, q) : Math.max(0, away(o.b.stand || o.b, q) - (o.b.stand ? 1 : 7)); if (e < d) { d = e; best = o; } } return best; }
 // the bay a car stands in: the middle of the car inside the lines, and more or less straight, nose or tail first
-export function bayAt(v) { let best = null, d = Infinity; for (const o of round(v)) { if (!level(o.b, v)) continue; const [x, z] = within(o.b, v); if (x > o.b.wid / 2 || z > 2 || Math.abs(Math.sin((v.h ?? o.b.h) - o.b.h)) > 0.6) continue; if (x < d) { d = x; best = o; } } return best; }
+export function bayAt(v) { let best = null, d = Infinity; for (const o of round(v)) { if (!level(o.b, v)) continue; const [x, z] = within(o.b, v); if (o.k.for === 'car' ? x > o.b.wid / 2 || z > 2 : x > o.b.wid / 2 || z > o.b.len / 2) continue; if (o.k.for === 'car' && Math.abs(Math.sin((v.h ?? o.b.h) - o.b.h)) > 0.6) continue; if (x < d) { d = x; best = o; } } return best; }
 // a car here leaves no room for another one in this bay
-export const fills = (b, v) => { if (!level(b, v)) return false; const [x, z] = within(b, v); return x < Math.min(2.1, b.wid * 0.78) && z < 5; };
-export const stands = (b, q) => { if (!level(b, q)) return false; const [x, z] = within(b, q); return x < b.wid / 2 && z < b.len / 2; }; // someone on foot
+export const fills = (b, v) => { if (!level(b, v)) return false; const [x, z] = within(b, v); return b.wid > 12 ? x < 8 && z < 8 : x < Math.min(2.1, b.wid * 0.78) && z < 5; };
+export const stands = (b, q) => { if (!level(b, q)) return false; const [x, z] = within(b, q); return x < Math.min(4, b.wid / 2) && z < Math.min(4.5, b.len / 2); }; // someone on foot
 
 // the home whose garage opens here: at its gate, or anywhere on its land. lives: the numbers of the homes someone lives in
 export const GATE = 9;

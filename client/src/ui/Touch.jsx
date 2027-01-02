@@ -35,7 +35,7 @@ export default function Touch({ g }) {
         {car && <K g={g} code="KeyU" cls={car.belt ? 'live' : 'warn'} label={isTwo(car.type) ? (car.belt ? 'Take the helmet off' : 'Put the helmet on') : car.belt ? 'Take the belt off' : 'Fasten the belt'}><Icon name="belt" size={22} /></K>}
         {!car && <K g={g} code="Space" label="Jump"><Icon name="up" size={24} /></K>}
       </div>
-      {drive && <div className="pedals"><K g={g} code="Space" label="Handbrake" cls="pedal"><small>Hand brake</small></K><Hold {...pedal(-1)} cls="pedal" label="Brake or reverse"><small>Brake</small></Hold><Hold {...pedal(1)} cls="pedal gas" label="Go"><small>Go</small></Hold></div>}
+      {drive && spec.for === 'air' ? <div className="pedals"><Hold {...pedal(-1)} cls="pedal" label="Down"><small>Down</small></Hold><Hold {...pedal(1)} cls="pedal gas" label="Up"><small>Up</small></Hold></div> : drive && <div className="pedals"><K g={g} code="Space" label="Handbrake" cls="pedal"><small>Hand brake</small></K><Hold {...pedal(-1)} cls="pedal" label="Brake or reverse"><small>Brake</small></Hold><Hold {...pedal(1)} cls="pedal gas" label="Go"><small>Go</small></Hold></div>}
     </div></div>;
 }
 // two buttons for a piece that waits where you tapped
