@@ -25,7 +25,7 @@ const methods = {
   ajarOf(id) { return this.ajar?.get(id)?.open || 0; },
   setAjar(id, owner, i, on, ms = 0) { const m = (this.ajar ||= new Map()), a = m.get(id) || { open: 0, owner, until: 0, lid: 0 }; a.open = on ? a.open | (1 << i) : a.open & ~(1 << i); a.until = on && ms ? Date.now() + ms : i === a.lid ? 0 : a.until; if (on && ms) a.lid = i; if (a.open) m.set(id, a); else m.delete(id); this.tellGarage(owner); },
   // the car with this number in the garage where p is, and its bay
-  inGarage(p, id) { if (!isGarage(p.in?.set)) return null; const o = this.players.get(p.in.owner), i = o ? o.garage.findIndex((c) => c.id === id) : -1, c = o?.garage[i], s = SETS[p.in.set], b = s.bays[i % GAR.page]; return c && b && !c.impounded && !this.outCar(c.id) && Math.floor(i / GAR.page) === (p.in.level || 0) ? { c, o, v: { type: c.type, x: s.x + b.x, z: s.z + b.z, h: b.h } } : null; },
+  inGarage(p, id) { if (!isGarage(p.in?.set)) return null; const o = this.players.get(p.in.owner), l = this.homeCars(o), i = l.findIndex((c) => c.id === id), c = l[i], s = SETS[p.in.set], b = s.bays[i % GAR.page]; return c && b && !c.impounded && !this.outCar(c.id) && Math.floor(i / GAR.page) === (p.in.level || 0) ? { c, o, v: { type: c.type, x: s.x + b.x, z: s.z + b.z, h: b.h } } : null; },
   // everything on it as new: condition, dents, parts, doors shut. The load in the boot stays
   makeWhole(v) { v.over = false; if (v.cond !== undefined) v.cond = 100; v.dents = 0; v.harm = 0; v.hit = null; v.dying = null; v.wore = v.cond; v.open = loadOf(v.open) << 6; v.shut = v.hands = null; },
 };
