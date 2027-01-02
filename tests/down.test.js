@@ -1,7 +1,7 @@
 // Knocked out: the timer, medics, medikits, and waking up in hospital.
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { city, enter, put, until, Client } from './helpers.js';
+import { city, enter, put, until, Client, join } from './helpers.js';
 import { PLACES } from '../shared/city.js'; import { knows } from '../server/game.js'; import { DOWN_MAY } from '../shared/care.js';
 const c = await city(); after(() => c.app.close()); const G = (k) => c.game.players.get(k.id), bad = (m) => m.t === 'toast' && m.kind === 'bad', cash = async (k) => Number((await c.db.q('SELECT money + savings AS money FROM citizens WHERE id = $1', [k.id]))[0].money), knock = (k) => { c.game.hurt(G(k), 500, null, 'Fell off a roof'); return G(k); }, near = (a, b) => put(c, a, b.x + 1, b.z);
 test('three minutes, no way to cut them short, and everything else waits', async () => {
@@ -20,7 +20,7 @@ test('medikits come from the hospital alone, and bring someone back while the ti
   assert.equal((await c.db.q('SELECT what FROM treatments WHERE citizen_id = $1', [b.id]))[0].what, 'Brought back with a medikit'); await a.ask({ t: 'hold', on: true, k: 'revive', id: b.id }, bad); await a.close(); await b.close();
 });
 test('medics hear the call and see where; without a press it goes out by itself; the owner sets the numbers', async () => {
-  const m = await enter(c, 'med', 'Me Dic'), b = await enter(c, 'dan', 'Dan Hurt'); put(c, m, PLACES.medical.duty.x, PLACES.medical.duty.z); await m.ask({ t: 'duty', dept: 'medical' }, (x) => x.t === 'me' && x.dept); put(c, b, 40, 60); const p = knock(b), w = m.wait((x) => x.t === 'call' && x.c.kind === 'downed'); p.downed -= 21000; const id = (await w).c.id; await b.ask({ t: 'callMedic' }, bad);
+  const m = await enter(c, 'med', 'Me Dic'), b = await enter(c, 'dan', 'Dan Hurt'); await join(c, m, 'medical'); put(c, m, PLACES.medical.duty.x, PLACES.medical.duty.z); await m.ask({ t: 'duty', dept: 'medical' }, (x) => x.t === 'me' && x.dept); put(c, b, 40, 60); const p = knock(b), w = m.wait((x) => x.t === 'call' && x.c.kind === 'downed'); p.downed -= 21000; const id = (await w).c.id; await b.ask({ t: 'callMedic' }, bad);
   await m.ask({ t: 'take', id }, (x) => x.t === 'me' && x.task === id); const s = await b.wait((x) => x.t === 'down' && x.medic); assert.equal(s.medic.name, 'Me Dic'); assert.ok(s.medic.d > 5); near(m, p); const paid = m.wait('paid', 12000); m.send({ t: 'hold', on: true, k: 'revive', id: b.id }); await paid; assert.equal(p.downed, 0); assert.equal(G(m).task, null); assert.ok(!c.game.calls.has(id));
   await c.db.q("UPDATE citizens SET role = 'chief' WHERE id = $1", [m.id]); await m.ask({ t: 'admCity', what: 'care', k: 'downSecs', n: 5 }, bad); await m.ask({ t: 'admCity', what: 'care', k: 'toString', n: 50 }, bad); m.send({ t: 'admCity', what: 'care', k: 'downSecs', n: 30 }); await until(() => c.game.conf.downSecs === 30); knock(b); assert.equal(p.downLeft, 30); await m.close(); await b.close();
 });
