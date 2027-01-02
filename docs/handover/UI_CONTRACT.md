@@ -66,3 +66,11 @@ Everything that belongs to the citizen comes inside `me` as always. Times (`unti
 ## Boats and helicopters (`ui/Craft.jsx`)
 
 Set by the client itself in every slow frame while the vehicle is a boat or a helicopter: `set({ craft: { kind: 'boat' | 'air', h, kn, alt, climb, depth, fuel, cond, warn } })`, and `craft: null` when getting out. `h` in degrees, `alt` and `depth` in metres, `climb` in metres a second. It takes the place of the speed dial.
+
+## Three apps for investigators (`ui/Bureau.jsx`, in the tablet)
+
+The screens are connected under the names `trace`, `gangs` and `accounts`. They show on the tablet when `APPS` in `shared/tablet.js` gets a line for each, such as `trace: { name: 'Gun numbers', icon: 'target', tone: '#4a4f5c', orgs: ['police', 'fbi'], sub: 'Who a gun belongs to' }`. Answers come like those of the other apps, as `tab { app, ... }`.
+
+- `trace { serial, id, name, state, owner, past: [{ what, at }] }` or `{ serial, none: true }`, asked with `gunTrace { serial }`.
+- `gangs { list: [{ id, name, color, areas: [names], known: [{ id, name, look, why, at }], guns, loads }] }`: only what evidence has shown, never the real list of members.
+- `accounts { may, asks: [{ id, who, by, why, state: 'asked' | 'yes' | 'no', mine }], open: null | { who, until, rows } }`. Sends `accountAsk { who, why }`, `accountSay { id, yes }`, `accountSee { id }`. Nobody allows their own request.

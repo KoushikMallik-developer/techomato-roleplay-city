@@ -22,11 +22,11 @@ export function Hold({ on, off, cls = '', label, children }) {
 }
 const K = ({ g, code, ...o }) => <Hold on={() => g.key(code, true)} off={() => g.key(code, false)} {...o} />;
 export default function Touch({ g }) {
-  const how = useStore((s) => s.how), near = useStore((s) => s.near), car = useStore((s) => s.car), voice = useStore((s) => s.voice), panel = useStore((s) => s.panel), hold = useStore((s) => s.hold), typing = useStore((s) => s.typing), down = useStore((s) => !!s.me?.downed || !!s.range || !!s.wheel), gun = useStore((s) => s.me?.gun); if (how !== 'touch' || panel || typing || down) return null;
+  const how = useStore((s) => s.how), near = useStore((s) => s.near), car = useStore((s) => s.car), voice = useStore((s) => s.voice), panel = useStore((s) => s.panel), hold = useStore((s) => s.hold), typing = useStore((s) => s.typing), down = useStore((s) => !!s.me?.downed || !!s.range || !!s.wheel), gun = useStore((s) => s.me?.gun), asked = useStore((s) => !!s.deal && !s.deal.live); if (how !== 'touch' || panel || typing || down) return null;
   const drive = car?.seat === 0, spec = car && CAR_SPEC[car.type], pedal = (v) => ({ on: () => { g.stick.gas = v; }, off: () => { g.stick.gas = null; } });
   return <div className="touchpad"><Stick g={g} key={drive ? 'car' : 'walk'} />
     <div className="thumbs">
-      {(near?.e || hold) && <span className="does">{near?.e && <em>{near.e.hold ? 'Hold: ' : ''}{near.e.label}</em>}<K g={g} code="KeyE" cls="main" label={near?.e?.label || 'Work'}><Icon name={near?.e?.hold || hold ? 'check' : 'arrow'} size={30} /></K></span>}
+      {(near?.e || hold) && !asked && <span className="does">{near?.e && <em>{near.e.hold ? 'Hold: ' : ''}{near.e.label}</em>}<K g={g} code="KeyE" cls="main" label={near?.e?.label || 'Work'}><Icon name={near?.e?.hold || hold ? 'check' : 'arrow'} size={30} /></K></span>}
       <div className="side2">
         {voice.on && !voice.open && <K g={g} code="KeyT" cls={voice.live ? 'live' : ''} label="Hold to talk"><Icon name="mic" size={22} /></K>}
         {drive && (spec.siren || spec.beacon) && <K g={g} code="KeyG" cls={car.siren ? 'live' : ''} label="Siren and lights"><Icon name="horn" size={22} /></K>}

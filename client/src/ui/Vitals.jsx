@@ -14,5 +14,5 @@ function Bar({ icon, v, c, low, warn = low, title, wide, over, hurt }) {
 }
 export function Vitals({ g }) {
   const me = useStore((s) => s.me), hurt = useHurt(me.hp);
-  return <div className="body0"><Bar icon="heart" v={me.hp} c="#58cf8b" low={34} title={me.armour > 0 ? `Armour ${Math.round(me.armour)}, health` : 'Health'} wide over={me.armour} hurt={hurt} /><Bar icon="food" v={me.food} c="#f5a855" low={15} warn={30} title="Food" /><Bar icon="drink" v={me.drink} c="#5fb6f3" low={15} warn={30} title="Drink" />{me.breath < 100 && <Bar icon="breath" v={me.breath} c="#8fe3ef" low={30} title="Air" wide />}{me.weak > 0 && <span className="weakv"><Glyph name="slow" />Weak for {time(me.weak)}</span>}{me.ill && <IllSign g={g} />}</div>;
+  return <>{me.ill && <IllSign g={g} />}<div className="body0"><Bar icon="heart" v={me.hp} c="#58cf8b" low={34} title={me.armour > 0 ? `Armour ${Math.round(me.armour)}, health` : 'Health'} wide over={me.armour} hurt={hurt} /><Bar icon="food" v={me.food} c="#f5a855" low={15} warn={30} title="Food" /><Bar icon="drink" v={me.drink} c="#5fb6f3" low={15} warn={30} title="Drink" />{me.breath < 100 && <Bar icon="breath" v={me.breath} c="#8fe3ef" low={30} title="Air" wide />}{me.weak > 0 && <span className="weakv"><Glyph name="slow" />Weak for {time(me.weak)}</span>}</div></>;
 }

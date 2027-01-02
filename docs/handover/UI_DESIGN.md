@@ -81,6 +81,7 @@ Short and calm, .12 to .35 seconds, only `opacity` and `translate`. Everything h
 | `client/src/look/base.css` | font, colours, sizes |
 | `client/src/look/ui.css` | shared parts: buttons, fields, tabs, windows, lists, cards, news, loading |
 | `client/src/look/hud.css` | play screen, touch buttons, small arrangements |
+| `client/src/look/law.css` | fuel, papers, pharmacy, guns, robberies, prison, gangs, boats and helicopters |
 | `client/src/look/screens.css` | screens with a shape of their own: sign-in, phone, inventory, menu, tablet, admin, building, map, bank |
 | `client/src/main.jsx` | start, keys, loading screen, `Topline` |
 | `client/src/input.js` | touch, controller, `slim`, `tight`, text size |
@@ -209,7 +210,7 @@ Play screen, all windows, phone, tablet, inventory with trunk, map, bank and cas
 
 Known small faults:
 
-- With the largest text on a phone lying down, the placing bar of the building screen covers four of its buttons, and one line of news can touch the hint in the middle. On 1366x768 with the largest text one line of news can touch a key.
+- Windows for fuel, papers and insurance, pharmacy, guns, armoury, robberies, search, charge sheet, prison, gangs, boats and helicopters are finished and wait for their server side. `UI_CONTRACT.md` lists what each one needs.
 - Announcements lie over the lower edge of an open window for a few seconds.
 - The estate agency's floor plans are small and plain. Emotes have words but no pictures.
 - The airport, the harbour, the college and the mall have no photo yet, because their buildings were not there when the photos were made.
@@ -221,16 +222,9 @@ Screens that later parts will need. Each should use the parts above:
 
 | Part | What the interface needs |
 | --- | --- |
-| Fuel | A window at the pump: kind of fuel, litres or money, a bar that fills while E is held, price and total. Charging with time left. The level beside the speed dial has its place, with a warning below 15 % |
-| Licences | One page for all: driving, boat, helicopter, gun, trade. Each with state, points, how to get it, cost. The theory test (`driving`) can be used again for the others |
-| Guns | Shop with licence check, ammunition in the inventory, a small sign with rounds at the bottom right, aim dot, choosing a weapon on a wheel (Q, a long press, the cross). A shooting range with results |
-| Crime | Wanted level at the top right as stars with a word, a bar for a robbery with what the others have to do, "hands up" for the victim with the time left, marked notes in the wallet, evidence in the police tablet |
-| Gangs | Page for the gang like an organisation, areas as colours on the map, home store beside the inventory, only for members |
-| FBI | Cases in the tablet with people, places and evidence linked; searches that need a judge's or leader's word |
-| Insurance | Card in the wallet, what it pays, weekly price, a choice at the hospital counter |
-| Illnesses | A small sign beside the bars with name and time, pills in the inventory with what they help against, pharmacy window as in chapter 5 |
-| Boats, helicopters | Instead of the dial: height, heading and speed; harbour and helipad as a garage with their own photo; the map with berths and pads; controls for touch (up, down, turn) |
+| FIB | Cases in the tablet with people, places and evidence linked; searches that need a judge's or leader's word |
+| Boats, helicopters | The dial is there (`ui/Craft.jsx`). Missing: harbour and helipad as a garage with their own photo, berths and pads on the map, controls for touch (up, down, turn) |
 | Trunk for all vehicles | The two-sided window takes any store: `ui/Trunk.jsx`. Home stores and organisation stores should use the same |
 | Waiting list | If the city is full: place in the line and what happens next, on the loading screen |
 
-Good next steps, in this order: look at it in real browsers and on real phones; repair what shows up; fuel window; then the parts in the order of `ROADMAP.md`.
+Good next steps, in this order: look at it in real browsers and on real phones; repair what shows up; then the parts in the order of `ROADMAP.md`.

@@ -11,6 +11,7 @@ import { spotOf } from '../game.js';
 import { MapView } from './Map.jsx';
 import { Org, payOf } from './Orgs.jsx';
 import { Border } from './Army.jsx';
+import { Accounts, KnownGangs, Trace } from './Bureau.jsx';
 import { Icon, InTablet, Money, Tabs, thumb, carPic, scene, Portrait } from './parts.jsx';
 
 const shut = () => set({ panel: null, target: null });
@@ -29,7 +30,7 @@ const Head = ({ title, sub, children }) => <header><h2>{title}</h2>{sub && <p>{s
 export function Tablet({ g, first }) {
   const me = useStore((s) => s.me), aim = useStore((s) => s.target), hour = useStore((s) => s.hour), city = useStore((s) => s.city), box = useRef(null), d = me.dept, D = DEPTS[d], lead = !!(me.org?.lead && me.org.id === d), apps = appsOf(d, me.rank, lead), [app, go] = useState(() => { const a = aim?.app || first; return apps.includes(a) ? a : null; }), [pick, setPick] = useState(aim?.id || null);
   useEffect(() => { box.current?.focus(); g.net.send({ t: 'tabHold', on: true }); return () => { set({ tab: {} }); if (state.me?.dept) g.net.send({ t: 'tabHold', on: false }); }; }, []);
-  const open = (k, id = null) => { setPick(id); go(k); }, A = { calls: Calls, team: Team, radio: Radio, people: Files, patients: Files, register: Files, pupils: Files, cars: Plates, wanted: Wanted, cases: Cases, reports: Reports, counter: Counter, lookups: Lookups, border: Border }[app];
+  const open = (k, id = null) => { setPick(id); go(k); }, A = { calls: Calls, team: Team, radio: Radio, people: Files, patients: Files, register: Files, pupils: Files, cars: Plates, wanted: Wanted, cases: Cases, reports: Reports, counter: Counter, lookups: Lookups, border: Border, trace: Trace, gangs: KnownGangs, accounts: Accounts }[app];
   return <div className="veil" onMouseDown={(e) => e.target === e.currentTarget && shut()}><section ref={box} tabIndex={-1} className="tablet" role="dialog" aria-label={`${D.name} tablet`} style={{ '--c': D.color, '--pic': `url(${scene(d)})` }}>
     <div className="tbar">{app ? <button onClick={() => open(null)}><Icon name="back" size={17} /> Home</button> : <b>{D.full}</b>}<span>{clock(hour)}</span><span>{city?.duty?.[d] || 1} on duty</span><button className="off" onClick={shut} aria-label="Put the tablet away"><Icon name="close" size={17} /></button></div>
     <InTablet.Provider value><div className={`tview ${app ? '' : 'thome'}`} key={app || 'home'}>{!app ? <Start g={g} open={open} apps={apps} lead={lead} /> : app === 'org' ? <Org g={g} only={d} /> : <A g={g} app={app} pick={pick} open={open} />}</div></InTablet.Provider></section></div>;
