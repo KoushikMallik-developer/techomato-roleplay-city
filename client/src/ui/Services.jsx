@@ -6,24 +6,12 @@ import { MEDIKIT_MAX } from '../../../shared/care.js';
 import { CARS, CAR_COLORS } from '../../../shared/catalog.js';
 import { set, useStore } from '../store.js';
 import { Panel, Icon, Money, Key, carPic } from './parts.jsx';
+import { clock, useLeft } from './Law.jsx';
 
 const close = () => set({ panel: null, target: null, case: null, cured: null });
-const clock = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
-// the time left counts down on screen between two messages from the server
-function useLeft(jail) { const [s, setS] = useState(jail?.left || 0); useEffect(() => { setS(jail?.left || 0); const t = setInterval(() => setS((v) => Math.max(0, v - 1)), 1000); return () => clearInterval(t); }, [jail?.left]); return s; }
-
 export function Custody({ g }) {
-  const j = useStore((s) => s.me.jail), left = useLeft(j), cash = useStore((s) => s.me.funds); if (!j) return null;
-  return <Panel title="In custody" sub={`${clock(left)} to go. The clock runs while you are in the city.`} onClose={close}><div className="ways"><button onClick={() => { g.net.send({ t: 'labour' }); close(); }}><b>Community work</b><span>Clean {j.spots} {j.spots === 1 ? 'spot' : 'spots'} around City Hall and the park. You leave the cell now.</span></button><button disabled={cash < j.bail} onClick={() => { g.net.send({ t: 'bail' }); close(); }}><b>Pay bail <Money n={j.bail} /></b><span>You leave at once. The money goes to the city.</span></button><button onClick={close}><b>Wait</b><span>Talk to your neighbours. You can change your mind.</span></button></div></Panel>;
-}
-// shown under the citizen card while something holds you
-export function Bound({ g }) {
-  const me = useStore((s) => s.me), left = useLeft(me.jail), who = useStore((s) => s.people[s.me.cuffed || s.me.escort]);
-  if (me.jail) return <div className="card task"><small className="warm">In custody</small><b>{clock(left)}</b><button className="btn small" onClick={() => set({ panel: 'custody' })}>Your options <Key k="E" /></button></div>;
-  if (me.labour) return <div className="card task"><small className="warm">Community work</small><b>{me.labour.left} {me.labour.left === 1 ? 'spot' : 'spots'} to clean</b><p>Follow the yellow line and hold E. Stay near Police Headquarters.</p></div>;
-  if (me.cuffed) return <div className="card task"><small className="warm">In handcuffs</small><b>You follow Officer {who?.name}</b><p>You can still talk.</p></div>;
-  if (me.escort) return <div className="card task"><small className="warm">In your custody</small><b>{who?.name}</b><p>Take them to Custody in Police Headquarters. They get into the back of your car with you.</p><button className="btn small ghost" onClick={() => g.net.send({ t: 'release' })}>Let them go</button></div>;
-  return null;
+  const j = useStore((s) => s.me.jail), left = useLeft(j?.left), cash = useStore((s) => s.me.funds); if (!j) return null;
+  return <Panel title="In custody" sub={`${clock(left)} to go. The clock runs while you are in the city.`} onClose={close}><div className="ways"><button onClick={() => { g.net.send({ t: 'labour' }); close(); }}><b>Community work</b><span>Clean {j.spots} {j.spots === 1 ? 'spot' : 'spots'} around Police Headquarters. You leave the cell now.</span></button><button disabled={cash < j.bail} onClick={() => { g.net.send({ t: 'bail' }); close(); }}><b>Pay bail <Money n={j.bail} /></b><span>You leave at once. The money goes to the city.</span></button><button onClick={close}><b>Wait</b><span>Talk to your neighbours. You can change your mind.</span></button></div></Panel>;
 }
 export function Case({ g }) {
   const c = useStore((s) => s.case), r = useStore((s) => s.cured);

@@ -17,7 +17,8 @@ test('a second window takes over exactly where the first one is, and nothing is 
   const c = await city(), G = (k) => c.game.players.get(k.id); let a = await enter(c, 'ann', 'Ann Again');
   const p = put(c, a, 33, 44); p.hp = 41; p.food = 12; p.helpAt = p.robAt = 777; p.loot = { amount: 200, at: Date.now() }; p.wanted = [{ what: 'Robbed a shop', fine: 0, jail: 240, at: Date.now() }];
   a = await again(c, a); assert.notEqual(G(a), p); assert.deepEqual([Math.round(G(a).x), Math.round(G(a).z), G(a).hp, Math.round(G(a).food)], [33, 44, 41, 12]); assert.equal(G(a).wanted.length, 1); assert.equal(G(a).robAt, 777); assert.equal(G(a).helpAt, 777); assert.equal(G(a).loot.amount, 200);
-  c.game.lockUp(G(a), 500); a = await again(c, a); assert.ok(G(a).jail > 490, 'still in the cell'); assert.ok(G(a).pen);
+  c.game.lockUp(G(a), 170); a = await again(c, a); assert.ok(G(a).jail > 160, 'still in the cell'); assert.ok(G(a).pen); c.game.setFree(G(a), 'x');
+  c.game.lockUp(G(a), 500); a = await again(c, a); assert.ok(G(a).jail > 490, 'still in the prison'); assert.equal(G(a).term.place, 'prison'); assert.ok(Math.hypot(G(a).x - PLACES.prison.yard.x, G(a).z - PLACES.prison.yard.z) < 120, 'behind its wall');
   c.game.setFree(G(a), 'x'); c.game.knockOut(G(a), 'test'); G(a).downLeft = 99; a = await again(c, a); assert.ok(G(a).downed && G(a).downLeft > 90, 'still knocked out');
   // three windows in the same moment: one citizen is left, and it is the newest connection
   const l = [0, 1, 2].map(() => new Client(c.base, a.cookie)); await until(() => c.game.players.get(a.id)?.ws.readyState === 1 && !c.game.joining.size && l.filter((k) => k.ws.readyState === 1).length === 1, 'one window'); assert.equal(c.game.players.size, 1); await c.app.close();

@@ -40,10 +40,11 @@ Everything that belongs to the citizen comes inside `me` as always. Times (`unti
 
 - `me.held null | { by, why: 'rob' | 'arrest', until }` and `me.handsUp` for the one at gunpoint. `me.aims null | { name, until, lost }` for the one who points.
 - `heist { kind, name, steps: [{ t, state: 'done' | 'now' | 'next', p }], until, bags, note }` for everybody who takes part. `p` from 0 to 1. `off: true` at the end.
+- Built: `frisk` for the police, `booking` and `prison`. Their messages are described in GAME_SYSTEMS.md, "Police work, custody and the prison".
 - `frisk { who: { id, name, look }, side: 'police' | 'robber' | 'me', cash, marked, list: [{ item, qty, name, serial, bad }], max, until }` to both sides.
-- `booking { who, list: [{ id, name, min, max, seen, at }], limit, kept }`. `limit` in seconds, from the rights of the officer.
-- `prison { left, all, why, worked, call, complained, visits: [{ id, name }], work: [{ id, name, does, off, x, z }], charges: [{ name, secs }] }`, window `inmate`, tile in the menu while `me.jail`.
-- Sends: `handsUp { on }`, `robTake { id, list }`, `friskKeep { id, list }`, `chargeSheet { id, list: [[id, seconds]] }`, `prison`, `prisonCall`, `visitYes { id }`, `complain`.
+- `booking { who, list: [{ id, name, min, max, n, seen }], limit, cells, bonus, fines, kept }`, times in seconds.
+- `prison { left, all, why, worked, most, call, line, meal, by, complained, visits: [{ id, name }], work: [{ id, name, does, off, x, z }], charges: [{ name }] }`, window `inmate`, tile in the menu while `me.jail`.
+- Sends: `handsUp { on }`, `robTake { id, list }`, `friskKeep { id, list }`, `prison`, `visitYes { id }`, `complain`.
 
 ## Gangs (`ui/Gang.jsx`, window `gang`)
 

@@ -8,7 +8,7 @@ export const DEPTS = {
   medical: { name: 'Medical', full: 'City Hospital', role: 'Paramedic', uniform: 'medic', car: 'ambulance', color: '#c8381f', posts: { street: 'Paramedic: ambulance and street', ward: 'Doctor or nurse: reception and treatment room' }, ranks: ['Trainee', 'Paramedic', 'Senior paramedic', 'Team leader', 'Chief medic'], blurb: 'Bring hurt citizens back on their feet, treat them at the hospital and keep the first-aid boxes full.' },
   police: { name: 'Police', full: 'Police Headquarters', role: 'Officer', uniform: 'police', car: 'police', color: '#1f4fa8', ranks: ['Cadet', 'Constable', 'Sergeant', 'Inspector', 'Chief'], blurb: 'Patrol the streets, answer citizens who call, fine speeding drivers and arrest robbers.' },
   fire: { name: 'Fire', full: 'Fire Station', role: 'Firefighter', uniform: 'fire', car: 'firetruck', color: '#d9621e', ranks: ['Probationer', 'Firefighter', 'Crew leader', 'Station officer', 'Fire chief'], blurb: 'Get the engine to a fire before it spreads and put it out.' },
-  fbi: { name: 'FIB', full: 'Federal Investigation Bureau', role: 'Agent', uniform: 'fbi', plain: ['field'], car: 'fib_suv', color: '#23304f', posts: { suit: 'Agent in uniform', field: 'Agent in plain clothes' }, ranks: ['Analyst', 'Agent', 'Senior agent', 'Special agent', 'Lead agent'], blurb: 'Look into gangs and the larger crimes of the city, follow leads and build cases.' },
+  fbi: { name: 'FIB', full: 'Federal Investigation Bureau', role: 'Agent', uniform: 'fbi', plain: ['field'], wear: { raid: 'fbi_field' }, car: 'fib_suv', color: '#23304f', posts: { suit: 'Agent in uniform', raid: 'Agent in field gear', field: 'Agent in plain clothes' }, ranks: ['Analyst', 'Agent', 'Senior agent', 'Special agent', 'Lead agent'], blurb: 'Look into gangs and the larger crimes of the city, follow leads and build cases.' },
   army: { name: 'Army', full: 'Army Base', role: 'Soldier', uniform: 'army', car: 'army_jeep', color: '#5f6b3c', ranks: ['Recruit', 'Soldier', 'Corporal', 'Sergeant', 'Major'], blurb: 'Guard the border in the hills and along the coast, answer alarms from the towers, and train at the base.' },
   gov: { name: 'Government', full: 'City Hall', role: 'City clerk', uniform: 'gov', car: 'gov', color: '#2f5d3a', ranks: ['Clerk', 'Officer', 'Senior officer', 'Department head', 'City secretary'], blurb: 'Decide what citizens apply for, check the bills of the city, and inspect homes and buildings.' },
   roads: { name: 'Roads & Traffic', full: 'Roads & Traffic Depot', role: 'Road engineer', uniform: 'roads', car: 'service', color: '#b8730a', ranks: ['Helper', 'Technician', 'Engineer', 'Site manager', 'Chief engineer'], blurb: 'Fix broken traffic lights, fill potholes, clear the road and help drivers whose car broke down.' },
@@ -48,7 +48,7 @@ export const TASKS = {
   supplies: { dept: 'courier', title: 'Hospital supplies', pay: 150, steps: [{ act: 'Pick up the supplies', to: 'duty', hold: 2, r: 5 }, { act: 'Hand them in at the hospital store', hold: 2, r: 3 }] },
 };
 // what somebody on duty wears: some posts work in their own clothes
-export const uniformOf = (dept, post) => (dept && !DEPTS[dept].plain?.includes(post) ? DEPTS[dept].uniform : null);
+export const uniformOf = (dept, post) => (dept && !DEPTS[dept].plain?.includes(post) ? DEPTS[dept].wear?.[post] || DEPTS[dept].uniform : null);
 export const carOf = (dept, post) => DEPTS[dept].cars?.[post] || DEPTS[dept].car; // null: this service has no car
 export const BUS_FARE = 4;
 export const cabFare = (m) => 10 + Math.round(m * 0.06);
@@ -63,7 +63,7 @@ export const RULES = [
 export const FEES = { impound: 200, impoundShare: 2, clinic: 60, hospital: 150, speeding: 120, camera: 60, homeName: 100 };
 export const LIMIT = 19.4; // 70 km/h
 export const CAUGHT = 26; // 94 km/h: this is where speeding is recorded
-export const EMOTES = { wave: 'Wave', dance: 'Dance', cheer: 'Cheer', talk: 'Talk', sit: 'Sit', note: 'Take notes' };
+export const EMOTES = { wave: 'Wave', dance: 'Dance', cheer: 'Cheer', talk: 'Talk', sit: 'Sit', note: 'Take notes', handsup: 'Hands up' };
 export const DAY = 24 * 60; // one city day lasts 24 real minutes
 // hour of the day 0..24, from the shared clock in seconds. Night passes faster than day: about 7 of the 24 minutes
 export const dayTime = (t) => { const f = (t / DAY) % 1; return f < 0.72 ? 6 + (f / 0.72) * 13.5 : (19.5 + ((f - 0.72) / 0.28) * 10.5) % 24; };
