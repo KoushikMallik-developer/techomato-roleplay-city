@@ -38,7 +38,7 @@ const methods = {
     }); if (!v.claims.length) v.claims = null;
   },
   // somebody inside a car that crashed
-  shaken(p, n) { n = Math.round(n); if (!(n > 0) || p.downed || p.in) return; p.hp -= n; if (p.hp <= 0) this.knockOut(p, 'You were hurt in a crash'); this.me(p); this.send(p, { t: 'hit' }); },
+  shaken(p, n) { n = Math.round(n); if (!(n > 0) || p.downed || p.in || p.pow?.safe) return; p.hp -= n; if (p.hp <= 0) this.knockOut(p, 'You were hurt in a crash'); this.me(p); this.send(p, { t: 'hit' }); },
   // a car that is told to go faster than the driver could make it, by a push
   shoved(v, jx, jz, x, z) { const t = size(v); v.used = Date.now(); if (v.seats[0]) { v.lim = (v.lim ?? 60) + Math.hypot(jx, jz) / t.m; return; } const o = (v.free ||= { vx: 0, vz: 0, w: 0, m: t.m, I: t.I, W: t.W, L: t.L }); Object.assign(o, { x: v.x, y: v.y ?? heightAt(v.x, v.z), z: v.z, h: v.h }); push(o, jx, jz, x, z); const s = Math.hypot(o.vx, o.vz); if (s > 32) { o.vx *= 32 / s; o.vz *= 32 / s; } },
   // two wheels: everybody on it falls off, and it lies on its side until somebody picks it up

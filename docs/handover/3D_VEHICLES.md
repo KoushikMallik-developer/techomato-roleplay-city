@@ -134,6 +134,17 @@ The camera (`Chase` in `play.js`): `yaw` looks where the vehicle is heading, `re
 
 **Against cheating:** the server allows a speed that grows with `pull` × 1.7 a second up to the top speed × 1.12, checks walls and heights, compares told speed with the way made, and works out crashes that the browser keeps quiet about. If you make vehicles faster, change `OWN` and `CARS`, never these limits, and run `tests/steps.test.js` and `tests/harm.test.js`.
 
+## Boats and helicopters
+
+- `CAR_SPEC[type].for` is `'boat'` or `'air'`. Everything that treats them in another way asks `craftOf(type)` in `shared/craft.js`, where their numbers are too (rotor, climb, ceiling, draught, turning).
+- Physics: `Boat` and `Helicopter` in `shared/craft.js` have the same face as `Vehicle`. `driverOf()` in `client/src/drive/driver.js` picks the right one. `client/src/drive/craft.js` steers them in the game, draws the wake and throws up spray and dust.
+- A helicopter holds its height by itself. Space and Shift (pedals on a phone, triggers on a controller) go up and down. Without fuel, or broken, it comes down by itself and can still be landed.
+- The server: `craftHeight()` in `server/systems/roads.js` lets a helicopter climb only as fast as it can, never above the ceiling; a boat never leaves the water. `flown()` measures how hard it came down, whatever the browser says. With nobody at the controls `drift()` lets it come down or float to a stop.
+- Nobody gets out in the air, and out of a boat only at a jetty or the shore (`landing()` in `server/game.js`).
+- Sold where `soldAt()` says, kept and taken out on pads and in berths (`for` of a car park), filled at `f-air` and `f-boat`. They never stand in the garage at home and cannot be towed.
+- Models: `loft.js` (round bodies and hulls), `helis.js`, `boats.js`; `craft3.js` adds turning parts and the disc of a fast rotor.
+- `tests/craft.test.js` tests all this; `tests/visual/trip.js` flies and sails in the running game and takes pictures.
+
 ## The makers
 
 | Maker | Kind | Models now |
@@ -168,9 +179,9 @@ The names of the last three makers and their models are a proposal the owner may
 5. **Fuel: pumps.** Done: standing at a pump or post, price and payment, a can (`server/systems/pumps.js`). Still to build: the nozzle in the cap (`BUILD[type].cap`, [z, y] on the left side) while it runs. Pushing an empty vehicle by hand is open too; other vehicles can push it already.
 6. **Organisation vehicles:** done on shared bodies in `kits.js`: patrol SUV, `police_fast`, `police_bike`, `police_van` (six places for prisoners, grilles), `fib_suv` and `fib_car` (dark, lamps nobody sees until they flash), `doctor`. Who may take which one stands in `fleet` in `shared/jobs.js`. Open: ladder truck, tow truck, road repair truck, school bus, lorry, small truck.
 7. **Auto-rickshaw:** done as `auto` (`auto.js`): open sides, three on the bench, sold like a car. Open: fares with it, decoration.
-8. **Boats:** `skin.js` is made for hulls. Rowing boat, fishing boat, speedboat, jet ski, police boat, one or two yachts to walk around on, a ferry. They need physics of their own (floating, waves, drift), berths at the harbour, a hull that slowly takes water when damaged. The world needs length, width and depth of each for its berths.
-9. **Helicopters:** hovering help on by default, a height limit and the city border, pads at the airport, damage that forces a landing. The server's height check in `carHeight` must learn them. The owner wants no planes that fly.
-10. **Luxury and super cars:** eleven are done (`luxury.js` bodies, `posh.js` faces). `swept()` works out windscreen and side windows of a low roof, `engineDeck()` the louvres and tail of a mid-engined car. Open: a showroom of their own, a third Highmoor, Kestria and Zephrane.
+8. **Boats:** done: rowing boat, jet ski, speedboat, fishing boat, motor yacht, police boat. See "Boats and helicopters". Open: a yacht to walk around on while it floats, a hull that takes water when damaged, the police boat handed out at its own berths.
+9. **Helicopters:** done: a light one for citizens, police and rescue on the same body, a bigger one for the army. Open: a searchlight, a winch, a pad on the roofs of the hospital and the police, a pilot's licence.
+10. **Luxury and super cars:** eleven are done (`luxury.js` bodies, `posh.js` faces). `swept()` works out windscreen and side windows of a low roof, `engineDeck()` the louvres and tail of a mid-engined car. Their showroom is Marine Drive Motors. Open: a third Highmoor, Kestria and Zephrane.
 11. **Objects:** food and small things look too simple up close (bread, sandwich, fruit, sunglasses), then furniture, tools and shop goods.
 
 ## Things that went wrong before

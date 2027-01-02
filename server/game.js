@@ -5,7 +5,7 @@ import { netsAhead } from '../shared/world.js';
 import { hold } from '../shared/edge.js';
 import { DOWN_MAY } from '../shared/care.js';
 import { SHOWS } from '../shared/moves.js';
-import { DEPTS, TASKS, carOf, fleetOf, DESK_PAY, FEES, EMOTES, RULES, rankOf } from '../shared/jobs.js';
+import { DEPTS, TASKS, carOf, DESK_PAY, FEES, EMOTES, RULES, rankOf } from '../shared/jobs.js';
 import { COUNCIL, fineFor } from '../shared/government.js';
 import { isGang, isLaw, isOrg } from '../shared/orgs.js';
 import { WEARS, slowOf } from '../shared/goods.js';
@@ -176,6 +176,7 @@ export class Game {
     p.moved = now;
     if (!num(m.x) || !num(m.z) || !num(m.h)) return;
     if (p.downed || p.cuffed) return;
+    if (p.pow && this.flies(p, m, dt)) return;
     if (p.pen && Math.hypot(m.x - p.pen.x, m.z - p.pen.z) > p.pen.r) { this.send(p, { t: 'fix', x: p.x, y: p.y, z: p.z, h: p.h }); return; }
     if (p.in) { if (!this.inRoom(p, m, dt)) return; }
     else if (p.still > now) { this.send(p, { t: 'fix', x: p.x, y: p.y, z: p.z, h: p.h }); return; }
@@ -352,7 +353,7 @@ export class Game {
 
   /* ---------- getting hurt, speeding ---------- */
   hurt(v, amount, by, why = by ? `Hit by the car of ${by.name}` : 'You are badly hurt') {
-    if (v.downed || v.car) return;
+    if (v.downed || v.car || v.pow?.safe || v.pow?.fly) return;
     v.hp -= amount;
     if (v.hp <= 0) this.knockOut(v, why);
     this.me(v); this.send(v, { t: 'hit' });
@@ -402,8 +403,9 @@ export class Game {
   snapshot(now) {
     const g = {}; for (const p of this.players.values()) { const c = p.task && moving(this.calls.get(p.task)); if (c) g[p.id] = c; }
     const d = {}; for (const p of this.players.values()) if (p.dim) d[p.id] = p.dim;
-    const frame = { now, g, d,
-      p: [...this.players.values()].map((q) => [q.id, r2(q.x), r2(q.y), r2(q.z), r2(q.h), q.downed ? 'down' : q.a, q.car || 0, q.seat, ...(q.at && now - q.at > 0 ? [Math.min(2000, now - q.at)] : [])]),
+    const x = []; for (const p of this.players.values()) if (this.hides(p)) { x.push(p.id); const w = p.pow.watch && this.players.get(p.pow.watch); if (w) { if (w.dim) d[p.id] = w.dim; else delete d[p.id]; } }
+    const frame = { now, g, d, ...(x.length && { x }), // x: staff out of sight, whom nobody is told about. Whoever watches somebody sees what there is around that person
+      p: [...this.players.values()].map((p) => { const w = p.pow?.watch && this.players.get(p.pow.watch); return w ? { id: p.id, x: w.x, y: w.y, z: w.z, h: w.h, a: 'idle', seat: 0 } : p; }).map((q) => [q.id, r2(q.x), r2(q.y), r2(q.z), r2(q.h), q.downed ? 'down' : q.a, q.car || 0, q.seat, ...(q.at && now - q.at > 0 ? [Math.min(2000, now - q.at)] : [])]),
       v: [...this.cars.values()].map((v) => [v.id, v.type, v.color, r2(v.x), r2(v.z), r2(v.h), r2(v.v), r2(v.st), (v.siren ? 1 : 0) | (v.hand ? 2 : 0) | (v.over ? 4 : 0), v.seats[0] || 0, v.seats.every((s, i) => !i || s) ? 1 : 0, v.owner || 0, r2((v.cond ?? 100) / 10), v.dents || 0, r2(v.y ?? heightAt(v.x, v.z)), v.garage || 0, ...(v.seats[0] && v.at && now > v.at ? [v.open || 0, v.harm || 0, Math.min(2000, now - v.at)] : v.open || v.harm ? [v.open || 0, v.harm || 0] : [])]),
     };
     this.links?.frame(frame); // the doors work out what their own players see
@@ -480,7 +482,7 @@ const ACTIONS = {
 
   enter(p, m) {
     need(!p.car, 'You are already in a car'); const v = this.cars.get(m.v); need(v && dist(p, v) < Math.max(6, (CAR_SIZE[v.type]?.[1] || 0) / 2 + (craftOf(v.type) === 'boat' ? 5.5 : 2.5)) && Math.abs(p.y - (v.y ?? p.y)) < 3.5, 'Walk up to it first'); need(!(p.fallen > Date.now()), 'Get up first'); need(!v.recall, 'Its owner is calling it home');
-    const mine = v.owner === p.id || v.keys?.has(p.id) || v.work === p.id || (v.dept && v.dept === p.dept);
+    const mine = v.owner === p.id || v.keys?.has(p.id) || v.work === p.id || v.staff === p.id || this.drives(p, v);
     const seat = !v.seats[0] && mine ? 0 : v.seats[0] ? v.seats.findIndex((s, i) => i && !s) : -1; need(seat >= 0, v.seats[0] ? 'The car is full' : 'This car is locked');
     this.sit(p, v, seat);
   },
@@ -493,8 +495,8 @@ const ACTIONS = {
     need(Object.hasOwn(DEPTS, m.dept), 'No such service'); need(!p.downed, 'You are hurt'); need(!p.dept, 'Go off duty first'); need(!p.cuffed && !p.escort, 'Not right now'); need(dist(p, PLACES[m.dept].duty) < 8, `Report at ${DEPTS[m.dept].full}`);
     this.hookNow('beforeDuty', p, m.dept); await this.mayWork(p, m.dept); const posts = DEPTS[m.dept].posts; p.dept = m.dept; p.post = posts ? (Object.hasOwn(posts, m.post) ? m.post : Object.keys(posts)[0]) : null; this.sendCalls(p); this.spawnAt[p.post ? `${m.dept}:${p.post}` : m.dept] = this.spawnAt[m.dept] = 0; this.me(p); this.all({ t: 'who', who: this.card(p) }); this.dutyChanged(); this.toast(p, `You are on duty: ${this.titleIn(p, m.dept) || DEPTS[m.dept].role}`, 'good');
   },
-  workCar(p, m = {}) {
-    need(p.dept, 'Go on duty first'); const own = fleetOf(p.dept, p.post), type = m.type ?? carOf(p.dept, p.post); need(type, 'This service has no car'); need(typeof type === 'string' && Object.hasOwn(own, type), 'Your service has no such vehicle'); need(!isOrg(p.dept) || this.may(p, own[type]), 'Your rank may not take that vehicle'); need(!p.car, 'You are already in a car'); need(dist(p, PLACES[p.dept].duty) < 75, `Work cars are kept at ${DEPTS[p.dept].full}`);
+  workCar(p) {
+    need(p.dept, 'Go on duty first'); need(!isOrg(p.dept), 'Your vehicles stand at the headquarters. The tablet shows which one is free.'); const type = carOf(p.dept, p.post); need(type, 'This service has no car'); need(!p.car, 'You are already in a car'); need(dist(p, PLACES[p.dept].duty) < 75, `Work cars are kept at ${DEPTS[p.dept].full}`);
     for (const [k, v] of this.cars) if (v.work === p.id) { need(!v.seats.some(Boolean), 'Someone is sitting in your work car'); this.cars.delete(k); }
     const s = this.freeSpot(type === 'taxi' ? PLACES.transport.rank : PLACES[p.dept].garage) || this.kerb(p); need(s, 'The garage is full, try again in a moment'); const v = this.addCar({ type, color: DEPTS[p.dept].paint || 0, ...s, work: p.id, dept: p.dept }); this.send(p, { t: 'mark', x: v.x, z: v.z, text: CAR_SPEC[v.type].name }); this.toast(p, `Your ${CAR_SPEC[v.type].name.toLowerCase()} is ready`, 'good');
   },
