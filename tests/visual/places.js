@@ -9,6 +9,7 @@ const S = {
   courier: ['courier', [20, 2.2, 21], [-8, 4.6, -4]], bank: ['bank', [-20, 2.6, 30], [4, 8, -4]], dealer: ['dealer', [4, 2, 25], [-12, 3, 0]], sports: ['sports', [32, 6, 40], [-6, 1.5, -4]], hotel: ['hotel', [13, 2.4, 23], [-3, 9.4, -4]], agency: ['agency', [9, 2.6, 19], [-1, 3.6, -2]], flats: ['flats', [14, 2.4, 25], [-3, 11, -4]], store: ['store', [8, 2.2, 17], [-1.4, 3.4, -2]], fbi: ['fbi', [16, 3, 56], [-4, 11, 10]],
   gunshop: ['gunshop', [9, 2.6, 19], [-1, 3.6, -2]], army: ['army', [-58, 9, 132], [8, 6, 40]], prison: ['prison', [-46, 8, 96], [10, 7, 10]], market: ['market'], gang_red: ['gang_red'], gang_purple: ['gang_purple'], gang_yellow: ['gang_yellow'], gang_blue: ['gang_blue'], gang_green: ['gang_green'],
   airport: ['airport', [38, 4.5, 588], [-26, 9, 529]], airpads: ['airport', [300, 13, 402], [222, 3, 480]], fuel: ['fuel', [3, 2.4, 11.5], [-4.5, 3, -6]],
+  harbour: ['harbour', [-74, 9, -104], [-8, 5, -10]], showroom: ['showroom', [11, 2.4, 27], [-13, 4.2, -2]],
   city: ['hotel', [-150, 118, 235], [50, 52, -60], 18.1],
 };
 const own = sky.update.bind(sky); for (const n of process.argv[2]?.split(',') || Object.keys(S)) {
