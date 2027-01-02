@@ -34,7 +34,8 @@ Each part is finished when: it works on computer, phone and controller; the serv
 
 ## 4. Water and air
 
-- [ ] Harbour with berths, boats, a ferry, large ships as scenery
+- [x] Harbour with berths, a ferry and large ships as scenery
+- [ ] Boats to drive
 - [x] Airport as scenery, helicopter pads and a hangar
 - [ ] Helicopters for police, hospital, army and licensed citizens
 
