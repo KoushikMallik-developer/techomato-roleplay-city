@@ -2,6 +2,7 @@
 import { DEPTS, TASKS } from '../../shared/jobs.js';
 import { placeName } from '../../shared/city.js'; import { homeInfo } from '../../shared/homes.js';
 import { APPS, mayApp, FILES, LOOKUPS, CASE, REPORT, HELP, CHARGES, CHARGE, plateOf, carOfPlate } from '../../shared/tablet.js';
+import { SHEET } from '../../shared/law.js';
 import { RIGHTS, isLaw, isOrg } from '../../shared/orgs.js';
 import { need, dist, line, para, whole } from './util.js';
 
@@ -88,12 +89,12 @@ export default {
     async tabReport(p, m) { app(this, p, 'reports'); this.speak(p); const body = this.mask(para(m.body, REPORT)); need(body.length > 4, 'Write a sentence'); need(!(Date.now() - (p.reportAt || 0) < 15000), 'Slow down a little'); p.reportAt = Date.now(); await this.db.q('INSERT INTO teamreports (org, by_id, body) VALUES ($1, $2, $3)', [p.dept, p.id, body]); await this.tabShow(p, 'reports'); },
     // written on the spot, near the citizen, and never twice in ten minutes by the same officer
     async tabCharge(p, m) {
-      may(this, p, 'charge'); need(Object.hasOwn(CHARGES, m.k), 'Choose what happened'); const q = this.players.get(m.id), c = CHARGES[m.k]; need(q && q !== p && dist(p, q) < CHARGE.r, 'They have to be near you'); need(!q.dept, 'They are on duty. Write a report instead.');
-      const k = `${p.id} ${q.id}`, now = Date.now(); this.charged ||= new Map(); need(!(now - (this.charged.get(k) || 0) < CHARGE.wait * 1000), `You wrote ${q.name} up a moment ago`); this.charged.set(k, now); if (this.charged.size > 2000) this.charged.clear();
-      this.offence(q, c.what, c.fine); await this.db.q('INSERT INTO lookups (org, citizen_id, about, what) VALUES ($1, $2, $3, $4)', [p.dept, p.id, q.id, `Wrote up: ${c.what}`]); this.toast(q, `Officer ${p.name} wrote you up: ${c.what}`, 'bad'); this.toast(p, `Written up. You can fine ${q.name} now.`, 'good'); this.send(p, { t: 'tab', app: 'file', data: await this.file(p, q.id) });
+      may(this, p, 'charge'); const hard = typeof m.k === 'string' && Object.hasOwn(SHEET, m.k) && SHEET[m.k]; need(hard || (typeof m.k === 'string' && Object.hasOwn(CHARGES, m.k)), 'Choose what happened'); const q = this.players.get(m.id), c = hard || CHARGES[m.k]; need(q && q !== p && dist(p, q) < CHARGE.r, 'They have to be near you'); need(!q.dept, 'They are on duty. Write a report instead.');
+      need(!(q.jail > 0), 'They are in custody already'); const k = `${p.id} ${q.id}${hard ? ` ${m.k}` : ''}`, now = Date.now(); this.charged ||= new Map(); need(!(now - (this.charged.get(k) || 0) < CHARGE.wait * 1000), `You wrote ${q.name} up a moment ago`); this.charged.set(k, now); if (this.charged.size > 2000) this.charged.clear();
+      this.offence(q, c.what, c.fine || 0, hard ? c.mins[0] * 60 : 0, p.id); await this.db.q('INSERT INTO lookups (org, citizen_id, about, what) VALUES ($1, $2, $3, $4)', [p.dept, p.id, q.id, `Wrote up: ${c.what}`]); this.toast(q, `Officer ${p.name} wrote you up: ${c.what}`, 'bad'); this.toast(p, hard ? `${q.name} is wanted for it now` : `Written up. You can fine ${q.name} now.`, 'good'); this.send(p, { t: 'tab', app: 'file', data: await this.file(p, q.id) });
     },
     async tabStrike(p, m) {
-      may(this, p, 'strike'); const q = this.players.get(m.id); need(q && q !== p, 'They are not in the city'); const w = q.wanted.find((x) => x.at === m.at); need(w, 'That is gone already'); need(!w.jail, 'A robbery cannot be struck out'); q.wanted = q.wanted.filter((x) => x !== w); this.me(q); this.all({ t: 'who', who: this.card(q) });
+      may(this, p, 'strike'); const q = this.players.get(m.id); need(q && q !== p, 'They are not in the city'); const w = q.wanted.find((x) => x.at === m.at); need(w, 'That is gone already'); need(!w.jail || w.by, 'What the city has seen itself cannot be struck out'); q.wanted = q.wanted.filter((x) => x !== w); this.me(q); this.all({ t: 'who', who: this.card(q) });
       await this.db.q('INSERT INTO lookups (org, citizen_id, about, what) VALUES ($1, $2, $3, $4)', [p.dept, p.id, q.id, `Struck out: ${w.what}`]); this.toast(q, `Officer ${p.name} struck out: ${w.what}`, 'good'); this.send(p, { t: 'tab', app: 'file', data: await this.file(p, q.id) });
     },
     tabHelp(p) {

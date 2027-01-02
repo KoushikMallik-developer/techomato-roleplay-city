@@ -7,7 +7,8 @@ import { roadNear, districtAt } from '../../../shared/world.js';
 import { safely } from './Safe.jsx';
 import { state, set, useStore } from '../store.js';
 import { MiniMap } from './Map.jsx';
-import { Bound } from './Services.jsx';
+import { Bound, Stars } from './Law.jsx';
+import { starsOf } from '../../../shared/law.js';
 import { TestCard } from './Government.jsx';
 import { Deal } from './Business.jsx';
 import { LessonCard, PlayCards } from './Life.jsx';
@@ -55,7 +56,7 @@ function Self({ g }) {
   const a = w && roadNear(w.x, w.z, 60)?.r.name, b = w && districtAt(w.x, w.z), near = !a || p === a ? b : a, wanted = me.wanted?.at(-1);
   return <div className="self"><div className="place"><b>{p}</b>{near && !dim && <small>{near}</small>}</div>
     <div className="purses"><span className="purse"><Glyph name="wallet" /><span>₹{money(me.money)}</span>{up && <em key={up.k} className={up.v > 0 ? 'plus' : 'minus'}>{up.v > 0 ? '+' : '−'}₹{money(Math.abs(up.v))}</em>}</span><span className="purse"><Glyph name="bank" /><span>₹{money(me.savings)}</span></span></div>
-    <div className="when"><span><Glyph name={h > 6 && h < 19 ? 'sun' : 'moon'} /><b>{clock(h)}</b></span>{wanted ? <em className="tab red"><Glyph name="alert" />Wanted</em> : me.dept ? <em className="duty" style={{ '--c': DEPTS[me.dept].color }} title={`On duty: ${DEPTS[me.dept].name}`}><Glyph name="shield" /></em> : dim ? <em className="tab green"><Glyph name="shield" />Private room</em> : null}<Voice /><Cab /></div>
+    <div className="when"><span><Glyph name={h > 6 && h < 19 ? 'sun' : 'moon'} /><b>{clock(h)}</b></span>{wanted ? starsOf(me.wanted) ? <Stars n={starsOf(me.wanted)} /> : <em className="tab red"><Glyph name="alert" />Wanted</em> : me.dept ? <em className="duty" style={{ '--c': DEPTS[me.dept].color }} title={`On duty: ${DEPTS[me.dept].name}`}><Glyph name="shield" /></em> : dim ? <em className="tab green"><Glyph name="shield" />Private room</em> : null}<Voice /><Cab /></div>
     {wanted && <small className="whywant">{wanted.what}: police may {me.wanted.some((x) => x.jail) ? 'arrest' : 'fine'} you</small>}</div>;
 }
 function Voice() { const v = useStore((s) => s.voice); if (!v.on) return null; return <span className={`mic0 ${v.live ? 'live' : ''}`} title={v.open ? 'Your microphone is open' : 'Hold T to talk'}><Glyph name="mic" /><b>{v.live ? 'On air' : v.talkers.length ? `${v.talkers.length} near` : ''}</b></span>; }
