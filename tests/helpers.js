@@ -29,7 +29,8 @@ export class Client {
     this.ws.on('message', (d) => { const m = JSON.parse(d); if (m.t === 'me') this.me = m; if (m.t === 'hello') this.hello = m; if (m.t === 's') this.snap = m; else this.log.push(m); this.waits = this.waits.filter((w) => !w(m)); });
     this.closed = new Promise((ok) => { this.ws.on('close', (c) => ok(c)); });
   }
-  send(m) { this.ws.send(JSON.stringify(m)); }
+  // whoever is on the city staff starts their duty first, as the panel has them do. asIs: to test what happens without
+  send(m, asIs = this.asIs) { if (!asIs && this.me?.staff && !this.me.staff.on && /^(adm(?!Duty)|mod|cityRules|announce|election|policyAs)/.test(m.t || '')) { this.ws.send(JSON.stringify({ t: 'admDuty', on: true })); this.me.staff.on = true; } this.ws.send(JSON.stringify(m)); }
   wait(f, ms = 4000) { const g = typeof f === 'string' ? (m) => m.t === f : f; return new Promise((ok, no) => { const t = setTimeout(() => no(new Error(`waited for ${f} in vain; last: ${JSON.stringify(this.log.slice(-4))}`)), ms); this.waits.push((m) => { if (!g(m)) return false; clearTimeout(t); ok(m); return true; }); }); }
   ask(m, f, ms) { const w = this.wait(f, ms); this.send(m); return w; }
   close() { this.ws.close(); return this.closed; }
@@ -47,3 +48,5 @@ export const run = async (c, ms, step = 100) => { for (let t = 0; t < ms; t += s
 export async function until(f, what = 'it', ms = 5000) { const end = Date.now() + ms; for (;;) { const v = await f(); if (v) return v; if (Date.now() > end) throw new Error(`waited for ${what} in vain`); await new Promise((r) => setTimeout(r, 10)); } }
 // makes somebody a member of an organisation, as the city staff could. lead: also its head
 export async function join(c, k, org, rank = 0, lead = false) { const g = c.game; if (g.players.get(k.id)?.org?.id !== org || g.players.get(k.id).org.rank !== rank) await g.welcome(k.id, org, null, rank); if (lead) await g.appoint(k.id, org, { id: k.id, name: 'The city staff' }); await caught(k); }
+// a service vehicle of an organisation, at its place
+export const teamCar = (c, org, type) => [...c.game.slots.values()].filter((s) => s.org === org && (!type || s.type === type)).map((s) => c.game.slotCar(s)).find((v) => v && !v.seats.some(Boolean));

@@ -1,11 +1,12 @@
 // The tablet everyone on duty carries: which apps an organisation has, and from which rank on.
-import { LAW, isOrg } from './orgs.js';
+import { LAW, ORGS, isOrg } from './orgs.js';
 
 // right: what the rank in the organisation has to allow. rank: on a plain job, the experience it takes
 export const APPS = {
   calls: { name: 'Calls', icon: 'briefcase', tone: '#c8381f' },
   team: { name: 'Colleagues', icon: 'map', tone: '#2f6f8f' },
   radio: { name: 'Team chat', icon: 'chat', tone: '#2f7d4f' },
+  fleet: { name: 'Service vehicles', icon: 'car', tone: '#2b4a63', orgs: Object.keys(ORGS), sub: 'Where each one stands. Call it back to its place' },
   border: { name: 'Border', icon: 'shield', tone: '#5f6b3c', orgs: ['army'], sub: 'Which stretch needs a patrol, who is at the gate, what happened' },
   people: { name: 'Citizens', icon: 'users', tone: '#1f4fa8', orgs: LAW, right: 'files', sub: 'Papers, record and homes of a citizen' },
   cars: { name: 'Vehicles', icon: 'car', tone: '#7a2430', orgs: LAW, right: 'files', sub: 'Who a number plate belongs to' },

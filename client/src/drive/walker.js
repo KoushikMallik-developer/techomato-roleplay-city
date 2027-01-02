@@ -1,5 +1,5 @@
 // Walking, running, jumping and stairs. Works in short steps of its own, so it feels the same at any frame rate.
-import { landY, standY, tooDeep, inBox } from '../../../shared/city.js';
+import { groundAt, landY, standY, tooDeep, inBox } from '../../../shared/city.js';
 import { hold } from '../../../shared/edge.js';
 import { around, floorY, pushOut, STEP } from '../engine/body.js';
 
@@ -38,4 +38,9 @@ export class Walker {
     let o; if (d > 1e-6) { o = R - d; nf /= d; nl /= d; } else { const e = [a - f, a + f, b - l, b + l], m = Math.min(...e), i = e.indexOf(m); o = m + R; nf = i === 0 ? 1 : i === 1 ? -1 : 0; nl = i === 2 ? 1 : i === 3 ? -1 : 0; }
     const nx = nf * s + nl * k, nz = nf * k - nl * s; this.x += nx * o; this.z += nz * o; this.slip(nx, nz);
   }
+}
+// the staff can fly: where one looks is forward, through everything, down to the ground. k: the keys that are held
+export function fly(w, dt, f, s, yaw, pitch, k) {
+  const v = k.ShiftLeft || k.ShiftRight ? 48 : 15, c = Math.cos(pitch), up = (k.Space ? 1 : 0) - (k.KeyQ ? 1 : 0), x = Math.sin(yaw) * c * f + Math.cos(yaw) * s, z = Math.cos(yaw) * c * f - Math.sin(yaw) * s, y = -Math.sin(pitch) * f + up, l = Math.max(1, Math.hypot(x, y, z));
+  [w.x, w.z] = hold(w.x + (x / l) * v * dt, w.z + (z / l) * v * dt); const low = groundAt(w.x, w.z); w.y = Math.max(low, Math.min(low + 490, w.y + (y / l) * v * dt)); w.vx = w.vz = w.vy = w.sp = 0; w.air = false; w.off = 0; if (f || s) w.h = yaw; return w;
 }

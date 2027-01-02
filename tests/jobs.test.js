@@ -1,7 +1,7 @@
 import test, { after, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { isOrg } from '../shared/orgs.js';
-import { city, enter, put, bad, join } from './helpers.js';
+import { city, enter, put, bad, join, teamCar } from './helpers.js';
 import { PLACES, plotGate } from '../shared/city.js';
 import { BLUEPRINTS } from '../shared/blueprints.js';
 
@@ -28,7 +28,7 @@ test('a hurt player: a real medic revives them, or they wake up in hospital for 
 });
 test('police: a patrol round, and fines only for recorded offences', async () => {
   const a = await enter(c, 'cop', 'Co Pper'), b = await enter(c, 'speeder', 'Spee Der'); await duty(a, 'police'); const r = c.game.makeCall('police'); assert.equal(r.kind, 'patrol'); assert.ok(r.legs.length > 1); await take(a, r.id);
-  put(c, a, r.legs[0].x, r.legs[0].z); assert.match((await a.ask({ t: 'hold', on: true }, bad)).text, /closer/); put(c, a, PLACES.police.duty.x, PLACES.police.duty.z); const v = await workCar(a);
+  put(c, a, r.legs[0].x, r.legs[0].z); assert.match((await a.ask({ t: 'hold', on: true }, bad)).text, /closer/); put(c, a, PLACES.police.duty.x, PLACES.police.duty.z); assert.match((await a.ask({ t: 'workCar' }, bad)).text, /stand at the headquarters/); const v = teamCar(c, 'police');
   for (let k = 0; k < r.legs.length; k++) { const l = r.legs[k]; assert.equal(r.leg, k); v.x = l.x + 5; v.z = l.z; put(c, a, l.x, l.z); await holdDone(a); await new Promise((z) => setTimeout(z, 60)); } assert.ok(!c.game.calls.has(r.id)); assert.equal(a.me.done.police, 1);
   const p = put(c, b, 10, 45); put(c, a, 12, 45); await a.ask({ t: 'fine', id: b.id }, bad); c.game.offence(p, 'Speeding', 120); await b.ask({ t: 'fine', id: a.id }, bad); await b.ask({ t: 'chat', text: 'x' }, 'chat'); const m = b.wait((q) => q.t === 'me' && q.money === 4880); a.send({ t: 'fine', id: b.id }); await m; await a.ask({ t: 'fine', id: b.id }, bad); assert.equal(await cash(b), 4880);
   await a.close(); await b.close();
