@@ -1,28 +1,28 @@
 // Everyone has one garage, and it opens at every free bay of every car park and at home. What decides where a car is are the cars that stand in the city right
 // now (this.outs): one that is not there and not towed is in its owner's garage. So a crash or a restart at any moment leaves no car lost and none doubled.
 import { CARS } from '../../shared/catalog.js';
-import { GOES, PARKED, kindOf, bayAt, bayNear, fills, homeAt, openTo, stands } from '../../shared/parking.js';
+import { GOES, PARKED, kindOf, outWith, bayAt, bayNear, fills, homeAt, openTo, stands } from '../../shared/parking.js';
 import { GAR, SETS, garageDim, garageSet, homeGate, isFlat, isGarage } from '../../shared/homes.js';
 import * as bank from '../bank.js';
 import { dueFor } from './justice.js';
 import { need, dist, whole } from './util.js';
 
-export const carRow = (r) => ({ id: r.id, type: r.type, color: r.color, impounded: r.impounded, cond: r.cond });
+export const carRow = (r) => ({ id: r.id, type: r.type, color: r.color, impounded: r.impounded, cond: r.cond, tank: r.tank });
 const key = (o) => `${o.k.id}:${o.b.n}`;
 const methods = {
-  carsOf(id) { return this.db.q('SELECT id, type, color, impounded, cond FROM cars WHERE citizen_id = $1 ORDER BY id', [id]).then((l) => l.map(carRow)); },
+  carsOf(id) { return this.db.q('SELECT id, type, color, impounded, cond, tank FROM cars WHERE citizen_id = $1 ORDER BY id', [id]).then((l) => l.map(carRow)); },
   outCar(id) { const v = this.outs?.get(id); if (v && this.cars.get(v.id) === v) return v; if (v) this.outs.delete(id); return null; },
   outNow(p) { return p.garage.filter((c) => this.outCar(c.id)).length; },
   // nobody else and no other car in a bay
   bayClear(o, p = null) { for (const v of this.cars.values()) if (fills(o.b, v)) return false; for (const q of this.players.values()) if (q !== p && !q.car && !q.dim && stands(o.b, q)) return false; return true; },
   // into its owner's garage, where every car is made whole again. Everyone inside gets out beside it first.
   putAway(v) {
-    if (!v.garage || this.cars.get(v.id) !== v) return false; this.emptyCar(v); this.cars.delete(v.id); this.outs.delete(v.garage); const o = this.players.get(v.owner), g = o?.garage.find((c) => c.id === v.garage); if (g) g.cond = 100;
-    this.db.q('UPDATE cars SET cond = 100 WHERE id = $1', [v.garage]).catch((e) => this.log('save failed', e.message)); if (o) this.me(o); this.tellGarage(v.owner); return true;
+    if (!v.garage || this.cars.get(v.id) !== v) return false; this.emptyCar(v); this.cars.delete(v.id); this.outs.delete(v.garage); const o = this.players.get(v.owner), g = o?.garage.find((c) => c.id === v.garage); if (g) { g.cond = 100; g.tank = v.tank ?? g.tank; }
+    this.db.q('UPDATE cars SET cond = 100, tank = coalesce($2, tank) WHERE id = $1', [v.garage, v.tank ?? null]).catch((e) => this.log('save failed', e.message)); if (o) this.me(o); this.tellGarage(v.owner); return true;
   },
   // a car that is new to someone stands outside if there is room and they do not have too many out
   bringOut(p, g, spots) { const s = this.outNow(p) < this.conf.carsOut && this.freeSpot(spots); if (!s) return false; this.carOnRoad(p, g, s); return true; },
-  carOnRoad(p, g, s) { const old = this.outCar(g.id); if (old) { this.emptyCar(old); this.cars.delete(old.id); } const v = this.addCar({ type: g.type, color: g.color, x: s.x, z: s.z, h: s.h, ...(s.y !== undefined && { y: s.y }), owner: p.id, garage: g.id, cond: g.cond ?? 100, keys: new Set(g.keys) }); this.tellGarage(p.id); return v; },
+  carOnRoad(p, g, s) { const old = this.outCar(g.id); if (old) { this.emptyCar(old); this.cars.delete(old.id); } const v = this.addCar({ type: g.type, color: g.color, x: s.x, z: s.z, h: s.h, ...(s.y !== undefined && { y: s.y }), owner: p.id, garage: g.id, cond: g.cond ?? 100, tank: outWith(old ? old.tank : g.tank), keys: new Set(g.keys) }); this.tellGarage(p.id); return v; },
   // may this car be called home? Not from under somebody, and not away from the police
   mayCall(p, v) { if (!v) return; need(!v.recall, 'One moment'); need(!v.seats.some(Boolean), 'Someone is sitting in it'); need(!v.free && Math.abs(v.v) < 1.5, 'It has to stand still'); need(!p.wanted.some((w) => w.jail) && !p.loot, 'Not while the police are looking for you'); need(!p.race && !p.test, 'Not right now'); },
   // a helicopter does not come out in a car park, nor a boat at a front door
@@ -46,9 +46,9 @@ export default {
   methods,
   // whatever was out when the city stopped is in the garage now, and whole again
   start(g) { return g.db.q('UPDATE cars SET cond = 100 WHERE cond < 100 AND NOT impounded'); },
-  async join(g, p, c) { p.created = +new Date(c.created); for (const v of g.cars.values()) if (v.garage && v.owner === p.id) { v.left = 0; const k = p.garage.find((x) => x.id === v.garage); if (k) k.cond = v.cond; else g.cars.delete(v.id); } await g.loadKeys(p); },
-  async again(g, p) { p.garage = await g.carsOf(p.id); for (const c of p.garage) { const v = g.outCar(c.id); if (v) c.cond = v.cond; } await g.loadKeys(p); },
-  me(g, p, m) { m.cars = p.garage.map((c) => { const v = g.outCar(c.id); return { id: c.id, type: c.type, color: c.color, impounded: c.impounded, due: c.impounded ? dueFor(c.type) : 0, cond: Math.round((v ? v.cond : c.cond) ?? 100), out: !!v, holders: c.holders || [] }; }); if (isGarage(p.in?.set) && p.in.owner === p.id) g.tellGarage(p.id); m.carFee = g.outFee(p, false); m.lent = [...(p.lent || [])]; },
+  async join(g, p, c) { p.created = +new Date(c.created); for (const v of g.cars.values()) if (v.garage && v.owner === p.id) { v.left = 0; const k = p.garage.find((x) => x.id === v.garage); if (k) { k.cond = v.cond; k.tank = v.tank; } else g.cars.delete(v.id); } await g.loadKeys(p); },
+  async again(g, p) { p.garage = await g.carsOf(p.id); for (const c of p.garage) { const v = g.outCar(c.id); if (v) { c.cond = v.cond; c.tank = v.tank; } } await g.loadKeys(p); },
+  me(g, p, m) { m.cars = p.garage.map((c) => { const v = g.outCar(c.id); return { id: c.id, type: c.type, color: c.color, impounded: c.impounded, due: c.impounded ? dueFor(c.type) : 0, cond: Math.round((v ? v.cond : c.cond) ?? 100), tank: g.conf.fuelUse > 0 ? Math.ceil((v ? v.tank : c.tank) ?? 100) : undefined, out: !!v, holders: c.holders || [] }; }); if (isGarage(p.in?.set) && p.in.owner === p.id) g.tellGarage(p.id); m.carFee = g.outFee(p, false); m.lent = [...(p.lent || [])]; },
   leave(g, p) { const now = Date.now(); for (const v of g.cars.values()) if (v.garage && v.owner === p.id) v.left = now; },
   // bays are for people who come and go: a car that nobody sits in goes to its owner's garage after a while, and so does one whose driver does nothing
   tick(g, now) {
@@ -66,7 +66,7 @@ export default {
       const held = (this.held ||= new Set()), room = () => (o ? this.bayClear(o, p) && 'This bay' : 'Here'); need(!o || (!held.has(key(o)) && this.bayClear(o, p)), 'This bay is not free'); const s = o ? o.b : this.kerb(homeGate(home)); need(s, 'There is no room at your gate right now'); const fee = this.outFee(p, home !== null); need(p.funds >= fee, `Taking a car out costs ${fee}`);
       p.fetching = g.busy = true; if (away) away.recall = true; if (o) held.add(key(o)); try {
         const money = await this.db.tx(async (t) => { const [r] = await t.q('UPDATE cars SET cond = 100 WHERE id = $1 AND citizen_id = $2 AND NOT impounded RETURNING id', [g.id, p.id]); need(r, 'That car is not in your garage'); if (!fee) return null; const c = await bank.change(t, p.id, -fee, 'Car taken out'); await bank.treasury(t, fee, 'parking'); need(room(), 'This bay is not free any more'); return c; });
-        if (money !== null) p.money = money; g.cond = 100; const now = this.outCar(g.id); if (now && now !== away) return; if (now) { this.cars.delete(now.id); this.outs.delete(g.id); } if (this.players.get(p.id) !== p || !p.garage.includes(g)) return; const v = this.carOnRoad(p, g, s); if (o && !p.car && !p.dim) this.beside(p, v); this.me(p); if (!o) this.send(p, { t: 'mark', x: v.x, z: v.z, text: 'Your car' }); this.toast(p, fee ? `Your car is here. That was ${fee}.` : 'Your car is here', 'good');
+        if (money !== null) p.money = money; g.cond = 100; const now = this.outCar(g.id); if (now && now !== away) return; if (now) { g.tank = now.tank ?? g.tank; this.cars.delete(now.id); this.outs.delete(g.id); } if (this.players.get(p.id) !== p || !p.garage.includes(g)) return; const v = this.carOnRoad(p, g, s); if (o && !p.car && !p.dim) this.beside(p, v); this.me(p); if (!o) this.send(p, { t: 'mark', x: v.x, z: v.z, text: 'Your car' }); this.toast(p, fee ? `Your car is here. That was ${fee}.` : 'Your car is here', 'good');
       } finally { p.fetching = g.busy = false; if (away) away.recall = false; if (o) held.delete(key(o)); }
     },
     // from the driver's seat, in a bay or at home. A friend with a key puts it into the garage of the owner
