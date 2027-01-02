@@ -1,6 +1,6 @@
 import test, { after, before } from 'node:test';
 import assert from 'node:assert/strict';
-import { city, Client, enter, put, bad } from './helpers.js';
+import { city, Client, enter, put, bad, join } from './helpers.js';
 import { PLACES, plotGate, nearestRoad } from '../shared/city.js';
 import { TILLS } from '../server/systems/justice.js';
 import { ILLS, CRIMES } from '../shared/jobs.js';
@@ -8,7 +8,7 @@ import { ILLS, CRIMES } from '../shared/jobs.js';
 let c; before(async () => { c = await city(); }); after(() => c.app.close());
 const G = (k) => c.game.players.get(k.id), at = (k, q) => put(c, k, q.x, q.z), cash = async (k) => (await c.db.q('SELECT money + savings AS money FROM citizens WHERE id = $1', [k.id]))[0].money;
 const toast = (re) => (m) => m.t === 'toast' && re.test(m.text);
-const duty = async (k, d, post) => { at(k, PLACES[d].duty); await k.ask({ t: 'duty', dept: d, post }, (m) => m.t === 'me' && m.dept === d); };
+const duty = async (k, d, post) => { if (['police', 'medical'].includes(d)) await join(c, k, d, 2); at(k, PLACES[d].duty); await k.ask({ t: 'duty', dept: d, post }, (m) => m.t === 'me' && m.dept === d); };
 const hold = async (k, o) => { const on = k.wait((m) => m.t === 'hold' && m.on), off = k.wait((m) => m.t === 'hold' && !m.on, 12000); k.send({ t: 'hold', on: true, ...o }); await on; const h = G(k).hold; if (h) h.at -= h.s * 1000 - 150; await off; await new Promise((r) => setTimeout(r, 60)); };
 const until = async (f, ms = 4000) => { const t = Date.now(); while (!f()) { if (Date.now() - t > ms) throw new Error('waited in vain'); await new Promise((r) => setTimeout(r, 25)); } };
 

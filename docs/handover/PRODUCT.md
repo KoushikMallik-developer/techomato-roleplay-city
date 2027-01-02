@@ -27,7 +27,8 @@ Sign up, get a number (1, 2, 3 and so on) and 5,000 rupees, shape a person, wake
 - **Homes:** plots at auction, building with pieces, ready homes, flats with a lift, private insides, renting by the owner through an estate agency, four homes at most, a garage at every home, a hotel for those without a home.
 - **Vehicles:** everyday cars, service vehicles and army vehicles, damage in percent, opening doors, trunks, seat belt, 296 car parks with shared bays, recall, free repair when stored.
 - **Money:** cash, bank account, card with PIN, 35 cash machines, wages, taxes, citizens' shops and a general store.
-- **Organisations:** hospital, police, fire, City Hall, roads, transport, school, power and water, deliveries, and the army with training, ranks and border patrols. Leaders, ranks and a work tablet.
+- **Jobs for everybody:** fire, City Hall, roads, transport, school, power and water, deliveries. Go to the desk and start.
+- **Organisations:** police, FIB, army and hospital, each with a head who makes the ranks and rights, face to face hiring and a work tablet. Gangs work the same way; the staff founds them, and nobody else reads who belongs to one.
 - **Knocked out:** three minutes, calls to medical staff only, rescue by staff or a medical kit, otherwise the hospital.
 - **World:** 8.6 by 8.1 km, 30 districts, rivers, lake, coast, mountains, bridges, a flyover, 10,000 plots, police and hospital headquarters, army base, border with 11 posts, prison, five gang areas, 27 fuel stations.
 - **Staff:** owner, chief admin, admin, senior moderator, moderator, a log of every action, coordinates.

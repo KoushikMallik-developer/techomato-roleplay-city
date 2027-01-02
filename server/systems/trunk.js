@@ -4,8 +4,9 @@ import { CARS } from '../../shared/catalog.js';
 import { GOODS, carryOf } from '../../shared/goods.js';
 import { GAR, SETS, isGarage } from '../../shared/homes.js';
 import { DEPTS } from '../../shared/jobs.js';
+import { isLaw, isOrg } from '../../shared/orgs.js';
 import { plateOf } from '../../shared/tablet.js';
-import { ASK_TIME, LOG_DAYS, ORG_SPACE, REACH, SEARCH, SEARCH_RANK, SEARCH_TIME, TAKE_RANK, besideCar, rearOf, spaceOf } from '../../shared/trunk.js';
+import { ASK_TIME, LOG_DAYS, ORG_SPACE, REACH, SEARCH, SEARCH_TIME, TAKE_RANK, besideCar, rearOf, spaceOf } from '../../shared/trunk.js';
 import { give, take } from './goods.js';
 import { need, dist, whole } from './util.js';
 
@@ -18,9 +19,9 @@ const methods = {
   // may this person reach into the trunk they opened, at this moment? Says what it is, or why not
   trunkNow(p) {
     const o = p.trunk; need(o, 'Open a trunk first'); free(p);
-    if (o.org) { const v = this.cars.get(o.v); need(v?.dept === o.org, 'The vehicle is gone'); this.behind(p, v); need(p.dept === o.org && p.org?.id === o.org, 'Only for the team, on duty'); return { org: o.org, space: ORG_SPACE, puts: true, takes: this.rankIn(p, o.org) >= TAKE_RANK || this.isLead(p, o.org) }; }
+    if (o.org) { const v = this.cars.get(o.v); need(v?.dept === o.org, 'The vehicle is gone'); this.behind(p, v); need(p.dept === o.org, 'Only for the team, on duty'); return { org: o.org, space: ORG_SPACE, puts: true, takes: isOrg(o.org) ? this.may(p, 'store') : this.rankIn(p, o.org) >= TAKE_RANK }; }
     if (isGarage(p.in?.set)) { const own = this.players.get(p.in.owner), i = own ? own.garage.findIndex((c) => c.id === o.car) : -1, c = own?.garage[i], s = SETS[p.in.set]; need(c && !c.impounded && !this.outCar(c.id) && Math.floor(i / GAR.page) === (p.in.level || 0), 'That car does not stand here'); const b = s.bays[i % GAR.page]; need(besideCar({ type: c.type, x: s.x + b.x, z: s.z + b.z, h: b.h }, p) < REACH, 'Go to the car'); need(own === p || p.lent?.has(c.id), 'You have no key to it'); return { car: c.id, type: c.type, owner: own.id, space: spaceOf(c.type, this.conf.trunk), puts: true, takes: true }; }
-    const v = this.outCar(o.car); need(v, 'The car is not here any more'); this.behind(p, v); const mine = v.owner === p.id || !!v.keys?.has(p.id); if (o.search) need(p.dept === 'police' && Date.now() < o.until, 'The search is over'); else need(mine, 'The trunk is locked');
+    const v = this.outCar(o.car); need(v, 'The car is not here any more'); this.behind(p, v); const mine = v.owner === p.id || !!v.keys?.has(p.id); if (o.search) need(isLaw(p.dept) && Date.now() < o.until, 'The search is over'); else need(mine, 'The trunk is locked');
     return { car: v.garage, type: v.type, owner: v.owner, space: spaceOf(v.type, this.conf.trunk), puts: !o.search, takes: !o.search };
   },
   async trunkShow(p, open = false) {
@@ -47,13 +48,13 @@ export default {
   actions: {
     // v: a vehicle in the street, or car: one's own car (or a friend's) in the garage
     async trunk(p, m) {
-      free(p); p.trunk = null; if (m.car !== undefined) { need(whole(m.car, 1, 2147483647), 'Choose a car'); need(isGarage(p.in?.set), 'Go to your garage first'); p.trunk = { car: m.car }; } else { const v = whole(m.v, 1, 2 ** 31) ? this.cars.get(m.v) : null; need(v, 'Go to the back of the vehicle'); if (v.garage) p.trunk = { car: v.garage }; else { need(v.dept && v.dept === p.org?.id, 'This trunk is for the team of that service'); p.trunk = { org: v.dept, v: v.id }; } }
+      free(p); p.trunk = null; if (m.car !== undefined) { need(whole(m.car, 1, 2147483647), 'Choose a car'); need(isGarage(p.in?.set), 'Go to your garage first'); p.trunk = { car: m.car }; } else { const v = whole(m.v, 1, 2 ** 31) ? this.cars.get(m.v) : null; need(v, 'Go to the back of the vehicle'); if (v.garage) p.trunk = { car: v.garage }; else { need(v.dept && v.dept === p.dept, 'This trunk is for the team of that service'); p.trunk = { org: v.dept, v: v.id }; } }
       try { this.trunkNow(p); await this.trunkShow(p); } catch (e) { p.trunk = null; this.send(p, { t: 'trunk', shut: true }); throw e; }
     },
     trunkEnd(p) { p.trunk = null; },
     // to: 'in' from the bag into the trunk, 'out' from the trunk into the bag
     async trunkMove(p, m) {
-      const a = this.trunkNow(p); need(m.key === keyOf(a), 'Open that trunk first'); need(isGood(m.item) && whole(m.n, 1, 500) && (m.to === 'in' || m.to === 'out'), 'Choose a thing'); const into = m.to === 'in'; need(a.puts, 'The police only look'); need(into || a.takes, 'Trainees put things in. Taking them out needs the next rank.');
+      const a = this.trunkNow(p); need(m.key === keyOf(a), 'Open that trunk first'); need(isGood(m.item) && whole(m.n, 1, 500) && (m.to === 'in' || m.to === 'out'), 'Choose a thing'); const into = m.to === 'in'; need(a.puts, 'The police only look'); need(into || a.takes, 'You put things in. Taking them out needs a higher rank.');
       const [T, K, id] = a.org ? ['orgtrunk', 'org', a.org] : ['trunk', 'car', a.car]; await this.db.tx(async (t) => {
         // the citizen first and then the car, like a trade does
         await t.q('SELECT id FROM citizens WHERE id = $1 FOR UPDATE', [p.id]); if (a.org) { await t.q('SELECT pg_advisory_xact_lock(hashtext($1))', [`trunk ${a.org}`]); } else { const [c] = await t.q('SELECT citizen_id AS owner, impounded FROM cars WHERE id = $1 FOR UPDATE', [a.car]); need(c && c.owner === a.owner && !c.impounded, 'The car is not here any more'); }
@@ -69,9 +70,9 @@ export default {
     },
     // the police: only with a reason the city can check itself, or because somebody with a key says yes
     async trunkSearch(p, m) {
-      free(p); need(p.dept === 'police', 'Only the police can do that'); const v = whole(m.v, 1, 2 ** 31) ? this.cars.get(m.v) : null; need(v?.garage, 'This is not the car of a citizen'); this.behind(p, v); need(v.owner !== p.id, 'That is your own car'); const who = [this.players.get(v.owner), ...v.seats.map((id) => id && this.players.get(id)), this.players.get(v.last)];
-      if (who.some(jail)) return this.search(p, v, 'wanted'); if (m.order) { need(this.rankIn(p, 'police') >= SEARCH_RANK, 'That needs a higher rank'); return this.search(p, v, 'order'); }
-      const near = [...this.players.values()].filter((q) => q !== p && !q.dim && dist(q, p) < 15 && (q.id === v.owner || v.keys?.has(q.id)) && !q.downed); need(near.length, this.rankIn(p, 'police') >= SEARCH_RANK ? 'Nobody with a key is near. You can give the order yourself.' : 'Nobody with a key is near, and nobody who used it is wanted. A senior officer can give the order.'); need(!(v.plea?.until > Date.now()), 'You have asked. Give them a moment.');
+      free(p); need(isLaw(p.dept), 'Only the police can do that'); const v = whole(m.v, 1, 2 ** 31) ? this.cars.get(m.v) : null; need(v?.garage, 'This is not the car of a citizen'); this.behind(p, v); need(v.owner !== p.id, 'That is your own car'); const who = [this.players.get(v.owner), ...v.seats.map((id) => id && this.players.get(id)), this.players.get(v.last)];
+      if (who.some(jail)) return this.search(p, v, 'wanted'); if (m.order) { need(this.may(p, 'order'), 'Your rank may not order that'); return this.search(p, v, 'order'); }
+      const near = [...this.players.values()].filter((q) => q !== p && !q.dim && dist(q, p) < 15 && (q.id === v.owner || v.keys?.has(q.id)) && !q.downed); need(near.length, this.may(p, 'order') ? 'Nobody with a key is near. You can give the order yourself.' : 'Nobody with a key is near, and nobody who used it is wanted. A senior officer can give the order.'); need(!(v.plea?.until > Date.now()), 'You have asked. Give them a moment.');
       v.plea = { by: p.id, until: Date.now() + ASK_TIME }; for (const q of near) this.send(q, { t: 'plea', v: v.id, by: p.id, name: p.name, car: nameOf(v), ms: ASK_TIME }); this.toast(p, `You ask to look into the trunk`, 'call'); return undefined;
     },
     async trunkLet(p, m) { const v = whole(m.v, 1, 2 ** 31) ? this.cars.get(m.v) : null, a = v?.plea, q = a && this.players.get(a.by); need(a && a.until > Date.now() && q, 'Nobody is asking to look into this trunk any more'); need(v.owner === p.id || v.keys?.has(p.id), 'That is not your car'); v.plea = null; if (m.ok !== true) { this.toast(q, `${p.name} does not want you to look into the trunk`, 'bad'); return; } free(q); need(q.dept === 'police', 'They are not on duty any more'); this.behind(q, v); await this.search(q, v, 'yes'); },

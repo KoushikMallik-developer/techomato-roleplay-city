@@ -206,4 +206,25 @@ INSERT INTO notices (citizen_id, title, body) SELECT id, 'Your money: cash and a
 CREATE TABLE records (citizen_id int NOT NULL REFERENCES citizens(id) ON DELETE CASCADE, kind text NOT NULL, best int NOT NULL, at timestamptz NOT NULL DEFAULT now(), PRIMARY KEY (citizen_id, kind));
 CREATE INDEX records_kind ON records (kind, best);
 `,
+// 22: organisations make their own ranks. Four of them stay: police, FIB, army and hospital, and the staff can found gangs. All other services are plain jobs
+// from now on: nobody belongs to them, and what people have done there keeps counting. Members and heads of the police, the army and the hospital stay what they are.
+`
+ALTER TABLE orgs ADD COLUMN name text, ADD COLUMN color text, ADD COLUMN base text, ADD COLUMN made_by int, ADD COLUMN made_at timestamptz NOT NULL DEFAULT now(), ADD COLUMN gone timestamptz;
+CREATE UNIQUE INDEX orgs_base ON orgs (base) WHERE base IS NOT NULL;
+CREATE SEQUENCE gangs;
+CREATE TABLE orgranks (org text NOT NULL REFERENCES orgs(org) ON DELETE CASCADE, n int NOT NULL, name text NOT NULL, rights text[] NOT NULL DEFAULT '{}', PRIMARY KEY (org, n));
+ALTER TABLE orglog ADD COLUMN kind text NOT NULL DEFAULT 'team';
+INSERT INTO notices (citizen_id, title, body) SELECT m.citizen_id, 'Your work is a free job now', 'Fire, roads, water and power, City Hall, school, transport and courier are plain jobs from now on. Anybody can go on duty there, you too, and nobody belongs to them any more. The jobs you have done still count for your pay. You are free to join the police, the FIB, the army or the hospital.' FROM members m WHERE m.org IN ('fire', 'gov', 'roads', 'utility', 'school', 'transport', 'courier');
+DELETE FROM members WHERE org NOT IN ('police', 'army', 'medical');
+DELETE FROM orgs WHERE org NOT IN ('police', 'army', 'medical');
+INSERT INTO orgs (org) VALUES ('police'), ('fbi'), ('army'), ('medical') ON CONFLICT DO NOTHING;
+INSERT INTO orgranks (org, n, name, rights) VALUES
+('police', 0, 'Cadet', '{vehicles,files,arrest,jail}'), ('police', 1, 'Constable', '{vehicles,files,arrest,jail,store,charge,cases}'), ('police', 2, 'Sergeant', '{vehicles,files,arrest,jail,store,charge,cases,strike}'), ('police', 3, 'Inspector', '{vehicles,files,arrest,jail,store,charge,cases,strike,order,hire,log}'), ('police', 4, 'Superintendent', '{vehicles,files,arrest,jail,store,charge,cases,strike,order,hire,log,members,notice}'),
+('fbi', 0, 'Analyst', '{vehicles,files}'), ('fbi', 1, 'Agent', '{vehicles,files,arrest,jail,store,charge,cases}'), ('fbi', 2, 'Senior agent', '{vehicles,files,arrest,jail,store,charge,cases,strike,order,hire,log}'),
+('army', 0, 'Recruit', '{vehicles}'), ('army', 1, 'Soldier', '{vehicles,store,gate}'), ('army', 2, 'Corporal', '{vehicles,store,gate,heavy}'), ('army', 3, 'Sergeant', '{vehicles,store,gate,heavy,hire,log}'), ('army', 4, 'Major', '{vehicles,store,gate,heavy,hire,log,members,notice}'),
+('medical', 0, 'Trainee', '{vehicles,files}'), ('medical', 1, 'Paramedic', '{vehicles,files,store}'), ('medical', 2, 'Doctor', '{vehicles,files,store}'), ('medical', 3, 'Senior doctor', '{vehicles,files,store,hire,log}'), ('medical', 4, 'Head doctor', '{vehicles,files,store,hire,log,members,notice}');
+UPDATE members SET rank = 0 WHERE rank < 0; UPDATE members SET rank = 4 WHERE rank > 4;
+DROP TABLE applications;
+DROP TABLE orgbars;
+`,
 ];
