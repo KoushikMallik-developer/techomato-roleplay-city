@@ -95,7 +95,7 @@ def beret(B):
     def f(X): u, w = UV(X); g = text_uv(X['S'], [(star(0.5, 0.5, 0.48, 5, 0.42), 1)], 0.57, 0.62, 0.10, 0.22); return fabric(X) * np.where(w < 0.08, 0.7, 1), g, 0.001 * g
     return pack_(B, [grid(G)], tris=(800, 280, 110), paintf={'beret': f})
 def headphones(B):
-    P = []; y0 = 1.560; top = 1.735; ang = np.linspace(-1, 1, 17) * np.pi / 2; pts = np.stack([np.sin(ang) * 0.086, y0 + 0.03 + (top - y0 - 0.03) * np.cos(ang) ** 0.75, np.full(17, 0.048)], 1); P.append(tube(pts, 0.0075, 8, 0, 0.45, 0.02, 0.45, 1.6))
+    P = []; y0 = 1.560; top = 1.682; ang = np.linspace(-1, 1, 17) * np.pi / 2; pts = np.stack([np.sin(ang) * 0.086, y0 + 0.03 + (top - y0 - 0.03) * np.cos(ang) ** 0.75, np.full(17, 0.048)], 1); P.append(tube(pts, 0.0075, 8, 0, 0.45, 0.02, 0.45, 1.6))
     for s in (1, -1):
         c = np.array([s * 0.083, y0, 0.052]); R = []
         for x, r in ((-0.012, 0.020), (-0.012, 0.034), (0.004, 0.038), (0.014, 0.034), (0.018, 0.024), (0.018, 0.0005)): an = np.arange(17) / 16 * 2 * np.pi; R.append(c + np.stack([np.full(17, s * x), np.cos(an) * r * 1.12, np.sin(an) * r], 1))

@@ -11,7 +11,7 @@ import { item, fitItem } from './figure/items.js';
 
 // pictures: how large, and how many of them, for people close by, for everybody else, and for what all share
 const TIERS = { studio: { near: [1024, 60], far: [512, 4], base: [512, 60] }, high: { near: [1024, 22], far: [256, 230], base: [512, 42] }, medium: { near: [512, 36], far: [256, 200], base: [512, 42] }, low: { near: [512, 20], far: [128, 220], base: [256, 42] } };
-const LOD = { high: [9, 30], medium: [7, 22], low: [4.5, 14] }, STEP = { walk: 1.79, walk_f: 1.6, jog: 3.1, run: 4.5, limp: 0.95 };
+const LOD = { high: [11, 38], medium: [8, 28], low: [6, 20] }, STEP = { walk: 1.79, walk_f: 1.6, jog: 3.1, run: 4.5, limp: 0.95 };
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v), ss = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }, damp = THREE.MathUtils.damp;
 const ATTR = [['position', 'pos', 3, false], ['normal', 'nor', 4, true], ['uv', 'uv', 2, true], ['part', 'part', 4, false], ['lid', 'lid', 4, true], ['say', 'say', 4, true], ['grin', 'grin', 4, true], ['uv2', 'uv2', 2, true], ['skinIndex', 'bone', 4, false], ['skinWeight', 'weight', 4, true]];
 const ARMS = /^(clavicle|upperarm|lowerarm|hand|thumb|index|middle|ring|pinky)/, BALL = new THREE.Sphere(new THREE.Vector3(0, 1, 0), 2.2);
@@ -81,9 +81,12 @@ export class Person {
     if (this.once) { const c = C[s.clip || s.arms]; if (c && this.t > c.dur) { const b = this.once; this.once = null; this.play(b); s = ACTS[b] || ACTS.idle; } }
     if (this.entry && this.t > this.entry.dur * 0.97) { this.entry = null; for (const x of this.on) if (x.key === 'in') x.stay = true; }
     // the body: standing, walking and running are one mixture; everything else is a movement of its own
-    const seat = this.seat, body = seat ? C[seat.clip || 'ride'] || C.sit : this.entry || (s.clip ? C[s.clip] || C.idle : null), key = seat ? 'seat' : this.entry ? 'in' : s.clip ? this.a : 'go', it = this.fade(this.on, key, body, dt, key === 'in' ? 0.12 : this.on.some((x) => x.key === 'in') ? 0.18 : 0.26); B.begin(); let left = 1; const f = this.f ? '_f' : '';
+    const seat = this.seat, fly = !seat && this.air ? (this.leapt ??= this.sp > 3 && C.jump_run ? 'leap' : 'air') : (this.leapt = null), body = seat ? C[seat.clip || 'ride'] || C.sit : fly ? (fly === 'leap' ? C.jump_run : C.air) || C.idle : this.entry || (s.clip ? C[s.clip] || C.idle : null), key = seat ? 'seat' : fly || (this.entry ? 'in' : s.clip ? this.a : 'go'), it = this.fade(this.on, key, body, dt, key === 'in' || fly ? 0.12 : this.on.some((x) => x.key === 'in') ? 0.18 : 0.26); B.begin(); let left = 1;
+    // coming down: the knees give way, more after a deep fall, less when running on
+    if (fly) { this.airT = (this.airT || 0) + dt; this.knock = 0; } else if (this.airT) { this.knock = C.land && this.airT > 0.2 && !seat ? clamp(this.airT * 0.95, 0.25, 0.95) * (this.sp > 2.5 ? 0.35 : 1) : 0; this.knockT = 0; this.airT = 0; } let kw = 0; if (this.knock) { this.knockT += dt; const last = 0.3 + 0.55 * this.knock, q = this.knockT / last; if (q >= 1) this.knock = 0; else { kw = this.knock * (q < 0.12 ? q / 0.12 : 1 - ss(0.25, 1, q)); sample(C.land, C.land.dur * (0.17 + 0.5 * q * this.knock), kw, Q, P); } } const rest = 1 - kw;
+    const f = this.f ? '_f' : '';
     if (key === 'go' && !this.on.length) left = 1; else left = clamp(1 - this.on.reduce((a, x) => a + x.w, 0), 0, 1);
-    for (const x of this.on) { const sx = x.key === 'in' || x.key === 'seat' ? {} : ACTS[x.key] || {}, w = x.w * x.w * (3 - 2 * x.w); if (w > 0.001) sample(x.clip, this.time(x, sx, dt), w, Q, P); }
+    for (const x of this.on) { const sx = x.key === 'in' || x.key === 'seat' ? {} : ACTS[x.key] || {}, w = x.w * x.w * (3 - 2 * x.w); if (w > 0.001) sample(x.clip, this.time(x, sx, dt), w * rest, Q, P); } left *= rest;
     if (left > 0.001) {
       const v = Math.max(0, this.sp), limp = s.limp && C.limp; if (this.life > this.standAt) { this.standAt = this.life + 14 + rnd() * 22; this.stand0 = this.stand; this.stand = this.stands ? this.stands[Math.floor(rnd() * this.stands.length)] : rnd() < 0.5 ? 0 : 1; this.standT = 0; } this.standT = Math.min(1, (this.standT ?? 1) + dt / 1.1);
       const wi = 1 - ss(0.08, 0.7, v), wr = ss(4.2, 6.2, v), wj = ss(1.9, 3.6, v) * (1 - wr), ww = 1 - wi - wr * (1 - wi) - wj * (1 - wi) > 0 ? (1 - wi) * (1 - wr - wj) : 0, walk = limp || C[`walk${f}`] || C.walk, L = limp ? STEP.limp : STEP[`walk${f}`], run = 1 - wi || 1, leg = this.f ? 0.9 : 1, len = (ww * L + wj * (1 - wi) * STEP.jog * leg + wr * (1 - wi) * STEP.run * leg) / run || L; this.phase = (this.phase + (dt * Math.max(v, 0.25)) / len) % 1;
@@ -95,7 +98,7 @@ export class Person {
     B.fk();
     // the hips: heavier on slopes and when landing, leaning into bends and speed
     const calm = !seat && s.go ? 1 : 0, h = this.root.rotation.y, dh = dt > 0 ? ((h - (this.h0 ?? h) + Math.PI * 3) % (Math.PI * 2)) - Math.PI : 0; this.h0 = h; const bend = calm && dt > 0 ? clamp((dh / dt) * this.sp * 0.016, -0.16, 0.16) : 0, push = calm && dt > 0 ? clamp(((this.sp - (this.sp0 ?? this.sp)) / dt) * 0.014, -0.10, 0.12) : 0; this.sp0 = this.sp; this.lean = damp(this.lean, bend, 7, dt); this.tilt = damp(this.tilt, push + (this.slope || 0) * 0.35, 6, dt); if (Math.abs(this.lean) > 0.003) this.lift(0, 0, 1, -this.lean); if (Math.abs(this.tilt) > 0.003) this.lift(1, 0, 0, this.tilt);
-    if (seat) this.sitting(seat, it?.w ?? 1, dt); else if (this.air) this.falling(); else if (this.people.ground && calm) this.onGround(dt, this.level < 1 || this.fine); else { this.drop = 0; this.feet[0] = this.feet[1] = 0; }
+    if (seat) this.sitting(seat, it?.w ?? 1, dt); else if (fly) { this.drop = 0; } else if (this.people.ground && calm) this.onGround(dt, this.level < 1 || this.fine); else { this.drop = 0; this.feet[0] = this.feet[1] = 0; }
     // eyes and head: looks around, at what it is told, and blinks
     if (this.level < 2) this.face(dt, s, calm || seat); if (seat) this.holding(seat, it?.w ?? 1, dt); // turning the head turns the shoulders too, so the hands come last
     B.done(); if (this.mesh && this.move3) { const u = this.mat.userData.u.uMove.value, q = this.move3; u.set((this.shut || 0) * 127 * (q.blink || 0), (this.mouth || 0) * 127 * (q.talk || 0), (this.smile ?? 0.14) * 127 * (q.smile || 0), 0); }
@@ -111,10 +114,17 @@ export class Person {
     const B = this.bones, J = this.J, kf = ss(0, 1, k); if (o.pedal) { const a = (this.crank = (this.crank || 0) + dt * o.pedal * 6.2832); o = { ...o, footL: [o.footL[0], o.footL[1] + Math.sin(a) * 0.17, o.footL[2] + Math.cos(a) * 0.17], footR: [o.footR[0], o.footR[1] - Math.sin(a) * 0.17, o.footR[2] - Math.cos(a) * 0.17] }; }
     for (const [q, sd, g] of [['L', '_l', 1], ['R', '_r', -1]]) {
       const f = o[`foot${q}`], h = o[`hand${q}`]; if (f) { const j = J[`foot${sd}`] * 4, r = this.bones.R, y = (o.toes ?? 0.12) * g, c = Math.cos(y / 2), n = Math.sin(y / 2), a = r[j], b = r[j + 1], d = r[j + 2], w = r[j + 3]; B.reach(J[`thigh${sd}`], J[`calf${sd}`], J[`foot${sd}`], f[0], f[1] + 0.09 * B.leg, f[2] - 0.05, g * (o.knees ?? 0.25), 0.5, 1, kf); if (kf > 0.5) B.put(J[`foot${sd}`], c * a + n * d, c * b + n * w, c * d - n * a, c * w - n * b); }
-      if (h) { B.reach(J[`upperarm${sd}`], J[`lowerarm${sd}`], J[`hand${sd}`], h[0] + g * 0.012, h[1] + 0.035, h[2] - 0.075, g * 0.7, -0.7, -0.5, kf); B.aim(J[`hand${sd}`], J[`middle_01${sd}`], g * -0.12, -0.18, 1); }
+      if (h && o.barL) this.grip(sd, g, h, o[`bar${q}`], kf); else if (h) { B.reach(J[`upperarm${sd}`], J[`lowerarm${sd}`], J[`hand${sd}`], h[0] + g * 0.012, h[1] + 0.035, h[2] - 0.075, g * 0.7, -0.7, -0.5, kf); B.aim(J[`hand${sd}`], J[`middle_01${sd}`], g * -0.12, -0.18, 1); }
     }
   }
-  falling() { const B = this.bones, J = this.J, k = clamp((this.airT = (this.airT || 0) + 0.06), 0, 1); for (const [sd, g] of [['_l', 1], ['_r', -1]]) { B.about(J[`upperarm${sd}`], 0, 0, 1, g * 0.5 * k); B.about(J[`thigh${sd}`], 1, 0, 0, (g > 0 ? -0.55 : 0.1) * k); B.about(J[`calf${sd}`], 1, 0, 0, (g > 0 ? 0.9 : 0.5) * k); } }
+  // a hand closes round a handlebar: the knuckles lie across the bar, the palm on top of it. h: middle of the grip, bar: how the grip of the left hand runs, outwards
+  grip(sd, g, h, bar, kf) {
+    const B = this.bones, J = this.J, p = B.wp, H = J[`hand${sd}`], M = J[`middle_01${sd}`], I = J[`index_01${sd}`] * 3, P = J[`pinky_01${sd}`] * 3, o = H * 3, m = M * 3, arm = (x, y, z) => B.reach(J[`upperarm${sd}`], J[`lowerarm${sd}`], H, x, y, z, g * 0.7, -0.7, -0.5, kf);
+    const l = Math.hypot(...bar) || 1, bx = bar[0] / l, by = bar[1] / l, bz = bar[2] / l; let fx = -0.25 * g, fy = -0.35, fz = 1; { const d = fx * bx + fy * by + fz * bz; fx -= bx * d; fy -= by * d; fz -= bz * d; } const n = Math.hypot(fx, fy, fz); fx /= n; fy /= n; fz /= n;
+    arm(h[0] - fx * 0.085, h[1] + 0.05, h[2] - fz * 0.085); if (kf < 0.5) return; B.aim(H, M, fx, fy, fz);
+    { let x = p[P] - p[I], y = p[P + 1] - p[I + 1], z = p[P + 2] - p[I + 2]; const d = x * fx + y * fy + z * fz; x -= fx * d; y -= fy * d; z -= fz * d; B.about(H, fx, fy, fz, Math.atan2((y * bz - z * by) * fx + (z * bx - x * bz) * fy + (x * by - y * bx) * fz, x * bx + y * by + z * bz)); }
+    const up = [(fy * bz - fz * by) * g, (fz * bx - fx * bz) * g, (fx * by - fy * bx) * g], e = H * 4, q = [B.wq[e], B.wq[e + 1], B.wq[e + 2], B.wq[e + 3]], to = (i) => h[i] - (p[m + i] - p[o + i]) * 1.02 + up[i] * 0.022 + [fx, fy, fz][i] * 0.04 - [bx, by, bz][i] * 0.018; arm(to(0), to(1), to(2)); B.put(H, ...q);
+  }
   // inverse kinematics: every foot looks for the ground below it, on stairs, kerbs and hills, turns with the slope, and the hips sink as far as the lower foot needs. on: only for whoever is near
   onGround(dt, on = true) {
     this.airT = 0; const B = this.bones, J = this.J, p = B.wp, r = this.root, s = Math.sin(r.rotation.y), c = Math.cos(r.rotation.y), y0 = r.position.y, F = this.feet, T = (this.toes ||= [0, 0]), k = dt ? 1 - Math.exp(-14 * dt) : 1;

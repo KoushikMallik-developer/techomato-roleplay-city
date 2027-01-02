@@ -134,13 +134,14 @@ Bodies, 53 faces, 38 hairstyles, more than 290 pieces and colours of clothing, 1
 
 Body build (`build.js`, `mix`): the middle of the sliders is somebody with some muscle and little fat. Skin of arms, hands and legs is photographed (`paint.py`, `photographed`). Standing: weight on one straight leg, hips and shoulders tip against each other, shoulders hang (`stand.py`). Walk and run are mirrored and averaged, so left and right swing alike; `long` in `moves.py` sets the length of the step, and `STEP` in `people.js` must be the metres that a standing foot travels back in one cycle, or feet slide. Skin has pores near by and the eye a small light of the sky (`skin.js`).
 
+Short hair (`cards.py`): `front`, `over`, `fade`, `bangs` lay the front row, `tame` keeps every lock within 4 cm of the head. Jumping and falling use the clips `air` or `jump_run`, landing bends the knees by the height fallen (`knock` in `people.js`). `grip` in `people.js` closes the hands round a handlebar: `rider.hand` is the middle of the left grip and `rider.bar` how it runs (`bikes.js`). Helmets, headset and life jacket are drawn in `more.py`.
+
 ## Open, in the order I would take it
 
 1. **Hem of the vest**: slightly wavy at the neck and arms, because the layout of the coarse body is uneven there. A number at each point was tried and is worse; a finer mesh along the hem would do it.
-2. Some short styles (fringe, crop) end in loose tufts on the forehead; let `cards.py` lay the front row closer.
-3. The women's T-shirt has two small notches at the neckline.
-4. Knees on slopes: a foot turned uphill bends the knee a little more than a person would.
-5. Helmets for cycles and motorcycles, pilot's headset, life jacket, more kinds of trouser folds.
-6. A walk of its own for stairs and steep hills (the feet already find them), falling, landing and swimming; sitting in every kind of vehicle.
-7. Hair that moves with the wind and with the step.
-8. A look at everything in a real browser on real phones. So far it was only seen in our own drawing tool.
+2. The women's T-shirt has two small notches at the neckline.
+3. Knees on slopes: a foot turned uphill bends the knee a little more than a person would.
+4. Hair that moves with the wind and with the step; more kinds of trouser folds.
+5. Seats: people in closed vehicles are not drawn (`seatOf` in `vehicles/show.js` gives null there). Two wheels have seats, pedals and grips.
+6. Swimming: the rules let nobody swim (`tooDeep` in `walker.js` and `server/game.js`), so there is no movement for it. It needs that rule changed on both sides first.
+7. A look at everything in a real browser on real phones. So far it was only seen in our own drawing tool.
