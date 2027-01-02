@@ -146,7 +146,7 @@ Faces (`heads.py`): hair that hung over neck or cheeks in the photograph is pain
 
 ## Open, in the order I would take it
 
-1. Knees on slopes: a foot turned uphill bends the knee a little more than a person would.
+1. Steep slopes while walking: the trailing foot stays on its toes, and nobody leans on a hand.
 2. The big curls could have finer locks at their rim.
 3. Swimming: the rules let nobody swim (`tooDeep` in `walker.js` and `server/game.js`), so there is no movement for it. It needs that rule changed on both sides first.
 4. A look at everything in a real browser on real phones. So far it was only seen in our own drawing tool.

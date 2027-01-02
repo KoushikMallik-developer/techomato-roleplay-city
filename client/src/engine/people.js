@@ -141,7 +141,7 @@ export class Person {
       let up = 0, turn = 0; if (on) { const o = J[`foot${sd}`] * 3, x = p[o], z = p[o + 2], at = (d) => clamp((this.people.ground(r.position.x + x * c + (z + d) * s, r.position.z - x * s + (z + d) * c, y0, this) ?? y0) - y0, -0.4, 0.4), heel = at(-0.03), toe = at(0.13), d = toe - heel; if (Math.abs(d) < 0.09) { up = heel + d * 0.2; turn = Math.atan2(d, 0.16); } else up = Math.max(heel, toe); } // over the edge of a step the foot rests on the step
       F[i] += (up - F[i]) * k; T[i] += (turn - T[i]) * k;
     }
-    const low = Math.min(0, F[0], F[1]); this.drop += (low - this.drop) * k; if (Math.abs(F[0]) + Math.abs(F[1]) + Math.abs(this.drop) + Math.abs(T[0]) + Math.abs(T[1]) < 0.006) return;
+    const low = Math.min(F[0], F[1], 0.1); this.drop += (low - this.drop) * k; if (Math.abs(F[0]) + Math.abs(F[1]) + Math.abs(this.drop) + Math.abs(T[0]) + Math.abs(T[1]) < 0.006) return;
     const l = [J.foot_l, J.foot_r].map((j) => [p[j * 3], p[j * 3 + 1], p[j * 3 + 2], ...B.wq.subarray(j * 4, j * 4 + 4)]); p[4] += this.drop; B.fk(1);
     for (const [i, sd, g] of [[0, '_l', 1], [1, '_r', -1]]) { const q = l[i], n = Math.sin(-T[i] / 2), m = Math.cos(T[i] / 2), a = q[3], b = q[4], d = q[5], w = q[6]; B.reach(J[`thigh${sd}`], J[`calf${sd}`], J[`foot${sd}`], q[0], q[1] + F[i], q[2], g * 0.12, 0.1, 1); B.put(J[`foot${sd}`], m * a + n * w, m * b - n * d, m * d + n * b, m * w - n * a); }
   }
