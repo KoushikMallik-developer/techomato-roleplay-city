@@ -5,7 +5,7 @@ import { netsAhead } from '../shared/world.js';
 import { hold } from '../shared/edge.js';
 import { DOWN_MAY } from '../shared/care.js';
 import { SHOWS } from '../shared/moves.js';
-import { DEPTS, TASKS, carOf, fleetOf, DESK_PAY, FEES, EMOTES, RULES, rankOf } from '../shared/jobs.js';
+import { DEPTS, TASKS, carOf, DESK_PAY, FEES, EMOTES, RULES, rankOf } from '../shared/jobs.js';
 import { COUNCIL, fineFor } from '../shared/government.js';
 import { isGang, isLaw, isOrg } from '../shared/orgs.js';
 import { WEARS, slowOf } from '../shared/goods.js';
@@ -476,7 +476,7 @@ const ACTIONS = {
 
   enter(p, m) {
     need(!p.car, 'You are already in a car'); const v = this.cars.get(m.v); need(v && dist(p, v) < 6, 'Walk up to the car first'); need(!(p.fallen > Date.now()), 'Get up first'); need(!v.recall, 'Its owner is calling it home');
-    const mine = v.owner === p.id || v.keys?.has(p.id) || v.work === p.id || v.staff === p.id || (v.dept && v.dept === p.dept);
+    const mine = v.owner === p.id || v.keys?.has(p.id) || v.work === p.id || v.staff === p.id || this.drives(p, v);
     const seat = !v.seats[0] && mine ? 0 : v.seats[0] ? v.seats.findIndex((s, i) => i && !s) : -1; need(seat >= 0, v.seats[0] ? 'The car is full' : 'This car is locked');
     this.sit(p, v, seat);
   },
@@ -489,8 +489,8 @@ const ACTIONS = {
     need(Object.hasOwn(DEPTS, m.dept), 'No such service'); need(!p.downed, 'You are hurt'); need(!p.dept, 'Go off duty first'); need(!p.cuffed && !p.escort, 'Not right now'); need(dist(p, PLACES[m.dept].duty) < 8, `Report at ${DEPTS[m.dept].full}`);
     this.hookNow('beforeDuty', p, m.dept); await this.mayWork(p, m.dept); const posts = DEPTS[m.dept].posts; p.dept = m.dept; p.post = posts ? (Object.hasOwn(posts, m.post) ? m.post : Object.keys(posts)[0]) : null; this.sendCalls(p); this.spawnAt[p.post ? `${m.dept}:${p.post}` : m.dept] = this.spawnAt[m.dept] = 0; this.me(p); this.all({ t: 'who', who: this.card(p) }); this.dutyChanged(); this.toast(p, `You are on duty: ${this.titleIn(p, m.dept) || DEPTS[m.dept].role}`, 'good');
   },
-  workCar(p, m = {}) {
-    need(p.dept, 'Go on duty first'); const own = fleetOf(p.dept, p.post), type = m.type ?? carOf(p.dept, p.post); need(type, 'This service has no car'); need(typeof type === 'string' && Object.hasOwn(own, type), 'Your service has no such vehicle'); need(!isOrg(p.dept) || this.may(p, own[type]), 'Your rank may not take that vehicle'); need(!p.car, 'You are already in a car'); need(dist(p, PLACES[p.dept].duty) < 75, `Work cars are kept at ${DEPTS[p.dept].full}`);
+  workCar(p) {
+    need(p.dept, 'Go on duty first'); need(!isOrg(p.dept), 'Your vehicles stand at the headquarters. The tablet shows which one is free.'); const type = carOf(p.dept, p.post); need(type, 'This service has no car'); need(!p.car, 'You are already in a car'); need(dist(p, PLACES[p.dept].duty) < 75, `Work cars are kept at ${DEPTS[p.dept].full}`);
     for (const [k, v] of this.cars) if (v.work === p.id) { need(!v.seats.some(Boolean), 'Someone is sitting in your work car'); this.cars.delete(k); }
     const s = this.freeSpot(type === 'taxi' ? PLACES.transport.rank : PLACES[p.dept].garage) || this.kerb(p); need(s, 'The garage is full, try again in a moment'); const v = this.addCar({ type, color: DEPTS[p.dept].paint || 0, ...s, work: p.id, dept: p.dept }); this.send(p, { t: 'mark', x: v.x, z: v.z, text: CAR_SPEC[v.type].name }); this.toast(p, `Your ${CAR_SPEC[v.type].name.toLowerCase()} is ready`, 'good');
   },

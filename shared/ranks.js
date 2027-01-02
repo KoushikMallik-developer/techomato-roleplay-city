@@ -13,7 +13,7 @@ const from = (rank, ...rights) => Object.fromEntries(rights.map((k) => [k, ROLES
 export const RIGHTS = {
   ...from('mod', 'reports', 'see', 'log', 'odd', 'warn', 'mute', 'unmute', 'ban', 'unban', 'rename', 'renameHome', 'goto', 'bring', 'send', 'heal', 'jail', 'unjail', 'kick', 'event', 'coords', 'watch', 'freeze', 'unfreeze', 'self:hidden', 'car:find'),
   ...from('smod', 'licence', 'wanted', 'carFix', 'down', 'self:fly', 'self:safe', 'self:heal', 'car:fix', 'car:right', 'car:away', 'car:goto', 'car:here'),
-  ...from('senior', 'money', 'item', 'car', 'carGone', 'job', 'jobOut', 'jump', 'self:way', 'self:clear', 'car:spawn', 'car:clean', 'city:boost', 'city:hour'),
+  ...from('senior', 'money', 'item', 'car', 'carGone', 'job', 'jobOut', 'jump', 'self:way', 'self:clear', 'car:spawn', 'car:clean', 'city:boost', 'city:hour', 'city:slot', 'city:slotSet', 'city:slotEnd'),
   ...from('chief', 'role', 'staff', 'link', 'banForever', 'lead', 'plot', 'announce', 'cityRules', 'gov', 'city:treasury', 'city:prices', 'city:store', 'city:storeOff', 'city:care', 'city:homes', 'city:cars', 'city:gifts', 'city:noLead', 'city:gang', 'city:gangSet', 'city:gangEnd', 'city:staffDay'),
   ...from('owner', 'city:tellOwner'),
 };

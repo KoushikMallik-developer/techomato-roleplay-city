@@ -227,4 +227,10 @@ UPDATE members SET rank = 0 WHERE rank < 0; UPDATE members SET rank = 4 WHERE ra
 DROP TABLE applications;
 DROP TABLE orgbars;
 `,
+// 23: the police, the FIB, the army and the hospital have vehicles with a place of their own. The staff sets them. spot: a bay of the headquarters, by its number
+`
+CREATE TABLE slots (id serial PRIMARY KEY, org text NOT NULL REFERENCES orgs(org) ON DELETE CASCADE, type text NOT NULL, label text NOT NULL DEFAULT '', spot int, x double precision, y double precision, z double precision, h double precision, made_by int, made_at timestamptz NOT NULL DEFAULT now());
+CREATE INDEX slots_org ON slots (org);
+ALTER TABLE orgs ADD COLUMN slotted boolean NOT NULL DEFAULT false;
+`,
 ];

@@ -98,7 +98,10 @@ Files `shared/jobs.js`, `shared/orgs.js`, `server/systems/orgs.js`, `asks.js`, `
 - Agents of the FIB can work in plain clothes: then `card` shows neither service nor membership, and `inSight(dept)` leaves them out of every list others can read.
 - A gang is never shown to others: not on a card, not in a list, not in the city's news. Only the colour of its yard is public (`city.yards`, by place). Its members see each other on the map and have a chat of their own (`ch: 'org'`).
 - Tax 10%, set by the mayor. Below 25,000 in the treasury wages are cut to 75%, below 3,000 to 50%.
-- Work vehicles by right: `fleet` in `DEPTS`, read with `fleetOf`, names the right each needs. Plain jobs go by experience.
+- **Service vehicles** of the police, FIB, army and hospital (`shared/fleet.js`, `server/systems/fleet.js`, table `slots`). Each one has its own place and stands there until somebody from the team takes it. Anybody on duty with the right `vehicles` may drive it, trucks and carriers need `heavy`. What a team can have: `FLEET`. What stands in the bays of a new headquarters: `STARTER_CARS`.
+- The app Service vehicles on the tablet shows which are free, who drives the others and where they are. "Call it back" puts one at its place, whole and full, when nobody sits in it and the place is free. Left alone for ten minutes with no colleague within 30 m it goes home by itself. Parked at its place it is repaired.
+- The staff (rank Admin, rights `city:slot`, `city:slotSet`, `city:slotEnd`) adds, names, changes, moves and removes them in the admin panel under Organisation: the place is where the staff member stands, looking the way they look. At most 30 for one organisation, 3 m apart, with room for the vehicle. A bay of the headquarters is stored by its number, so it moves along when the city is rebuilt.
+- Plain jobs keep one work car for everybody on duty (`workCar`).
 - Messages: `duty shift take drop hold`, `org orgShut orgHire askSay orgLeave orgStep orgOut orgNotice`, `rankNew rankName rankRight rankMove rankGone`, and for the staff `admDo` with `job jobOut lead`, `admCity` with `noLead gang gangSet gangEnd`.
 
 ## Tablet and calls

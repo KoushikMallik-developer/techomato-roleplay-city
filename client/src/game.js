@@ -6,7 +6,8 @@ import { flipCoords } from './ui/Coords.jsx';
 import { bayAt, homeAt, openTo } from '../../shared/parking.js';
 import { CAR_SPEC, CAR_SIZE, CAR_COLORS, ITEM, isTwo } from '../../shared/catalog.js';
 import { box, levelY } from '../../shared/build.js';
-import { DEPTS, TASKS, dayTime, fleetOf, uniformOf } from '../../shared/jobs.js';
+import { mayDrive } from '../../shared/fleet.js';
+import { DEPTS, TASKS, dayTime, uniformOf } from '../../shared/jobs.js';
 import { isLaw, isOrg } from '../../shared/orgs.js';
 import { answer } from './asked.js';
 import { WEAK_PACE } from '../../shared/care.js';
@@ -362,7 +363,7 @@ export class Game {
         for (const d of Object.keys(DEPTS)) if (!e && near(PLACES[d].duty, d === 'courier' ? 4 : 2.6)) e = s.dept === d ? { label: `${DEPTS[d].name} desk`, panel: 'jobs' } : s.dept ? null : { label: isOrg(d) && s.org?.id !== d ? `${DEPTS[d].name}: how to join` : `Work here: ${DEPTS[d].role}`, panel: 'duty', target: d };
         if (!e && (near(PLACES.dealer.duty, 5) || near(PLACES.showroom.duty, 5))) e = { label: 'Look at cars', panel: 'dealer', target: near(PLACES.showroom.duty, 5) ? 'showroom' : 'dealer' };
         if (!e) { let b = 3; for (const [id, p] of this.people) { const d = p.o.root.position.distanceTo(this.self.root.position); if (!p.car && d < b) { b = d; const q = this.who.get(id); e = p.o.a === 'down' ? (s.dept === 'medical' || state.bag?.medikit > 0 ? { label: `Revive ${q?.name || 'them'}`, hold: { k: 'revive', id } } : { label: `${q?.name || 'Someone'} is knocked out. A medikit helps`, panel: 'person', target: id }) : q?.wanted && isLaw(s.dept) && s.org?.rights.includes('arrest') && !s.escort ? { label: `Arrest ${q.name}`, hold: { k: 'arrest', id } } : { label: `${q?.name || 'Citizen'} (#${id})`, panel: 'person', target: id }; } } }
-        let b = 4.6; for (const [id, q] of this.cars) { const p = q.o.root.position, d = Math.hypot(p.x - me.x, p.z - me.z) - q.o.T.L / 2 + 1.6 + (Math.abs(p.y - me.y) > 3 ? 99 : 0), mine = q.owner === this.you.id || (q.garage && s.lent?.includes(q.garage)) || s.test?.car === id || (s.dept && q.type in fleetOf(s.dept, s.post)); if (d < b && state.house === null && (q.d ? !q.r : mine)) { b = d; car = { id, label: isTwo(q.type) ? (q.d ? 'Get on behind' : q.o.lying ? 'Pick it up and ride' : 'Ride') : q.d ? 'Get in as passenger' : 'Drive' }; } if (d < 3.4 && state.house === null && !this.inside) part = this.traffic.partNear(id, q, me, mine) || part; }
+        let b = 4.6; for (const [id, q] of this.cars) { const p = q.o.root.position, d = Math.hypot(p.x - me.x, p.z - me.z) - q.o.T.L / 2 + 1.6 + (Math.abs(p.y - me.y) > 3 ? 99 : 0), mine = q.owner === this.you.id || (q.garage && s.lent?.includes(q.garage)) || s.test?.car === id || (s.dept && mayDrive(s.dept, s.post, q.type, s.org?.rights)); if (d < b && state.house === null && (q.d ? !q.r : mine)) { b = d; car = { id, label: isTwo(q.type) ? (q.d ? 'Get on behind' : q.o.lying ? 'Pick it up and ride' : 'Ride') : q.d ? 'Get in as passenger' : 'Drive' }; } if (d < 3.4 && state.house === null && !this.inside) part = this.traffic.partNear(id, q, me, mine) || part; }
       }
     }
     if (part && part.n === bootOf(part.type) && e?.panel === 'trunk') part = null; // the lid opens with the window of the trunk

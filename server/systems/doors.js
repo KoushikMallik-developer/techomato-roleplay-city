@@ -9,7 +9,7 @@ import { need, whole } from './util.js';
 const REACH = 1.9;
 const methods = {
   // may this person use the car as their own: owner, somebody with a key, whoever works with it
-  holdsKey(p, v) { return v.owner === p.id || !!v.keys?.has(p.id) || v.work === p.id || v.staff === p.id || !!(v.dept && v.dept === p.dept); },
+  holdsKey(p, v) { return v.owner === p.id || !!v.keys?.has(p.id) || v.work === p.id || v.staff === p.id || this.drives(p, v); },
   // ms: it falls shut by itself after that. Without it somebody opened it by hand
   setDoor(v, i, on, ms = 0) { if (!doorsOf(v.type).includes(i) || partOf(v.harm, OPENS[i] || '') > 1) return; const was = v.open || 0; v.open = on ? was | (1 << i) : was & ~(1 << i); v.shut ||= []; v.shut[i] = on ? Date.now() + (ms || 45000) : 0; v.hands ||= []; v.hands[i] = on && !ms; },
   // getting in or out: the door beside that seat swings open for a moment, unless it is jammed or gone

@@ -5,7 +5,8 @@ import { ROLES, ROLE_NAMES, ROLE_TEXT, WHY, can, level, mayGive } from '../../..
 import { DEPTS } from '../../../shared/jobs.js';
 import { GANG_COLORS, LADDER, YARDS } from '../../../shared/orgs.js';
 import { GOODS, STORE } from '../../../shared/goods.js';
-import { CARS, CAR_COLORS } from '../../../shared/catalog.js';
+import { CARS, CAR_COLORS, CAR_SPEC } from '../../../shared/catalog.js';
+import { FLEET, SLOTS } from '../../../shared/fleet.js';
 import { LOT_MINS } from '../../../shared/homes.js';
 import { state, set, toast, useStore } from '../store.js';
 import { Icon, Money, money, scene, Portrait, Wait } from './parts.jsx';
@@ -73,10 +74,20 @@ function Teams({ g, d, role, open }) {
     return <article key={o.id} style={{ '--c': o.color }}>{!o.gang && <div className="shot" style={{ backgroundImage: `url(${scene(o.id)})` }} />}<div><h4>{o.full}</h4><small>{o.n} {o.n === 1 ? 'member' : 'members'}{o.gang ? `, ${o.base ? YARDS[o.base] : 'no base'}` : `, ${d.duty[o.id]} on duty`}, {o.ranks.length} ranks</small><p>{o.lead ? <>{o.head}: <button className="link" onClick={() => open(o.lead.id)}>{o.lead.name} <s>#{o.lead.id}</s></button></> : `No ${low(o.head)} yet, so nobody can hire`}</p>
       {boss && <form className="line" onSubmit={(e) => { e.preventDefault(); g.net.send({ t: 'admDo', what: 'lead', id: n, org: o.id }); setId({ ...id, [o.id]: '' }); setTimeout(() => g.net.send({ t: 'admHome' }), 500); }}><input aria-label={`Citizen number of the new ${low(o.head)} of ${o.full}`} inputMode="numeric" placeholder="Citizen number" value={id[o.id] || ''} onChange={(e) => setId({ ...id, [o.id]: e.target.value.replace(/\D/g, '').slice(0, 9) })} /><button className="btn small" disabled={!(n > 0)}>Name as {low(o.head)}</button></form>}
       <div className="rowbtns">{boss && (o.lead || o.n > 0) && ask('out', 'Remove the head and the team', `Let all ${o.n} go?`, { what: 'noLead', org: o.id })}{gangs && o.gang && <button type="button" className="btn small ghost" aria-expanded={edit === o.id} onClick={() => setEdit(edit === o.id ? null : o.id)}>Change</button>}{gangs && o.gang && ask('end', 'Close the gang', 'Close it for good?', { what: 'gangEnd', org: o.id })}</div>
+      {can(role, 'city:slot') && o.cars && <Cars g={g} o={o} city={city} />}
       {edit === o.id && <Gang d={d} o={o} go={(m) => { city({ what: 'gangSet', org: o.id, ...m }); setEdit(null); }} label="Save" />}</div></article>; };
   return <><p className="note">The head makes the ranks and decides what every rank may do. Without a head an organisation has no team.</p><div className="teams">{d.orgs.filter((o) => !o.gang).map(card)}</div>
     <h3 className="gap">Gangs</h3>{!d.orgs.some((o) => o.gang) && <p className="note">There is no gang in the city. {gangs ? 'Found one here, then name its boss.' : 'A chief admin can found one.'}</p>}<div className="teams">{d.orgs.filter((o) => o.gang).map(card)}</div>
     {gangs && (edit === 'new' ? <section className="sheet"><h4>A new gang</h4><Gang d={d} go={(m) => { city({ what: 'gang', ...m }); setEdit(null); }} label="Found the gang" /></section> : <button className="btn small gap" onClick={() => setEdit('new')}>Found a gang</button>)}</>;
+}
+// the vehicles of an organisation: which ones, what they are called, and where they stand. The place is where you stand yourself
+function Cars({ g, o, city }) {
+  const [open, setOpen] = useState(false), [on, setOn] = useState(null), [type, setType] = useState(FLEET[o.id][0]), [label, setLabel] = useState(''), [sure, setSure] = useState(null), pick = (v) => { setSure(null); setOn(v ? v.id : null); setType(v ? v.type : FLEET[o.id][0]); setLabel(v ? v.label : ''); }, go = (m) => { city(m); setTimeout(() => g.net.send({ t: 'admHome' }), 500); pick(null); };
+  const form = <><select aria-label="Vehicle" value={type} onChange={(e) => setType(e.target.value)}>{FLEET[o.id].map((t) => <option key={t} value={t}>{CAR_SPEC[t].name}</option>)}</select><input aria-label="Its name, for the team" value={label} maxLength={SLOTS.label} placeholder="Name, like Patrol 1" onChange={(e) => setLabel(e.target.value)} /></>;
+  return <div className="fleetset"><button type="button" className="btn small ghost" aria-expanded={open} onClick={() => setOpen(!open)}><Icon name="car" size={17} /> Service vehicles ({o.cars.length})</button>
+    {open && <><p className="note">Stand where a vehicle should be, and look the way it should look. Then add it, or move one there.</p><ul>{o.cars.map((v) => <li key={v.id} className={on === v.id ? 'on' : ''}><button type="button" className="link" aria-expanded={on === v.id} onClick={() => pick(on === v.id ? null : v)}><b>{v.name}</b><small>{v.name !== CAR_SPEC[v.type].name ? `${CAR_SPEC[v.type].name}, ` : ''}{v.state === 'home' ? 'at its place' : v.state === 'wait' ? 'waits until its place is free' : `out, ${v.place}`}</small></button>
+      {on === v.id && <div className="line">{form}<button type="button" className="btn small" disabled={type === v.type && label.trim() === v.label} onClick={() => go({ what: 'slotSet', id: v.id, type, label })}>Save</button><button type="button" className="btn small ghost" onClick={() => go({ what: 'slotSet', id: v.id, here: true })}>Move it here</button>{sure === v.id ? <button type="button" className="btn small bad" onClick={() => go({ what: 'slotEnd', id: v.id })}>Yes, remove it</button> : <button type="button" className="btn small ghost" onClick={() => setSure(v.id)}>Remove</button>}</div>}</li>)}</ul>
+      {on === null && <div className="line">{form}<button type="button" className="btn small" disabled={o.cars.length >= SLOTS.max} onClick={() => go({ what: 'slot', org: o.id, type, label })}>Add it where I stand</button></div>}</>}</div>;
 }
 function Gang({ d, o, go, label }) {
   const [name, setName] = useState(o?.name || ''), [color, setColor] = useState(o?.color || GANG_COLORS[0]), [base, setBase] = useState(o?.base || ''), took = Object.fromEntries(d.orgs.filter((x) => x.base && x.id !== o?.id).map((x) => [x.base, x.name]));

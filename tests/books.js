@@ -19,6 +19,7 @@ export async function books(db) {
 // what the running city thinks, against its records
 export async function mirror(g) {
   const out = [], db = g.db;
+  if (g.slots) { const at = new Map(); for (const v of g.cars.values()) if (v.slot) { if (at.has(v.slot)) out.push(`service vehicle ${v.slot} is there twice`); at.set(v.slot, v); if (!g.slots.has(v.slot)) out.push(`service vehicle ${v.slot} has no place any more`); } }
   for (const p of g.players.values()) {
     const [c] = await db.q('SELECT money, savings, loan, bill, wear, home, role, look, name FROM citizens WHERE id = $1', [p.id]), say = (k, a, b) => { const A = JSON.stringify(a), B = JSON.stringify(b); if (A !== B) out.push(`#${p.id} ${k}: the city says ${A.slice(0, 160)}, the records say ${B.slice(0, 160)}`); };
     for (const k of ['money', 'savings', 'loan', 'bill']) say(k, p[k], Number(c[k])); if (p.money !== Number(c.money)) out.push(`   #${p.id} last lines: ${(await db.q('SELECT delta, balance, reason FROM ledger WHERE citizen_id = $1 ORDER BY id DESC LIMIT 5', [p.id])).map((l) => `${l.delta} ${l.balance} ${l.reason}`).join(' / ')}`); say('wear', Object.entries(p.wear).filter(([k]) => WEAR[k]).sort(), Object.entries(c.wear).sort()); say('look', p.look, c.look); say('name', p.name, c.name);

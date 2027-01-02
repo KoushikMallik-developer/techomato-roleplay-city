@@ -2,7 +2,7 @@
 import { LAND, PLACES, STOPS, MARKET, plotAt, toLocal } from '../../shared/city.js';
 import { HOTEL, SETS, flatOf } from '../../shared/homes.js';
 import { REACH, rearOf } from '../../shared/trunk.js';
-import { fleetOf } from '../../shared/jobs.js';
+import { typesOf } from '../../shared/fleet.js';
 import { isLaw } from '../../shared/orgs.js';
 import { ATM, ATMS } from '../../shared/money.js';
 import { COURSE } from '../../shared/army.js';
@@ -52,7 +52,7 @@ export function pointNear(g, me, s, state) {
   for (const p of POINTS) { if (!p.on(s, state)) continue; const q = [p.at(g)].flat().find((x) => x && near(x, p.r)); const e = q && (typeof p.e === 'function' ? p.e(q, s, state) : p.e); if (e) return e; }
   if (state.house === null) { if (s.owes && tillNear(me)) return { label: `Pay for the fuel: ${s.owes}`, panel: 'pump', target: state.pump && { st: state.pump.st, bay: state.pump.bay } }; const o = pumpNear(me); if (o && (o.s.kind === 'petrol' || beside(g, o))) return { label: s.owes ? `Pay ${s.owes}` : o.s.kind === 'petrol' ? 'Fill up' : 'Charge the car', panel: 'pump', target: { st: String(o.s.id), bay: o.i } }; }
   // at the back of a vehicle: its trunk, for whoever has a key, for the team of a service, and for the police
-  if (state.house === null) for (const [id, c] of g.cars) { if (c.d) continue; const q = c.o.root.position; if (!near(q, 6)) continue; if (!near(rearOf({ type: c.type, x: q.x, z: q.z, h: c.o.root.rotation.y }), REACH - 0.1)) continue; if (c.garage ? c.owner === g.you.id || s.lent?.includes(c.garage) : s.dept && s.org?.id === s.dept && c.type in fleetOf(s.dept, s.post)) return { label: 'Open the trunk', panel: 'trunk', target: { v: id } }; if (c.garage && s.dept === 'police' && !s.escort) return { label: 'Look into the trunk', panel: 'search', target: { v: id, type: c.type } }; }
+  if (state.house === null) for (const [id, c] of g.cars) { if (c.d) continue; const q = c.o.root.position; if (!near(q, 6)) continue; if (!near(rearOf({ type: c.type, x: q.x, z: q.z, h: c.o.root.rotation.y }), REACH - 0.1)) continue; if (c.garage ? c.owner === g.you.id || s.lent?.includes(c.garage) : s.dept && s.org?.id === s.dept && typesOf(s.dept, s.post).includes(c.type)) return { label: 'Open the trunk', panel: 'trunk', target: { v: id } }; if (c.garage && s.dept === 'police' && !s.escort) return { label: 'Look into the trunk', panel: 'search', target: { v: id, type: c.type } }; }
   if (!s.dept && (state.city?.duty?.police || 0) > 0) for (const t of TILLS) if (near(t, 1.9)) return { label: 'Rob the till', hold: { k: 'rob', id: t.shop } };
   if (isLaw(s.dept) && !s.escort) for (const [id, c] of g.cars) { const q = c.o.root.position; if (c.owner && c.owner !== g.you.id && !c.d && near(q, 4)) return { label: 'Tow this car', hold: { k: 'tow', id } }; }
   if (state.bag?.repairkit) for (const [id, c] of g.cars) if ((c.cond < 9.5 || c.harm) && !c.d && near(c.o.root.position, 4)) return { label: 'Repair this car', hold: { k: 'repair', id } };

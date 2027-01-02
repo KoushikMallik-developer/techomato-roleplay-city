@@ -106,7 +106,7 @@ export default {
     // what stands around with nobody in it: owned cars go home, the rest is gone
     async admClean(p, m) {
       await act(this, p, 'car:clean', async () => {
-        const near = m.all ? null : 120, now = Date.now(); let n = 0; for (const v of [...this.cars.values()]) { if (v.seats.some(Boolean) || v.recall || v.filling || v.work || now - v.used < CLEAN || (near && (p.dim || dist(p, v) > near))) continue; gone(this, v); n++; }
+        const near = m.all ? null : 120, now = Date.now(); let n = 0; for (const v of [...this.cars.values()]) { if (v.seats.some(Boolean) || v.recall || v.filling || v.work || v.slot || now - v.used < CLEAN || (near && (p.dim || dist(p, v) > near))) continue; gone(this, v); n++; }
         need(n, 'Nothing stands around here'); await log(this, p, null, 'car: clean', `${n} ${n === 1 ? 'car' : 'cars'}, ${near ? 'nearby' : 'the whole city'}`); this.toast(p, `${n} ${n === 1 ? 'car is' : 'cars are'} put away`, 'good');
       });
     },

@@ -4,7 +4,7 @@ import { STAFF_CONF, above, level } from '../../shared/ranks.js';
 import { PLACES } from '../../shared/city.js';
 import { DEPTS } from '../../shared/jobs.js';
 import { GOODS, STORE, STORE_CONF } from '../../shared/goods.js';
-import { CARS, CAR_COLORS } from '../../shared/catalog.js';
+import { CARS, CAR_COLORS, CAR_SPEC } from '../../shared/catalog.js';
 import * as bank from '../bank.js';
 import { HOME_CONF, homeInfo, homeGate, houseDim } from '../../shared/homes.js';
 import { CARE_CONF } from '../../shared/care.js';
@@ -73,6 +73,9 @@ const CITY = {
   async gang(p, m) { const d = await this.foundGang(p, m); return [this.orgs[d].name]; },
   async gangSet(p, m) { const o = known(this, m.org); return [`${o.name}: ${await this.gangSet(o.id, m)}`]; },
   async gangEnd(p, m) { const o = known(this, m.org); need(o.gang, 'That is no gang'); const n = await this.dissolve(o.id, p, true); return [`${o.name}, ${n} ${n === 1 ? 'person' : 'people'} let go`]; },
+  async slot(p, m) { const s = await this.slotNew(p, m); this.slotHome(s); return [`${this.orgs[s.org].name}: ${CAR_SPEC[s.type].name}${s.label ? `, ${s.label}` : ''}`]; },
+  async slotSet(p, m) { const s = await this.slotSet(p, m); return [`${this.orgs[s.org].name}: ${CAR_SPEC[s.type].name}${s.label ? `, ${s.label}` : ''}`]; },
+  async slotEnd(p, m) { const s = await this.slotEnd(m); return [`${this.orgs[s.org].name}: ${CAR_SPEC[s.type].name}${s.label ? `, ${s.label}` : ''}`]; },
   async cars(p, m) { need(typeof m.k === 'string' && Object.hasOwn(CAR_CONF, m.k), 'No such setting'); const [a, b] = CAR_CONF[m.k]; need(whole(m.n, a, b), `Between ${a} and ${b}`); await this.setConf(m.k, m.n); return [`${m.k}: ${m.n}`]; },
   async gifts(p, m) { need(whole(m.n, 0, 1000), 'Between 0 and 1000 jobs'); await this.setConf('gifts', m.n); return [`${m.n} jobs`]; },
   async staffDay(p, m) { return limit(this, 'staffDay', m); },
@@ -103,7 +106,7 @@ const methods = {
   },
   async admHome(p) {
     const [[n], [s]] = await Promise.all([this.db.q("SELECT count(*)::int AS all, count(*) FILTER (WHERE created > now() - interval '1 day')::int AS fresh, count(*) FILTER (WHERE seen > now() - interval '7 days')::int AS week, coalesce(sum(money + savings), 0)::bigint AS money, coalesce(sum(loan), 0)::bigint AS loans FROM citizens WHERE NOT closed"), this.db.q('SELECT (SELECT count(*)::int FROM pieces) AS pieces, (SELECT count(*)::int FROM cars) AS cars, (SELECT count(*)::int FROM shops WHERE owner IS NOT NULL) AS shops')]);
-    this.send(p, { t: 'admHome', at: Date.now(), up: Math.round(process.uptime()), mem: Math.round(process.memoryUsage().rss / 1048576), online: this.players.size, seen: this.seenOnline, duty: Object.fromEntries(Object.keys(DEPTS).map((d) => [d, this.onDuty(d).length])), calls: this.calls.size, carsOut: this.cars.size, busy: this.stepMs === undefined ? null : Math.round(this.stepMs * 10) / 10, all: n.all, fresh: n.fresh, week: n.week, money: Number(n.money), loans: Number(n.loans), ...s, treasury: this.treasury, plots: this.plotCount, reports: this.waitingFor(p), mayor: this.mayor && { id: this.mayor.id, name: this.mayor.name }, orgs: Object.values(this.orgs).map((o) => ({ id: o.id, name: o.name, full: o.full, color: o.color, gang: o.gang, base: o.base, head: o.head, lead: o.lead, n: o.n, ranks: o.ranks.map((r) => r.name) })), lots: [...this.lots.values()].map((a) => ({ address: a.address, bid: a.bid, start: a.start, ends: a.ends, seller: a.sellerName })), conf: { store: this.conf.store, storeOff: this.conf.storeOff, homes: Object.fromEntries(Object.keys(HOME_CONF).map((k) => [k, this.conf[k]])), cars: Object.fromEntries(Object.keys(CAR_CONF).map((k) => [k, this.conf[k]])), care: Object.fromEntries(Object.keys(CARE_CONF).map((k) => [k, this.conf[k]])), gifts: this.conf.gifts, prices: this.conf.prices, hour: this.conf.hour, boost: this.bonus() > 1 ? this.conf.boost : null } });
+    this.send(p, { t: 'admHome', at: Date.now(), up: Math.round(process.uptime()), mem: Math.round(process.memoryUsage().rss / 1048576), online: this.players.size, seen: this.seenOnline, duty: Object.fromEntries(Object.keys(DEPTS).map((d) => [d, this.onDuty(d).length])), calls: this.calls.size, carsOut: this.cars.size, busy: this.stepMs === undefined ? null : Math.round(this.stepMs * 10) / 10, all: n.all, fresh: n.fresh, week: n.week, money: Number(n.money), loans: Number(n.loans), ...s, treasury: this.treasury, plots: this.plotCount, reports: this.waitingFor(p), mayor: this.mayor && { id: this.mayor.id, name: this.mayor.name }, orgs: Object.values(this.orgs).map((o) => ({ id: o.id, name: o.name, full: o.full, color: o.color, gang: o.gang, base: o.base, head: o.head, lead: o.lead, n: o.n, ranks: o.ranks.map((r) => r.name), ...(!o.gang && { cars: this.fleetList(o.id).map(({ id, type, name, state, place }) => ({ id, type, name, label: this.slots.get(id).label, state, place })) }) })), lots: [...this.lots.values()].map((a) => ({ address: a.address, bid: a.bid, start: a.start, ends: a.ends, seller: a.sellerName })), conf: { store: this.conf.store, storeOff: this.conf.storeOff, homes: Object.fromEntries(Object.keys(HOME_CONF).map((k) => [k, this.conf[k]])), cars: Object.fromEntries(Object.keys(CAR_CONF).map((k) => [k, this.conf[k]])), care: Object.fromEntries(Object.keys(CARE_CONF).map((k) => [k, this.conf[k]])), gifts: this.conf.gifts, prices: this.conf.prices, hour: this.conf.hour, boost: this.bonus() > 1 ? this.conf.boost : null } });
   },
 };
 export const TOOLKIT = { DO, CITY };
