@@ -49,7 +49,7 @@ export class Person {
     const giveBack = () => { P.shared.give(st.pics); stack.give(st.fine); }; if (my !== this.job || this.gone || !geo) { if (geo) giveBack(); if (my === this.job) this.busy = false; return; } this.busy = false;
     const g = new THREE.BufferGeometry(); for (const [n, k, w, norm] of ATTR) g.setAttribute(n, new THREE.BufferAttribute(geo[k], w, norm)); g.boundingSphere = BALL; const m = this.mat || (this.mat = figureMaterial()), u = m.userData.u; u.uFine.value = stack.tex; u.uTex.value = P.shared.tex; st.paint(u, (n) => pics[n], (n) => fine[n], geo); this.lack = [...Object.values(pics), ...Object.values(fine)].some((n) => !n); if (this.lack) this.lackAt = this.life + (0.7 + (this.dist || 0) / 5) * Math.min(6, (this.tries = (this.tries || 0) + 1)); else this.tries = 0; // a picture is missing: ask again, whoever is nearest first
     const old = this.held3; this.held3 = { giveBack }; if (!this.mesh) { this.mesh = new THREE.SkinnedMesh(g, m); this.mesh.bindMode = 'detached'; this.mesh.frustumCulled = false; this.mesh.boundingSphere = BALL; this.mesh.castShadow = this.mesh.receiveShadow = true; this.bones = new Bones(geo.parent); this.mesh.skeleton = this.bones; this.root.add(this.mesh); } else { this.mesh.geometry.dispose(); this.mesh.geometry = g; }
-    this.index = geo.index.map((t) => t && new THREE.BufferAttribute(t, 1)); this.from = from; this.wasNear = stack === P.near; this.pick(); this.bones.fit(geo.joints, geo.rest); this.move3 = geo.move || {}; this.names = P.names ||= this.boneNames(); this.J = P.J ||= Object.fromEntries(P.names.map((n, i) => [n, i])); old?.giveBack(); this.fresh = true; this.pose(0); this.shown(this);
+    this.index = geo.index.map((t) => t && new THREE.BufferAttribute(t, 1)); this.from = from; this.wasNear = stack === P.near; this.pick(); this.bones.fit(geo.joints, geo.rest); this.move3 = geo.move || {}; this.names = P.names ||= this.boneNames(); this.J = P.J ||= Object.fromEntries(P.names.map((n, i) => [n, i])); this.neckY = geo.joints[this.J.neck_01 * 3 + 1]; old?.giveBack(); this.fresh = true; this.pose(0); this.shown(this);
     if (this.want()) this.make();
   }
   boneNames() { return Object.values(this.people.clips)[0]?.bones || []; }
@@ -101,8 +101,16 @@ export class Person {
     if (seat) this.sitting(seat, it?.w ?? 1, dt); else if (fly) { this.drop = 0; } else if (this.people.ground && calm) this.onGround(dt, this.level < 1 || this.fine); else { this.drop = 0; this.feet[0] = this.feet[1] = 0; }
     // eyes and head: looks around, at what it is told, and blinks
     if (this.level < 2) this.face(dt, s, calm || seat); if (seat) this.holding(seat, it?.w ?? 1, dt); // turning the head turns the shoulders too, so the hands come last
+    if (this.level < 2) this.hair(dt, dh);
     B.done(); if (this.mesh && this.move3) { const u = this.mat.userData.u.uMove.value, q = this.move3; u.set((this.shut || 0) * 127 * (q.blink || 0), (this.mouth || 0) * 127 * (q.talk || 0), (this.smile ?? 0.14) * 127 * (q.smile || 0), 0); }
     this.carry(s); this.fresh = false;
+  }
+  // loose hair hangs behind what the body does: it streams back when running or riding, swings out in a turn, bounces with the steps and stirs in the wind
+  hair(dt, turn) {
+    const r = this.root, p = r.position, S = (this.sways ||= { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, px: p.x, pz: p.z, hy: 0 }), hy = this.bones.wp[this.J.head * 3 + 1], u = this.mat.userData.u.uSway.value; if (this.fresh || dt <= 0) { S.px = p.x; S.pz = p.z; S.hy = hy; return; }
+    const s = Math.sin(r.rotation.y), c = Math.cos(r.rotation.y), far = Math.hypot(p.x - S.px, p.z - S.pz) > 2, wx = far ? 0 : (p.x - S.px) / dt, wz = far ? 0 : (p.z - S.pz) / dt, side = wx * c - wz * s, go = wx * s + wz * c, up = clamp((hy - S.hy) / dt, -2, 2), w = 0.005 + 0.0035 * (Math.sin(this.life * 1.1 + p.x) + Math.sin(this.life * 1.9 + 1.3)); S.px = p.x; S.pz = p.z; S.hy = hy;
+    const tx = clamp(-side * 0.012, -0.04, 0.04) + clamp((turn / dt) * 0.011, -0.045, 0.045) + w * (0.91 * c - 0.41 * s), tz = clamp(-go * 0.0105, -0.085, 0.03) + w * (0.91 * s + 0.41 * c), ty = clamp(Math.abs(go) * 0.004, 0, 0.035) - up * 0.022, d = Math.min(dt, 0.04);
+    for (const [k, v, t] of [['x', 'vx', tx], ['y', 'vy', ty], ['z', 'vz', tz]]) { S[v] += ((t - S[k]) * 95 - S[v] * 8.5) * d; S[k] += S[v] * d; } u.set(S.x, S.y, S.z, this.neckY || 0);
   }
   // turns the whole body round the ground
   lift(x, y, z, a) { const B = this.bones, s = Math.sin(a / 2), w = Math.cos(a / 2), p = B.wp, o = 3, vx = p[o], vy = p[o + 1], vz = p[o + 2], tx = 2 * (y * s * vz - z * s * vy), ty = 2 * (z * s * vx - x * s * vz), tz = 2 * (x * s * vy - y * s * vx); p[o] = vx + w * tx + (y * s * tz - z * s * ty); p[o + 1] = vy + w * ty + (z * s * tx - x * s * tz); p[o + 2] = vz + w * tz + (x * s * ty - y * s * tx); B.spin(1, x * s, y * s, z * s, w); }
