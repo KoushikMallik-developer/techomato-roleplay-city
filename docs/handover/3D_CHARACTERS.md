@@ -138,11 +138,12 @@ Short hair (`cards.py`): `front`, `over`, `fade`, `bangs` lay the front row, `ta
 
 Hair in the wind: `hair()` in `people.js` is a spring that follows speed, turns, steps and a light wind; `uSway` in `skin.js` moves the loose ends, never into the neck. Long hair lies over whatever is worn (`thick` in `build.js`), and the lower end of a photographed neck steps back under a shirt. The hem of the vest is drawn through the triangles the game draws (`paint.py`, `skin`), not through the finer ones it was made on: that was why it looked wavy. `level` in `photo.py` cuts a ragged lower edge level.
 
+Faces (`heads.py`): hair that hung over neck or cheeks in the photograph is painted over (`neck cleaned`), `PHOTOHAIR` lists the men who keep their photographed short hair and lose our skull under it, and the lower end of a head takes the normals of the body (`build.js`), so no line shows round the neck.
+
 ## Open, in the order I would take it
 
 1. Knees on slopes: a foot turned uphill bends the knee a little more than a person would.
 2. More kinds of trouser folds. The big curls could have finer locks at their rim.
-3. Seats: people in closed vehicles are not drawn (`seatOf` in `vehicles/show.js` gives null there). Two wheels have seats, pedals and grips.
-4. Swimming: the rules let nobody swim (`tooDeep` in `walker.js` and `server/game.js`), so there is no movement for it. It needs that rule changed on both sides first.
-5. Dark stripes painted behind the ears of some men with shaved backs; a tiny dark spot at the collar of the shirt.
-6. A look at everything in a real browser on real phones. So far it was only seen in our own drawing tool.
+3. Swimming: the rules let nobody swim (`tooDeep` in `walker.js` and `server/game.js`), so there is no movement for it. It needs that rule changed on both sides first.
+4. A tiny dark spot inside the collar of the men's shirt.
+5. A look at everything in a real browser on real phones. So far it was only seen in our own drawing tool.

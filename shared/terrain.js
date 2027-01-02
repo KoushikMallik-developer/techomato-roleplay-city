@@ -52,9 +52,14 @@ export function toSea(x, z) { const o = coast.near(x, z, A); if (o) return o.sid
 // distance into the mountains, negative in the lowland
 export function toHills(x, z) { const o = foot.near(x, z, B); return o ? (o.side < 0 ? o.d : -o.d) : -4200; }
 export function lakeAt(x, z) { const u = (x - LAKE.x) / LAKE.rx, v = (z - LAKE.z) / LAKE.rz, r = Math.sqrt(u * u + v * v), n = 1 + 0.17 * noise(x / 210 + 7, z / 210, 31) + 0.05 * noise(x / 60, z / 60, 32); return (r / n - 1) * (LAKE.rx + LAKE.rz) * 0.5; } // metres outside its shore
+/* The harbour: where its ground is (the street on its +z), and the water dug out behind the quay wall, deep enough for a yacht. Metres from the middle of that ground */
+export const BASIN = { x: 1705, z: 3019.7, y: 4.1, h: 3.29, x0: -64, x1: 57, z0: -124, z1: -19, quay: -26, deep: -3.7 };
+const bc = -0.9890078269824328, bs = -0.14786317380431852; // cosine and sine of h, written out so that every browser has the same
+// 0 outside, 1 in the deep part; the quay side falls at once, the others over ten metres
+export function inBasin(x, z) { const a = x - BASIN.x, b = z - BASIN.z; if (a * a + b * b > 22500) return 0; const u = a * bc - b * bs, v = a * bs + b * bc; if (v > BASIN.z1) return 0; const e = Math.min(u - BASIN.x0, BASIN.x1 - u, v - BASIN.z0); return e <= 0 ? 0 : ease(0, 10, e); }
 // the river nearest to a place: { d: metres outside its water, y: level, w: width }
 export function riverAt(x, z) { let best = null; for (const r of rivers) { const o = r.near(x, z, C); if (!o) continue; const w = r.val(o, 3), d = o.d - w / 2; if (!best || d < best.d) best = { d, y: Math.max(0, r.val(o, 2)), w }; } return best; }
-export function waterAt(x, z) { if (toSea(x, z) < 0) return 0; const l = lakeAt(x, z); if (l < 0) return LAKE.y; const r = riverAt(x, z); return r && r.d < 0 ? r.y : null; }
+export function waterAt(x, z) { if (toSea(x, z) < 0 || inBasin(x, z) > 0) return 0; const l = lakeAt(x, z); if (l < 0) return LAKE.y; const r = riverAt(x, z); return r && r.d < 0 ? r.y : null; }
 
 // 0 in the valleys, 1 on the highest crests
 function crest(x, z) { let s = 0, w = 1, a = 0.58, X = x / 1050, Z = z / 1050; for (let o = 0; o < 5; o++) { let n = 1 - Math.abs(slopeNoise(X, Z, 71 + o)) * 1.75; n = n > 0 ? n * n : 0; s += n * w * a; w = Math.min(1, n * 1.9); a *= 0.43; const u = X * 1.62 - Z * 1.18; Z = X * 1.18 + Z * 1.62 + 5.3; X = u; } return Math.min(1.05, s); }

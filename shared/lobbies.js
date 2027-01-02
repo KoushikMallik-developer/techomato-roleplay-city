@@ -1,6 +1,6 @@
 // The rooms of the hotel, the apartment tower, the federal office and the small shops on Motor Row. Same rules as rooms.js: metres from the middle, the street door on +z.
 // Nobody works at these counters: there is a screen to press instead.
-import { heliclub } from './airport.js';
+import { heliclub } from './airport.js'; import { harbourhall } from './harbour.js'; import { luxhall } from './showroom.js';
 import { GANGROOMS } from './gangs.js';
 import { ARMYROOMS } from './armybase.js';
 import { PRISONROOMS } from './prison.js';
@@ -59,4 +59,4 @@ const courier = () => ({
   cars: [['van', 14, 4, 0]], lamps: lamps([-16, 0, 14, 23], [-6, 6]), signs: [['COURIER CENTRE', 0, 3.3, 1.2 - 12.7, 0, 0.36], ['SORTING', 4.88, 3, 3.3, 3, 0.32], ['TEAM', -4.88, 3, 3.3, 1, 0.32]],
   spots: { duty: [0, 5], reception: [0, 2.3], lockers: [-23.6, -9.9], office: [-20, 6.3], meeting: [-15, -4.1], storage: [12.4, -6.3] },
 });
-export const LOBBIES = { hotel, courier, flats, fbi, gunshop, store, agency, hallway, ...ARMYROOMS, ...GANGROOMS, ...PRISONROOMS, ...BORDERROOMS, heliclub };
+export const LOBBIES = { hotel, courier, flats, fbi, gunshop, store, agency, hallway, ...ARMYROOMS, ...GANGROOMS, ...PRISONROOMS, ...BORDERROOMS, heliclub, harbourhall, luxhall };

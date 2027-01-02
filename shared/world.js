@@ -2,7 +2,7 @@
 // The server and the browser use the same numbers, so a kerb, a bridge or a garden wall is in the same place for everyone.
 import parks from './parks.data.js';
 import data from './world.data.js';
-import { terrain, waterAt, toSea, toHills, riverAt, lakeAt, hash2, clamp, ease, noise, BOUNDS } from './terrain.js';
+import { BASIN, inBasin, terrain, waterAt, toSea, toHills, riverAt, lakeAt, hash2, clamp, ease, noise, BOUNDS } from './terrain.js';
 export { terrain, waterAt, riverAt, lakeAt, toSea, toHills, hash2, BOUNDS };
 export const AREA = 96; // things are handed out in squares of this size
 export const LAND = 0.12; // pavements and plots lie one kerb above the road
@@ -94,7 +94,8 @@ export function plotAt(x, z) { const p = padAt(x, z); return p && p.t === 'plot'
 /* ---------- the ground ---------- */
 export const STEP = 4, N = AREA / STEP; // the land between the roads is a net with a knot every 4 metres
 // how the builders shaped the land: level under roads and plots, and back to nature within a few steps
-export function knot(x, z) {
+export function knot(x, z) { const f = inBasin(x, z); if (!f) return dry(x, z); const y = dry(x, z); return Math.min(y, y + (BASIN.deep - y) * f); }
+function dry(x, z) {
   const c = cellOf(x, z); if (!c) return terrain(x, z); let W = 0, S = 0, sunk = 0, deep = 0, cap = Infinity; // cap: the land beside a street stays below the edge of its pavement, so no grass grows through it
   const town = (x + 190) * (x + 190) + (z - 600) * (z - 600) < 430 * 430; let seen = null; // for each road only its nearest piece counts. town: there the open ground is paved as well, level with the pavements
   for (const s of c.far) { const r = s.r; if (r.air) continue; const t = clamp(((x - s.x) * s.dx + (z - s.z) * s.dz) * s.q, 0, 1), d = Math.hypot(x - s.x - s.dx * t, z - s.z - s.dz * t); if (seen) { const o = seen.get(r); if (o && o.d <= d) continue; } else seen = new Map(); seen.set(r, { d, y: s.y + s.dy * t, on: s.s0 + s.l * t }); }

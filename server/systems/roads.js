@@ -49,7 +49,6 @@ const methods = {
   overGround(v) { return v.y - floorAt(v.x, v.z, v.y + 0.3, allNear(v.x, v.z, 2), S).y; },
   flying(v) { return craftOf(v.type) === 'air' && this.overGround(v) > 1.2; },
   // where something for the showroom, the airfield or the harbour is sold
-  soldAt(type) { const k = craftOf(type); return k === 'air' ? { at: PLACES.airport.duty, name: 'the Helicopter Club at the airport' } : k === 'boat' ? { at: PLACES.harbour?.desk || null, name: 'the harbour' } : { at: PLACES.dealer.duty, name: 'Motor House' }; },
   // the place a helicopter or a boat is brought back to when it lies where it cannot stay
   homeOf(v) { const k = craftOf(v.type), l = PARKINGS.filter((q) => q.for === k).flatMap((q) => q.bays); if (!k || !l.length) return nearestRoad(v.x, v.z); l.sort((a, b) => Math.hypot(a.x - v.x, a.z - v.z) - Math.hypot(b.x - v.x, b.z - v.z)); return l.find((b) => ![...this.cars.values()].some((u) => u !== v && Math.hypot(u.x - b.x, u.z - b.z) < 9)) || l[0]; },
   // the driver got out while it was moving

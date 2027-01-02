@@ -6,7 +6,7 @@ import { ARMY_STYLE } from './army.js';
 import { GANG_STYLE } from './gangs.js';
 import { PRISON_STYLE } from './prison.js';
 import { BORDER_STYLE } from './border.js';
-import { AIR_STYLE } from './airport.js';
+import { AIR_STYLE } from './airport.js'; import { HARBOUR_STYLE } from './harbour.js'; import { SHOW_STYLE } from './showroom.js';
 import { DARK, CREAM, STONE, M4, eachSide, holed, openings, pane, frame, strip, grid, shell, band, fronts, filling, doors, cornice, parapet, balustrade, quoins, bush, balcony, awning, shopfront, roof, mast, clock, wallLamp, downpipe, arch, archPane } from './facade.js';
 
 // a fluted column with a base and a capital
@@ -238,7 +238,7 @@ function bank(k, b) {
   k.box(S, 0, H - 0.65, 0, b.w + 1.7, 0.95, b.d + 1.7, '#f4efe4'); const y = cornice(k, b, H + 0.3, 1.1, S, '#efe9dc', 0.9); parapet(k, b, y, S, '#efeade', 0.9, 0.4, 0.5); k.box(S, 0, y, z - 0.2, 14, 2.1, 1.6, '#f4efe4', 'b'); k.box(S, 0, y + 2.1, z - 0.2, 14.8, 0.3, 2.2, '#f7f3ea'); k.geo('metal', new THREE.CylinderGeometry(0.7, 0.7, 0.12, 28).rotateX(1.5708), '#d9b45a', M4(0, y + 3.1, z)); k.box(S, 0, y + 2.4, z - 0.2, 2.4, 0.3, 1.4, '#f4efe4'); roof(k, b, y, 8, { free: [0, z - 1, 15, 3] });
   k.box('metal', 0, 3.25, z + 1.5, 7, 0.25, 3, BR); k.box('glow', 0, 3.2, z + 1.6, 4, 0.05, 0.3, '#fff3dc'); for (const s of [-1, 1]) { k.geo('metal', new THREE.CylinderGeometry(0.03, 0.03, 3.2, 6), BR, new THREE.Matrix4().makeRotationX(-0.95).setPosition(s * 3, 4.3, z + 1.6)); } return [{ x: 0, y: y + 1.05, z: z + 0.72, h: 1.25, color: '#ffffff', bg: ac }];
 }
-Object.assign(STYLE, ARMY_STYLE, GANG_STYLE, PRISON_STYLE, BORDER_STYLE, AIR_STYLE);
+Object.assign(STYLE, ARMY_STYLE, GANG_STYLE, PRISON_STYLE, BORDER_STYLE, AIR_STYLE, HARBOUR_STYLE, SHOW_STYLE);
 export function drawBuilding(k, b, group, mats) {
   k.at(b.x, LAND, b.z); const boards = STYLE[b.style](k, b); k.at(0, 0, 0);
   if (b.inside && b.style !== 'cell') { b.fill = filling(b, mats); group.add(b.fill); }
