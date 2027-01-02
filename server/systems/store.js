@@ -5,7 +5,7 @@ import * as bank from '../bank.js';
 import { give } from './goods.js';
 import { need, dist, whole } from './util.js';
 
-const inStore = (p) => need(!p.dim && !p.car && [PLACES.store.till, ...PLACES.store.shelves].some((q) => dist(p, q) < 3.6), 'Go into the general store');
+const inStore = (p) => need(!p.dim && !p.car && [PLACES.store.till, ...PLACES.store.shelves, PLACES.mall.till, ...PLACES.mall.shelves].some((q) => dist(p, q) < 3.6), 'Go into the general store, or into the mall');
 export default {
   methods: {
     // a little dearer than the shops, so that renting one stays worthwhile
