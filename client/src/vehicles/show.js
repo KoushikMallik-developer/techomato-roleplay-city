@@ -68,8 +68,8 @@ export class Vehicle3 {
   // where somebody on it sits and holds on, in the space of the vehicle: for the figures. null: one sits inside this vehicle
   seatOf(i) {
     const T = this.two, r = this.t.b.rider; if (!T || !r) return null; const o = T.seats[i ? 1 : 0], two = (n, a) => { (o[`${n}L`] ||= [0, 0, 0]).splice(0, 3, a[0], a[1], a[2]); (o[`${n}R`] ||= [0, 0, 0]).splice(0, 3, -a[0], a[1], a[2]); }; o.clip = 'ride'; o.toes = 0.1;
-    if (i) { const b = r.back || r.seat; o.seat = b; o.back = 0.12; two('hand', [0.17, b[1] + 0.2, b[2] + 0.3]); two('foot', r.pegs || r.foot); return o; }
-    o.seat = r.seat; o.back = r.lean ?? 0.16; two('hand', r.hand); for (const n of ['handL', 'handR']) { AT.fromArray(o[n]).applyMatrix4(T.S); o[n][0] = AT.x; o[n][1] = AT.y; o[n][2] = AT.z; } two('foot', r.foot); const c = this.t.b.crank;
+    if (i) { const b = r.back || r.seat; o.barL = null; o.seat = b; o.back = 0.12; two('hand', [0.17, b[1] + 0.2, b[2] + 0.3]); two('foot', r.pegs || r.foot); return o; }
+    o.seat = r.seat; o.back = r.lean ?? 0.16; two('hand', r.hand); two('bar', r.bar || [1, -0.04, -0.06]); for (const n of ['handL', 'handR', 'barL', 'barR']) { AT.fromArray(o[n]); if (n[0] === 'b') AT.transformDirection(T.S); else AT.applyMatrix4(T.S); o[n][0] = AT.x; o[n][1] = AT.y; o[n][2] = AT.z; } two('foot', r.foot); const c = this.t.b.crank;
     if (c) { const s = Math.sin(T.pedal) * 0.17, k = Math.cos(T.pedal) * 0.17; o.footL[1] = c[0] + k + 0.012; o.footL[2] = c[1] + s; o.footR[1] = c[0] - k + 0.012; o.footR[2] = c[1] - s; }
     // standing: one foot on the ground, on the side it leans to
     if (T.still > 0.01) { const k = T.still, f = o.footL; f[0] += (0.3 - f[0]) * k; f[1] += (0.0 - f[1]) * k; f[2] += (r.seat[2] + 0.3 - f[2]) * k; } return o;

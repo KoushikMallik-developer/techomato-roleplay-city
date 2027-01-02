@@ -40,7 +40,7 @@ def grow(H, p, n, d, ln, clear, S, r, steps=36, stiff=0.55, face=66, free=None, 
             a = ang(z - [0, 0, H.cz - CZ]); t = np.clip((H.eye[1] - 0.05 - z[:, 1]) / (H.eye[1] - 0.05 - H.neck - 0.01), 0, 1); ab = np.abs(a); lim2 = np.where(ab < 98, lerp(180, 50, t), 180); lim3 = np.where(ab >= 98, lerp(0, 142, t), 0); b = np.where(ab > lim2, np.maximum(lim2, ab - 7), np.where(ab < lim3, np.minimum(lim3, ab + 7), ab)) * np.where(a < 0, -1, 1); R = np.hypot(z[:, 0], z[:, 2] - H.cz); z[:, 0] = np.sin(np.radians(b)) * R; z[:, 2] = H.cz + np.cos(np.radians(b)) * R; s, m, dist = H.skin(z); z += m * np.maximum(c - dist, 0)[:, None]
         d = unit(z - q + 1e-9); q = z; X.append(q)
     return np.stack(X, 1)
-def tame(H, X, most=0.045):
+def tame(H, X, most=0.040):
     """leaves out the odd strand that stands away from all others"""
     n, K, _ = X.shape; _, _, d = H.skin(X.reshape(-1, 3)); d = d.reshape(n, K); return (np.where(X[..., 1] > H.eye[1] - 0.05, d, 0).max(1) < most)
 def ribbons(H, X, w, segs, strip, r, layer, twist=0.35, taper=0.75, whole=0.0):
@@ -152,16 +152,17 @@ def plait(end='chest', R=0.021):
 def tangent(d, n): return unit(d - (d * n).sum(-1, keepdims=True) * n)
 def short(H, S, r):
     """hair of a few centimetres: S.comb says which way it lies at each place, S.top and S.side how long it is, S.lift how far it stands up"""
-    out = []; L_ = S.edge or (lambda a: 0 * a); hi = lambda p: np.clip((p[:, 1] - H.eye[1] - S.from_) / 0.045, 0, 1); steps = 14
+    out = []; L_ = S.edge or (lambda a: 0 * a); hi = lambda p: np.clip((p[:, 1] - H.eye[1] - S.from_) / S.fade, 0, 1); steps = 14; front = (lambda H_: ~((np.abs(H_.a) < 54) & (H_.up < 0.030))) if S.bangs else S.where
     for ly, (n, w, strip) in enumerate(zip(S.n[:3], S.w, ('under', 'lock', 'thin'))):
-        p, m = roots(H, n, r, L_, S.where); q = p - H.c; t = hi(p); ln = lerp(S.side, S.top, t) * r.uniform(0.75, 1.15, n) if S.whole != 0.04 else lerp(S.side, S.top, t) * r.uniform(0.92, 1.04, n) * (0.85, 1.0, 1.12)[ly]; up = lerp(S.sidelift, S.lift, t) * (0.35, 1.0, 1.35)[ly]; up = np.clip(up * r.uniform(0.7, 1.3, n), 0, 1.4)[:, None]; tw = r.normal(0, S.mess, n)
+        p, m = roots(H, n, r, L_, front); q = p - H.c; t = hi(p); ln = lerp(S.side, S.top, t) * r.uniform(0.75, 1.15, n) if S.whole != 0.04 else lerp(S.side, S.top, t) * r.uniform(0.92, 1.04, n) * (0.85, 1.0, 1.12)[ly]; ua = np.abs(ang(p - [0, 0, H.cz - CZ])); near_ = np.clip(1 - geo_near(p, H.P[(np.abs(H.up) < 0.004) & (np.abs(H.a) < 62)]) / 0.026, 0, 1); ln = ln * (1 - S.front * near_)  # the row along the forehead is shorter, so no tufts hang over bare skin
+        up = lerp(S.sidelift, S.lift, t) * (0.35, 1.0, S.over)[ly]; up = np.clip(up * r.uniform(0.7, 1.3, n), 0, 1.4)[:, None]; tw = r.normal(0, S.mess, n)
         def way(x, nn): c = S.comb(x - H.c, t); c = tangent(c, nn); b = np.cross(nn, c); return c * np.cos(tw)[:, None] + b * np.sin(tw)[:, None]
         X = [p + m * 0.0006]; x = X[0]; d = unit(way(x, m) + m * up); h = (ln / steps)[:, None]
         for i in range(steps):
             f = (i + 1) / steps; z = x + d * h; s_, nn, dist = H.skin(z); low_ = 0.0010 + (0.0012, 0.0030, 0.0042)[ly] * min(1, f * 2.5) * lerp(0.6, 1, t); z += nn * np.maximum(low_ - dist, 0)[:, None]; d = unit(z - x); k = S.bend; d = unit(d * (1 - k) + (way(z, nn) + nn * up * (1 - f) * 0.8 + np.array([0, -1.0, 0]) * S.fall) * k); x = z; X.append(x)
         k_ = ln > 0.019; X = np.stack(X, 1)[k_]; t = t[k_]; n = len(X)  # shorn hair is only the colour on the skin
         X = wave(H, X, S.wave, S.period, r, 0.004, S.curl) if S.wave else X; out.append(ribbons(H, X, w * r.uniform(0.8, 1.2, n) * lerp(0.75, 1, t), S.segs, STRIPS[strip], r, ly, twist=0.25, taper=0.8, whole=S.whole))
-    return out
+    return out + (fringe(H, S, r) if S.bangs else [])
 def field(front=(0, 0, 1), side=(0, -0.7, -0.5), rear=(0, -1, -0.15), part=None, whirl=0.0):
     """which way short hair is combed: on top, at the sides and behind"""
     def f(q, t):
@@ -170,12 +171,12 @@ def field(front=(0, 0, 1), side=(0, -0.7, -0.5), rear=(0, -1, -0.15), part=None,
         sd = np.stack([0 * x, np.full(len(x), float(side[1])), np.full(len(x), float(side[2]))], 1); bk = np.stack([q[:, 0] * 2, np.full(len(x), float(rear[1])), np.full(len(x), float(rear[2]))], 1); b = np.clip((-0.045 - q[:, 2]) / 0.035, 0, 1)[:, None]; low_ = sd * (1 - b) + bk * b; crown = np.clip((-0.02 - q[:, 2]) / 0.05, 0, 1)[:, None]; o = o * (1 - crown) + bk * crown if whirl == 0 else o; return o * t[:, None] + low_ * (1 - t[:, None])
     return f
 class Cut(Look):
-    def __init__(s, **k): super().__init__(kind='short', n=(330, 330, 230), w=(0.015, 0.011, 0.008), top=0.032, side=0.010, lift=0.35, sidelift=0.12, bend=0.35, fall=0.10, mess=0.25, from_=0.035, edge=None, where=None, segs=3, comb=field(), soft=0.009, whole=0.05); s.__dict__.update(k)
+    def __init__(s, **k): super().__init__(kind='short', n=(330, 330, 230), w=(0.015, 0.011, 0.008), top=0.032, side=0.010, lift=0.35, sidelift=0.12, bend=0.35, fall=0.10, mess=0.25, from_=0.035, edge=None, where=None, segs=3, comb=field(), soft=0.009, whole=0.05, front=0.0, over=1.35, fade=0.045); s.__dict__.update(k)
 STYLE = {
-    'crop': Cut(top=0.026, side=0.008, lift=0.40, comb=field((0, 0, 1)), segs=2, from_=0.045), 'short': Cut(top=0.030, side=0.011, lift=0.45, comb=field((0.25, 0, 1)), mess=0.35),
-    'sidepart': Cut(top=0.058, side=0.016, lift=0.30, comb=field((1, 0, 0.12), part=0.030), mess=0.12, segs=5), 'swept': Cut(top=0.070, side=0.026, lift=0.42, comb=field((1, 0, -0.55), (0, -0.45, -0.9), part=-0.034), mess=0.15, segs=5),
-    'fringe': Cut(top=0.050, side=0.016, lift=0.22, comb=field((0.12, -0.15, 1)), fall=0.35, mess=0.18, segs=4), 'quiff': Cut(top=0.060, side=0.010, lift=0.95, comb=field((0.05, 0, -1)), fall=0.0, bend=0.22, mess=0.15, segs=5),
-    'spiky': Cut(top=0.036, side=0.012, lift=1.3, sidelift=0.35, comb=field((0.2, 0, 0.5)), fall=0.0, bend=0.12, mess=0.6), 'slick': Cut(top=0.085, side=0.055, lift=0.12, sidelift=0.05, comb=field((0, 0, -1), (0, -0.25, -1)), mess=0.06, segs=6),
+    'crop': Cut(front=0.62, fade=0.07, over=1.05, top=0.026, side=0.008, lift=0.40, comb=field((0, 0, 1)), segs=2, from_=0.015), 'short': Cut(front=0.55, from_=0.005, fade=0.075, over=1.1, top=0.030, side=0.011, lift=0.45, comb=field((0.25, 0, 1)), mess=0.35),
+    'sidepart': Cut(front=0.7, over=1.1, from_=-0.005, fade=0.080, top=0.058, side=0.016, lift=0.30, comb=field((1, 0, 0.12), part=0.030), mess=0.12, segs=5), 'swept': Cut(top=0.070, side=0.026, lift=0.42, comb=field((1, 0, -0.55), (0, -0.45, -0.9), part=-0.034), mess=0.15, segs=5),
+    'fringe': Cut(over=1.0, bangs=0.030, from_=-0.005, fade=0.080, top=0.050, side=0.016, lift=0.22, comb=field((0.12, -0.15, 1)), fall=0.35, mess=0.18, segs=4), 'quiff': Cut(from_=0.0, fade=0.080, top=0.060, side=0.010, lift=0.95, comb=field((0.05, 0, -1)), fall=0.0, bend=0.22, mess=0.15, segs=5),
+    'spiky': Cut(front=0.65, from_=0.02, fade=0.065, top=0.036, side=0.012, lift=1.3, sidelift=0.35, comb=field((0.2, 0, 0.5)), fall=0.0, bend=0.12, mess=0.6), 'slick': Cut(top=0.085, side=0.055, lift=0.12, sidelift=0.05, comb=field((0, 0, -1), (0, -0.25, -1)), mess=0.06, segs=6),
     'wavyshort': Cut(top=0.066, side=0.030, lift=0.55, sidelift=0.3, comb=field((0.5, 0, 0.7)), wave=0.0045, period=0.040, mess=0.4, segs=7), 'mohawk': Cut(top=0.060, side=0.06, lift=1.4, sidelift=1.2, comb=field((0, 0, -0.4)), fall=0.0, bend=0.10, mess=0.12, segs=4, n=(120, 130, 90), where=lambda H: (np.abs(H.pa[:, 0]) < 0.021) & (H.pa[:, 1] > 1.60)),
     'afro': Cut(top=0.062, side=0.050, lift=1.4, sidelift=1.3, comb=field((0.3, 0, 0.3)), fall=0.0, bend=0.06, mess=1.2, wave=0.0045, period=0.030, curl=0.9, segs=6, n=(300, 300, 130), w=(0.026, 0.022, 0.016), whole=0.04), 'curlytop': Cut(top=0.062, side=0.034, lift=0.9, sidelift=0.6, comb=field((0.35, 0, 0.6)), fall=0.12, bend=0.2, mess=0.7, wave=0.005, period=0.030, curl=0.8, segs=6, w=(0.022, 0.017, 0.012), n=(300, 300, 160), whole=0.045),
     'pixie': Cut(top=0.075, side=0.034, lift=0.28, comb=field((1, 0, 0.75), (0, -0.8, 0.1), part=-0.032), fall=0.3, mess=0.12, segs=5),

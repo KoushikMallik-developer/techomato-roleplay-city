@@ -86,6 +86,7 @@ def stance(n=97, secs=8, shift=0.040, hip=-2.6, feet=((0.070, -0.030), (-0.125, 
     s.p[:, 1] += r.inv().apply([0, 1.0, 0]) * np.min(up)
     for sd, f, y in (('_l', feet[0], yaw[0]), ('_r', feet[1], yaw[1])): s.leg(sd, (f[0] * (narrow * 0.6 + 0.4), f[1]), y)
     A = arms or dict(_l=([0.125, -0.98, -0.10], [0.01, -0.97, 0.20], [-0.03, -0.965, 0.22], [-0.32, 0.1, 0.94]), _r=([0.135, -0.98, -0.06], [0.0, -0.96, 0.25], [-0.04, -0.95, 0.27], [-0.38, 0.1, 0.92]))
+    if narrow < 1 and arms is None: A = {q: ([a[0][0] + 0.045, *a[0][1:]], [a[1][0] + 0.030, *a[1][1:]], *a[2:]) for q, a in A.items()}  # her hips are wider than her arms hang
     for sd, a in A.items(): k = 0.012 * sw[:, None]; s.arm(sd, np.asarray(a[0]) + k * Z_, np.asarray(a[1]) + k * 1.5 * Z_, a[2], a[3]); s.fingers(sd, curl)
     s.arms = A; return s
 def held(s, side, T, pole, hand, across, curl=None):
