@@ -41,7 +41,7 @@ export const ringOfPlot = (idx) => { const p = W.PLOTS[idx]; return 2 + Math.rou
 
 /* ---------- public places ---------- */
 // what stands on the ground of a site. Places without an entry have a plan of their own name
-const PLAN = { ...Object.fromEntries(Object.keys(POSTS).map((id) => [id, 'borderpost'])), quaypark: 'plaza', heliport: 'plaza' };
+const PLAN = { ...Object.fromEntries(Object.keys(POSTS).map((id) => [id, 'borderpost'])), heliport: 'plaza' };
 export const SITE_NAMES = {
   cityhall: 'City Hall', hospital: 'City Hospital', police: 'Police Headquarters', roads: 'Roads & Traffic Depot', fire: 'Fire Station', market: 'Market Row', dealer: 'Motor House', bank: 'City Bank', school: 'City School', sports: 'Sports Ground', works: 'Water & Power Works', station: 'Bus & Taxi Station',
   hotel: 'Neelkamal Hotel', flats: 'Surya Heights', store: 'Chandni General Store', agency: 'Naya Ghar Estates', gunshop: 'Shergarh Arms', fbi: 'FIB Office', courier: 'Courier Centre', college: 'City College', mall: 'Sunder Mall', offices: 'Trade Centre', garden: 'Lotus Garden', showroom: 'Marine Drive Motors', harbour: 'City Harbour', quaypark: 'Harbour Square', heliport: 'City Heliport', airport: 'City Airport', army: 'Army Base', prison: 'Neem Valley Prison',

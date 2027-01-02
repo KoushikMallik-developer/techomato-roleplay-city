@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { LAND } from '../../../shared/city.js'; import { AIRLINES, AIRBAYS, RUNWAY } from '../../../shared/airport.js';
 import { letters } from './materials.js';
 import { DARK, M4, eachSide, shell, band, fronts, doors, parapet, roof, wallLamp } from './facade.js';
-import { bar, flat, turnY } from './army.js';
+import { bar, flat, turnY } from './army.js'; import { stain } from './evening.js';
 const W = '#f4f5f4', G = '#9aa1a6', C = 'wall_concrete', Y = '#e8b422', L = 0.07, PI = Math.PI;
 // writing: on a wall that faces +z, and on the ground, read from +z
 const text = (k, t, x, y, z, w, h, c = W, face = 'heavy', mat = 'letters') => { const l = letters(t, { face }), H = Math.min(h, w / l.ratio), a = (H * l.ratio) / 2; k.quad(mat, [x - a, y - H / 2, z], [x + a, y - H / 2, z], [x + a, y + H / 2, z], [x - a, y + H / 2, z], c, [[l.u0, l.v0], [l.u1, l.v0], [l.u1, l.v1], [l.u0, l.v1]]); return a; };
@@ -139,7 +139,7 @@ export const AIRPORT = {
   airsign(k) { k.box('wall_stone', 0, 0, 0, 18, 0.4, 1.4, '#8f938f', 'b'); k.box('paint', 0, 0.4, 0, 17.4, 2, 0.7, '#1d5fa8', 'b'); k.box('paint', 0, 2.4, 0, 17.6, 0.12, 0.9, W); for (const s of [1, -1]) k.at2(0, 0, s > 0 ? 0 : PI, () => text(k, 'CITY AIRPORT', 0, 1.4, 0.36, 15, 1.3, W, 'heavy', 'bright')); },
   // a globe of steel rings with a plane that circles it, in the flower bed before the doors
   airglobe(k) { k.cyl('wall_stone', 0, 0, 0, 3.4, 3, 0.8, '#d8d2c6', 28); for (let i = 0; i < 6; i++) k.geo('metal', new THREE.TorusGeometry(2.3, 0.05, 6, 40), '#c5cacd', turnY((i * PI) / 6).setPosition(0, 3.5, 0)); for (const y of [-1.4, 0, 1.4]) k.geo('metal', new THREE.TorusGeometry(Math.sqrt(2.3 * 2.3 - y * y), 0.05, 6, 40).rotateX(PI / 2), '#c5cacd', M4(0, 3.5 + y, 0)); k.cyl('metal', 0, 0.8, 0, 0.3, 0.2, 0.5, G, 14); k.geo('metal', new THREE.TorusGeometry(3, 0.04, 6, 48, 4.6).rotateX(PI / 2 - 0.4), '#e0a92e', M4(0, 3.5, 0)); k.geo('gloss', new THREE.ConeGeometry(0.16, 1.1, 10).rotateX(PI / 2), W, M4(3, 3.6, 0.3)); k.box('gloss', 3, 3.56, 0.1, 1.3, 0.05, 0.3, W); },
-  lampair(k) { k.cyl('metal', 0, 0, 0, 0.13, 0.08, 7.6, '#5b646a', 8); for (const s of [-1, 1]) { bar(k, 'metal', [0, 7.4, 0], [0, 7.8, s * 2], 0.045, '#5b646a', 6); k.box('metal', 0, 7.78, s * 2.2, 0.34, 0.08, 0.9, '#5b646a'); k.box('glow', 0, 7.75, s * 2.2, 0.26, 0.03, 0.76, '#fff3dc'); } },
+  lampair(k) { k.cyl('metal', 0, 0, 0, 0.13, 0.08, 7.6, '#5b646a', 8); for (const s of [-1, 1]) { bar(k, 'metal', [0, 7.4, 0], [0, 7.8, s * 2], 0.045, '#5b646a', 6); k.box('metal', 0, 7.78, s * 2.2, 0.34, 0.08, 0.9, '#5b646a'); k.box('glow', 0, 7.75, s * 2.2, 0.26, 0.03, 0.76, '#fff3dc'); } stain(k, 0, 0.035, 0, 17, 21, '#b9a684'); },
 
   /* helicopters */
   airpad(k, p) { flat(k, 'line', 0, 0, 24, 24, 0.055, '#7f8480'); const ring = (r, w, c, y) => k.geo('line', new THREE.RingGeometry(r - w, r, 40).rotateX(-PI / 2), c, M4(0, y, 0)); ring(10.4, 0.4, Y, L); ring(6.4, 0.3, W, L); for (const s of [-1, 1]) line(k, s * 1.6, 0, 0.8, 5.2); line(k, 0, 0, 2.6, 0.8); ground(k, String(p.n), 0, 9, 2.4, 1.8, Y); for (let i = 0; i < 12; i++) { const a = (i * PI) / 6; k.cyl('metal', Math.sin(a) * 11.2, 0.05, Math.cos(a) * 11.2, 0.13, 0.11, 0.06, DARK, 7); k.cyl('glow', Math.sin(a) * 11.2, 0.11, Math.cos(a) * 11.2, 0.09, 0.06, 0.06, i % 3 ? '#7dff9a' : '#ffe9a0', 7); } },
