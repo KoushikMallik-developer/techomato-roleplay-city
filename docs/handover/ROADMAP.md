@@ -21,7 +21,8 @@ Each part is finished when: it works on computer, phone and controller; the serv
 - [x] Fuel: tank and battery, filling and paying at a pump, charging
 - [ ] Licences in one wallet: car, motorcycle, water, air, gun
 - [ ] Health insurance, mild illnesses, pharmacy
-- [ ] Car showroom and a separate one for luxury cars
+- [x] Car showroom and a separate one for luxury cars
+- [ ] Test drives
 
 ## 3. Law and crime
 

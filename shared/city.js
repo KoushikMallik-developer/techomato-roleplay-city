@@ -87,7 +87,7 @@ export const PLACES = {
   hotel: spots('hotel', 'hotel'), agency: spots('agency', 'agency'), store: spots('store', 'store'), gunshop: spots('gunshop', 'gunshop'),
   fbi: { ...spots('fbi', 'fbi'), garage: cars('fbi', [[9, 13], [15, 13], [23, 13], [29, 13]]) },
   // the showroom of the finest cars: spots are its turning plates, pickup is where a car is handed over
-  showroom: { ...spots('showroom', 'luxhall'), spots: PLATES.map(([x, z, h]) => at('showroom', HALL.x + x, HALL.z + z, h)), pickup: at('showroom', PICKUP.x, PICKUP.z, 0) },
+  showroom: { ...spots('showroom', 'luxhall'), spots: PLATES.map(([x, z, h]) => at('showroom', HALL.x + x, HALL.z + z, h)), pickup: at('showroom', PICKUP.x, PICKUP.z, 0), garage: [at('showroom', PICKUP.x, PICKUP.z, 0), ...cars('showroom', [[28.8, 11.1], [28.8, 5.1]], -Math.PI / 2)] },
   harbour: { ...spots('harbour', 'harbourhall'), fuel: at('harbour', FUEL.x, FUEL.z + 1, Math.PI), berths: BERTHS.map((b) => ({ n: b.n, ...at('harbour', b.x, b.z, b.h), y: 0, len: b.len, wid: b.wid, stand: { ...at('harbour', ...b.stand), y: DECK } })) },
   airport: { ...spots('airport', 'heliclub'), terminal: at('airport', -10, 529, Math.PI), pads: at('airport', 231, 545, Math.PI) },
   flats: { ...spots('flats', 'flats'), hall: { lift: { x: hall.x + hall.inside.spots.lift[0], z: hall.z + hall.inside.spots.lift[1], y: LAND, h: Math.PI / 2 }, doors: hall.inside.spots.doors.map(([x, z]) => ({ x: hall.x + x, z: hall.z + z, y: LAND, h: 0 })) } },

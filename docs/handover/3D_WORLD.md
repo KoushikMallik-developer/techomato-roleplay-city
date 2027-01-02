@@ -136,7 +136,7 @@ A flat hallway, hotel room or home inside lies far outside the city and is share
 
 **A car park:** a lot in `shared/parks.data.js`. Its shape comes from `carpark` in `lots.js`. Choose a lot that isn't rented by citizens.
 
-**A placeholder:** mall, college, showroom and heliport are a bare square today. `PLAN` in `shared/city.js` maps them to `plaza`; take the name out there once the real plan exists.
+**A placeholder:** mall, college and heliport are a bare square today. `PLAN` in `shared/city.js` maps them to `plaza`; take the name out there once the real plan exists.
 
 ## Speed limits
 
@@ -169,7 +169,7 @@ They show shapes and light well, but no real graphics card, phone or browser. So
 
 ## Done
 
-Map, roads, bridges, flyover, border, prison, army base, five gang yards, police, hospital, City Hall, fire, roads, power and water works, school, bus and taxi station, courier centre, FIB office, airport, harbour, hotel, flats tower, estate agency, general store, gun shop, bank, car parks, fuel stations, cash machines, guard rails, far view.
+Map, roads, bridges, flyover, border, prison, army base, five gang yards, police, hospital, City Hall, fire, roads, power and water works, school, bus and taxi station, courier centre, FIB office, airport, harbour, car showroom, hotel, flats tower, estate agency, general store, gun shop, bank, car parks, fuel stations, cash machines, guard rails, far view.
 
 ## Open, with the plan
 
@@ -177,7 +177,7 @@ Map, roads, bridges, flyover, border, prison, army base, five gang yards, police
 2. **Airport:** done, `shared/airport.js` and `engine/airport.js`. Planes are scenery. 12 pads for helicopters, 36 m apart, are the entry `airport-air` in `PLACES.parkings` with `for: 'air'`; fuel `f-air`; two public car parks. Streets are added after the fact with `tools/world/addroad.mjs`. Open: more going on inside the terminal, which has no room.
 3. **Pads at the bases:** hospital roof, police, FIB. The army has one. `PLACES.helipads`: `{ x, z, y, h, name }`.
 4. **Harbour:** done, `shared/harbour.js` and `engine/harbour.js`, site 112 x 52 m at (1705, 3020). `tools/world/harbour.mjs` put it there once and left Harbour Square (`quaypark`) on the old ground. The harbour basin is a hole in the land: `BASIN` in `shared/terrain.js`. 14 short berths (10 m) and 6 long ones (26 m) are the entry `harbour-boats` in `PLACES.parkings` with `for: 'boat'`, plus `harbour-police` and `harbour-army`; each bay has y = the water and `stand { x, z, y, h }` on the jetty. Fuel `f-boat`, counter `PLACES.harbour`, slipway, ferry and cargo ships as scenery, a car park. Open: small jetties on the lake and rivers, two ferry landings.
-5. **Car showroom** for luxury cars, site 66 x 46 m at (-642, 2756): glass front, polished floor, 5 or 6 lit cars. `PLACES.showroom { door, desk, spots, pickup }`.
+5. **Car showroom:** done, `shared/showroom.js` and `engine/showroom.js`. `PLACES.showroom { door, duty, reception, desk, spots, pickup, garage }`; `soldAt(type)` in `shared/catalog.js` says which of the two shops sells a car. Open: a test drive.
 6. **Bank vault:** staff door, corridor with a barred door, round vault door that opens, shelves with cash, control room, back door to a yard. `PLACES.bank { staff, bars, vault { door, x, z, y, h, loot }, control, back }`. Cash machines need a broken look.
 7. **Shooting range** behind the gun shop, 4 to 6 closed lanes: `PLACES.gunshop.range { door, lanes }`.
 8. **Fenced impound** at the police (`kind: 'impound'`) and car parks of the organisations (`kind` = the organisation's id).

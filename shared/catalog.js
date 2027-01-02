@@ -222,6 +222,9 @@ export const CARS = {
   cruiser: car('rajvana', 'Dhurvak', 'Heavy cruiser', 2400, 56, 7.4, { two: true }),
   sport: car('tejvon', 'Zarvik', 'Sports bike', 3600, 80, 9.5, { two: true }),
 };
+// the finest makes stand at Marine Drive Motors, all others at Motor House
+const FINE = new Set(['bergwald', 'hohenfeld', 'highmoor', 'kestria', 'zephrane']);
+export const soldAt = (type) => (FINE.has(CARS[type]?.brand) ? 'showroom' : 'dealer');
 for (const [k, c] of Object.entries(CARS)) c.style = k;
 export const WORK_CARS = {
   police: { name: 'Patrol SUV', style: 'police', vmax: 74, acc: 12, siren: true },
