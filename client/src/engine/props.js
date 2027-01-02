@@ -116,7 +116,7 @@ export const MODELS = {
 // tells the herd about everything here. far: how much further than usual things are seen
 export function stockProps(herd, mats, time, lite) {
   const mat = stuffMaterial(mats, time), depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }); shadeOnly(depth, time); const big = new Set(['bench', 'bikes', 'utility', 'planter', 'parasol', 'fruitstand', 'dumpster', 'picket', 'patio', 'trampoline', 'shed', 'swing', 'slide', 'hoop', 'phonebox', 'laundry', 'arch', 'cafeset', 'bin', 'banner', 'rock', 'veg', 'pool', 'wheelie', 'trough', 'railing', 'sunshade', 'lounger', 'net', 'kayaks', 'rowboat', 'stump', 'fallen', 'drift']);
-  for (const [name, [to, draw]] of Object.entries(MODELS)) { const make = (low) => { const k = Object.assign(new Kit(), { lite: low }); draw(k); return stuffOf(k); }, cast = !lite && big.has(name), low = { geo: make(true), mat, depth, to: lite ? to * 0.62 : to, cast: false }; herd.define(name, lite ? [low] : [{ geo: make(false), mat, depth, to: to * 0.4, cast }, low], { r: 2, cast }); }
+  for (const [name, [to, draw]] of Object.entries(MODELS)) { const make = (low) => { const k = Object.assign(new Kit(), { lite: low }); draw(k); return stuffOf(k); }, cast = !lite && big.has(name), low = { geo: make(true), mat, depth, to: lite ? to * 1.3 : to * 1.9, cast: false }; herd.define(name, lite ? [low] : [{ geo: make(false), mat, depth, to: to * 0.4, cast }, low], { r: 2, cast }); }
   return mat;
 }
 function shadeOnly(m, time) { spread(m, time, { key: 'stuffdepth' }); const all = m.onBeforeCompile; m.onBeforeCompile = (s, r) => { all(s, r); s.fragmentShader = s.fragmentShader.replace('diffuseColor.rgb *= vTint;', ''); }; }
@@ -126,7 +126,7 @@ function shadeOnly(m, time) { spread(m, time, { key: 'stuffdepth' }); const all 
 const PARKED = ['hatch', 'sedan', 'suv', 'compact', 'tall', 'family'];
 export function parkCars(herd, garage, lite) {
   const K = herd.kinds.get('bin').steps[0], none = new THREE.BufferGeometry(); for (const [k, n] of [['position', 3], ['normal', 3], ['color', 3], ['surf', 4]]) none.setAttribute(k, new THREE.BufferAttribute(new Float32Array(n * 3), n)); none.setIndex([0, 1, 2]);
-  PARKED.forEach((type, i) => { const far = lite ? 70 : 120, name = `car${i}`; herd.define(name, lite ? [{ geo: none, mat: K.mat, depth: K.depth, to: far, cast: false }] : [{ geo: none, mat: K.mat, depth: K.depth, to: 15, cast: true }, { geo: none, mat: K.mat, depth: K.depth, to: far, cast: true }], { r: 3, cast: !lite });
+  PARKED.forEach((type, i) => { const far = lite ? 170 : 250, name = `car${i}`; herd.define(name, lite ? [{ geo: none, mat: K.mat, depth: K.depth, to: far, cast: false }] : [{ geo: none, mat: K.mat, depth: K.depth, to: 15, cast: true }, { geo: none, mat: K.mat, depth: K.depth, to: far, cast: true }], { r: 3, cast: !lite });
     if (!garage.has(type)) return; const t = garage.kind(type), want = lite ? [[0, 2]] : [[0, 1], [1, 2]], look = () => { for (const q of [...want]) { const o = t.lod[q[1]]; if (!o) continue; want.splice(want.indexOf(q), 1); herd.shape(name, q[0], still(o, t, q[1])); } if (want.length) setTimeout(look, 250); }; look(); });
 }
 function still(o, t, q) {

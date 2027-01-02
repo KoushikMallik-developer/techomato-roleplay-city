@@ -32,7 +32,7 @@ export class Herd {
   constructor({ root, reach = 1 }) { Object.assign(this, { root, reach, kinds: new Map(), blocks: new Map(), dark: new Set(), at: new THREE.Vector3(1e9, 0, 0), look: new THREE.Vector3(), moved: true, drawn: 0 }); }
   // steps: [{ geo, mat, depth, to }], the finest first; `to`: up to this many metres. more: further shapes that always go with the first ones (a trunk)
   // r: how large one copy is. cast: throws a shadow, up to `cast` metres when that is a number
-  define(name, steps, { r = 2, cast = false } = {}) { this.kinds.set(name, { name, r, cast: !!cast, steps: steps.map((s) => ({ ...s, to: s.to * this.reach, own: s.cast ?? !!cast, parts: s.parts || [s], n: 0, room: 0, meshes: [] })), end: (steps.at(-1)?.to ?? 0) * this.reach }); }
+  define(name, steps, { r = 2, cast = false, band = 0.78 } = {}) { this.kinds.set(name, { name, r, band, cast: !!cast, steps: steps.map((s) => ({ ...s, to: s.to * this.reach, own: s.cast ?? !!cast, parts: s.parts || [s], n: 0, room: 0, meshes: [] })), end: (steps.at(-1)?.to ?? 0) * this.reach }); }
   // what stands in one square: { name: [x, y, z, turn, size, height, colour, own, x, y, ...] }
   put(key, lists) {
     const o = { sets: [] }; let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9, y0 = 1e9, y1 = -1e9;
@@ -57,7 +57,7 @@ export class Herd {
     this.drawn = 0; for (const K of this.kinds.values()) for (const s of K.steps) { for (const m of s.meshes) { m.geometry.instanceCount = s.n; m.visible = s.n > 0; } if (s.n) { s.buf.clearUpdateRanges(); s.buf.addUpdateRange(0, s.n * N); s.buf.needsUpdate = true; this.drawn += s.n; } }
   }
   pick(K, a, from, to, px, pz, out, seen, more) {
-    const S = K.steps, end = K.end, e0 = end * 0.86; for (let i = from * N, e = to * N; i < e; i += N) {
+    const S = K.steps, end = K.end, e0 = end * K.band; for (let i = from * N, e = to * N; i < e; i += N) {
       const dx = a[i] - px, dz = a[i + 2] - pz, d2 = dx * dx + dz * dz; if (d2 > end * end) continue; const d = Math.sqrt(d2), size = a[i + 4]; if (seen && !seen(a[i], a[i + 1] + size, a[i + 2], more * Math.max(1, size) + d * 0.06)) continue;
       let k = 0; while (S[k].to < d) k++; const s = S[k]; if (s.n === s.room) this.grow(K, s); const o = s.buf.array, j = s.n++ * N; o[j] = a[i]; o[j + 1] = a[i + 1]; o[j + 2] = a[i + 2]; o[j + 3] = a[i + 3]; o[j + 4] = d > e0 ? size * Math.max(0.02, (end - d) / (end - e0)) : size; o[j + 5] = a[i + 5]; o[j + 6] = a[i + 6]; o[j + 7] = out ? -1 : a[i + 7]; }
   }
