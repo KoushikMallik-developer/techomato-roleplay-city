@@ -12,6 +12,7 @@ import { ARMY as BASE, sweep } from './army.js';
 import { GANG } from './gangs.js';
 import { PRISON } from './prison.js';
 import { BORDER, fences } from './border.js';
+import { AIRPORT } from './airport.js';
 import { onFence } from '../../../shared/border.js';
 import { draw, LAWN } from './usa.js';
 import { STREET, footShade } from './street.js';
@@ -41,7 +42,7 @@ import { Fades } from './fade.js';
 
 // materials of small things: see near()
 const SMALL = new Set(['decal', 'plates', 'poster', 'grate', 'fabric_cloth', 'rope']);
-const LAMP_H = 6.2, ARMY = { ...BASE, ...GANG, ...PRISON, ...BORDER };
+const LAMP_H = 6.2, ARMY = { ...BASE, ...GANG, ...PRISON, ...BORDER, ...AIRPORT };
 // how high above the block the flat things lie
 const FLAT = { bays: 0.064, arrow: 0.066, hatch: 0.068, courtlines: 0.064, grate: 0.004, gravel: 0.06, lawn: 0.03, bed: 0.05 };
 export function bench(k, x, y, z, r) { k.at(x, y, z, (r * Math.PI) / 2); for (const s of [-0.75, 0.75]) { k.box('metal', s, 0, 0, 0.06, 0.45, 0.45, '#2d3238', 'b'); k.box('metal', s, 0.45, -0.22, 0.06, 0.45, 0.05, '#2d3238'); } for (let i = 0; i < 4; i++) k.box('timber_grey_oak', 0, 0.45, -0.17 + i * 0.12, 1.9, 0.04, 0.1, '#e0b98c'); for (let i = 0; i < 3; i++) k.box('timber_grey_oak', 0, 0.56 + i * 0.13, -0.25, 1.9, 0.1, 0.035, '#e0b98c'); k.at(0, 0, 0); }
@@ -97,7 +98,7 @@ function fence(k, p) {
   for (const s of [-1, 1]) { k.box('wall_stone', s * 1.5, 0, d, 0.34, 0.95, 0.34, '#efeae0', 'b'); k.box('wall_stone', s * 1.5, 0.95, d, 0.44, 0.08, 0.44, '#d8d2c6'); }
   k.box('pave_bond', 0, 0, d - 0.6, 2.6, 0.014, 1.4, '#ffffff', 'b'); k.turn(null);
 }
-const TONE = { court: ['slab', '#33628f'], track: ['slab', '#9a3d25'], play: ['slab', '#7f9a5a'], tactile: ['slab', '#d9a520'], road: ['road', '#c2c3c8'], pave_slab: ['pave_slab', '#cfcbc4'], pave_bond: ['pave_bond', '#e6e2da'] };
+const TONE = { apron: ['slab', '#83827d'], court: ['slab', '#33628f'], track: ['slab', '#9a3d25'], play: ['slab', '#7f9a5a'], tactile: ['slab', '#d9a520'], road: ['road', '#c2c3c8'], pave_slab: ['pave_slab', '#cfcbc4'], pave_bond: ['pave_bond', '#e6e2da'] };
 const LAWNS = new Set(['garden', 'airport', 'army']);
 let FLAG = null; // the flag of India on public buildings: three stripes, and the wheel with 24 spokes in the middle
 function flagTexture() {

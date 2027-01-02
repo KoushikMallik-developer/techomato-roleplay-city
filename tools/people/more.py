@@ -82,7 +82,42 @@ def jutti(B):
     def f(X):
         u, w = UV(X); x = u; k = np.minimum(w, 1 - w) * 2; y = X['y']; so = y < 0.014; s = fabric(X, 0.4) * np.where(so, 0.55, 1); top = (k > 0.52) & (x > 0.40); vine = np.abs(np.sin(x * 46) * 0.10 - (k - 0.80)) < 0.022; dots = np.hypot(((x * 24) % 1) - 0.5, ((k * 9) % 1) - 0.5) < 0.20; edge = np.abs(k - 0.545) < 0.022; m = np.where(top, np.maximum(vine, dots) * 1.0, 0); m = np.maximum(m, edge * (x > 0.1)); m = np.where(so, 0, m); return s, m, 0.0008 * m
     o['v'] = v; o['paintf'] = {'juttis': f}; return o
-MORE = dict(juttis=jutti, headscarf=headscarf, kufi=kufi, dupatta=dupatta, saree=saree2)
+def ride_helmet(B):
+    """a helmet for motorcycles that leaves the face open, with a clear visor pushed up"""
+    br = lambda x: np.interp(np.abs(x), [0, 44, 62, 78, 110, 140, 180], [1.622, 1.612, 1.560, 1.500, 1.492, 1.500, 1.505])
+    G, a = dome(B, br, lambda f, x: 0.034 + 0.008 * np.sin(np.clip(f, 0, 1) * np.pi / 2), 12, 72); c = G.mean((0, 1)); e = G[0]; inn = c + (e - c) * [0.90, 1, 0.90]; inn[:, 1] = e[:, 1] + 0.004; lip = e + unit((e - c) * [1, 0, 1]) * 0.003 + [0, -0.004, 0]; R = np.concatenate([[inn, lip], G]); P = [grid(R, (0, 0.06, 1, 0.86))]
+    k = np.where(np.abs(a) <= 62)[0]; V = []
+    for f in np.linspace(0, 1, 6): y = 0.10 + 0.34 * f; row = G[min(int(1 + f * 4), len(G) - 1), k] * (1 - (1 + f * 4) % 1) + G[min(int(2 + f * 4), len(G) - 1), k] * ((1 + f * 4) % 1); V.append(row + unit(row - c) * (0.010 + 0.006 * np.sin(f * np.pi)))
+    V = np.array(V); P.append(grid(V, (0, 0.89, 1, 0.99))); n = unit(V - c) * 0.003; P.append(grid(V - n, (0, 0.89, 1, 0.99)) + ((0, 0, -1),))
+    for sg in (-1, 1): # the strap under the chin
+        q = toB(B, np.array([[sg * 0.074, 1.512, 0.072], [sg * 0.062, 1.488, 0.082], [sg * 0.036, 1.470, 0.096], [0, 1.463, 0.104]])); q = np.stack([np.interp(np.linspace(0, 3, 10), range(4), q[:, d_]) for d_ in range(3)], 1); s_ = [B.mesh.nearest(p[None]) for p in q]; P.append(tube(q, np.full(10, 0.0055), 5, 0, 0.2, 0.0, 0.05))
+    def f(X): u, w = UV(X); vis = w > 0.875; band = (w > 0.06) & (w < 0.14) | (w < 0.055); st = (np.abs(u - 0.5) < 0.045) & (w > 0.30) & (w < 0.87); st2 = ((np.abs(u - 0.5) < 0.062) & (np.abs(u - 0.5) > 0.054)) & (w > 0.30) & (w < 0.87); s = np.where(band, 0.14, np.where(vis, 0.09, 1.0)); return s, np.where(vis | band, 0.0, (st | st2) * 1.0), 0 * u
+    return pack_(B, P, tris=(1700, 560, 190), paintf={'ride_helmet': f})
+def cycle_helmet(B):
+    """a light cycle helmet with openings for the air"""
+    G, a = dome(B, brow(1.624, 1.596), lambda f, x: 0.020 + 0.016 * np.sin(np.clip(f, 0, 1) * np.pi / 2), 14, 96); c = G.mean((0, 1)); n_ = unit(G - c); f = np.linspace(0, 1, len(G))[:, None]; x = G[..., 0] - c[0]; rib = np.cos(x / 0.021 * np.pi); G = G + n_ * (0.006 * rib * np.clip(f * 6, 0, 1) * np.clip((1 - f) * 8, 0, 1))[..., None]; back = np.clip((np.abs(a) - 120) / 50, 0, 1)[None] * (1 - f) ** 2; G[..., 2] -= 0.018 * back; e = G[0]; inn = c + (e - c) * [0.88, 1, 0.88]; inn[:, 1] = e[:, 1] + 0.006; P = [grid(np.concatenate([[inn], G]), (0, 0.02, 1, 1))]
+    for sg in (-1, 1): q = toB(B, np.array([[sg * 0.082, 1.600, 0.066], [sg * 0.079, 1.540, 0.074], [sg * 0.058, 1.486, 0.084], [0, 1.463, 0.102]])); q = np.stack([np.interp(np.linspace(0, 3, 12), range(4), q[:, d_]) for d_ in range(3)], 1); P.append(tube(q, np.full(12, 0.0045), 5, 0, 0.2, 0.0, 0.015))
+    def p(X):
+        u, w = UV(X); xx = X['x']; z = X['z']; r = np.cos(xx / (0.021 * _fit_k(B)) * np.pi); seg = np.sin((w * 3.2 + 0.1) * np.pi * 2); hole = (r < -0.45) & (w > 0.22) & (w < 0.92) & (seg > -0.55); s = np.where(w < 0.02, 0.15, np.where(hole, 0.10, 1)); return s, np.where((w > 0.06) & (w < 0.13), 1.0, 0) * (s > 0.5), 0.001 * hole
+    return pack_(B, P, tris=(1700, 520, 180), paintf={'cycle_helmet': p})
+def headset(B):
+    """ear pieces with a microphone in front of the mouth, as pilots wear"""
+    P = []; y0 = 1.560; top = 1.680; an = np.linspace(-1, 1, 17) * np.pi / 2; pts = np.stack([np.sin(an) * 0.087, y0 + 0.03 + (top - y0 - 0.03) * np.cos(an) ** 0.75, np.full(17, 0.048)], 1); P.append(tube(pts, 0.0085, 8, 0, 0.45, 0.02, 0.45, 1.9))
+    for s in (1, -1):
+        c = np.array([s * 0.084, y0, 0.052]); R = []
+        for x, r in ((-0.012, 0.022), (-0.012, 0.037), (0.006, 0.041), (0.020, 0.037), (0.026, 0.026), (0.026, 0.0005)): q = np.arange(17) / 16 * 2 * np.pi; R.append(c + np.stack([np.full(17, s * x), np.cos(q) * r * 1.16, np.sin(q) * r], 1))
+        P.append(grid(R, (0.5, 0, 1, 1), flip=s > 0))
+    b = np.array([[0.104, 1.545, 0.070], [0.102, 1.520, 0.105], [0.086, 1.503, 0.140], [0.058, 1.497, 0.166], [0.030, 1.498, 0.178]]); b = np.stack([np.interp(np.linspace(0, 4, 13), range(5), b[:, d]) for d in range(3)], 1); P.append(tube(b, 0.0028, 5, 0, 0.45, 0.50, 0.70)); e = b[-1]; m = np.stack([np.linspace(0.006, -0.020, 7), 0 * np.arange(7), np.linspace(-0.001, 0.002, 7)], 1) + e; P.append(tube(m, np.array([0.003, 0.008, 0.0095, 0.0098, 0.0095, 0.008, 0.002]), 8, 0, 0.45, 0.75, 0.98))
+    P = [(toB(B, v), t, u) for v, t, u in P]; return pack_(B, P, tris=(900, 320, 110), paintf={'headset': flat(lambda X: (lambda u, w: 1.0 * ((u > 0.5) & (w > 0.55)))(*UV(X)), lambda X: (lambda u, w: np.where((u < 0.5) & (w > 0.72), 0.4, 1))(*UV(X)))}, hats=False)
+def life_jacket(B):
+    """a thick sleeveless jacket that keeps people afloat, with belts and light strips"""
+    from clothes import top, plain
+    def p(X, c):
+        s, m, h = plain(X, c); y, x = X['y'], X['x']; fr = X['z'] > B.cz; w = B.waist; belt = (np.abs(y - w - 0.045) < 0.013) | (np.abs(y - w - 0.155) < 0.013); zip_ = fr & (np.abs(x) < 0.006); buckle = fr & belt & (np.abs(x) < 0.030); light = (np.abs(y - w - 0.262) < 0.016) & (np.abs(x) > 0.045) & (np.abs(x) < 0.125); seams = sum(line(y - w - k, 0.003) for k in (-0.035, 0.100, 0.210)); s = s * (1 - 0.35 * np.clip(seams, 0, 1)); s = np.where(belt | zip_, 0.14, s); s = np.where(buckle, 0.22, s); return s, np.where(light, 1.0, 0), h - 0.004 * np.clip(seams, 0, 1)
+    o = top(B, 'life_jacket', 0.0, B.hip + 0.065, 0.13, 0.016, 0.0, None, {'life_jacket': p}, base=0.034, lay=9, wide=0.74, tris=(1700, 520, 170)); n = geo.normals(o['v'], o['t']); a_ = adj(len(n), o['t'])
+    for _ in range(12): n = unit(0.4 * n + 0.6 * (a_ @ n))
+    o['v'] = o['v'] + n * 0.010; o['hem'] = 0.012; return o
+MORE = dict(headset=headset, life_jacket=life_jacket, ride_helmet=ride_helmet, cycle_helmet=cycle_helmet, juttis=jutti, headscarf=headscarf, kufi=kufi, dupatta=dupatta, saree=saree2)
 if __name__ == '__main__':
     bodies = {g: Body(g) for g in 'mf'}
     for n in sys.argv[1:] or list(MORE):
