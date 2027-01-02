@@ -144,8 +144,11 @@ The camera (`Chase` in `play.js`): `yaw` looks where the vehicle is heading, `re
 | Selvano | Young, sharp | Tovari |
 | Harukai | Neat saloons | Elvaro, Solvaro |
 | Kaizuro | Long-lasting | Marvano |
-| Bergwald | Sporty luxury | Velandro |
-| Hohenfeld, Highmoor, Kestria, Zephrane | Comfort, luxury off-roaders, super cars, light super cars with doors upwards | none yet; the model `super` is a start |
+| Bergwald | Sporty luxury | Velandro, Falkoren, Harvenn |
+| Hohenfeld | Calm comfort | Arvessa, Orlenza, Rosvanta |
+| Highmoor | Luxury off-roaders | Strathen, Cairnor |
+| Kestria | Super cars and a grand tourer | Corvanto, Astrelle |
+| Zephrane | Light super cars, all air | Aurenza, Sylphor |
 | Tejvon | Scooters and motorcycles | Savelo, Turvano, Zarvik |
 | Rajvana | Heavy cruisers | Dhurvak |
 | Pavanta | Cycles | Chalvi |
@@ -154,20 +157,20 @@ The names of the last three makers and their models are a proposal the owner may
 
 ## Tank and battery
 
-`shared/fuel.js` holds every number: metres on a full tank (about an hour of driving), how much more flat out costs, litres or kWh for the price. The server counts down by the way really driven (`server/systems/fuel.js`), warns at 15 and 5 percent with the nearest station, and treats an empty vehicle like one with a dead engine: it rolls out. The level is stored in `cars.tank`, the garage repairs but does not fill, and a vehicle never comes out with less than 5 percent, so nobody is stuck. Vehicles of the services fill up by themselves where they were given out. The setting `fuelUse` (Admin, Car parks) is the speed in percent; 0, as now, switches it off and hides the gauge. `tests/fuel.test.js` covers all of it.
+`shared/fuel.js` holds every number: metres on a full tank (about an hour of driving), how much more flat out costs, litres or kWh for the price. The server counts down by the way really driven (`server/systems/fuel.js`), warns at 15 and 5 percent with the nearest station, and treats an empty vehicle like one with a dead engine: it rolls out. The level is stored in `cars.tank`, the garage repairs but does not fill, and a vehicle comes out with at least 5 percent, once an hour for each, so nobody is stuck and nobody drives for nothing. Vehicles of the services fill up by themselves where they were given out. The setting `fuelUse` (Admin, Car parks) is the speed in percent; 0 switches it off and hides the gauge. `tests/fuel.test.js` covers all of it.
 
 ## Open, in a sensible order
 
 1. **Driving feel, next round.** Speeds, grip, camera, smoothness and off-road were done after the owner's first try. Try it again with a keyboard, a controller and a phone in a real browser, which was not possible so far. Then: engines of other people's vehicles nearby, a sound for each kind (diesel, electric, motorcycle), water under the tyres, a view from the driver's seat, a horn.
-2. **Super car:** lining for the front boot, edges of the rear lid.
+2. **People inside:** `sits` of every model (`sitsOf` in `models.js`) says where the driver and passengers sit, hold on and put their feet; `insideOf` in `show.js` hands it to the figures. Heavy vehicles (bus, trucks, ambulance, army) have no `sits` yet, so they still look empty.
 3. **Different outlines within one brand:** height, bonnet length and roof line are still too much alike from the front.
 4. **Helmet** on the head of riders, a side bag or top case that opens, seat box of the scooter.
 5. **Fuel: pumps.** Done: standing at a pump or post, price and payment, a can (`server/systems/pumps.js`). Still to build: the nozzle in the cap (`BUILD[type].cap`, [z, y] on the left side) while it runs. Pushing an empty vehicle by hand is open too; other vehicles can push it already.
-6. **Organisation vehicles:** fast pursuit car, police motorcycle, prisoner van, two dark FBI cars with hidden lights, doctor's car, ladder truck, tow truck, road repair truck, City Hall car, school bus, delivery van, lorry, small truck. Share bodies and use `kits.js`.
-7. **Auto-rickshaw** (`auto`: numbers exist, three wheels work in the physics, no model).
+6. **Organisation vehicles:** done on shared bodies in `kits.js`: patrol SUV, `police_fast`, `police_bike`, `police_van` (six places for prisoners, grilles), `fib_suv` and `fib_car` (dark, lamps nobody sees until they flash), `doctor`. Who may take which one stands in `fleet` in `shared/jobs.js`. Open: ladder truck, tow truck, road repair truck, school bus, lorry, small truck.
+7. **Auto-rickshaw:** done as `auto` (`auto.js`): open sides, three on the bench, sold like a car. Open: fares with it, decoration.
 8. **Boats:** `skin.js` is made for hulls. Rowing boat, fishing boat, speedboat, jet ski, police boat, one or two yachts to walk around on, a ferry. They need physics of their own (floating, waves, drift), berths at the harbour, a hull that slowly takes water when damaged. The world needs length, width and depth of each for its berths.
 9. **Helicopters:** hovering help on by default, a height limit and the city border, pads at the airport, damage that forces a landing. The server's height check in `carHeight` must learn them. The owner wants no planes that fly.
-10. **Luxury and super cars:** three or four for each luxury maker, doors that open upwards, a showroom of their own.
+10. **Luxury and super cars:** eleven are done (`luxury.js` bodies, `posh.js` faces). `swept()` works out windscreen and side windows of a low roof, `engineDeck()` the louvres and tail of a mid-engined car. Open: a showroom of their own, a third Highmoor, Kestria and Zephrane.
 11. **Objects:** food and small things look too simple up close (bread, sandwich, fruit, sunglasses), then furniture, tools and shop goods.
 
 ## Things that went wrong before
