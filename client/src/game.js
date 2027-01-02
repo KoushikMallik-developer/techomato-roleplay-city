@@ -1,4 +1,5 @@
 // The game in the browser: draws the city, moves you, and shows what the server says about everyone else.
+import { RANGE } from './engine/range.js'; import { mark, twin } from './engine/fade.js';
 import * as THREE from 'three';
 import { P, PLACES, LAND, SPAWN, plotInfo, plotsOfBlock, openPlots, plotAt, placeName, landY, standY, toLocal, toWorld, roomAt, paved, fenceSpots, setFence } from '../../shared/city.js';
 import { flipCoords } from './ui/Coords.jsx';
@@ -42,12 +43,13 @@ import { oops, tellTo } from './oops.js';
 import { Inside, blink } from './play/inside.js';
 import { GarageRoom } from './play/garage.js';
 import { FALLS, bootOf } from '../../shared/harm.js';
+import { pumpOf, suits } from '../../shared/pumps.js';
 import { hallOffer, pointNear } from './points.js';
 import { thingFor } from './play/things.js';
 
 export const KICK_OK = () => state.match?.state === 'play' && !!state.me?.team && !state.panel;
 const PHONE = globalThis.matchMedia?.('(pointer: coarse)').matches && !globalThis.matchMedia('(any-pointer: fine)').matches; // a small sharp screen, so it needs a finer picture to look the same
-export const QUALITY = { low: { shadow: 0, radius: 1, ratio: PHONE ? 1.25 : 0.8, homes: 45, see: PHONE ? 20 : 35 }, medium: { shadow: 2048, radius: 2, ratio: PHONE ? 1.6 : 1, homes: 70, see: PHONE ? 35 : 60 }, high: { shadow: 4096, radius: 3, ratio: 2, homes: 110, see: 80 } };
+export const QUALITY = { low: { shadow: 0, ...RANGE.low, ratio: PHONE ? 1.25 : 0.8, homes: 45, see: PHONE ? 20 : 35 }, medium: { shadow: 2048, ...RANGE.medium, ratio: PHONE ? 1.6 : 1, homes: 70, see: PHONE ? 35 : 60 }, high: { shadow: 4096, ...RANGE.high, ratio: 2, homes: 110, see: 80 } };
 export const groundY = (q) => q.y ?? standY(q.x, q.z); // places know their height; a point on the map does not
 const lerp = (a, b, f) => a + (b - a) * f, lerpA = (a, b, f) => a + ((((b - a) % 6.28319) + 9.42478) % 6.28319 - 3.14159) * f;
 const FEET = {};
@@ -61,7 +63,7 @@ export class Game {
   constructor({ canvas, renderer, base = '', load, loadHdr, loader, loadFar, pixels, quality = state.quality, socket = true } = {}) {
     const q = (this.q = QUALITY[quality]); this.canvas = canvas; this.renderer = renderer || new THREE.WebGLRenderer({ canvas, antialias: quality !== 'low', powerPreference: 'high-performance' });
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping; this.renderer.shadowMap.enabled = q.shadow > 0; this.renderer.shadowMap.type = quality === 'high' ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
-    this.scene = new THREE.Scene(); this.cam = new THREE.PerspectiveCamera(58, 16 / 9, 0.12, 1800); this.mats = new Materials({ base, plain: q.shadow === 0, ...(loader && { loader }) }); this.sky = new Sky({ scene: this.scene, renderer: this.renderer, shadow: q.shadow, base, loadHdr }); this.cars3 = new Cars({ fine: quality !== 'low', rich: PHONE || quality === 'low' ? 0 : quality === 'high' ? 4 : 3, far: quality === 'high' ? 1.25 : PHONE || quality === 'low' ? 0.6 : 1 }); this.sky.ready.then(() => { if (!this.gone) this.cars3.reflect(this.renderer, this.sky); }).catch(() => {}); this.city = new CityView({ scene: this.scene, mats: this.mats, cars: this.cars3, radius: q.radius, lite: q.shadow === 0, base, loadFar }); this.far = this.city.far; this.far.sky(this.sky); this.trees = this.city.trees; this.furn = new Furniture({ base, load }); this.jobs = this.city.jobs; this.rooms = new Rooms({ scene: this.scene, mats: this.mats, cars: this.cars3, furn: this.furn, jobs: this.jobs }); const shots = new Portraits(() => this.studio()); faces.get = (l, t) => shots.get(l, t); this.people3 = new People({ base, renderer: this.renderer, tier: PHONE || quality === 'low' ? 'low' : quality === 'high' ? 'high' : 'medium', ...(load && { load }), ...(pixels && { pixels }) }); this.people3.ground = (x, z, y, o) => this.footing(x, z, y, o); this.people3.ground = (x, z, y) => (this.inside ? null : floorY(x, z, y, this.homes));
+    this.scene = new THREE.Scene(); this.cam = new THREE.PerspectiveCamera(58, 16 / 9, 0.12, 1800); this.mats = new Materials({ base, plain: q.shadow === 0, ...(loader && { loader }) }); this.sky = new Sky({ scene: this.scene, renderer: this.renderer, shadow: q.shadow, base, loadHdr }); this.cars3 = new Cars({ fine: quality !== 'low', rich: PHONE || quality === 'low' ? 0 : quality === 'high' ? 4 : 3, far: quality === 'high' ? 1.25 : PHONE || quality === 'low' ? 0.6 : 1 }); this.sky.ready.then(() => { if (!this.gone) this.cars3.reflect(this.renderer, this.sky); }).catch(() => {}); this.city = new CityView({ scene: this.scene, mats: this.mats, cars: this.cars3, radius: q.radius, reach: q.reach, lite: q.shadow === 0, base, loadFar }); this.far = this.city.far; this.far.sky(this.sky); this.trees = this.city.trees; this.furn = new Furniture({ base, load }); this.jobs = this.city.jobs; this.rooms = new Rooms({ scene: this.scene, mats: this.mats, cars: this.cars3, furn: this.furn, jobs: this.jobs }); const shots = new Portraits(() => this.studio()); faces.get = (l, t) => shots.get(l, t); this.people3 = new People({ base, renderer: this.renderer, tier: PHONE || quality === 'low' ? 'low' : quality === 'high' ? 'high' : 'medium', ...(load && { load }), ...(pixels && { pixels }) }); this.people3.ground = (x, z, y, o) => this.footing(x, z, y, o); this.people3.ground = (x, z, y) => (this.inside ? null : floorY(x, z, y, this.homes));
     Object.assign(this, { homes: new Map(), people: new Map(), cars: new Map(), calls: new Map(), who: new Map(), callFx: new Map(), keys: {}, stick: { x: 0, y: 0, gas: null }, yaw: 0, pitch: 0.24, dist: 5.2, t: 0, sent: 0, looked: 0, money: 0, sound: new Sound(state.sound) });
     this.marks = Object.entries(DEPTS).map(([d, v]) => ({ d, m: new Marker(v.color) })); this.marks.push({ d: 'dealer', m: new Marker('#c8381f') }); for (const k of this.marks) { const q2 = PLACES[k.d].duty; k.m.at(q2.x, groundY(q2), q2.z); this.scene.add(k.m.root); }
     this.goal = new Marker('#ffd35a', true); this.goal.root.visible = false; this.scene.add(this.goal.root); this.spray = new Spray(); this.scene.add(this.spray.root);
@@ -174,6 +176,8 @@ export class Game {
   on_belt(m) { if (state.car) set({ car: { ...state.car, belt: m.on } }); this.sound.click?.(); }
   on_cond(m) { if (this.drive && m.v === this.ride) { this.drive.tune(specOf(state.car.type, m.c, this.cars.get(m.v)?.harm, state.city?.carWeak, this.traffic.dry)); set({ car: { ...state.car, cond: m.c } }); } }
   // n: what is in the tank or the battery. null: nobody needs to fill up
+  on_pumpAt(m) { set({ pumpAt: m }); } on_pump(m) { const was = state.pump; set({ pump: m.o }); if (m.o?.on && !was?.on) { set({ pumpDone: null }); this.sound.click(); } else if (was?.on && m.o && !m.o.on) this.sound.call(); else if (m.o?.on) this.sound.pump(m.o.kind === 'electric'); }
+  on_pumpDone(m) { set({ pump: null, pumpDone: m }); this.sound.paid(); } on_pumpOpen(m) { set({ panel: 'pump', target: { st: m.st, bay: m.bay } }); }
   on_fuel(m) { if (m.v !== this.ride || !state.car) return; const dry = m.n === 0; set({ car: { ...state.car, fuel: m.n ?? undefined } }); if (this.drive && dry !== this.traffic.dry) { this.traffic.dry = dry; this.drive.tune(specOf(state.car.type, state.car.cond ?? 100, this.cars.get(m.v)?.harm, state.city?.carWeak, dry)); } }
   on_atm(m) { set({ atm: { i: m.i, k: performance.now() } }); if (m.i !== null) this.sound.call(); }
   on_reception(m) { set({ reception: m }); }
@@ -231,12 +235,13 @@ export class Game {
   usePace() {
     const s = STEPS[this.pace.step], q = this.q; this.shadowEvery = s.shadow; this.renderer.shadowMap.autoUpdate = s.shadow === 1; if (this.sky) { const on = q.shadow > 0 && s.shadow > 0; if (this.sky.sun.castShadow !== on) this.sky.sun.castShadow = on; }
     if (this.lens) this.lens.on = this.pace.step < 2; // the glow, the beams and the blur go before the picture gets much coarser
+    if (this.city) this.city.reach = q.reach * (this.pace.step > 2 ? 0.75 : 1); // the last thing to give up: how far the streets reach
     this.ratio = q.ratio * s.ratio; if (this.w) this.resize(this.w, this.h);
   }
   // while the loading screen is up: everything that would stop the picture later is done now. One thing per frame
   warmUp() {
     this.warm ||= this.warming(); const end = performance.now() + 40; let r; do r = this.warm.next(); while (!r.done && performance.now() < end); if (!r.done) { set({ loading: Math.min(99, 80 + r.value * 19) }); return; }
-    this.ready = true; this.pace.n = this.pace.sum = 0; set({ loading: 100 });
+    this.ready = true; this.city.soft = true; this.pace.n = this.pace.sum = 0; set({ loading: 100 });
   }
   *warming() {
     while (!this.jobs.run(30) || this.cars3.waiting) yield 0; const names = this.mats.all(), t0 = performance.now(); this.city.herd.ready(); for (const n of names) { this.mats.get(n); } yield 0.05;
@@ -245,7 +250,7 @@ export class Game {
     let there = false; this.far.ready.then(() => { there = true; }); while (!there && performance.now() - t0 < 12000) yield 0.1; while (this.far.steps && !this.far.work(12)) yield 0.1;
     const tex = [...this.mats.tex.values(), ...(this.far.pic ? [this.far.pic] : [])]; for (const [i, t] of tex.entries()) { if (t.image?.width || t.image?.data) this.renderer.initTexture?.(t); yield 0.1 + (0.4 * i) / tex.length; }
     // one small shape of every material, so that its program is built. Once with the lamps of the night, once without
-    const g = new THREE.Group(), tri = new THREE.PlaneGeometry(0.01, 0.01), n = tri.attributes.position.count; tri.setAttribute('color', new THREE.BufferAttribute(new Float32Array(n * 3).fill(1), 3)); for (const name of names) { const m = new THREE.Mesh(tri, this.mats.get(name)); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; g.add(m); const b = m.clone(); b.receiveShadow = false; g.add(b); } if (this.people3.near) g.add(this.people3.speck()); g.position.copy(this.cam.position); g.position.y -= 40; this.scene.add(g);
+    const g = new THREE.Group(), tri = new THREE.PlaneGeometry(0.01, 0.01), n = tri.attributes.position.count; tri.setAttribute('color', new THREE.BufferAttribute(new Float32Array(n * 3).fill(1), 3)); const soft = mark(tri.clone()); for (const name of names) { const m = new THREE.Mesh(tri, this.mats.get(name)); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; g.add(m); const b = m.clone(); b.receiveShadow = false; g.add(b); const c = new THREE.Mesh(soft, twin(m.material)); c.receiveShadow = true; c.frustumCulled = false; g.add(c); } if (this.people3.near) g.add(this.people3.speck()); g.position.copy(this.cam.position); g.position.y -= 40; this.scene.add(g);
     for (const [i, t] of ['hatch', 'suv'].entries()) { const c = this.cars3.make(t, '#888888', { text: 'TC 01 AA 0001' }); c.root.position.set(i * 3, 0, 0); c.show?.(i ? 2 : 1); if (c.halo) c.halo.visible = c.pool.visible = true; g.add(c.root); } const was = this.nights.visible, off = []; this.scene.traverse((m) => { if (m.frustumCulled && (m.isMesh || m.isPoints)) { m.frustumCulled = false; off.push(m); } }); yield 0.55;
     for (const on of [true, false]) { this.nights.visible = on; this.renderer.compile?.(this.scene, this.cam); this.renderer.compile?.(this.far.scene, this.cam); yield on ? 0.65 : 0.8; this.far.light(this.sky); if (on && this.far.lamps) this.far.lamps.visible = true; this.show(0.016, this.walk, false); this.show(0.016, this.walk, false); yield on ? 0.75 : 0.95; }
     for (const m of off) m.frustumCulled = true; this.nights.visible = was; g.removeFromParent(); tri.dispose();
@@ -262,7 +267,7 @@ export class Game {
     if (this.ride && !this.drive) this.along();
     // the streets ahead are prepared before we get there: `soon` is where we are in a few seconds
     const v = this.drive ? this.drive.v : 0, soon = Math.abs(v) > 4 ? [me.x + Math.sin(me.h) * v * 2.4, me.z + Math.cos(me.h) * v * 2.4] : null, all = this.city.update(me.x, me.z, this.ready ? 0 : 3, soon);
-    if (this.ready) { const here = this.city.blocks.has(`${Math.round(me.x / P)},${Math.round(me.z / P)}`); this.jobs.run(here ? 3 : 12, here ? 8e5 : 4e6); } else if (!all) set({ loading: Math.min(80, 80 * (this.city.blocks.size / (2 * this.q.radius + 1) ** 2)) }); else this.warmUp(server);
+    if (this.ready) { const here = this.city.blocks.has(`${Math.round(me.x / P)},${Math.round(me.z / P)}`); this.jobs.run(here ? 3 : 12, here ? 8e5 : 4e6); } else if (!all) set({ loading: Math.min(80, 80 * (this.city.blocks.size / this.city.wants)) }); else this.warmUp(server);
     this.inside?.update(dt); this.others(dt, now); if (this.ride && !this.drive) this.along(); this.city.animate(server); if (this.ready) this.rooms.update(this.t, dt, this.city.blocks, me.x, me.z, [...(this.ride ? [] : [this.walk]), ...[...this.people.values()].filter((p) => !p.car).map((p) => p.o.root.position)]); for (const f of this.callFx.values()) f.update?.(this.t);
     const hour = this.build?.day ? 11 : this.hourFix ?? state.city?.hour ?? (this.came ? dawn(dayTime(server), server - this.came) : dayTime(server)); if (this.build) this.build.camera(this.cam, dt, this.keys); else if (this.army.aim) this.army.view(this.cam, dt); else this.camera(dt); this.city.look(this.cam, dt); this.sky.update(hour, this.build ? { x: this.build.info.x, y: this.build.y, z: this.build.info.z } : me, this.t); this.far.light(this.sky); this.cars3.frame(); this.inside?.glow?.(this.sky); if (this.far.steps && this.ready) this.far.work(1.5); if (Math.abs((this.wasNight ?? -1) - this.sky.night) > 0.01) { this.wasNight = this.sky.night; this.mats.setNight(this.sky.night); this.cars3.setNight(this.sky.night); this.trees.setNight(this.sky.night); }
     this.lights(me); this.ball.update(dt); for (const s of this.stages.values()) s.update(server, this.sky.night); this.sound.music(this.party || 0, server); this.voice.update(); this.build?.update(this.cam); this.homesNear(dt, me); this.markers(me);
@@ -339,6 +344,7 @@ export class Game {
     else if (!this.down && !this.build && s) {
       const st = c && TASKS[c.kind].steps[c.step]; const g = c && this.callSpot(c); if (st && !st.auto && near(g, st.r) && (!this.ride || st.car)) e = { label: st.act, hold: true };
       if (!e && this.drive && Math.abs(this.drive.v) < 1.5) { const v = this.cars.get(this.ride), o = v?.garage && bayAt(this.drive); if (o ? openTo(o.k, s.org?.id) : v?.garage && homeAt(this.drive, (s.plots || []).map((q) => q.idx)) !== null) e = { label: 'Put it into the garage', send: { t: 'carIn' } }; }
+      if (!e && this.drive && Math.abs(this.drive.v) < 1.5 && state.car?.fuel !== undefined && state.car.fuel < 97) { const o = pumpOf(this.drive); if (o && suits(o.s, state.car.type)) e = { label: o.s.kind === 'charge' ? 'Get out and charge' : 'Get out and fill up', send: { t: 'pumpOut' } }; }
       if (!e && !this.ride) {
         if (s.dept === 'gov' && near(PLACES.gov.desk, 3.6)) e = { label: 'Take the next paper', send: { t: 'deskNext' } };
         if (!e && s.team && state.match?.state === 'play' && near(this.ball.to, 1.9)) e = { label: 'Kick the ball', kick: true };

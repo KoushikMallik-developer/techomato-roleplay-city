@@ -14,7 +14,7 @@ test('nothing stands where the game puts people, cars and events', () => {
   for (const q of [C.PLACES.hospitalBed, ...C.PLACES.hospitalBed.more]) { assert.equal(C.roomAt(q.x, q.z)?.b?.room ?? C.roomAt(q.x, q.z)?.room, 'hospital', 'people wake up inside the hospital'); assert.equal(hit(q.x, q.z, 0.45, q.y).length, 0, 'nothing stands where people wake up'); }
 });
 test('every public building can be reached from the street', () => {
-  for (const { S, b, g } of rooms) { if (b.inside.shut || PRISON.inner.includes(b.room)) continue; const o = C.roadNear(S.x, S.z, 500, (r) => !r.air && (r.kind !== 'dirt' || g.type === 'borderpost')), at = flood(S, -S.w / 2, -S.d / 2, S.w, S.d + 0.5, 0.5, [0, S.d / 2 - 0.5]); assert.ok(o, g.id); assert.ok(at(b.x + b.inside.door.x, b.z + b.d / 2 - 2, 1.5), `${g.id} ${b.room} ${b.shop ?? ''}`); }
+  for (const { S, b, g } of rooms) { if (b.inside.shut || PRISON.inner.includes(b.room)) continue; const o = C.roadNear(S.x, S.z, Math.max(500, S.d), (r) => !r.air && (r.kind !== 'dirt' || g.type === 'borderpost')), at = flood(S, -S.w / 2, -S.d / 2, S.w, S.d + 0.5, 0.5, [0, S.d / 2 - 0.5]); assert.ok(o, g.id); assert.ok(at(b.x + b.inside.door.x, b.z + b.d / 2 - 2, 1.5), `${g.id} ${b.room} ${b.shop ?? ''}`); }
 });
 test('every desk, bed and counter can be reached from the door', () => {
   assert.ok(rooms.length >= 18); for (const { S, b } of rooms) { const r = b.inside, y = S.y + LAND + (r.base || 0), at = flood(S, b.x - b.w / 2, b.z - b.d / 2, b.w, b.d, 0.25, [b.x + r.door.x, b.z + b.d / 2 - 1.4], y); for (const [k, v] of Object.entries(r.spots)) if (k !== 'cells' && k !== 'prisoner') for (const s of Array.isArray(v[0]) ? v : [v]) assert.ok(at(b.x + s[0], b.z + s[1], /bed|exam/.test(k) ? 1.6 : 0.3), `${b.room} ${k} ${s}`); }

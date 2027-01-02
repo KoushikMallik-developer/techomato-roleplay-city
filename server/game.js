@@ -339,7 +339,7 @@ export class Game {
       if (c.kind === 'downed') { const v = this.players.get(c.who); if (!v?.downed) { this.endCall(c, 'They are fine now'); continue; } c.x = v.x; c.y = v.y; c.z = v.z; }
       if (c.kind === 'clinic') { const v = this.players.get(c.who); if (!v || v.downed || v.hp >= 95 || dist(v, PLACES.medical.counter) > 34) this.endCall(c, 'The patient left'); else { c.x = v.x; c.y = v.y; c.z = v.z; } }
       if (c.kind === 'report' && !this.players.has(c.who)) this.endCall(c, 'The caller left');
-      if (c.kind === 'breakdown') { const v = this.cars.get(c.car); if (!v) this.endCall(c, 'The owner has called the car home'); else if (v.cond >= 60) this.endCall(c, 'It runs again'); else { c.x = v.x; c.y = v.y; c.z = v.z; } }
+      if (c.kind === 'breakdown') { const v = this.cars.get(c.car); if (!v) this.endCall(c, 'The owner has called the car home'); else if (v.cond >= 60 && this.tankOf(v) >= 3) this.endCall(c, 'It runs again'); else { c.x = v.x; c.y = v.y; c.z = v.z; } }
     }
   }
 
@@ -502,7 +502,7 @@ const ACTIONS = {
   },
   async help(p, m) {
     const kind = { medical: 'downed', police: 'report', roads: 'breakdown' }[m.dept]; need(kind, 'Choose a service'); need(kind !== 'downed', 'Medics are called by themselves when you are hurt');
-    if (kind === 'breakdown') { const v = [...this.cars.values()].find((x) => x.owner === p.id && x.cond !== undefined && dist(p, x) < 8); need(v && v.cond < 40, 'Stand next to your broken car'); need(this.onDuty('roads').some((q) => q !== p), 'No road engineer is on duty. Market Row sells repair kits.'); need(![...this.calls.values()].some((c) => c.car === v.id), 'Help is on its way'); this.addCall('breakdown', { x: v.x, z: v.z, car: v.id, who: p.id, note: `${p.name} (#${p.id}) needs help with a car` }); this.toast(p, 'Roads & Traffic knows. Stay with your car.', 'good'); return; }
+    if (kind === 'breakdown') { const v = [...this.cars.values()].find((x) => x.owner === p.id && x.cond !== undefined && dist(p, x) < 8); const out = v && this.tankOf(v) < 3; need(v && (v.cond < 40 || out), 'Stand next to your broken car'); need(this.onDuty('roads').some((q) => q !== p), out ? 'No road engineer is on duty. The general store sells fuel cans, and any bay brings your car back.' : 'No road engineer is on duty. Market Row sells repair kits.'); need(![...this.calls.values()].some((c) => c.car === v.id), 'Help is on its way'); this.addCall('breakdown', { x: v.x, z: v.z, car: v.id, who: p.id, note: `${p.name} (#${p.id}) ${out ? 'has run out of fuel' : 'needs help with a car'}` }); this.toast(p, 'Roads & Traffic knows. Stay with your car.', 'good'); return; }
     need(Date.now() - (p.helpAt || 0) > 300000, 'You called a few minutes ago'); need(this.onDuty('police').some((q) => q !== p), 'No officer is on duty right now'); p.helpAt = Date.now();
     this.addCall('report', { x: p.x, z: p.z, who: p.id, hidden: true, note: `${p.name} (#${p.id}) asks for an officer` }); this.toast(p, 'Police are on their way. Stay close.', 'good');
   },

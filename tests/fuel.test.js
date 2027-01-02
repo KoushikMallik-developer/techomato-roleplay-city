@@ -1,4 +1,4 @@
-// Tank and battery: counted by the server alone, off until the city wants it, and nobody is ever left without a way to the pump.
+// Tank and battery: counted by the server alone, a setting that can be switched off, and nobody is ever left without a way to the pump.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { FUEL, burnt, energyOf, holdsOf, rangeOf, unitOf } from '../shared/fuel.js';
@@ -17,7 +17,7 @@ test('a full tank is about an hour of driving, for every vehicle', () => {
 const at = async (c, a, v) => { put(c, a, v.x + 1.6, v.z); const w = a.wait('in'); a.send({ t: 'enter', v: v.id }); await w; };
 test('it goes down with the way really driven, says so in time, and an empty car rolls out', { timeout: 40000 }, async (t) => {
   const c = await city(); t.after(() => c.app.close()); const g = c.game, a = await enter(c, 'fay', 'Fay Fuel'), p = g.players.get(a.id), r = ROADS.find((x) => x.kind === 'avenue' && x.len > 300), v = g.addCar({ type: 'suv', x: p.x, z: p.z, h: 0, owner: a.id, garage: 900, cond: 100 }); assert.ok(r);
-  await at(c, a, v); g.burn(p, v, 5000); assert.equal(v.tank ?? 100, 100, 'switched off nothing happens'); assert.equal(a.log.some((m) => m.t === 'fuel' && m.n !== null), false, 'and no gauge');
+  g.conf.fuelUse = 0; await at(c, a, v); g.burn(p, v, 5000); assert.equal(v.tank ?? 100, 100, 'switched off nothing happens'); assert.equal(a.log.some((m) => m.t === 'fuel' && m.n !== null), false, 'and no gauge');
   g.conf.fuelUse = 100; const first = a.wait((m) => m.t === 'fuel' && m.n < 100); v.real = 10; g.burn(p, v, rangeOf('suv') * 0.1); assert.equal((await first).n, 90); assert.ok(Math.abs(v.tank - 90) < 0.01);
   const low = a.wait((m) => m.t === 'toast' && /getting low.* m away/.test(m.text)); v.tank = 15.5; g.burn(p, v, 800); await low; const empty = a.wait((m) => m.t === 'toast' && /tank is empty/.test(m.text)), zero = a.wait((m) => m.t === 'fuel' && m.n === 0); v.tank = 0.01; g.burn(p, v, 800); await empty; await zero; assert.equal(v.tank, 0); assert.ok(g.isDry(v));
   const z0 = v.z; v.real = 0; v.lim = 3; for (let i = 0; i < 25; i++) { a.send({ t: 'mv', v: 1, x: p.x, z: p.z + 1.6, h: 0, sp: 16, st: 0 }); await new Promise((k) => setTimeout(k, 100)); } assert.ok(v.z - z0 < 25, `nobody drives on with an empty tank: ${(v.z - z0).toFixed(1)} m`);

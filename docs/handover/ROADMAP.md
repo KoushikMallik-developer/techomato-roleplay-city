@@ -18,7 +18,7 @@ Each part is finished when: it works on computer, phone and controller; the serv
 
 ## 2. Everyday life
 
-- [ ] Fuel: tank and battery, filling and paying at a pump, charging
+- [x] Fuel: tank and battery, filling and paying at a pump, charging
 - [ ] Licences in one wallet: car, motorcycle, water, air, gun
 - [ ] Health insurance, mild illnesses, pharmacy
 - [ ] Car showroom and a separate one for luxury cars
@@ -26,7 +26,7 @@ Each part is finished when: it works on computer, phone and controller; the serv
 ## 3. Law and crime
 
 - [ ] Border posts, fence and repairs connected to the army
-- [ ] FBI with headquarters
+- [ ] FIB with headquarters (the building stands)
 - [ ] Arrest, sentence and prison life, visits; a prison break last
 - [ ] Gun licence, gun store, ammunition, fighting, safe zones
 - [ ] Robbing a player, a cash machine and the bank
@@ -35,7 +35,7 @@ Each part is finished when: it works on computer, phone and controller; the serv
 ## 4. Water and air
 
 - [ ] Harbour with berths, boats, a ferry, large ships as scenery
-- [ ] Airport as scenery, helicopter pads and a hangar
+- [x] Airport as scenery, helicopter pads and a hangar
 - [ ] Helicopters for police, hospital, army and licensed citizens
 
 ## 5. More vehicles
