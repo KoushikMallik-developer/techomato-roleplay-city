@@ -36,7 +36,7 @@ export default function Touch({ g }) {
         {!car && gun && <><K g={g} code="KeyQ" label="Choose what to hold"><Icon name="list" size={22} /></K>{gun.mag < gun.size && gun.spare > 0 && <K g={g} code="KeyR" cls={gun.mag ? '' : 'warn'} label="Load"><Icon name="turn" size={22} /></K>}<K g={g} code="Fire" cls="main" label="Shoot"><Icon name="target" size={30} /></K></>}
         {!car && <K g={g} code="Space" label="Jump"><Icon name="up" size={24} /></K>}
       </div>
-      {drive && <div className="pedals"><K g={g} code="Space" label="Handbrake" cls="pedal"><small>Hand brake</small></K><Hold {...pedal(-1)} cls="pedal" label="Brake or reverse"><small>Brake</small></Hold><Hold {...pedal(1)} cls="pedal gas" label="Go"><small>Go</small></Hold></div>}
+      {drive && spec.for === 'air' ? <div className="pedals"><Hold {...pedal(-1)} cls="pedal" label="Down"><small>Down</small></Hold><Hold {...pedal(1)} cls="pedal gas" label="Up"><small>Up</small></Hold></div> : drive && <div className="pedals"><K g={g} code="Space" label="Handbrake" cls="pedal"><small>Hand brake</small></K><Hold {...pedal(-1)} cls="pedal" label="Brake or reverse"><small>Brake</small></Hold><Hold {...pedal(1)} cls="pedal gas" label="Go"><small>Go</small></Hold></div>}
     </div></div>;
 }
 // two buttons for a piece that waits where you tapped

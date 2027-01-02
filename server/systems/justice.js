@@ -1,7 +1,7 @@
 // Police work between players: robbing a till, arrest, custody, bail or community work, towed cars, and the records.
 import { PLACES, MARKET, onRoad, someStreet, pavementAt, tooDeep } from '../../shared/city.js';
 import { CRIMES, FEES, LABOUR, bailFor } from '../../shared/jobs.js';
-import { CARS } from '../../shared/catalog.js';
+import { CARS, CAR_SPEC } from '../../shared/catalog.js';
 import { bayAt, bayNear } from '../../shared/parking.js';
 import { isLaw } from '../../shared/orgs.js';
 import { CUFF, FRISK, TERM, minsFor, starsOf } from '../../shared/law.js';
@@ -95,7 +95,7 @@ export default {
     // at the prison, after the drive
     deliver(p) { cop(p); const q = p.escort && this.players.get(p.escort); need(q?.verdict, 'You bring nobody'); return { act: 'Handing them over', s: 2, r: 7, spot: () => van, done: async () => { need(p.escort === q.id && q.verdict && dist(p, van) < 9, 'They are gone'); const v = q.verdict; q.verdict = null; q.cuffed = null; q.stay = null; p.escort = null; this.lockUp(q, v.secs, v); this.me(p); await this.pay(p, p.dept, CUFF.bonus, `Brought ${q.name} to the prison`, CUFF.secs); } }; },
     tow(p, m) {
-      cop(p); const v = this.cars.get(m.id); need(v && v.garage && !v.recall, 'Only a citizen\'s car can be towed'); need(!v.seats.some(Boolean), 'Someone is sitting in it'); const o = this.players.get(v.owner); need(onRoad(v.x, v.z) || (bayNear(v, 9) && !bayAt(v)) || (o && o.wanted.some((w) => w.jail)), 'It is parked well. Only cars left on the road, or of someone wanted, can be towed.'); need(Date.now() - v.used > 60000 || (o && o.wanted.some((w) => w.jail)), 'Give the owner a minute to come back');
+      cop(p); const v = this.cars.get(m.id); need(v && v.garage && !v.recall, 'Only a citizen\'s car can be towed'); need(!CAR_SPEC[v.type].for, 'Boats and helicopters cannot be towed'); need(!v.seats.some(Boolean), 'Someone is sitting in it'); const o = this.players.get(v.owner); need(onRoad(v.x, v.z) || (bayNear(v, 9) && !bayAt(v)) || (o && o.wanted.some((w) => w.jail)), 'It is parked well. Only cars left on the road, or of someone wanted, can be towed.'); need(Date.now() - v.used > 60000 || (o && o.wanted.some((w) => w.jail)), 'Give the owner a minute to come back');
       return { act: 'Towing the car', s: 4, r: 4, spot: () => (this.cars.has(v.id) ? v : null), done: async () => { need(this.cars.has(v.id) && !v.recall && !v.seats.some(Boolean), 'The car is gone'); const [c] = await this.db.q('UPDATE cars SET impounded = true WHERE id = $1 AND NOT impounded RETURNING citizen_id', [v.garage]); if (this.cars.get(v.id) === v) this.emptyCar(v); this.cars.delete(v.id); this.outs.delete(v.garage); need(c, 'Already towed'); { const q = await this.nowHere(c.citizen_id), g = q?.garage.find((x) => x.id === v.garage); if (g) { g.impounded = true; this.me(q); } } await this.tell(c.citizen_id, 'Your car was towed', `Officer ${p.name} had it taken away. You can pay for it at the desk in Police Headquarters.`); await this.pay(p, p.dept, 80, 'Car towed'); } };
     },
     litter(p) { need(p.labour > 0 && p.litter, 'You have no community work'); const at = p.litter; return { act: 'Cleaning up', s: 2.5, r: 2.6, spot: () => (p.litter === at ? at : null), done: () => { p.labour--; if (!p.labour) { p.litter = null; this.me(p); this.all({ t: 'who', who: this.card(p) }); this.toast(p, 'Done. The city thanks you, and you are free.', 'good'); } else this.nextLitter(p); } }; },

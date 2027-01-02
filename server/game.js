@@ -12,6 +12,7 @@ import { WEARS, slowOf } from '../shared/goods.js';
 import { CRASH, FALLS, crashOf, crewLoss, doorOf, strength } from '../shared/harm.js';
 import { ITEM, CAR_SPEC, CARS, CAR_SIZE, SEATS, isTwo, soldAt } from '../shared/catalog.js';
 import { limitAt } from '../shared/limits.js';
+import { craftOf } from '../shared/craft.js';
 import { cleanPiece, replaces } from '../shared/build.js';
 import { BLUEPRINTS } from '../shared/blueprints.js';
 import { show } from './crowd.js';
@@ -21,9 +22,10 @@ import { dist, far } from './systems/util.js';
 import { HOTEL, SETS, floorOf, isFlat, flatDim, homeInfo, homeGate, fits } from '../shared/homes.js';
 import { Mailer } from './mail.js';
 import { DEFAULTS } from '../shared/safety.js';
-import { inside } from './systems/roads.js';
+import { inside, craftHeight } from './systems/roads.js';
 import { handling } from '../shared/vehicles.js';
 import { heightAt } from '../shared/ground.js';
+import { GOES, stepOut } from '../shared/parking.js';
 import { RUN, footing, heightFor, carHeight, mayStep, walled } from './systems/steps.js';
 
 const { Refused } = bank;
@@ -186,13 +188,13 @@ export class Game {
     if (v && !driving) { p.x = v.x; p.y = v.y; p.z = v.z; return; }
     if (!!m.v !== !!driving) return; // a message from before getting in or out
     if (!driving && p.fallen > now) { p.a = p.fallen - now > FALLS.up ? 'down' : 'up'; p.sp = 0; if (Math.hypot(m.x - p.x, m.z - p.z) > 0.8) this.send(p, { t: 'fix', x: p.x, y: p.y, z: p.z, h: p.h }); return; } // lying on the road
-    let vmax = FOOT; if (driving) { const weak = this.conf.carWeak, power = this.isDry(v) ? 0 : strength(v.cond ?? 100, { ...CRASH, weak }), fell = Math.max(0, p.y - (num(m.y) ? m.y : p.y)); if (power) v.dying = null; else { v.dying ??= (v.real ?? 0) + 6; v.dying = Math.max(2.4, Math.sqrt(v.dying ** 2 + 19.6 * Math.min(3, fell)) - 0.25 * dt); } const top = power ? CAR_SPEC[v.type].vmax * 1.12 * slowOf(v.cond ?? 100, weak) + (v.cond < weak ? 5 : 0) : v.dying + (v.pushed && now - v.pushed.at < 4000 ? v.pushed.v : 0); v.lim = Math.min(v.lim ?? 14, (v.real ?? 0) + 15) + handling(v.type).pull * 1.7 * dt; const down = v.wasUp === undefined ? 0 : Math.max(-12, Math.min(12, v.wasUp - p.y)); v.wasUp = p.y; v.lim += Math.max(0, down) * 0.7; v.downhill = Math.max(0, Math.min(80, (v.downhill || 0) * Math.exp(-dt / 8) + down)); /* metres it came down lately: whoever rolls down a hill gets faster than its motor alone. Going up takes it away again, so hopping gains nothing */ vmax = Math.min(Math.sqrt(top * top + 19.6 * (v.downhill || 0)), v.lim); if (inside(m.x, m.z, heightAt(m.x, m.z, Math.min(num(m.y) ? m.y : p.y, p.y + 9)))) { this.send(p, { t: 'fix', x: p.x, y: p.y, z: p.z, h: p.h }); return; } } // a car needs time to get fast
+    const kind = driving ? craftOf(v.type) : null; let vmax = FOOT; if (driving) { const weak = this.conf.carWeak, power = this.isDry(v) ? 0 : strength(v.cond ?? 100, { ...CRASH, weak }), fell = kind ? 0 : Math.max(0, p.y - (num(m.y) ? m.y : p.y)); if (power) v.dying = null; else { v.dying ??= (v.real ?? 0) + 6; v.dying = Math.max(2.4, Math.sqrt(v.dying ** 2 + 19.6 * Math.min(3, fell)) - 0.25 * dt); } const top = power ? CAR_SPEC[v.type].vmax * 1.12 * slowOf(v.cond ?? 100, weak) + (v.cond < weak ? 5 : 0) : v.dying + (v.pushed && now - v.pushed.at < 4000 ? v.pushed.v : 0); v.lim = Math.min(v.lim ?? 14, (v.real ?? 0) + 15) + handling(v.type).pull * 1.7 * dt; const down = v.wasUp === undefined || kind ? 0 : Math.max(-12, Math.min(12, v.wasUp - p.y)); v.wasUp = p.y; v.lim += Math.max(0, down) * 0.7; v.downhill = Math.max(0, Math.min(80, (v.downhill || 0) * Math.exp(-dt / 8) + down)); /* metres it came down lately: whoever rolls down a hill gets faster than its motor alone. Going up takes it away again, so hopping gains nothing */ vmax = Math.min(Math.sqrt(top * top + 19.6 * (v.downhill || 0)), v.lim); if (inside(m.x, m.z, kind ? (num(m.y) ? m.y : p.y) : heightAt(m.x, m.z, Math.min(num(m.y) ? m.y : p.y, p.y + 9)))) { this.send(p, { t: 'fix', x: p.x, y: p.y, z: p.z, h: p.h }); return; } } // a car needs time to get fast
     // a travel allowance that fills with time: lag is forgiven, teleporting is not
     p.budget = Math.max(p.budget, Math.min(p.budget + vmax * dt, driving ? vmax * 1.6 + 6 : vmax * 2.2 + 1));
     const d = Math.hypot(m.x - p.x, m.z - p.z), [ex, ez] = p.in ? [m.x, m.z] : hold(m.x, m.z);
     if (d > p.budget + 0.5 || Math.hypot(m.x - ex, m.z - ez) > 0.6) { this.send(p, { t: 'fix', x: p.x, y: p.y, z: p.z, h: p.h }); p.fixes = (p.fixes || 0) + 1; this.odd(p, 'far'); return; }
     // the way there has to be free, and nobody hangs in the air
-    let y; if (p.in) { const f = floorOf(SETS[p.in.set]); y = num(m.y) ? Math.max(f - 1, Math.min(f + 4, m.y)) : f; } else if (driving) { if (p.fresh) p.fly = null; y = carHeight(p, m, now); } else { if (p.fresh) { p.y = num(m.y) ? Math.max(groundAt(m.x, m.z) - 0.6, Math.min(m.y, p.y + 2.5, footing(this, m.x, m.z, Math.min(m.y, p.y + 2.5) + 0.3))) : standY(m.x, m.z, p.y + 0.6); p.air = p.base = null; } y = heightFor(this, p, m, now); }
+    let y; if (p.in) { const f = floorOf(SETS[p.in.set]); y = num(m.y) ? Math.max(f - 1, Math.min(f + 4, m.y)) : f; } else if (driving) { if (p.fresh) p.fly = null; y = kind ? craftHeight(this, p, v, m, dt) : carHeight(p, m, now); if (y === null) { this.send(p, { t: 'fix', x: p.x, y: p.y, z: p.z, h: p.h }); return; } /* a boat needs water */ } else { if (p.fresh) { p.y = num(m.y) ? Math.max(groundAt(m.x, m.z) - 0.6, Math.min(m.y, p.y + 2.5, footing(this, m.x, m.z, Math.min(m.y, p.y + 2.5) + 0.3))) : standY(m.x, m.z, p.y + 0.6); p.air = p.base = null; } y = heightFor(this, p, m, now); }
     if (!p.in && this.gateHolds(p, m)) { this.send(p, { t: 'fix', x: p.x, y: p.y, z: p.z, h: p.h }); return; }
     if (!p.in && d > 0.01 && (!mayStep(this, p, m, y, driving ? d * 1.3 + 2 : Math.max(d * 1.2 + 0.4, FOOT * dt + 0.8), !!driving) || !this.mayPass(p, m))) { this.send(p, { t: 'fix', x: p.x, y: p.y, z: p.z, h: p.h }); this.odd(p, 'wall'); return; } p.fresh = false;
     if (!p.in && !driving && num(m.y) && Math.abs(y - m.y) > 1) { this.send(p, { t: 'fix', x: m.x, y, z: m.z, h: m.h }); } // both have to agree whether they are on the bridge or below it
@@ -227,6 +229,8 @@ export class Game {
   addCar(o) { const v = { id: this.nextId++, v: 0, st: 0, siren: false, seats: Array(SEATS[o.type] || 2).fill(null), used: Date.now(), color: 0, base: { x: o.x, z: o.z }, ...o }; v.y ??= heightAt(v.x, v.z); this.cars.set(v.id, v); if (v.garage) (this.outs ||= new Map()).set(v.garage, v); return v; }
   emptyCar(v) { for (const id of v.seats) { const p = id && this.players.get(id); if (p) this.getOut(p); } }
   // where somebody stands after getting out: beside their own door, or wherever there is room, and never on the other side of a wall
+  // where whoever leaves this boat can stand: on a jetty, or on dry land close by. Nobody steps out into deep water
+  landing(v) { const q = stepOut(v); if (q) return q; const r = (CAR_SIZE[v.type]?.[1] || 5) / 2; for (const e of [r + 1, r + 3, r + 5]) for (let a = 0; a < 12; a++) { const x = v.x + Math.sin(v.h + a * 0.5236) * e, z = v.z + Math.cos(v.h + a * 0.5236) * e, y = standY(x, z, (v.y || 0) + 1); if (!tooDeep(x, z, y, -0.5) && Math.abs(y - (v.y || 0)) < 1.6 && !walled(this, x, z, y)) return { x, y, z }; } return null; }
   besideCar(p, v, side) {
     const [w = 1.9, l = 4.4] = CAR_SIZE[v.type] || [], s = w / 2 + 0.7, e = l / 2 + 0.7, c = Math.cos(v.h), n = Math.sin(v.h), y = v.y || 0, at = { x: v.x, z: v.z, y }; Object.assign(p, at);
     for (const [a, b] of [[side * s, 0], [-side * s, 0], [0, -e], [0, e]]) { const x = v.x + c * a + n * b, z = v.z - n * a + c * b, m = { x, z, y }; if (!walled(this, x, z, y) && mayStep(this, at, m, y, Math.hypot(a, b) + 0.01) && this.mayPass(p, m)) return [x, z]; } return [v.x, v.z];
@@ -234,7 +238,7 @@ export class Game {
   getOut(p) {
     const v = this.cars.get(p.car); const seat = p.seat;
     p.car = null; p.seat = 0; p.a = 'idle'; p.belt = false;
-    if (v) { this.passDoor(v, seat); if (v.seats[seat] === p.id) v.seats[seat] = null; if (seat === 0) { this.rollOn(v); if (!v.free) v.v = 0; v.hand = 0; v.lim = v.was = v.top = v.odo = v.lies = undefined; v.siren = false; } [p.x, p.z] = this.besideCar(p, v, doorOf(v.type, seat) % 2 ? -1 : 1); p.y = standY(p.x, p.z, (v.y ?? p.y) + 0.5); p.h = v.h; }
+    if (v) { this.passDoor(v, seat); if (v.seats[seat] === p.id) v.seats[seat] = null; if (seat === 0) { this.rollOn(v); if (!v.free) v.v = 0; v.hand = 0; v.lim = v.was = v.top = v.odo = v.lies = undefined; v.siren = false; } if (craftOf(v.type) === 'boat') { const q = this.landing(v) || this.streetBeside(v.x, v.z); Object.assign(p, { x: q.x, z: q.z, y: q.y ?? groundAt(q.x, q.z), h: q.h ?? v.h }); } else { [p.x, p.z] = this.besideCar(p, v, doorOf(v.type, seat) % 2 ? -1 : 1); p.y = standY(p.x, p.z, (v.y ?? p.y) + 0.5); p.h = v.h; } }
     p.budget = 8; p.fast = 0; p.fresh = true;
     this.send(p, { t: 'out', x: p.x, y: p.y, z: p.z, h: p.h, fell: p.fallen > Date.now() ? p.fallen - Date.now() : undefined });
   }
@@ -362,12 +366,14 @@ export class Game {
     for (const v of this.cars.values()) {
       const d = v.seats[0] && this.players.get(v.seats[0]);
       if (!d) continue;
+      if (craftOf(v.type)) d.fast = 0;
       const sp = v.lies ? v.lies.v : Math.min(Math.abs(v.v), v.real ?? 0); // what the driver says, but never more than they really covered
       if (sp > 5) for (const p of this.players.values()) {
         if (p.car || p.downed || p === d || Math.abs(p.y - (v.y ?? p.y)) > 1.75 || p.dim) continue;
         const dx = p.x - v.x, dz = p.z - v.z, f = dx * Math.sin(v.h) + dz * Math.cos(v.h), s = dx * Math.cos(v.h) - dz * Math.sin(v.h), [w, l] = CAR_SIZE[v.type];
         if (Math.abs(f) < l / 2 + 0.5 && Math.abs(s) < w / 2 + 0.35 && now - (p.hitAt || 0) > 1500) { p.hitAt = now; this.hurt(p, Math.round((sp - 3) * 6), d); }
       }
+      if (craftOf(v.type)) continue; // no speed cameras in the air or on the water
       const excused = (v.siren && d.dept) || d.race?.kind === 'race';
       d.fast = sp > (this.policy.limit / 3.6) * 1.34 && !excused && sp > (limitAt(v.x, v.z, this.policy.limit) / 3.6) * 1.34 ? d.fast + dt : 0;
       if (d.fast > 1.5 && now - (d.ticketAt || 0) > 90000) {
@@ -477,14 +483,14 @@ const ACTIONS = {
   },
 
   enter(p, m) {
-    need(!p.car, 'You are already in a car'); const v = this.cars.get(m.v); need(v && dist(p, v) < 6, 'Walk up to the car first'); need(!(p.fallen > Date.now()), 'Get up first'); need(!v.recall, 'Its owner is calling it home');
+    need(!p.car, 'You are already in a car'); const v = this.cars.get(m.v); need(v && dist(p, v) < Math.max(6, (CAR_SIZE[v.type]?.[1] || 0) / 2 + (craftOf(v.type) === 'boat' ? 5.5 : 2.5)) && Math.abs(p.y - (v.y ?? p.y)) < 3.5, 'Walk up to it first'); need(!(p.fallen > Date.now()), 'Get up first'); need(!v.recall, 'Its owner is calling it home');
     const mine = v.owner === p.id || v.keys?.has(p.id) || v.work === p.id || v.staff === p.id || this.drives(p, v);
     const seat = !v.seats[0] && mine ? 0 : v.seats[0] ? v.seats.findIndex((s, i) => i && !s) : -1; need(seat >= 0, v.seats[0] ? 'The car is full' : 'This car is locked');
     this.sit(p, v, seat);
   },
-  exit(p) { need(p.car, 'You are not in a car'); const v = this.cars.get(p.car); if (v && isTwo(v.type) && (v.real ?? 0) > 4 && Math.abs(v.v) > 4) { const f = Math.min(v.real, Math.abs(v.v)); if (p.seat) { p.fallen = Date.now() + FALLS.ms; this.shaken(p, crewLoss(f * 0.7, p.belt, crashOf(this.conf))); if (p.car) { this.getOut(p); p.a = 'down'; } } else { this.throwOff(v, crewLoss(f * 0.7, p.belt, crashOf(this.conf))); } return; } this.getOut(p); }, // who jumps off a moving motorcycle falls
+  exit(p) { need(p.car, 'You are not in a car'); const v = this.cars.get(p.car); need(!v || !this.flying(v), 'Land first'); if (v && craftOf(v.type) === 'boat') { need(Math.abs(v.v) < 2, 'Stop the boat first'); need(this.landing(v), 'Go to a jetty or the shore first'); } if (v && isTwo(v.type) && (v.real ?? 0) > 4 && Math.abs(v.v) > 4) { const f = Math.min(v.real, Math.abs(v.v)); if (p.seat) { p.fallen = Date.now() + FALLS.ms; this.shaken(p, crewLoss(f * 0.7, p.belt, crashOf(this.conf))); if (p.car) { this.getOut(p); p.a = 'down'; } } else { this.throwOff(v, crewLoss(f * 0.7, p.belt, crashOf(this.conf))); } return; } this.getOut(p); }, // who jumps off a moving motorcycle falls
   siren(p, m) { const v = this.cars.get(p.car); if (v && p.seat === 0 && (CAR_SPEC[v.type].siren || CAR_SPEC[v.type].beacon)) v.siren = !!m.on; },
-  async buyCar(p, m) { const at = soldAt(Object.hasOwn(CARS, String(m.type)) ? m.type : ''), shop = PLACES[at]; need(dist(p, shop.duty) < 14, `Visit ${SITE_NAMES[at]} to buy this car`); const r = await bank.buyCar(this.db, p.id, m.type, m.color), g = { ...r.car, cond: 100 }; p.money = r.money; p.garage.push(g); const q = this.players.get(p.id); if (q !== p) { const w = await this.nowHere(p.id); if (w && !w.garage.some((x) => x.id === g.id)) { w.garage.push(g); this.me(w); } return; } const out = this.bringOut(p, g, shop.garage); this.me(p); this.toast(p, out ? `The ${CARS[m.type].name} is yours. It is waiting outside.` : `The ${CARS[m.type].name} is yours. It is in your garage: take it out at any car park.`, 'good'); },
+  async buyCar(p, m) { const at = soldAt(Object.hasOwn(CARS, String(m.type)) ? m.type : ''), shop = PLACES[at]; need(dist(p, shop.duty) < 14, `Visit ${SITE_NAMES[at]} to buy that`); const r = await bank.buyCar(this.db, p.id, m.type, m.color), g = { ...r.car, cond: 100 }; p.money = r.money; p.garage.push(g); const q = this.players.get(p.id); if (q !== p) { const w = await this.nowHere(p.id); if (w && !w.garage.some((x) => x.id === g.id)) { w.garage.push(g); this.me(w); } return; } const k = CARS[m.type].for, out = !k && this.bringOut(p, g, shop.garage); this.me(p); this.toast(p, out ? `The ${CARS[m.type].name} is yours. It is waiting outside.` : k ? `The ${CARS[m.type].name} is yours. Take it out at ${GOES[k]}.` : `The ${CARS[m.type].name} is yours. It is in your garage: take it out at any car park.`, 'good'); },
 
   async duty(p, m) {
     if (!m.dept) { need(p.dept, 'You are not on duty'); this.goOff(p); this.toast(p, 'You are off duty'); return; }

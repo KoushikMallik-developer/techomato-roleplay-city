@@ -64,6 +64,10 @@ const OWN = {
   fib_suv: { rough: 0.35, m: 2600, pull: 7, cg: 0.66, soft: 1.15, drive: 'a', grip: 1.04, brake: 1.1, gears: 6, tough: 0.6, voice: 0.74 },
   fib_car: { m: 2100, pull: 7.6, cg: 0.49, soft: 1, drive: 'a', grip: 1.09, brake: 1.12, gears: 6, loose: 0.25, tough: 0.72, voice: 0.8 },
   doctor: { rough: 0.8, m: 2200, pull: 7.4, cg: 0.6, soft: 0.9, drive: 'a', grip: 1.07, brake: 1.12, gears: 6, tough: 0.8, voice: 0.84 },
+  // boats and helicopters: how they move is in craft.js
+  rowboat: { m: 110, pull: 1.1, wheels: 0, gears: 1, tough: 1, voice: 0 }, jetski: { m: 330, pull: 8, wheels: 0, gears: 1, tough: 1.1, voice: 1.3 }, boat: { m: 1500, pull: 4.6, wheels: 0, gears: 1, tough: 0.9, voice: 0.9 }, boat_police: { m: 2600, pull: 5, wheels: 0, gears: 1, tough: 0.7, voice: 0.8 },
+  fishing: { m: 5200, pull: 1.9, wheels: 0, gears: 1, tough: 0.55, voice: 0.45 }, yacht: { m: 14000, pull: 1.8, wheels: 0, gears: 1, tough: 0.35, voice: 0.5 },
+  helicopter: { m: 1150, pull: 7.5, wheels: 0, gears: 1, tough: 1.15, voice: 0.7 }, heli_police: { m: 1250, pull: 8, wheels: 0, gears: 1, tough: 1, voice: 0.72 }, heli_doctor: { m: 1300, pull: 8, wheels: 0, gears: 1, tough: 1, voice: 0.72 }, heli_army: { m: 5200, pull: 7, wheels: 0, gears: 1, tough: 0.6, voice: 0.5 },
   army_jeep: { rough: 0.35, m: 1850, pull: 4.9, cg: 0.72, soft: 1.3, drive: 'a', grip: 0.98, tough: 0.7, voice: 0.82 },
 };
 // where the axles are, metres from the middle: [front, rear], and the distance between left and right wheels

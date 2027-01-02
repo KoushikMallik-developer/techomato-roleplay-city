@@ -9,7 +9,7 @@ export const FUEL = { warn: 15, last: 5, reserve: 5, again: 3600e3 }; // reserve
 // 'petrol', 'electric', or 'none' for what one pedals
 export const energyOf = (type) => CAR_SPEC[type]?.fuel || 'petrol';
 // metres on a full tank at an easy pace: about an hour behind the wheel
-export const rangeOf = (type) => (energyOf(type) === 'none' ? Infinity : energyOf(type) === 'electric' ? 72000 : isTwo(type) ? 66000 : CAR_SPEC[type].vmax < 25 ? 36000 : handling(type).m > 5000 ? 90000 : 80000);
+export const rangeOf = (type) => (energyOf(type) === 'none' ? Infinity : energyOf(type) === 'electric' ? 72000 : isTwo(type) ? 66000 : CAR_SPEC[type].for === 'air' ? 110000 : CAR_SPEC[type].for === 'boat' ? CAR_SPEC[type].vmax * 2400 : CAR_SPEC[type].vmax < 25 ? 36000 : handling(type).m > 5000 ? 90000 : 80000);
 // driving flat out costs up to twice as much. v in m/s
 export const thirst = (type, v) => { const k = Math.abs(v) / CAR_SPEC[type].vmax; return 1 + Math.max(0, Math.min(1, (k - 0.6) / 0.4)); };
 // how many percent d metres take
