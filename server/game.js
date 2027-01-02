@@ -357,7 +357,7 @@ export class Game {
     this.me(v); this.send(v, { t: 'hit' });
     if (by) this.offence(by, 'Hit a pedestrian', FEES.speeding);
   }
-  offence(p, what, fine, jail = 0) { if (p.wanted.some((w) => w.what === what && Date.now() - w.at < 60000)) return; p.wanted.push({ what, fine: fineFor(fine, this.policy), jail, at: Date.now() }); if (p.wanted.length > 5) p.wanted.shift(); this.me(p); if (jail) this.all({ t: 'who', who: this.card(p) }); }
+  offence(p, what, fine, jail = 0, by = null) { if (p.wanted.some((w) => w.what === what && Date.now() - w.at < 60000)) return; p.wanted.push({ what, fine: fineFor(fine, this.policy), jail, at: Date.now(), ...(by && { by }) }); if (p.wanted.length > 5) p.wanted.shift(); this.me(p); if (jail) this.all({ t: 'who', who: this.card(p) }); }
   checkRoads(dt, now) {
     for (const v of this.cars.values()) {
       const d = v.seats[0] && this.players.get(v.seats[0]);

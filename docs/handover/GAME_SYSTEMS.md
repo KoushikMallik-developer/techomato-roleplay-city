@@ -160,15 +160,20 @@ Files `shared/care.js`, `server/systems/down.js`, `health.js`, `client/src/ui/Do
 - Time over: awake in hospital, healthy, a bill of 150 that never goes below nothing. Leaving the game does not stop the clock (`down_left` in `citizens`).
 - The treatment machine costs 60. Doctors examine players and solve textbook cases (`ILLS` in `shared/jobs.js`).
 
-## Justice today
+## Police work, custody and the prison
 
-File `server/systems/justice.js`. Crimes in `CRIMES`: speeding 120, hit a pedestrian 120, robbed a shop 240 seconds, escape.
+Files `server/systems/justice.js`, `server/systems/prison.js`, all numbers in `shared/law.js`, windows in `ui/Crime.jsx` (search, charge sheet, a day in prison) and `ui/Law.jsx` (the sign on the play screen, stars, visits). Crimes the server sees itself in `CRIMES`: speeding 120, hit a pedestrian 120, robbed a shop, escape. `SHEET` holds what an officer who saw it can write down on the tablet (fled, resisted, closed place, attack, theft, forbidden things), each with a smallest and largest time.
 
-- Robbing a till: 8 seconds, only with police on duty, 150 to 350, each till every 8 minutes, each robber every 15. Ten minutes later the money is safe.
-- Arrest 1.6 seconds within 3 m, only for somebody wanted for something that carries custody. The arrested walks or rides with the officer; after 5 minutes they are free. Booking 2 seconds, pay 260.
-- Custody in four cells of the headquarters. Bail 60 for each 30 seconds left. Community work: one spot for each 40 seconds, within 330 m.
-- Leaving in handcuffs means waking up in a cell. Time in custody runs only while the person plays.
-- Not there yet: search, evidence, a charge sheet, the prison. See part C.
+- **Robbing a till**: 8 seconds, only with police on duty, 150 to 350, each till every 8 minutes, each robber every 15. Ten minutes later the money is safe.
+- **Stars**: 0 to 5, from the custody time of everything somebody is wanted for. Officers see them on the card and in the file.
+- **Hands up** (key Z, or the list of movements): for everybody not in a service. For an officer with the right `arrest` the same key puts handcuffs on whoever stands closest.
+- **Handcuffs** (hold `arrest`, 1.6 seconds within 3 m): only for somebody wanted for more than a fine, or with their hands up. Never for the knocked out, the staff on duty, or officers on duty. The person follows, waits (`lead`) or sits in the back; after 5 minutes without booking, or 14 m away, they are free. Leaving the game in handcuffs means waking up in custody when there is a charge.
+- **Search** (hold `frisk`, 4 seconds): both see the same list (`frisk`). `friskKeep` takes only things with `illegal: true` in `GOODS`, and stolen money, into the table `evidence` with officer, place and time. Everything else stays with the person.
+- **Charge sheet** (`bookSee`, then hold `book { list: { [moment]: seconds }, drive }`) at the desk, right `jail`: every entry keeps a time within its range, whole, all together at most 30 minutes. Fines and stolen money are settled with it. Pay 260.
+- **Up to 5 minutes**: a cell of the headquarters, with bail (60 for each 30 seconds left) or community work (one spot for each 40 seconds, within 330 m). **Longer**: Neem Valley Prison, brought there by the city at once, or driven by the officer to the van gate within 10 minutes (hold `deliver`, 180 more). Whatever happens on the way, the sentence is served.
+- **In prison** (`p.term`, table `sentences`): prison clothes, 24 cells, work in laundry, workshop, garden and kitchen (hold `chore`, 6 seconds, 30 seconds off, at most half of the time), a meal every 3 minutes (`prisonMeal`), the phone for 90 seconds every 10 minutes (`prisonCall`), visits at the glass for 5 minutes (`visitAsk`, `visitYes`, `visitEnd`), one complaint for each sentence (`complain`: a report for the staff and a notice for the head of the team). Whoever gets past the wall is put back into their cell. Officers and medics go through the inner gate with `prisonGate`.
+- Time runs only while the person plays. Work done is kept over a restart.
+- Not there yet: an escape as a crime for a group, which comes last of all, and a court.
 
 ## Government, licences, school, sport, events, phone, voice
 
@@ -270,19 +275,7 @@ Rooms stand at `PLACES.fbi` (`door duty desk cells armory records board garage`)
 
 ## 8. Arrest, evidence and prison
 
-Start of the crime part, before robberies. Exists: arrest, custody, bail, community work, records, and `PLACES.prison` with `reception office control meeting storage armory gate van pass { out, in } free garage cells (24) guards blocks yard phones weights canteen kitchen laundry (3) workshop (4) garden (3) sick { beds, exam } visit { visitor (4), prisoner (4) }`. `PRISON.closed` lists what lies behind the wall. Inner gate, fence and glass are closed on foot: the server moves people between `pass.out` and `pass.in` and to `visit.prisoner`.
-
-- **Hands up** (key and button): the person cannot run or draw. Handcuffs need hands up, or somebody standing within 2 m from behind for 1.6 seconds.
-- **Search** of an arrested person: 4 seconds, both see the list. Illegal things go into evidence with officer, time and place; everything else is kept and given back on release.
-- **Booking**: photo, fingerprints, charge sheet. Charges only from a list, each with a smallest and largest time; the server knows which of them happened (`wanted`) and refuses others. Cadets write, constables charge up to 5 minutes, sergeants to 15, inspectors to 30. Highest total 30 minutes.
-- Up to 5 minutes in the cells of the headquarters. Longer goes to the prison: by van with an officer, or by itself after 60 seconds, so that nobody waits.
-- **Inside**: prison clothes over one's own look (clothes stay owned), canteen food for free, a visible clock, nearby talk. No phone, trunk, trade or weapons. Work in laundry, kitchen, workshop or garden takes 20 to 40 seconds off per task, at most half of the sentence. Visits at the glass for 5 minutes, one call to a friend or lawyer every 10 minutes.
-- Bail and community work only up to 5 minutes. Time runs only while the person plays, as today.
-- **Fair**: no arrest without an entry the server knows; nobody is arrested while knocked out; a complaint goes to the leader and the staff; the same person cannot be booked again for the same entry. All of it works without any officer in the building and there are no computer guards.
-- An escape as a crime for a group comes last of all.
-- Tables, new: `evidence (id, case_id, citizen_id, officer, item, qty, at, state)`, `sentences (id, citizen_id, officer, charges jsonb, secs, left_secs, worked, place, at, done)`, `kept (citizen_id, item, qty)`.
-- Messages, new: `handsUp {on}`, holds `cuff search`, `chargeSheet {id, list}`, `prisonWork {k}`, `visitAsk`, `visitYes`, `complain`.
-- Try: leaving at every step, a restart in the middle, two officers at once, things in the bag during transport, a sentence of nothing or below, walking out through the inner gate, a prisoner invited into a home, an event, a hotel room or a match.
+Built, see "Police work, custody and the prison". Left for later: photo and fingerprints at the booking, limits of the time by rank, a lawyer, the escape of a group.
 
 ## 9. Guns, fighting and the gun shop
 

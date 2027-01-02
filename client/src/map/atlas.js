@@ -1,4 +1,5 @@
 // What the map screen knows about the land: how it is drawn, what it is called, where the streets lead. Everything else in this folder and ui/CityMap.jsx works with any city that answers these questions.
+import { behindWall } from '../../../shared/law.js';
 import { ROADS, AIR, PARKS, PLOTS, DISTRICT_NAMES, AREA, near, BOUNDS, along, routeTo, plotInfo, plotAt, openPlots, districtAt } from '../../../shared/world.js';
 import { COAST, RIVERS, LAKE, noise } from '../../../shared/terrain.js';
 import { placeName } from '../../../shared/city.js';
@@ -44,7 +45,7 @@ export function names(v, w, h) {
   for (const r of roads) { const big = r.kind === 'highway' || r.kind === 'avenue'; if (r.len * k < r.name.length * (big ? 3 : 6) + 10) continue; const n = Math.max(1, Math.floor((r.len * k) / 520)); for (let i = 0; i < n; i++) { const m = along(r, (r.len * (i + 0.5)) / n); if (!inside(m.x, m.z) || (!r.air && AIR.some((q) => q.kind !== 'ramp' && under(q, m)))) continue; const l = done.get(r.name) || []; if (l.some((q) => Math.hypot(q[0] - m.x, q[1] - m.z) * k < 440)) continue; let a = Math.atan2(m.dz, m.dx); while (a > Math.PI / 2) a -= Math.PI; while (a <= -Math.PI / 2) a += Math.PI; l.push([m.x, m.z]); done.set(r.name, l); o.push({ t: r.name, x: m.x, z: m.z, a, s: big ? 14 : 13, w: 600, kind: 'word' }); } }
   return o;
 }
-export function way(a, b) { const p = Math.hypot(a.x - b.x, a.z - b.z) < 30 ? [] : routeTo(a, b), pts = [{ x: a.x, z: a.z }, ...p, { x: b.x, z: b.z }]; return { pts, len: pts.reduce((s, q, i) => s + (i ? Math.hypot(q.x - pts[i - 1].x, q.z - pts[i - 1].z) : 0), 0) }; }
+export function way(a, b) { const p = Math.hypot(a.x - b.x, a.z - b.z) < 30 || (behindWall(a.x, a.z) && behindWall(b.x, b.z)) ? [] : routeTo(a, b), pts = [{ x: a.x, z: a.z }, ...p, { x: b.x, z: b.z }]; return { pts, len: pts.reduce((s, q, i) => s + (i ? Math.hypot(q.x - pts[i - 1].x, q.z - pts[i - 1].z) : 0), 0) }; }
 export function spot(x, z) { const n = plotAt(x, z), zone = districtAt(x, z), name = placeName(x, z) || zone; return n >= 0 && n < openPlots() ? { name: plotInfo(n).address, sub: plotInfo(n).district, plot: n } : { name, sub: /sea|beach|hills|Lake$/i.test(name) || name === zone ? '' : zone, plot: -1 }; }
 export const plotBox = (idx) => plotInfo(idx);
 export function find(text, most = 6) {
