@@ -136,12 +136,14 @@ Body build (`build.js`, `mix`): the middle of the sliders is somebody with some 
 
 Short hair (`cards.py`): `front`, `over`, `fade`, `bangs` lay the front row, `tame` keeps every lock within 4 cm of the head. Jumping and falling use the clips `air` or `jump_run`, landing bends the knees by the height fallen (`knock` in `people.js`). `grip` in `people.js` closes the hands round a handlebar: `rider.hand` is the middle of the left grip and `rider.bar` how it runs (`bikes.js`). Helmets, headset and life jacket are drawn in `more.py`.
 
+Hair in the wind: `hair()` in `people.js` is a spring that follows speed, turns, steps and a light wind; `uSway` in `skin.js` moves the loose ends, never into the neck. Long hair lies over whatever is worn (`thick` in `build.js`), and the lower end of a photographed neck steps back under a shirt. The hem of the vest is drawn through the triangles the game draws (`paint.py`, `skin`), not through the finer ones it was made on: that was why it looked wavy. `level` in `photo.py` cuts a ragged lower edge level.
+
+Faces (`heads.py`): hair that hung over neck or cheeks in the photograph is painted over (`neck cleaned`), `PHOTOHAIR` lists the men who keep their photographed short hair and lose our skull under it, and the lower end of a head takes the normals of the body (`build.js`), so no line shows round the neck.
+
 ## Open, in the order I would take it
 
-1. **Hem of the vest**: slightly wavy at the neck and arms, because the layout of the coarse body is uneven there. A number at each point was tried and is worse; a finer mesh along the hem would do it.
-2. The women's T-shirt has two small notches at the neckline.
-3. Knees on slopes: a foot turned uphill bends the knee a little more than a person would.
-4. Hair that moves with the wind and with the step; more kinds of trouser folds.
-5. Seats: people in closed vehicles are not drawn (`seatOf` in `vehicles/show.js` gives null there). Two wheels have seats, pedals and grips.
-6. Swimming: the rules let nobody swim (`tooDeep` in `walker.js` and `server/game.js`), so there is no movement for it. It needs that rule changed on both sides first.
-7. A look at everything in a real browser on real phones. So far it was only seen in our own drawing tool.
+1. Knees on slopes: a foot turned uphill bends the knee a little more than a person would.
+2. More kinds of trouser folds. The big curls could have finer locks at their rim.
+3. Swimming: the rules let nobody swim (`tooDeep` in `walker.js` and `server/game.js`), so there is no movement for it. It needs that rule changed on both sides first.
+4. A tiny dark spot inside the collar of the men's shirt.
+5. A look at everything in a real browser on real phones. So far it was only seen in our own drawing tool.

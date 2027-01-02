@@ -2,6 +2,7 @@
 import { M, tint, of, lerp, clamp, LIGHT } from './mesh.js';
 import { arc, round } from './shell.js';
 import { glass } from './cockpit.js';
+import { PART } from './openings.js';
 
 const PI2 = Math.PI * 2;
 /* ---------- wheels: the middle at 0 0 0, outside towards +x ---------- */
@@ -74,6 +75,16 @@ export function roofWing(k, up, body, long = 0.15, wide = 0.97) {
   const N = (m, ...keys) => k.net(keys.map((c) => row.map((r) => r[c])), m, { flip: true }); N(body, 't0', 't1', 't2'); N(INK, 't2', 'b0'); N(INK, 'b0', 'b1'); for (const [r, s] of [[row[0], -1], [row[n], 1]]) { const l = [r.t0, r.t1, r.t2, r.b0, r.b1]; for (let i = 1; i < 4; i++) if (s > 0) k.tri(l[0], l[i + 1], l[i], INK); else k.tri(l[0], l[i], l[i + 1], INK); }
   const m = row[n / 2]; k.box(0, m.b0[1] + 0.007, m.b0[2] - 0.0035, 0.34, 0.009, 0.006, M.brake);
 }
+// what lies on the deck of a car with its engine behind the seats: dark louvres that follow the lid, and a tail that lifts in one line out of the body, or a blade on two stays
+export function engineDeck(k, { deck, low, body, q }, { rows = 6, wide = 0.56, from = 0.92, to = 0.34, lift = 0.05, out = 0.05, blade = 0 } = {}) {
+  if (!deck) return; const n = q || k.lite ? 6 : 20, U = (a) => Array.from({ length: n + 1 }, (_, i) => lerp(-a, a, i / n)), INK = tint(M.gloss, '#121417'), up = (p, h, z = 0) => [p[0], p[1] + h, p[2] + z], g = (w) => wide * lerp(0.86, 1, (w - to) / (from - to));
+  k.as(PART.boot, () => { if (q === 0) deck.shell.panel(k, deck.shell.dense([[-g(to), to], [g(to), to], [g(from), from], [-g(from), from]], 0.12), M.dark, { gap: 0, fold: 0, off: 0.002 }); if (q < 2) for (let i = 0; i < rows; i++) { const d = (from - to) / rows, w1 = from - i * d, w0 = w1 - d * 0.8, r = (w, h, z) => U(g(w)).map((u) => up(deck.P(u, w), h * (1 - (u / g(w)) ** 6 * 0.7), z)), a = r(w1, 0.004, 0), b = r(w0, 0.026, 0), c = r(w0, 0.019, 0.004); k.net([a, b], INK, { flip: true }); k.net([b, c], INK, { flip: true }); } });
+  const E = (x) => { const a = Math.abs(x), s = Math.sign(x || 1), e = low.P(5 - a * 1.42, 1), f = low.P(5 - a * 1.42, 0.86); return [[e[0] * s, e[1], e[2]], [f[0] * s, f[1], f[2]]]; }, X = U(1), fade = (x) => 1 - Math.abs(x) ** 5;
+  if (lift) k.as(PART.boot, () => { const rows = X.map((x) => { const [e, f] = E(x), h = lift * fade(x), o = out * fade(x), p = deck.P(x * 0.97, 0.2); return [up(p, 0.001), [lerp(p[0], e[0], 0.55), lerp(p[1], e[1] + h, 0.42) + 0.002, lerp(p[2], e[2] - o, 0.55)], [e[0], e[1] + h + 0.002, e[2] - o], [e[0] * 0.998, e[1] + h * 0.72 - 0.008, e[2] - o + 0.003], [f[0], f[1], f[2] - 0.002]]; }), R = (i) => rows.map((r) => r[i]); k.net([R(0), R(1), R(2)], body, { flip: true }); k.net([R(2), R(3)], INK, { flip: true }); k.net([R(3), R(4)], body, { flip: true }); });
+  if (blade) k.as(PART.boot, () => { const sec = [[0, 0], [0.05, 0.016], [0.13, 0.024], [0.22, 0.026], [0.3, 0.022], [0.3, 0.012], [0.2, 0.004], [0.08, -0.006]], at = (x, [d, h]) => { const [e] = E(x * 0.93); return [e[0] * 1.02, e[1] + blade + h - 0.03 * Math.abs(x) ** 3, e[2] + 0.2 - d * 0.94]; }, L = q < 2 ? sec : [sec[0], sec[4], sec[5]]; k.net([...L, L[0]].map((s) => X.map((x) => at(x, s))), INK, { flip: true }); for (const m of [-1, 1]) { const o = L.map((s) => at(m, s)); for (let i = 1; i < o.length - 1; i++) m > 0 ? k.tri(o[0], o[i], o[i + 1], INK) : k.tri(o[0], o[i + 1], o[i], INK); if (q < 2) { const p = at(m * 0.55, [0.1, 0]), f = deck.P(m * 0.55, 0.16); k.plate([[p[2] + 0.07, p[1] + 0.004], [p[2] - 0.05, p[1] + 0.004], [f[2] - 0.05, f[1] - 0.01], [f[2] + 0.12, f[1] - 0.01]], 'zy', p[0] - 0.008, p[0] + 0.008, INK); } } });
+}
+// number plates that lie flat on the body, front and rear at the given heights
+export function plateOn(k, low, front, rear) { for (const [y, F, s] of [[front, low.F0, 1], [rear, low.R, -1]]) { const at = (d) => low.P(...F(0.001, y + d))[2], t = (at(0.05) - at(-0.05)) / 0.1, z = [-0.075, -0.05, -0.02, 0, 0.02, 0.05, 0.075].map((d) => at(d) - t * d); plateSpot(k, 0, y, (s > 0 ? Math.max(...z) : Math.min(...z)) + s * 0.008, -Math.atan(s * t), s < 0); } }
 // where a number plate goes. The plate itself is added in the game, because every car has its own
 export function plateSpot(k, x, y, z, tilt = 0, back = false, w = 0.5, h = 0.12) { k.plates ||= []; k.plates.push({ x, y, z, tilt, back, w, h, part: k.zone ? k.zone(...k.spot([x, y, z])) : k.tag }); if (k.q < 2) k.at(x, y, z, () => k.box(0, 0, 0, w + 0.016, h + 0.016, 0.012, M.black, 0.003), back ? Math.PI : 0, -tilt); else k.at(x, y, z, () => k.quad([-w / 2, -h / 2, 0.006], [w / 2, -h / 2, 0.006], [w / 2, h / 2, 0.006], [-w / 2, h / 2, 0.006], tint(M.black, '#dcdcd6')), back ? Math.PI : 0, -tilt); }
 

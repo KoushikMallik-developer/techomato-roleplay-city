@@ -95,7 +95,7 @@ All signs are cut from one sheet that is drawn while playing (`letters()` in `ma
 | one building step | aim for 2 ms, never above about 15 ms | the same |
 | pictures in one material | at most 16 | at most 16 |
 
-Measured on 27 December 2026 with parks, all trees, sky and lens: Best 746 calls and 1.18 million triangles, medium 636 and 1.08 million, weak phones 282 and 0.37 million, no frame over 33 ms. This does not say how long a real graphics card needs for the clouds and the lens. Weak phones have the least room left. These are the numbers of a pretend graphics card on a computer; **nobody has measured this on a real phone yet**.
+Measured on 2 January 2027 while driving (`frames.js`): medium about 860 calls and 1.1 million triangles, weak phones about 420 and 0.42 million, which is a little over the limit since the streets reach farther; standing still they need 230 to 330 calls. The heaviest known spot on medium is the highway near (-1260, 968) with 1.55 million triangles. This does not say how long a real graphics card needs.
 
 ## Tests, before every push
 
@@ -128,7 +128,7 @@ LITE=1 ...   # as weak phones see it      R=2 ...   # squares around, as with me
 - 30 district gateways, cinemas, wall paintings, roof signs, strings of lamps, lit bus stops.
 - Roads lit from end to end at night.
 - 22 parks, each with a landmark: peacock, Ferris wheel, lighthouse, windmill, carousel, maze, balloon, pavilions and more.
-- About 90,000 trees, all of them seen from far away too, also in back gardens. Pines high in the hills.
+- About 128,000 trees, all of them seen from far away too, also in back gardens. Pines high in the hills.
 - The square in front of the hotel, and real flowers in the raised beds of all public places.
 - Grass in uneven patches, with taller grass and weeds where nobody mows.
 - Real clouds, true colours of dawn and dusk, morning mist, stars and Milky Way; glow, sunbeams, motion blur, cones of light under lamps, dust and fireflies.
@@ -137,6 +137,8 @@ LITE=1 ...   # as weak phones see it      R=2 ...   # squares around, as with me
 - First arrival in daylight: ten minutes, then a minute and a half in which the clock catches up (`dawn.js`). Only that citizen sees it.
 - Shadows of the clouds wander over the land (`cloudShade()` in `haze.js`, for every material at once; not on weak phones). Gusts carry leaves in town and sand at the beach (`Gusts` in `air.js`).
 - Bare paved ground downtown is furnished with trees in tubs, flower troughs, benches and tables (`dressing.js`, "paved ground downtown"). Bicycle lanes are green only near crossings.
+- Suburbs: rows of trees behind the pavement and groups on the meadows between the houses, with bushes and wild flowers (`roadside.js`, "green between the lots"; marked `town`). Ends of house rows have windows or a painting (`rowEnds()` in `murals.js`).
+- Weak phones draw the far land and the far woods in larger pieces, and fewer far trees and houses (`far.js`, `small`).
 - Fuller tree crowns from near, lawns one can see at night.
 
 ## Open, with ideas, most important first

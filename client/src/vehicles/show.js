@@ -67,12 +67,18 @@ export class Vehicle3 {
   bars() { const T = this.two, [y, z, a] = this.t.b.fork, st = this.wheels[0].steer + (this.broken?.hang?.[PART.bumperFront] ? 0.2 : 0); T.S.makeRotationAxis(AT.set(0, Math.cos(a), -Math.sin(a)), st).setPosition(0, 0, 0); P.set(0, y, z).applyMatrix4(T.S); T.S.setPosition(-P.x, y - P.y, z - P.z); for (const n of this.t.b.still ? ['fork'] : ['fork', 'mirrorL', 'mirrorR']) { T.parts[n].matrix.copy(T.S); T.parts[n].matrixWorldNeedsUpdate = true; } const c = this.t.b.crank; if (c) { T.parts.crank.matrix.makeRotationX(T.pedal).setPosition(0, c[0], c[1]); T.parts.crank.matrixWorldNeedsUpdate = true; } }
   // where somebody on it sits and holds on, in the space of the vehicle: for the figures. null: one sits inside this vehicle
   seatOf(i) {
-    const T = this.two, r = this.t.b.rider; if (!T || !r) return null; const o = T.seats[i ? 1 : 0], two = (n, a) => { (o[`${n}L`] ||= [0, 0, 0]).splice(0, 3, a[0], a[1], a[2]); (o[`${n}R`] ||= [0, 0, 0]).splice(0, 3, -a[0], a[1], a[2]); }; o.clip = 'ride'; o.toes = 0.1;
+    const T = this.two, r = this.t.b.rider; if (!T || !r) return this.insideOf(i); const o = T.seats[i ? 1 : 0], two = (n, a) => { (o[`${n}L`] ||= [0, 0, 0]).splice(0, 3, a[0], a[1], a[2]); (o[`${n}R`] ||= [0, 0, 0]).splice(0, 3, -a[0], a[1], a[2]); }; o.clip = 'ride'; o.toes = 0.1;
     if (i) { const b = r.back || r.seat; o.barL = null; o.seat = b; o.back = 0.12; two('hand', [0.17, b[1] + 0.2, b[2] + 0.3]); two('foot', r.pegs || r.foot); return o; }
     o.seat = r.seat; o.back = r.lean ?? 0.16; two('hand', r.hand); two('bar', r.bar || [1, -0.04, -0.06]); for (const n of ['handL', 'handR', 'barL', 'barR']) { AT.fromArray(o[n]); if (n[0] === 'b') AT.transformDirection(T.S); else AT.applyMatrix4(T.S); o[n][0] = AT.x; o[n][1] = AT.y; o[n][2] = AT.z; } two('foot', r.foot); const c = this.t.b.crank;
     if (c) { const s = Math.sin(T.pedal) * 0.17, k = Math.cos(T.pedal) * 0.17; o.footL[1] = c[0] + k + 0.012; o.footL[2] = c[1] + s; o.footR[1] = c[0] - k + 0.012; o.footR[2] = c[1] - s; }
     // standing: one foot on the ground, on the side it leans to
     if (T.still > 0.01) { const k = T.still, f = o.footL; f[0] += (0.3 - f[0]) * k; f[1] += (0.0 - f[1]) * k; f[2] += (r.seat[2] + 0.3 - f[2]) * k; } return o;
+  }
+  // the same for people inside. Only close by, where one can see through the glass
+  insideOf(i) {
+    const s = this.kit?.b.sits || this.t.b.sits; if (!s || (this.level !== 0 && this.level !== 3)) return null; const o = ((this.sitters ||= [])[i] ||= { clip: 'ride', toes: 0, seat: [0, 0, 0], handL: [0, 0, 0], handR: [0, 0, 0], footL: [0, 0, 0], footR: [0, 0, 0] }), put = (n, a, side) => { o[n][0] = side; o[n][1] = a[1]; o[n][2] = a[2]; };
+    if (!i) { const d = s.drive, x = d.seat[0]; o.seat = d.seat; o.back = d.lean ?? 0; const st = this.st || 0, w = s.wheel ? st * 0.09 : 0, turn = s.wheel ? 0 : st * 0.1; put('handL', d.hand, x + d.hand[0]); put('handR', d.hand, x - d.hand[0]); o.handL[1] += w; o.handR[1] -= w; o.handL[2] -= turn; o.handR[2] += turn; put('footL', d.foot, x + d.foot[0]); put('footR', d.foot, x - d.foot[0]); return o; }
+    const a = s.rest[i - 1]; if (!a) return null; o.seat = a; o.back = a[3] ?? 0; const knee = [0, a[1] + 0.17, a[2] + 0.34], foot = [0, s.floor, a[2] + (s.reach || 0.5)]; put('handL', knee, a[0] + 0.12); put('handR', knee, a[0] - 0.12); put('footL', foot, a[0] + 0.1); put('footR', foot, a[0] - 0.1); return o;
   }
   // v: speed m/s, st: steering -1..1. own: the physics of the car you drive. turn, tip: how fast somebody else's car turns, and the slope it stands on
   update(dt, v = 0, st = 0, siren = false, t = 0, own = null, turn = 0, tip = 0) {

@@ -19,6 +19,22 @@ const stencil = (a, b) => (g, w, h) => { text(g, a, w / 2, h * 0.26, h * 0.42, '
 const sign = (k, y, z, w, m = of(M.back, { c: [255, 196, 40], l: LIGHT.sign })) => { k.soft(0, y + 0.02, z, w + 0.05, 0.025, 0.2, 0.01, M.black); k.soft(0, y + 0.1, z, w, 0.14, 0.13, 0.03, m); };
 const signText = (k, y, z, w, uv) => { const t = of(M.back, { c: [255, 196, 40], l: LIGHT.sign }); k.quad([-w / 2, y, z], [w / 2, y, z], [w / 2, y + 0.12, z], [-w / 2, y + 0.12, z], t, uv); k.quad([w / 2, y, -z], [-w / 2, y, -z], [-w / 2, y + 0.12, -z], [w / 2, y + 0.12, -z], t, uv); };
 
+// what several services share. A shield of our own, a gate with a river below it
+const shield = (g, x, y, u, r, ground = '#14305f') => { g.save(); g.translate(x, y); g.beginPath(); g.moveTo(-u * r * 0.9, -u * 0.8); g.lineTo(0, -u); g.lineTo(u * r * 0.9, -u * 0.8); g.lineTo(u * r * 0.9, u * 0.2); g.quadraticCurveTo(u * r * 0.8, u * 0.75, 0, u); g.quadraticCurveTo(-u * r * 0.8, u * 0.75, -u * r * 0.9, u * 0.2); g.closePath(); g.fillStyle = ground; g.fill(); g.lineWidth = u * 0.09; g.strokeStyle = '#d9a92e'; g.stroke(); g.fillStyle = '#f2f3f1'; const a = u * r; g.fillRect(-a * 0.55, -u * 0.35, a * 0.22, u * 0.6); g.fillRect(a * 0.33, -u * 0.35, a * 0.22, u * 0.6); g.fillRect(-a * 0.62, -u * 0.5, a * 1.24, u * 0.16); g.fillStyle = '#d9a92e'; for (const q of [0.34, 0.5]) g.fillRect(-a * 0.5, u * q, a, u * 0.07); g.restore(); };
+const POLICE = (g, w, h) => {
+  text(g, 'POLICE', w * 0.3, h * 0.26, h * 0.5, '#14305f', w * 0.58); text(g, 'POLICE', w * 0.3, h * 0.64, h * 0.25, '#f2f3f1', w * 0.5); text(g, 'TO SERVE THE CITY', w * 0.3, h * 0.895, h * 0.17, '#3a4a66', w * 0.56);
+  const u = h * 0.24; shield(g, w * 0.67, h * 0.25, u, (w * 0.05) / u);
+};
+const RED = of(M.tail, { c: [255, 20, 24], l: LIGHT.red }), BLUE = of(M.tail, { c: [24, 74, 235], l: LIGHT.blue }), RAIL = tint(M.black, '#23262a');
+const sheet = (k, { sh, S }, l, m, off = 0.0035) => sh.panel(k, sh.dense(l, 0.12, ([z, h]) => S(z, h)), m, { gap: 0, fold: 0, off });
+const REDD = of(M.tail, { c: [46, 5, 7], l: LIGHT.red }), BLUED = of(M.tail, { c: [6, 12, 46], l: LIGHT.blue });
+// small lamps nobody sees until they flash: behind the grille, at the top of the windscreen, in the rear window
+const hidden = (y0, x = 0.3) => ({
+  skin(k, { sh, F, m }) { sh.panel(k, [F(x, y0), F(x + 0.14, y0), F(x + 0.14, y0 + 0.03), F(x, y0 + 0.03)], m > 0 ? REDD : BLUED, { gap: 0, fold: k.q ? 0 : 0.012, off: 0.018, side: M.black }); },
+  extra(k, { s }) { if (k.q === 2) return; const c = s.cab, at = (t) => c.y0 + (c.y1 - c.y0) * t, f = c.f0 + (c.f1 - c.f0) * 0.86 - 0.16, b = c.b0 + (c.b1 - c.b0) * 0.7 + 0.16; for (const e of [-1, 1]) { k.soft(e * 0.24, at(0.86), f, 0.24, 0.03, 0.04, 0.01, e < 0 ? REDD : BLUED); k.as(6, () => k.soft(e * 0.28, at(0.7), b, 0.24, 0.03, 0.04, 0.01, e < 0 ? BLUED : REDD)); } const t = c.y1 + (c.crown ?? 0.045) * 0.9; for (const [x, h] of [[0.3, 0.02], [-0.3, 0.02]]) k.cyl(x, t + 0.004, -1.0, 0.03, h, M.black, { seg: 10 }); },
+});
+const bars = (k, L, y, w) => k.as(7, () => { const z = L / 2 + 0.02; for (const x of [-0.34, 0.34]) k.soft(x, (y[0] + y[2]) / 2, z + 0.02, 0.06, y[2] - y[0] + 0.1, 0.08, 0.02, RAIL); for (const h of y) k.tube([[-w, h, z - 0.06], [-w + 0.1, h, z + 0.04], [w - 0.1, h, z + 0.04], [w, h, z - 0.06]], 0.02, RAIL, { seg: 9 }); for (const e of [-1, 1]) k.soft(e * 0.19, (y[1] + y[2]) / 2, z + 0.045, 0.14, 0.04, 0.03, 0.01, e < 0 ? RED : BLUE); });
+
 export function kits(B) {
   const top = (b) => B[b].H, on = (base, over, kit, art) => ({ ...B[base], base, draw: (k) => B[base].kit(k, kit), art, ...over });
   // big vehicles: their hulls are laid out again, only the writing is drawn on them
@@ -42,11 +58,49 @@ export function kits(B) {
         // blue and red lamps behind the rear window
         k.as(6, () => { for (const s of [-1, 1]) k.soft(s * 0.26, 1.5, -1.86, 0.28, 0.05, 0.04, 0.012, s < 0 ? of(M.tail, { c: [255, 20, 24], l: LIGHT.red }) : of(M.tail, { c: [24, 74, 235], l: LIGHT.blue })); });
       },
-    }, (g, w, h) => {
-      text(g, 'POLICE', w * 0.3, h * 0.26, h * 0.5, '#14305f', w * 0.58); text(g, 'POLICE', w * 0.3, h * 0.64, h * 0.25, '#f2f3f1', w * 0.5); text(g, 'TO SERVE THE CITY', w * 0.3, h * 0.895, h * 0.17, '#3a4a66', w * 0.56);
-      // the shield: our own, a gate with a river below it
-      g.save(); g.translate(w * 0.67, h * 0.25); const u = h * 0.24, R = (w * 0.05) / u; g.scale(1, 1); g.beginPath(); g.moveTo(-u * R * 0.9, -u * 0.8); g.lineTo(0, -u); g.lineTo(u * R * 0.9, -u * 0.8); g.lineTo(u * R * 0.9, u * 0.2); g.quadraticCurveTo(u * R * 0.8, u * 0.75, 0, u); g.quadraticCurveTo(-u * R * 0.8, u * 0.75, -u * R * 0.9, u * 0.2); g.closePath(); g.fillStyle = '#14305f'; g.fill(); g.lineWidth = u * 0.09; g.strokeStyle = '#d9a92e'; g.stroke(); g.fillStyle = '#f2f3f1'; const a = u * R; g.fillRect(-a * 0.55, -u * 0.35, a * 0.22, u * 0.6); g.fillRect(a * 0.33, -u * 0.35, a * 0.22, u * 0.6); g.fillRect(-a * 0.62, -u * 0.5, a * 1.24, u * 0.16); g.fillStyle = '#d9a92e'; for (const y of [0.34, 0.5]) g.fillRect(-a * 0.5, u * y, a, u * 0.07); g.restore();
-    }),
+    }, POLICE),
+    // the fast one of the police: a low saloon, white doors, one blue line from nose to tail
+    police_fast: on('falkoren', {}, {
+      skin(k, c) {
+        const { s: C, m } = c, W = coat('#f2f3f1'), D = C.doors, y = curve(C.belt), g = 0.006, blue = of(tint(M.gloss, '#2f6fd0'), { r: 0.3 }), strip = (a, b) => sheet(k, c, [[a, 0.77], [b, 0.77], [b, 0.8], [a, 0.8]], blue, 0.004);
+        k.as(m > 0 ? 1 : 2, () => { const a = D[0] - g, b = D[1] + g, n = 6; sheet(k, c, [[a, 0.4], [b, 0.4], ...Array.from({ length: n + 1 }, (_, i) => { const z = b + ((a - b) * i) / n; return [z, y(z) - 0.03]; })], W); decal(k, c, [a - 0.06, 0.575, b + 0.06, 0.755], [0, 0, 0.6, 0.5], W, 0.006); strip(a, b); }); k.as(m > 0 ? 3 : 4, () => { sheet(k, c, [[D[1] - g, 0.4], [D[2] + g + 0.1, 0.4], [D[2] + g + 0.02, 0.5], [D[2] + g + 0.02, y(D[2]) - 0.03], [D[1] - g, y(D[1]) - 0.03]], W, 0.013); decal(k, c, [D[1] - 0.24, 0.52, D[1] - 0.47, 0.75], [0.62, 0, 0.72, 0.5], W, 0.017); sheet(k, c, [[D[1] - g, 0.77], [D[2] + g + 0.02, 0.77], [D[2] + g + 0.02, 0.8], [D[1] - g, 0.8]], blue, 0.016); });
+        strip(1.95, D[0] + g); strip(D[2] - g, -2.05); k.as(6, () => decalAcross(k, c, c.R, [0.34, 0.865, 0.95], [0, 0.5, 0.6, 0.77], true, M.paint));
+      },
+      extra(k, { top, s }) { const y = Math.max(...s.cab.roof.map((r) => r[1])) + 0.03; void top; flash(k, y, -0.3, 1.1, { d: 0.26 }); if (k.q === 2) return; bars(k, s.L, [0.34, 0.5, 0.66], 0.56); for (const [x, h] of [[0.36, 0.42], [-0.36, 0.28]]) { k.cyl(x, y + 0.0, -1.1, 0.022, 0.04, M.black, { seg: 9 }); k.cyl(x, y + 0.02 + h / 2, -1.1, 0.0033, h, M.black, { seg: 5 }); } },
+    }, POLICE),
+    // for taking prisoners to the city prison: grilles before every window behind, a lamp bar in front and one behind
+    police_van: on('van', { sits: { ...B.van.sits, rest: [B.van.sits.rest[0], ...[-0.5, -1.15, -1.8].flatMap((z) => [[0.45, 0.74, z, -0.1], [-0.45, 0.74, z, -0.1]])] } }, {
+      skin(k, c) {
+        const { s: C, m } = c, W = coat('#f2f3f1'), blue = of(tint(M.gloss, '#2f6fd0'), { r: 0.3 }), g = 0.006, D = C.doors; for (const [a, b, p] of [[1.9, D[0] + g, 0], [D[0] - g, D[1] + g, m > 0 ? 1 : 2], [D[1] - g, D[2] + g, m > 0 ? 3 : 0], [D[2] - g, -2.3, 0]]) k.as(p, () => { sheet(k, c, [[a, 0.98], [b, 0.98], [b, 1.05], [a, 1.05]], blue, 0.004); });
+        k.as(m > 0 ? 3 : 0, () => decal(k, c, [0.2, 0.71, -0.8, 0.95], [0, 0, 0.6, 0.5], W, 0.005)); k.as(m > 0 ? 1 : 2, () => decal(k, c, [0.95, 0.71, 0.72, 0.95], [0.62, 0, 0.72, 0.5], W, 0.005));
+      },
+      extra(k, { s }) {
+        const y = Math.max(...s.cab.roof.map((r) => r[1])) + 0.035; flash(k, y, 0.55, 1.3, { d: 0.28 }); if (k.q === 2) return; k.soft(0, y + 0.03, -2.05, 1.0, 0.07, 0.1, 0.02, RAIL); for (const e of [-1, 1]) k.soft(e * 0.27, y + 0.035, -2.1, 0.36, 0.05, 0.04, 0.012, e < 0 ? RED : BLUE); bars(k, s.L, [0.44, 0.66, 0.88], 0.62);
+        for (const z of [-0.5, -1.15, -1.8]) { k.soft(0, 0.68, z, 1.5, 0.08, 0.38, 0.02, tint(M.seat, '#2c3038')); k.soft(0, 0.98, z - 0.24, 1.5, 0.5, 0.06, 0.02, tint(M.seat, '#2c3038')); k.box(0, 0.5, z, 1.3, 0.3, 0.04, RAIL); }
+        // a steel grille over the glass of the rear doors, and one behind the driver
+        const c = s.cab, G = tint(M.iron, '#3b3e43'), z = (h) => c.b0 + (c.b1 - c.b0) * Math.min(1, Math.max(0, (h - c.y0) / (c.y1 - c.y0))) - 0.03, h = s.rearGlass.map((p) => p[1]), u = Math.min(...h) - 0.01, v = Math.max(...h) + 0.01, w = Math.max(...s.rearGlass.map((p) => p[0])); for (const e of [-1, 1]) k.as(e > 0 ? 6 : 4, () => { k.tube([[e * 0.03, u, z(u)], [e * w, u, z(u)], [e * (w - 0.02), v, z(v)], [e * 0.03, v, z(v)], [e * 0.03, u, z(u)]], 0.01, G, { seg: 5 }); for (let i = 1; i < 9; i++) { const x = e * (0.03 + ((w - 0.03) * i) / 9); k.tube([[x, u, z(u)], [x, v, z(v)]], 0.006, G, { seg: 4, cap: false }); } });
+        for (let i = -8; i <= 8; i++) k.cyl(i * 0.095, 1.32, -0.16, 0.006, 0.9, G, { seg: 5 }); k.box(0, 0.86, -0.16, 1.66, 0.05, 0.03, RAIL); k.box(0, 1.77, -0.16, 1.5, 0.04, 0.03, RAIL);
+      },
+    }, POLICE),
+    // the motorcycle: a tall screen, hard cases behind, lamps in front and one on a mast
+    police_bike: { ...B.bike, base: 'bike', draw(k) {
+      const W = coat('#f2f3f1'), Bl = tint(M.gloss, '#1f4f9f'), q = k.q, side = of(W, { r: 0.3 }); for (const e of [-1, 1]) { k.soft(e * 0.335, 0.64, -0.66, 0.2, 0.36, 0.5, 0.045, W, q ? 1 : 3); k.soft(e * 0.337, 0.8, -0.66, 0.205, 0.022, 0.505, 0.008, RAIL); const x = e * 0.4362; k.quad(...(e > 0 ? [[x, 0.56, -0.47], [x, 0.56, -0.85], [x, 0.71, -0.85], [x, 0.71, -0.47]] : [[x, 0.56, -0.85], [x, 0.56, -0.47], [x, 0.71, -0.47], [x, 0.71, -0.85]]), side, [0, 0.5, 0.6, 1]); k.tube([[e * 0.24, 0.5, -0.42], [e * 0.34, 0.44, -0.66], [e * 0.24, 0.5, -0.9]], 0.011, M.steel, { seg: 6 }); k.soft(e * 0.16, 0.99, 0.55, 0.1, 0.07, 0.05, 0.02, e < 0 ? RED : BLUE); }
+      k.soft(0, 1.0, -0.94, 0.42, 0.26, 0.34, 0.05, W, q ? 1 : 3); k.soft(0, 1.05, -0.94, 0.428, 0.02, 0.348, 0.008, RAIL); k.soft(0, 1.0, -1.112, 0.3, 0.05, 0.012, 0.005, Bl); k.box(0, 0.86, -0.86, 0.26, 0.03, 0.3, RAIL);
+      if (q === 2) return; k.tube([[-0.16, 1.1, -1.05], [-0.16, 1.46, -1.08]], 0.009, M.steel, { seg: 6 }); k.lathe(-0.16, 1.46, -1.08, [[0.036, 0], [0.036, 0.05], [0.024, 0.07], [0, 0.074]], BLUE, { seg: 14 });
+      // the screen leans back and swells forward in the middle
+      const r = (h, w, z) => Array.from({ length: 9 }, (_, i) => { const t = (i / 8) * 2 - 1; return [t * w, h - (h > 1.2 ? 0.05 * t * t : 0), z - 0.1 * t * t]; }); const g = of(M.clear, { a: 0.3, c: [196, 210, 218] }); k.net([r(0.98, 0.2, 0.6), r(1.15, 0.24, 0.53), r(1.32, 0.22, 0.45), r(1.43, 0.14, 0.4)], g, { flip: true }); k.net([r(0.98, 0.2, 0.6), r(1.15, 0.24, 0.53), r(1.32, 0.22, 0.45), r(1.43, 0.14, 0.4)], g); k.tube([r(1.43, 0.14, 0.4)[0], r(1.32, 0.22, 0.45)[0], r(1.15, 0.24, 0.53)[0], r(0.98, 0.2, 0.6)[0]], 0.005, RAIL, { seg: 5 }); k.tube([r(1.43, 0.14, 0.4)[8], r(1.32, 0.22, 0.45)[8], r(1.15, 0.24, 0.53)[8], r(0.98, 0.2, 0.6)[8]], 0.005, RAIL, { seg: 5 });
+    }, art: POLICE },
+    // two that nobody should notice
+    fib_suv: on('strathen', {}, hidden(0.6)),
+    fib_car: on('arvessa', {}, hidden(0.38)),
+    // the doctor on the way to a patient: quick, white, a green band with a white cross
+    doctor: on('harvenn', {}, {
+      skin(k, c) {
+        const { s: C, m } = c, D = C.doors, g = 0.006, W = coat('#f3f4f2'), G = of(tint(M.gloss, '#0f7a45'), { r: 0.34 }), band = (a, b) => sheet(k, c, [[a, 0.78], [b, 0.78], [b, 0.86], [a, 0.86]], G, 0.013); k.as(m > 0 ? 1 : 2, () => { band(D[0] - g, D[1] + g); decal(k, c, [D[0] - 0.08, 0.56, D[1] + 0.1, 0.74], [0, 0, 0.74, 0.5], W, 0.004); }); k.as(m > 0 ? 3 : 4, () => { band(D[1] - g, D[2] + g + 0.02); decal(k, c, [D[1] - 0.2, 0.54, D[1] - 0.44, 0.75], [0.76, 0, 1, 1], W, 0.018); }); band(1.95, D[0] + g); band(D[2] - g, -2.05);
+        k.as(6, () => decalAcross(k, c, c.R, [0.4, 0.97, 1.06], [0, 0.5, 0.74, 1], true, W));
+      },
+      extra(k, { s }) { const y = Math.max(...s.cab.roof.map((r) => r[1])) + 0.03; flash(k, y, -0.1, 1.12, { d: 0.26 }); if (k.q === 2) return; for (const x of [-0.42, 0.42]) k.tube([[x, y - 0.03, -0.5], [x, y + 0.03, -0.55], [x, y + 0.02, -1.35], [x, y - 0.06, -1.42]], 0.014, RAIL, { seg: 6 }); },
+    }, (g, w, h) => { text(g, 'DOCTOR', w * 0.37, h * 0.26, h * 0.5, '#0f7a45', w * 0.7); text(g, 'CITY HOSPITAL', w * 0.37, h * 0.76, h * 0.42, '#1b3f7a', w * 0.7); g.fillStyle = '#0f7a45'; g.fillRect(w * 0.77, h * 0.04, w * 0.22, h * 0.92); g.fillStyle = '#ffffff'; g.fillRect(w * 0.855, h * 0.16, w * 0.05, h * 0.68); g.fillRect(w * 0.795, h * 0.4, w * 0.17, h * 0.2); }),
     school: on('city', {}, {
       skin(k, c) { decal(k, c, [0.62, 0.5, -0.85, 0.7], [0, 0, 1, 0.5]); }, extra(k) { const y = top('city'); k.soft(0, y + 0.1, -0.2, 0.62, 0.17, 0.12, 0.03, M.paint); k.at(0, 0, -0.2, () => { const m = tint(M.gloss, '#f4f1e8'); k.quad([-0.29, y + 0.03, 0.0605], [0.29, y + 0.03, 0.0605], [0.29, y + 0.17, 0.0605], [-0.29, y + 0.17, 0.0605], m, [0, 0, 1, 0.5]); k.quad([0.29, y + 0.03, -0.0605], [-0.29, y + 0.03, -0.0605], [-0.29, y + 0.17, -0.0605], [0.29, y + 0.17, -0.0605], m, [0, 0, 1, 0.5]); }); },
     }, (g, w, h) => { text(g, 'CITY DRIVING SCHOOL', w / 2, h * 0.27, h * 0.34, '#1a1b1e', w * 0.94); g.fillStyle = '#c22018'; g.fillRect(0, h * 0.62, h * 0.3, h * 0.3); text(g, 'L', h * 0.15, h * 0.78, h * 0.28, '#ffffff'); }),
