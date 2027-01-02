@@ -140,14 +140,14 @@ LITE=1 ...   # as weak phones see it      R=2 ...   # squares around, as with me
 - Suburbs: rows of trees behind the pavement and groups on the meadows between the houses, with bushes and wild flowers (`roadside.js`, "green between the lots"; marked `town`). Ends of house rows have windows or a painting (`rowEnds()` in `murals.js`).
 - Weak phones draw the far land and the far woods in larger pieces, and fewer far trees and houses (`far.js`, `small`).
 - Fuller tree crowns from near, lawns one can see at night.
+- Harbour Square beside the harbour: a ship's signal mast on a stone compass, a small market, lawns and flowers (`quaypark` in `shared/plans.js`, `shipmast` in `engine/harbour.js`). Globe lamps and tall pair lamps of all public places now light the ground.
 
 ## Open, with ideas, most important first
 
-1. **Harbour edge.** Quay walls, bollards, containers, cranes, nets, lamps, moored boats as scenery. Leave the berths free for the players' boats.
-2. **Tree crowns close up.** Much fuller now, but from under the tree single cards can still be told apart. Light coming through the leaves is `uShine` in `leaves.js`.
-3. **Movement.** Far boats on the sea, more flags, turning signs, washing in the wind, sprinklers.
-4. **District by district.** Walk through all 30 and give the plain ones something of their own. Weakest now: blank side walls, back alleys, flat roofs, and streets of homes without shops.
-5. **The red circle at the hospital reception** is so wide that it lies under the counter. This is not nature, but it is still open.
-6. **More for sky and air.** Rain and wet streets, dust behind tyres on dirt roads, blur of other cars that takes their own speed into account.
-7. **A look on real phones**, weak ones first. Everything above was judged from pictures made without a browser.
-8. **A second round for the shore.** Volleyball courts with lines, moored boats that rock, willows, rock faces with ledges and cracks in the mountains.
+1. **Tree crowns close up.** Much fuller now, but from under the tree single cards can still be told apart. Light coming through the leaves is `uShine` in `leaves.js`.
+2. **Movement.** Far boats on the sea, more flags, turning signs, washing in the wind, sprinklers.
+3. **District by district.** Walk through all 30 and give the plain ones something of their own. Weakest now: blank side walls, back alleys, flat roofs, and streets of homes without shops.
+4. **The red circle at the hospital reception** is so wide that it lies under the counter. This is not nature, but it is still open.
+5. **More for sky and air.** Rain and wet streets, dust behind tyres on dirt roads, blur of other cars that takes their own speed into account.
+6. **A look on real phones**, weak ones first. Everything above was judged from pictures made without a browser.
+7. **A second round for the shore.** Volleyball courts with lines, moored boats that rock, willows, rock faces with ledges and cracks in the mountains.

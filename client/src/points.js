@@ -6,6 +6,7 @@ import { typesOf } from '../../shared/fleet.js';
 import { isLaw } from '../../shared/orgs.js';
 import { ATM, ATMS } from '../../shared/money.js';
 import { COURSE } from '../../shared/army.js';
+import { CHORES } from '../../shared/law.js';
 import { RECEPTIONS } from '../../shared/reception.js';
 import { besidePump, pumpNear, tillNear } from '../../shared/pumps.js';
 import { bayNear, fills, homeAt, openTo } from '../../shared/parking.js';
@@ -18,7 +19,11 @@ const POINTS = [
   { at: () => ATMS, r: ATM.r - 0.4, on: () => true, e: (q) => ({ label: 'Cash machine', panel: 'atm', target: q.id }) },
   { at: () => [PLACES.store.till, ...PLACES.store.shelves], r: 2.2, on: () => true, e: { label: 'General store', panel: 'store' } },
   { at: () => [PLACES.mall.till, ...PLACES.mall.shelves], r: 2.2, on: () => true, e: { label: 'Annapurna Fresh Market', panel: 'store' } },
-  { at: () => PLACES.police.book, r: 4, on: (s) => s.escort, e: { label: 'Book into custody', hold: { k: 'book' } } },
+  { at: () => PLACES.police.book, r: 4, on: (s) => s.escort, e: { label: 'Charge sheet', send: { t: 'bookSee' } } },
+  { at: () => PLACES.prison.van, r: 7, on: (s) => s.captive?.drive, e: { label: 'Hand them over', hold: { k: 'deliver' } } },
+  { at: () => PLACES.prison.pass.out, r: 3.4, on: (s) => (isLaw(s.dept) || s.dept === 'medical') && !s.escort, e: { label: 'Go in through the inner gate', send: { t: 'prisonGate' } } },
+  { at: () => PLACES.prison.pass.in, r: 3.4, on: () => true, e: { label: 'Go out through the inner gate', send: { t: 'prisonGate' } } },
+  { at: () => PLACES.prison.visit.visitor, r: 2, on: (s) => !s.visit && !s.escort && !s.jail, e: { label: 'Visit somebody', panel: 'visits' } },
   { at: () => PLACES.police.impound, r: 3, on: (s) => s.cars.some((c) => c.impounded), e: { label: 'Get your towed car back', panel: 'towed' } },
   { at: () => PLACES.police.records, r: 3, on: (s) => isLaw(s.dept), e: { label: 'Police computer', panel: 'computer' } },
   { at: () => PLACES.medical.exam, r: 3.4, on: (s) => s.dept === 'medical' && !s.task, e: { label: 'Study a textbook case', send: { t: 'textbook' } } },
@@ -51,7 +56,8 @@ const POINTS = [
 const atDoor = (g, idx, me) => { const h = g.homes.get(idx); if (!h) return false; const [u, v] = toLocal(h.info, me.x, me.z); return h.doors.some((d) => Math.hypot(d.x - u, d.z - v) < 1.7 && Math.abs(d.y + LAND + h.info.y - me.y) < 1.5); };
 export function pointNear(g, me, s, state) {
   const near = (q, r) => Math.hypot(q.x - me.x, q.z - me.z) <= r;
-  if (s.jail) return { label: 'Custody', panel: 'custody' };
+  if (s.visit) return { label: 'End the visit', send: { t: 'visitEnd' } };
+  if (s.jail) { const T = s.term, P = PLACES.prison; if (T?.place !== 'prison') return { label: 'Custody', panel: 'custody' }; if (T.chore && near(T.chore.at, 2.6)) return { label: CHORES[T.chore.k].do, hold: { k: 'chore' } }; if (near(P.canteen, 4)) return { label: 'Have a meal', send: { t: 'prisonMeal' } }; if (P.phones.some((q) => near(q, 2.6))) return T.line > Date.now() ? { label: 'Use the phone', panel: 'phone' } : { label: 'Make a call', send: { t: 'prisonCall' } }; return null; }
   if (s.labour?.at) return near(s.labour.at, 2.6) ? { label: 'Clean this up', hold: { k: 'litter' } } : null;
   for (const p of POINTS) { if (!p.on(s, state)) continue; const q = [p.at(g)].flat().find((x) => x && near(x, p.r) && (!p.level || Math.abs(x.y - me.y) < 1.6)); const e = q && (typeof p.e === 'function' ? p.e(q, s, state) : p.e); if (e) return e; }
   if (state.house === null) { if (s.owes && tillNear(me)) return { label: `Pay for the fuel: ${s.owes}`, panel: 'pump', target: state.pump && { st: state.pump.st, bay: state.pump.bay } }; const o = pumpNear(me); if (o && (o.s.kind === 'petrol' || beside(g, o))) return { label: s.owes ? `Pay ${s.owes}` : o.s.kind === 'petrol' ? 'Fill up' : 'Charge the car', panel: 'pump', target: { st: String(o.s.id), bay: o.i } }; }
