@@ -28,7 +28,8 @@ export function Steps() {
   useEffect(() => { setDone(read()); }, [id]);
   useEffect(() => { if (!ready || !done) return; const l = [...done, ...ready.split(',')]; localStorage.setItem(K(), JSON.stringify(l)); setDone(l); }, [ready]);
   useEffect(() => { if (!done || next) return undefined; const t = setTimeout(() => { localStorage.setItem(K(), 'null'); setDone(null); }, 9000); return () => clearTimeout(t); }, [done, !next]);
-  if (!done || work) return null; const n = STEPS.filter(([k]) => done.includes(k)).length;
+  const on = !!done && !work; useEffect(() => { set({ guide: on }); return () => set({ guide: false }); }, [on]); // the short news makes room for it
+  if (!on) return null; const n = STEPS.filter(([k]) => done.includes(k)).length;
   if (!next) return <div className="task first"><span className="tab green">First steps</span><b>You know your way around</b><p>The city is yours now. Every key is in the menu under Help.</p></div>;
   const [, name, text, , where] = next, title = typeof name === 'function' ? name(state) : name, to = where?.(state), stop = () => { localStorage.setItem(K(), 'null'); setDone(null); };
   return <div className="task first"><span className="tab green">First steps {n + 1} of {STEPS.length}</span><b>{title}</b><p>{text(how)}</p><div className="taskrow">{to && <button className="btn small ghost" onClick={() => set({ waypoint: { x: to.x, z: to.z } })}><Icon name="arrow" size={16} /> Show the way</button>}<button className="link" onClick={stop}>I know this already</button></div></div>;

@@ -1,6 +1,6 @@
 // Simple side views, drawn here, for things that have no photographed picture: guns (own shapes, no real maker), ammunition, gear and medicine.
 import React from 'react';
-const M = 'var(--steel, #aeb6c4)', D = '#5d6675', W = '#8a5a34', K = '#23272f';
+const M = '#c3cad6', D = '#7c8596', W = '#8a5a34', K = '#23272f', BOX = { pistol: '10 18 90 64', shotgun: '0 28 142 30', rifle: '0 14 142 44', carbine: '0 18 138 54', ammo: '24 14 100 60', vest: '32 6 76 74', holster: '40 8 60 70', lamp: '14 14 122 56', kit: '22 20 96 56', target: '32 4 76 80', drill: '18 20 110 60', bagcash: '18 10 104 68' };
 const ART = {
   pistol: <><path fill={M} d="M18 26h72l6 5v11H52l-4 5H18z" /><path fill={D} d="M20 47h27l-7 30H18z" /><path fill="none" stroke={D} strokeWidth="4" d="M48 47v8q0 5 6 5h7q6 0 6-7v-9" /><path fill={K} d="M24 30h2v9h-2zm5 0h2v9h-2zm5 0h2v9h-2zM60 33h26v4H60z" /></>,
   shotgun: <><path fill={W} d="M2 44l30-8 6 2v12l-12 1-20 9z" /><path fill={D} d="M34 34h26v15H34z" /><path fill={M} d="M56 34h84v6H56z" /><path fill={D} d="M60 42h70v4H60z" /><path fill={W} d="M74 40h30v9H74z" /><path fill="none" stroke={D} strokeWidth="3" d="M40 49v5q0 3 4 3h5q4 0 4-5v-3" /></>,
@@ -17,6 +17,6 @@ const ART = {
 };
 const KIND = [[/shotgun|flinte/, 'shotgun'], [/carbine|service/, 'carbine'], [/rifle/, 'rifle'], [/ammo|shell|round|cartridge/, 'ammo'], [/pistol/, 'pistol'], [/vest|armour/, 'vest'], [/holster/, 'holster'], [/lamp|torch/, 'lamp'], [/clean|kit/, 'kit'], [/target/, 'target'], [/drill|tool/, 'drill'], [/cash|money/, 'bagcash']];
 export const artOf = (id) => (/ammo|shell|cartridge/.test(id) ? 'ammo' : KIND.find(([r]) => r.test(id))?.[1]);
-export const Art = ({ id }) => { const a = ART[artOf(id || '')]; return a ? <svg className="art" viewBox="0 0 142 86" aria-hidden="true">{a}</svg> : null; };
+export const Art = ({ id }) => { const k = artOf(id || ''), a = ART[k]; return a ? <svg className="art" viewBox={BOX[k]} aria-hidden="true">{a}</svg> : null; };
 // a pill packet in its own colour
 export const Packet = ({ c = '#2f7a55' }) => <svg className="art" viewBox="0 0 60 60" aria-hidden="true"><path fill={c} d="M8 16h36v34H8z" /><path fill="#fff" opacity=".25" d="M8 16l6-7h36l-6 7z" /><path fill="#000" opacity=".25" d="M44 16l6-7v34l-6 7z" /><path fill="#fff" d="M8 24h36v14H8z" /><path fill={c} d="M23 26h6v3h3v4h-3v3h-6v-3h-3v-4h3z" /></svg>;
