@@ -130,7 +130,7 @@ Koushik: "the characters should look far better", "make everything best", "no fu
 
 ## Done
 
-Bodies, 53 faces, 38 hairstyles, more than 290 pieces and colours of clothing, 16 uniforms (`fbi` is a dark suit, `fbi_field` plain clothes), the menu at sign-up and in the city, the small pictures, the server's checks, moving old citizens over (migration 19), walking, running and standing.
+Bodies, 53 faces, 38 hairstyles, more than 290 pieces and colours of clothing, 16 uniforms (`fbi` is a dark suit, `fbi_field` field gear: navy field jacket and cap; agents in plain clothes keep their own), the menu at sign-up and in the city, the small pictures, the server's checks, moving old citizens over (migration 19), walking, running and standing.
 
 Body build (`build.js`, `mix`): the middle of the sliders is somebody with some muscle and little fat. Skin of arms, hands and legs is photographed (`paint.py`, `photographed`). Standing: weight on one straight leg, hips and shoulders tip against each other, shoulders hang (`stand.py`). Walk and run are mirrored and averaged, so left and right swing alike; `long` in `moves.py` sets the length of the step, and `STEP` in `people.js` must be the metres that a standing foot travels back in one cycle, or feet slide. Skin has pores near by and the eye a small light of the sky (`skin.js`).
 
@@ -147,6 +147,5 @@ Faces (`heads.py`): hair that hung over neck or cheeks in the photograph is pain
 ## Open, in the order I would take it
 
 1. Steep slopes while walking: the trailing foot stays on its toes, and nobody leans on a hand.
-2. The big curls could have finer locks at their rim.
-3. Swimming: the rules let nobody swim (`tooDeep` in `walker.js` and `server/game.js`), so there is no movement for it. It needs that rule changed on both sides first.
-4. A look at everything in a real browser on real phones. So far it was only seen in our own drawing tool.
+2. Swimming: the rules let nobody swim (`tooDeep` in `walker.js` and `server/game.js`), so there is no movement for it. It needs that rule changed on both sides first.
+3. A look at everything in a real browser on real phones. So far it was only seen in our own drawing tool.

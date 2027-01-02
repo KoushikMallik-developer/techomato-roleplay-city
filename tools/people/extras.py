@@ -33,7 +33,7 @@ fl = lambda c: (lambda f, a: c)
 def visor(G0, a, lo, hi, ln, drop, curl=0.35, rows=5, uv=(0, 0, 1, 0.2), flip=False):
     k = np.where((a >= lo - 1e-6) & (a <= hi + 1e-6))[0]; e = G0[k]; s = np.linspace(-1, 1, len(k)); R = []
     for i in range(rows + 1): f = i / rows; z = ln * f * np.sqrt(np.clip(1 - s ** 2 * 0.96, 0, 1)); R.append(e + np.stack([e[:, 0] * 0.05 * f, -drop * f - curl * 0.03 * f * s ** 2, z], 1))
-    U = np.array(R); v, t, u = grid(U, uv, flip=not flip); n = np.array([0, -0.0025, 0]); v2, t2, u2 = grid(U + n, uv, flip=flip); return [(v, t, u, (0, 1, 0)), (v2, t2, u2, (0, -1, 0))]
+    U = np.array(R); v, t, u = grid(U, uv, flip=not flip); n = np.array([0, -0.0025, 0]); v2, t2, u2 = grid(U + n, uv, flip=flip); v3, t3, u3 = grid(np.array([U[-1], U[-1] + n]), (uv[0], uv[3] * 0.9, uv[2], uv[3] * 0.95), flip=flip); return [(v, t, u, (0, 1, 0)), (v2, t2, u2, (0, -1, 0)), (v3, t3, u3, (0, 0, 1))]  # its front edge is closed
 sm2 = lambda a, b, x: ss(a, b, x)
 def out(p):
     """turns a piece so that its faces look away from its middle, or along the direction given with it"""
