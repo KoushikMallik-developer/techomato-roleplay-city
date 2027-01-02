@@ -107,6 +107,9 @@ export function dress(i, j, side, ground, kindOf) {
     else { put('trough', x, y, z, h, 1.15, 1.1, 0x6a4c34); flowers(at2, -0.8, 0.8, 0, y + 0.52, g, 0.2); if (t === 'bench') { const [X, Z] = at2(0, 0.62), [A, B] = at2(0, 0.35); put('bench', X, y, Z, h); block(A, B, y, h, 1.9, 1.15, 0.9); } else block(x, z, y, h, 1.9, 0.58, 0.9); }
   }
 
+  /* bushes and wild flowers at the feet of the trees between the lots of the suburbs */
+  for (const t of side.trees) { if (!t.town) continue; const q = hash2(Math.round(t.x * 3), Math.round(t.z * 3), 561); if (q > 0.62) continue; const n = t.road === undefined ? 2 + Math.floor(q * 4.8) : 1; for (let k = 0; k < n; k++) { const a = q * 20 + k * 2.1, R = 1.5 + ((q * 17 + k * 0.37) % 1) * 1.5, x = t.x + Math.cos(a) * R, z = t.z + Math.sin(a) * R; surface(x, z, Infinity, SPOT); if (SPOT.kind !== 'grass' || SPOT.road >= 0 || padAt(x, z) || SPOT.water !== null) continue; const e = roadNear(x, z, 12, () => true); if (e && e.d < e.r.half + e.r.walk + 0.7) continue; put(k % 3 === 2 ? 'rose' : 'bush', x, SPOT.y - 0.05, z, a, 0.9 + ((q * 29 + k) % 1) * 0.7, 0.85, pick([0xffffff, 0xe8ffd8, 0xffffff, 0xf4ffe4], (q * 7 + k * 0.3) % 1)); } }
+
   /* along the kerb */
   const seen = new Set(); for (const { r } of at.segs) {
     if (seen.has(r) || r.air || !(r.kind === 'avenue' || r.kind === 'street' || r.kind === 'lane') || r.walk < 2) continue; seen.add(r); const a = (r.t0 || 0) + 7, b = r.len - (r.t1 || 0) - 7, step = 5.5, big = r.kind === 'avenue', off = r.half + 0.62;
