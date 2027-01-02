@@ -135,16 +135,17 @@ LITE=1 ...   # as weak phones see it      R=2 ...   # squares around, as with me
 - Water's edge: 9.4 km of promenade along the rivers with railings, lamps, benches, reeds and stones, 39 jetties, the lake shore, 3.7 km of boardwalk at the beach, three piers one can walk on, lifeguard towers, kiosks, umbrellas and nets.
 - Mountains: boulders, dead wood, ferns and mushrooms in the forests, seven view points with railings and telescopes.
 - First arrival in daylight: ten minutes, then a minute and a half in which the clock catches up (`dawn.js`). Only that citizen sees it.
+- Shadows of the clouds wander over the land (`cloudShade()` in `haze.js`, for every material at once; not on weak phones). Gusts carry leaves in town and sand at the beach (`Gusts` in `air.js`).
+- Bare paved ground downtown is furnished with trees in tubs, flower troughs, benches and tables (`dressing.js`, "paved ground downtown"). Bicycle lanes are green only near crossings.
+- Fuller tree crowns from near, lawns one can see at night.
 
 ## Open, with ideas, most important first
 
-1. **The first street outside the hotel.** The square itself is done (`shared/welcome.js`, drawn by `welcome()` in `evening.js`): flowers, terrace, benches, trees in tubs, strings of lamps, a welcome wall. The streets around it still need the same care: the car park next door, the towers across the road, the walk to the bus stop.
-2. **Harbour edge.** Quay walls, bollards, containers, cranes, nets, lamps, moored boats as scenery. Leave the berths free for the players' boats.
-3. **Tree crowns close up.** They still look like flat cards from very near. More twigs turned in different ways, darker inside, light coming through the leaves (`uShine` in `leaves.js`).
-4. **Movement.** Far boats on the sea, more flags, turning signs, washing in the wind, sprinklers.
-5. **Lawns at night.** The middle of a large park is nearly black.
-6. **District by district.** Walk through all 30 and give the plain ones something of their own. Weakest now: blank side walls, back alleys, flat roofs, and streets of homes without shops.
-7. **The red circle at the hospital reception** is so wide that it lies under the counter. This is not nature, but it is still open.
-8. **More for sky and air.** Shadows of the clouds on the land, rain and wet streets, dust behind tyres on dirt roads, blur of other cars that takes their own speed into account.
-9. **A look on real phones**, weak ones first. Everything above was judged from pictures made without a browser.
-10. **A second round for the shore.** Volleyball courts with lines, moored boats that rock, willows, rock faces with ledges and cracks in the mountains.
+1. **Harbour edge.** Quay walls, bollards, containers, cranes, nets, lamps, moored boats as scenery. Leave the berths free for the players' boats.
+2. **Tree crowns close up.** Much fuller now, but from under the tree single cards can still be told apart. Light coming through the leaves is `uShine` in `leaves.js`.
+3. **Movement.** Far boats on the sea, more flags, turning signs, washing in the wind, sprinklers.
+4. **District by district.** Walk through all 30 and give the plain ones something of their own. Weakest now: blank side walls, back alleys, flat roofs, and streets of homes without shops.
+5. **The red circle at the hospital reception** is so wide that it lies under the counter. This is not nature, but it is still open.
+6. **More for sky and air.** Rain and wet streets, dust behind tyres on dirt roads, blur of other cars that takes their own speed into account.
+7. **A look on real phones**, weak ones first. Everything above was judged from pictures made without a browser.
+8. **A second round for the shore.** Volleyball courts with lines, moored boats that rock, willows, rock faces with ledges and cracks in the mountains.

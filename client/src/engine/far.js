@@ -8,7 +8,8 @@ import { grab } from './grab.js'; import { Pictures } from './load.js';
 const SIDE = 128, CHUNK = 24, HEAD = `
   uniform sampler2D uMask; uniform vec3 uSunDir, uSun, uSky, uLow; uniform float uNight;
   bool here(vec2 p){ return texture2D(uMask, (floor(p / ${P}.0 + 0.5) + ${SIDE / 2}.5) / ${SIDE}.0).r > 0.5; }
-  vec3 lit(vec3 a, vec3 n){ return a * (uSun * max(dot(n, uSunDir), 0.0) + mix(uLow, uSky, n.y * 0.5 + 0.5)); }`;
+  float gShade = 1.0;
+  vec3 lit(vec3 a, vec3 n){ return a * (uSun * gShade * max(dot(n, uSunDir), 0.0) + mix(uLow, uSky, n.y * 0.5 + 0.5)); }`;
 const END = `
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
@@ -26,7 +27,7 @@ export class Far {
   }
   // a bit of work for the first frames. true: everything is there
   work(ms = 2) { if (!this.steps) return false; const t = performance.now(); while (performance.now() - t < ms) if (this.steps.next().done) { this.steps = null; this.done = true; return true; } return false; }
-  mat(o, extra = {}) { return new THREE.ShaderMaterial({ fog: true, ...o, uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), ...this.own, ...extra } }); }
+  mat(o, extra = {}) { if (!this.small && o.fragmentShader.includes('lit(') && o.fragmentShader.includes('fog_pars_fragment')) o.fragmentShader = o.fragmentShader.replace(/void main\(\)\s*\{/, 'void main(){ gShade = cloudShade();'); return new THREE.ShaderMaterial({ fog: true, ...o, uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), ...this.own, ...extra } }); }
   *build(buf, tex, T) {
     const [tag, nx, nz, nb] = new Int32Array(buf, 0, 5); if (tag !== 0x46415233 || nx !== FAR.nx || nz !== FAR.nz) throw new Error('far.bin does not fit this version'); let at = 20; const Y = new Int16Array(buf, at, nx * nz); at += (nx * nz + ((nx * nz) % 2)) * 2; const B = new Int16Array(buf, at, nb * 12);
     /* the land, in pieces, so that what lies behind the camera is not drawn */
