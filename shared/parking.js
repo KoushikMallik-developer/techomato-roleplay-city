@@ -4,7 +4,7 @@ import * as city from './city.js';
 import { homeGate, isFlat } from './homes.js';
 import { CARS } from './catalog.js';
 import { SETTINGS } from './harm.js';
-import { FUEL_CONF, FUEL } from './fuel.js';
+import { FUEL_CONF } from './fuel.js';
 const { PLACES } = city;
 
 export const PARKINGS = PLACES.parkings.map((k) => ({ kind: 'public', for: 'car', ...k, id: String(k.id) }));
@@ -40,4 +40,3 @@ export function homeAt(q, lives = []) { for (const idx of lives) if (away(homeGa
 
 export const PARKED = { freeDays: 3, off: 15 * 60000, alone: 3 * 60000, sit: 5 * 60000 }; // off: the owner has gone. alone: empty in a bay. sit: with a driver who does nothing
 export const CAR_CONF = { carFee: [0, 500], carsOut: [1, 5], trunk: [50, 300], ...FUEL_CONF, ...SETTINGS };
-export const outWith = (tank) => Math.max(FUEL.reserve, tank ?? 100); // what is in the tank when it comes out of the garage

@@ -61,10 +61,13 @@ export function lookOf(harm) {
   return { any: true, gone: [0, ...door.map((d) => (d > 1 ? 1 : 0)), 0, 0, ...bump.map((b) => (b > 1 ? 1 : 0)), p('mirrorL') || (door[0] > 1 ? 1 : 0), p('mirrorR') || (door[1] > 1 ? 1 : 0)], hang: [0, 0, 0, 0, 0, 0, 0, bump[0] === 1 ? 1 : 0, bump[1] === 1 ? -1 : 0], glass: [0, ...pane.map((g) => g * 2), 0, p('back') * 2, 0, 0, 0, 0, p('screen'), p('back') * 2], lamps: [p('headL'), p('headR'), p('tailL'), p('tailR')], flat: [p('tyreFL'), p('tyreFR'), p('tyreRL'), p('tyreRR')] };
 }
 /* ---------- doors, bonnet and boot ---------- */
-const TWO = new Set(['coupe', 'offroad', 'army_jeep']), SHUT = new Set(['muscle', 'hyper']); // one door on each side; nothing that opens
+const TWO = new Set(['coupe', 'rosvanta', 'astrelle', 'offroad', 'army_jeep']), SHUT = new Set(['muscle', 'hyper']); // one door on each side; nothing that opens
 // the vehicles of the services open in their own way. doors: which of the six there are. z: how far in front of the middle each door is. at: where one stands for a lid, and where it is. names: what people call them
 const side = (...z) => z.flatMap((n) => [[1, n], [-1, n]]);
+const WINGS = { doors: [0, 1, 4, 5], z: [0.2, 0.2], names: { 4: 'front boot', 5: 'engine cover' }, still: [0, 1], seats: [1, 0], boot: 4 }; // engine in the middle, doors that open upwards
 const FORMS = {
+  auto: { doors: [], z: [], still: [0, 1, 2, 3] },
+  corvanto: WINGS, sylphor: WINGS, aurenza: WINGS,
   firetruck: { doors: [0, 1, 2, 3, 4, 5], z: [3.24, 3.24, 2.12, 2.12], lids: { 4: side(0.6, -0.85, -2.3, -3.5) }, names: { 4: 'lockers', 5: 'rear locker' }, still: [4, 5] },
   ambulance: { doors: [0, 1, 2, 5], z: [1.5, 1.5, 0.45], names: { 2: 'side door', 5: 'rear doors' }, seats: [1, 0, 2] },
   service: { doors: [0, 1, 4, 5], z: [1.5, 1.5], lids: { 4: side(0.25) }, names: { 4: 'tool lockers', 5: 'tail flap' }, still: [4] },
@@ -72,9 +75,9 @@ const FORMS = {
   army_truck: { doors: [0, 1, 5], z: [2.62, 2.62], names: { 5: 'tail flap' }, seats: [1, 0, 5] },
   army_carrier: { doors: [0, 1, 5], z: [1.42, 1.42], names: { 0: 'left hatch', 1: 'right hatch', 5: 'ramp' }, still: [0, 1], seats: [1, 0, 5] },
   van: { doors: [0, 1, 2, 4, 5], z: [0.76, 0.76, -0.28], names: { 2: 'sliding door', 5: 'rear doors' }, still: [2], seats: [1, 0] },
-  super: { doors: [0, 1, 4, 5], z: [0.2, 0.2], names: { 4: 'front boot', 5: 'engine cover' }, still: [0, 1], seats: [1, 0], boot: 4 },
+  super: WINGS,
 };
-FORMS.utility = FORMS.service; FORMS.courier = FORMS.van;
+FORMS.utility = FORMS.service; FORMS.courier = FORMS.van; FORMS.police_van = { ...FORMS.van, seats: [1, 0, 2, 2, 2, 2, 2, 2] };
 const NAMES = ['door', 'door', 'door', 'door', 'bonnet', 'boot'];
 export const canOpen = (type) => !SHUT.has(type) && !isTwo(type);
 export const doorsOf = (type) => FORMS[type]?.doors || (!canOpen(type) ? [] : TWO.has(type) ? [0, 1, 4, 5] : [0, 1, 2, 3, 4, 5]);

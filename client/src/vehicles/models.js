@@ -1,5 +1,5 @@
 // The vehicles of the city. All of them are our own designs: no real model, no maker's badge.
-import { M, tint, of, lerp } from './mesh.js';
+import { M, tint, of, lerp, curve } from './mesh.js';
 import { round } from './shell.js';
 import { car, capOf } from './car.js';
 import { more } from './cars.js';
@@ -7,7 +7,8 @@ import { orvanta, harukai } from './makers.js';
 import { BIKES } from './bikes.js';
 import { norvik } from './norvik.js';
 import { tough } from './tough.js';
-import { lamp, grille, plateSpot, roofWing, wheel } from './parts.js';
+import { luxury } from './luxury.js';
+import { lamp, grille, plateSpot, plateOn, engineDeck, roofWing, wheel } from './parts.js';
 
 const on = (map, l, r = 0) => (r ? round(l, r) : l).map(([a, b]) => map(a, b));
 const HATCH = { brand: 'orvanta', badges: null,
@@ -51,14 +52,14 @@ const SUV = {
   extra(k, { q, body, up }) { plateSpot(k, 0, 0.525, 2.335, 0); plateSpot(k, 0, 0.9, -2.32, 0.03, true); if (q < 2) { k.both(() => { const rail = [[0.62, 1.725, 0.1], [0.635, 1.785, 0.0], [0.64, 1.8, -0.9], [0.63, 1.775, -1.65], [0.61, 1.715, -1.78]]; k.tube(rail, 0.016, M.steel, { seg: 8 }); }); roofWing(k, up, body, 0.13);  } },
 };
 /* ---------- a super car of our own ---------- */
-const SUPER = { cap: null, upward: true, mid: { tub: { y: 0.24, z0: 1.12, z1: 1.86, w: 0.44 }, engine: { z0: -0.8, z1: -2.06, w: 0.76, y: 0.72 } }, brand: 'kestria', badges: [[0.52, 0.026, 0.012], [0.82, 0.03, 0.014]],
+const SUPER = { cap: null, upward: true, mid: { tub: { y: 0.24, z0: 1.12, z1: 1.86, w: 0.44 }, engine: { z0: -0.86, z1: -2.04, w: 0.68, y: 0.67 } }, brand: 'kestria', badges: [[0.52, 0.026, 0.012], [0.82, 0.03, 0.014]],
   W: 1.98, L: 4.56, R: 0.345, gapA: 0.045, axle: [1.3, -1.28], prof: [[0.08, 0.9], [0.2, 0.96], [0.35, 0.975], [0.55, 0.99], [0.7, 1], [0.85, 0.985], [0.95, 0.95]], nose: [[0.08, -0.04], [0.16, 0], [0.26, -0.015], [0.36, -0.08], [0.46, -0.2]], tail: [[0.12, 0.16], [0.3, 0.06], [0.5, 0.01], [0.68, 0], [0.8, 0.02], [0.92, 0.09]],
   belt: [[-2.28, 0.86], [-1.8, 0.875], [-1.28, 0.88], [-0.6, 0.82], [0.2, 0.765], [0.9, 0.79], [1.36, 0.795], [1.7, 0.71], [2.05, 0.55], [2.28, 0.42]], sill: [[-2.28, 0.2], [-1.7, 0.12], [0, 0.1], [1.9, 0.1], [2.28, 0.11]], crease: [[0.63, -0.07, 0.018, 0.09, 0.26]], rf: 0.5, rr: 0.36, bowF: 0.17, bowR: 0.14, taperF: 0.045, taperR: 0.04, flare: 0.035, shoulder: 0.075,
   doors: [0.86, -0.42], sillY: 0.2, bumperY: 0.4, bumperRY: 0.5, lampBack: [1.86, 0.53], gateEdge: [0.72, -2.0], hatch: false, handleY: 0.72, lipTrim: false,
   bonnet: { crown: 0.03, line: 0.028, wide: 0.86 }, boot: { crown: 0.03, lip: 0.035 }, cowlY: 0.02,
-  cab: { y0: 0.76, y1: 1.15, a0: 0.79, a1: 0.52, f0: 1.02, f1: 0.14, b0: -1.7, b1: -0.5, roof: [[-1.7, 0.95], [-1.1, 1.04], [-0.5, 1.125], [-0.1, 1.15], [0.3, 1.125]], rf: 0.26, rr: 0.3, bowF: 0.24, bowR: 0.1, arcF: 0.06, arcB: 0.02, crown: 0.035, round: 0.06 },
+  cab: { y0: 0.76, y1: 1.15, a0: 0.79, a1: 0.52, f0: 1.02, f1: 0.14, b0: -2.0, b1: -0.62, roof: [[-1.7, 0.9], [-1.1, 1.0], [-0.6, 1.1], [-0.2, 1.145], [0.02, 1.15], [0.3, 1.13]], rf: [0.28, 0.13], rr: [0.3, 0.14], bowF: 0.24, bowR: 0.1, arcF: 0.06, arcB: 0.02, crown: 0.035, round: 0.06 },
   windows: [[[0.74, 0.8], [0.2, 1.06], [-0.2, 1.09], [-0.55, 1.04], [-0.86, 0.92], [-0.5, 0.86]]], windowR: 0.06, screen: [[0, 0.79], [0.76, 0.8], [0.54, 1.095], [0, 1.11]], rearGlass: [[0, 0.95], [0.5, 0.94], [0.44, 1.07], [0, 1.09]],
-  seatZ: [-0.05], seatY: 0.16, dashY: 0.74, fin: null, mirror: [0.73, 0.82, 0.5], mirrorColor: M.gloss, wheels: { R: 0.345, tw: 0.26, style: 'split', rim: 0.76, cap: '#3a3d42' }, seat: tint(M.seat, '#5a1a1c'), cladding: M.gloss,
+  seatZ: [-0.05], seatY: 0.13, dashY: 0.74, fin: null, mirror: [0.73, 0.82, 0.5], mirrorColor: M.gloss, wheels: { R: 0.345, tw: 0.26, style: 'split', rim: 0.76, cap: '#3a3d42' }, seat: tint(M.seat, '#5a1a1c'), cladding: M.gloss,
   face(k, { sh, F, S, R, q, body }) {
     const flat = { gap: 0, fold: 0 }; lamp(k, sh, [F(0.58, 0.385), F(0.78, 0.425), S(1.98, 0.505), S(1.76, 0.64), S(1.84, 0.62), F(0.82, 0.49), F(0.62, 0.422)], { bulbs: [{ at: F(0.74, 0.44), r: 0.019, m: M.head }, { at: F(0.82, 0.47), r: 0.019, m: M.head }, { at: S(1.97, 0.545), r: 0.019, m: M.head }], strips: [{ at: [F(0.595, 0.39), F(0.7, 0.411), F(0.78, 0.43), F(0.86, 0.455), F(0.86, 0.466), F(0.78, 0.44), F(0.7, 0.421), F(0.602, 0.401)], m: M.day }], proud: 0.01 });
     sh.panel(k, on(F, round([[0, 0.17], [0.42, 0.17], [0.5, 0.25], [0.36, 0.29], [0, 0.27]], [0, 0.02, 0.02, 0.02, 0])), M.dark, { ...flat, off: 0.003 }); grille(k, sh, F, on(F, round([[0.0, 0.17], [0.42, 0.17], [0.5, 0.25], [0.36, 0.29], [0, 0.27]], [0, 0.02, 0.02, 0.02, 0])), { frame: M.gloss, net: true, y0: 0.17, y1: 0.28, x1: 0.48, rim: 0.01 });
@@ -69,16 +70,23 @@ const SUPER = { cap: null, upward: true, mid: { tub: { y: 0.24, z0: 1.12, z1: 1.
     sh.panel(k, on(R, round([[0, 0.52], [0.78, 0.55], [0.86, 0.66], [0.8, 0.78], [0, 0.78]], [0, 0.03, 0.03, 0.03, 0])), M.dark, { ...flat, off: 0.003 }); if (q === 0) for (let y = 0.56; y < 0.7; y += 0.024) sh.panel(k, [R(0, y), R(0.76, y + 0.02), R(0.76, y + 0.028), R(0, y + 0.008)], M.gloss, { ...flat, off: 0.008 }); sh.panel(k, [R(0, 0.728), R(0.6, 0.732), R(0.84, 0.7), S(-2.02, 0.7), S(-2.02, 0.718), R(0.85, 0.722), R(0.6, 0.752), R(0, 0.746)], M.tail, { ...flat, off: 0.012 }); sh.panel(k, [R(0.6, 0.755), R(0.8, 0.735), R(0.82, 0.75), R(0.6, 0.77)], M.brake, { ...flat, off: 0.012 }); sh.panel(k, [R(0.62, 0.7), R(0.8, 0.68), R(0.8, 0.692), R(0.62, 0.714)], M.left, { ...flat, off: 0.012 });
     sh.panel(k, on(R, round([[0, 0.22], [0.8, 0.24], [0.88, 0.4], [0.6, 0.44], [0, 0.42]], [0, 0.03, 0.04, 0.04, 0])), M.gloss, { gap: 0, fold: q ? 0 : 0.02, off: 0.02, side: M.gloss }); if (q < 2) for (const x of [0.12, 0.3, 0.48, 0.66]) k.plate([[-1.95, 0.17], [-2.17, 0.21], [-2.17, 0.3], [-1.95, 0.3]], 'zy', x - 0.008, x + 0.008, M.gloss);
   },
-  extra(k, { q, body, up }) { plateSpot(k, 0, 0.315, 2.27, -0.12); plateSpot(k, 0, 0.64, -2.295, 0, true); if (q === 2) return; k.both(() => { for (const x of [0.24, 0.35]) k.lathe(x, 0.46, -2.3, [[0.036, 0.09], [0.043, 0.02], [0.05, 0], [0.05, 0.12]].reverse(), M.steel, { axis: 'z', seg: 16 }); }); k.as(6, () => k.at(0, 0.9, -2.13, () => k.plate([[-0.15, 0], [-0.13, 0.03], [0.1, -0.015], [0.1, -0.03]], 'zy', -0.74, 0.74, body), 0, -0.02)); { for (let i = 0; i < 5; i++) k.at(0, 0.995 - i * 0.018, -1.22 - i * 0.11, () => k.box(0, 0, 0, 0.84 - i * 0.05, 0.01, 0.085, M.gloss), 0, 0.1); } },
+  extra(k, c) { plateOn(k, c.low, 0.315, 0.64); engineDeck(k, c); },
 };
-const top = (s) => Math.max(...s.cab.roof.map((r) => r[1])) + (s.cab.crown || 0), four = (s, more) => ({ draw: (k) => car(k, s), kit: (k, kit) => car(k, s, kit), L: s.L, W: s.W, H: top(s), wheels: s.wheels, axle: s.axle, eyes: s.eyes, cap: capOf(s), dials: [-0.36, (s.dashY ?? s.cab.y0 - 0.04) + 0.047, s.cab.f0 - 0.5745], track: s.W - s.wheels.tw + (s.stance ?? 0), ...more });
+// where people sit: the driver on the right with both hands on the wheel, the others by the doors they came in through. Heads stay below the roof
+const sitsOf = (s) => {
+  const floor = curve(s.sill)(0) + 0.14, roof = top(s) - 0.02, [a, b] = s.seatZ, fit = (want) => { const c = (roof - want - 0.27) / 0.86, lean = c >= 0.995 ? 0.1 : Math.acos(Math.max(0.775, c)); return { y: Math.min(want, roof - 0.27 - 0.86 * Math.cos(lean)), lean, on: Math.max(0, lean - 0.2) * 0.3 }; }, f = fit(s.seatY + 0.13), r = fit(s.seatY + 0.13 - (s.rearDrop || 0));
+  const wheel = [0.165, (s.dashY ?? s.cab.y0 - 0.04) + 0.02, s.cab.f0 - 0.75 - f.on * 0.4], zf = a - 0.03 + f.on, zr = b - 0.02 + r.on;
+  return { wheel: true, drive: { seat: [-0.36, f.y, zf], hand: wheel, foot: [0.1, floor, a + 0.68], lean: -f.lean }, rest: [[0.36, f.y, zf, -f.lean], ...(b === undefined ? [] : [0.42, -0.42, 0].map((x) => [x, r.y, zr, -r.lean]))], floor, reach: 0.5 };
+};
+const top = (s) => Math.max(...s.cab.roof.map((r) => r[1])) + (s.cab.crown || 0), four = (s, more) => ({ draw: (k) => car(k, s), kit: (k, kit) => car(k, s, kit), L: s.L, W: s.W, H: top(s), wheels: s.wheels, axle: s.axle, eyes: s.eyes, cap: capOf(s), dials: [-0.36, (s.dashY ?? s.cab.y0 - 0.04) + 0.047, s.cab.f0 - 0.5745], track: s.W - s.wheels.tw + (s.stance ?? 0), sits: sitsOf(s), ...more });
 const first = more({ HATCH, SEDAN, SUV });
-export const SHAPES = { hatch: HATCH, sedan: SEDAN, suv: norvik(SUV), super: SUPER, ...first, ...tough({ SUV, big: first.big }) };
+export const SHAPES = { hatch: HATCH, sedan: SEDAN, suv: norvik(SUV), super: SUPER, ...first, ...tough({ SUV, big: first.big }), ...luxury({ SEDAN, SUV, SUPER }) };
 import { kits } from './kits.js';
 import { engine1 } from './trucks.js';
 import { armyTruck, armyJeep, armyCarrier } from './army.js';
+import { auto1 } from './auto.js';
 import { bus1, ambulance1, works } from './civic.js';
 SHAPES.scout = armyJeep(SHAPES.offroad);
 export const BUILD = Object.fromEntries(Object.entries(SHAPES).map(([n, s]) => [n, four(s)]));
-Object.assign(BUILD, { troop: armyTruck, eight: armyCarrier, engine: engine1, coach: bus1, ward: ambulance1, service_body: works('road'), utility_body: works('lift') });
-Object.assign(BUILD, kits(BUILD), BIKES);
+Object.assign(BUILD, { troop: armyTruck, eight: armyCarrier, engine: engine1, coach: bus1, auto: auto1, ward: ambulance1, service_body: works('road'), utility_body: works('lift') });
+Object.assign(BUILD, BIKES); Object.assign(BUILD, kits(BUILD));

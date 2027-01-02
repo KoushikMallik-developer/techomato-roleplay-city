@@ -4,6 +4,8 @@ import { bootOf } from './harm.js';
 // things that fit in. The city staff can make all of them bigger or smaller together
 export const SPACE = {
   eighties: 26, city: 26, micro: 28, hatch: 30, tall: 30, compact: 36, evhatch: 26, sedan: 40, mini: 42, van: 150, classic: 34, seven: 36, suv: 50, family: 46, evsuv: 48, offroad: 40, pickup: 100, big: 60, grand: 56, coupe: 15, super: 8,
+  auto: 8, falkoren: 42, harvenn: 50, cairnor: 52, arvessa: 48, orlenza: 60, strathen: 64, rosvanta: 14, astrelle: 16, sylphor: 7, corvanto: 8, aurenza: 6,
+  police_fast: 42, police_van: 60, police_bike: 24, fib_suv: 64, fib_car: 48, doctor: 50,
   scooter: 5, bike: 3, cruiser: 10, sport: 2, cycle: 2, truck: 300, helicopter: 30, boat: 20, yacht: 100,
 };
 export const ORG_SPACE = 200; // one store for all vehicles of a service
