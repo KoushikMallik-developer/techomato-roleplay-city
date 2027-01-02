@@ -5,11 +5,11 @@ import { handling } from './vehicles.js';
 // use: how fast it goes down, in percent of the usual. 0 switches the whole thing off, and nobody sees a gauge
 // fuelPrice: a litre, chargePrice: a kWh
 export const FUEL_CONF = { fuelUse: [0, 300], fuelPrice: [1, 30], chargePrice: [1, 30] };
-export const FUEL = { warn: 15, last: 5, reserve: 5 }; // reserve: with this much every vehicle comes out of the garage, so that nobody is left without a way to the pump
+export const FUEL = { warn: 15, last: 5, reserve: 5, again: 3600e3 }; // reserve: with this much every vehicle comes out of the garage, so that nobody is left without a way to the pump. Once in `again` milliseconds for each, or putting away and taking out would be free driving
 // 'petrol', 'electric', or 'none' for what one pedals
 export const energyOf = (type) => CAR_SPEC[type]?.fuel || 'petrol';
 // metres on a full tank at an easy pace: about an hour behind the wheel
-export const rangeOf = (type) => (energyOf(type) === 'none' ? Infinity : energyOf(type) === 'electric' ? 72000 : isTwo(type) ? 66000 : handling(type).m > 5000 ? 90000 : 80000);
+export const rangeOf = (type) => (energyOf(type) === 'none' ? Infinity : energyOf(type) === 'electric' ? 72000 : isTwo(type) ? 66000 : CAR_SPEC[type].vmax < 25 ? 36000 : handling(type).m > 5000 ? 90000 : 80000);
 // driving flat out costs up to twice as much. v in m/s
 export const thirst = (type, v) => { const k = Math.abs(v) / CAR_SPEC[type].vmax; return 1 + Math.max(0, Math.min(1, (k - 0.6) / 0.4)); };
 // how many percent d metres take

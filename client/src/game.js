@@ -366,5 +366,5 @@ export class Game {
   tellServer() { if (!this.net || this.down || state.me?.cuffed) return; const d = this.drive, w = this.walk; if (this.ride && !d) return; if (d) this.net.send({ t: 'mv', v: 1, x: +d.x.toFixed(2), y: +d.y.toFixed(2), z: +d.z.toFixed(2), h: +(d.h % 6.28319).toFixed(3), sp: +d.v.toFixed(2), ts: Math.round(this.net.now()), st: +(d.steer / 0.45).toFixed(2), ...(d.skid > 0.45 && { k: 1 }) }); else this.net.send({ t: 'mv', x: +w.x.toFixed(2), y: +(w.y - (this.inside?.y || 0)).toFixed(2), z: +w.z.toFixed(2), h: +(w.h % 6.28319).toFixed(3), a: this.moveName(), sp: +w.sp.toFixed(2), ts: Math.round(this.net.now()) }); }
 }
 const PAID = new Set(['taxi', 'bus', 'auto', 'courier', 'minitruck', 'lorry', 'school']); // yellow number plates
-const LIVERY = { police: '#17191d', taxi: '#e2b21a', utility: '#2f6f8f', gov: '#1e1e22', courier: '#e8e8e4', school: '#e0a51c' };
+const LIVERY = { police: '#17191d', police_fast: '#17191d', police_bike: '#f2f3f1', police_van: '#1d2c4a', fib_suv: '#0f1012', fib_car: '#14161a', doctor: '#f2f3f1', taxi: '#e2b21a', utility: '#2f6f8f', gov: '#1e1e22', courier: '#e8e8e4', school: '#e0a51c' };
 export { SPAWN };
