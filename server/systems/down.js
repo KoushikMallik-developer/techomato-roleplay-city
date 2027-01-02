@@ -11,6 +11,7 @@ const callOf = (g, p) => [...g.calls.values()].find((c) => c.kind === 'downed' &
 const methods = {
   // someone's health is gone. why: a few words for their screen
   knockOut(p, why) {
+    if (p.pow?.safe || p.pow?.fly) { p.hp = Math.max(p.hp, 1); return; }
     if (p.in) this.leaveRoom(p); if (p.car) this.getOut(p); if (p.deal) this.endDeal(p.deal, `The trade ended: ${p.name} is knocked out`); for (const c of [...this.calls.values()]) if (c.kind === 'cabcall' && c.who === p.id && !c.over) this.endCall(c, 'The passenger is knocked out'); if (p.task) this.dropTask(p, 'dropped'); if (p.escort) this.release(p); p.hp = 0; p.downed = Date.now(); p.downLeft = this.conf.downSecs; p.downWhy = why; p.downCall = 0; p.weak = 0; p.a = 'down'; p.sp = 0; p.hold = null; this.hold2(p, null); this.all({ t: 'who', who: this.card(p) });
     for (const q of this.players.values()) if (q !== p && !q.downed && q.bag?.medikit > 0 && dist(p, q) < 40) this.toast(q, `${p.name} is knocked out near you. Your medikit can help.`, 'call');
   },

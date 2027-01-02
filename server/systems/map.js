@@ -7,7 +7,7 @@ const methods = {
   pinsOf(p) { return [...p.pins.values()]; },
   tellPins(p) { this.send(p, { t: 'pins', list: this.pinsOf(p), share: p.share }); },
   // out in the city, not in a room of their own: only then somebody has a place on a map
-  onMap(q) { return !(q.dim > 0) && !q.in; },
+  onMap(q) { return !(q.dim > 0) && !q.in && !this.hides(q); },
   seenBy(p) {
     const l = []; for (const q of this.players.values()) { if (q === p || !this.onMap(q)) continue; const friend = q.share && p.friends?.get(q.id)?.state === 'ok' && this.hears(q, p), mate = (!!p.dept && p.dept === q.dept) || (isGang(p.org?.id) && p.org.id === q.org?.id); if (friend || mate) l.push([q.id, Math.round(q.x), Math.round(q.z), mate ? 1 : 0]); if (l.length >= 80) break; } return l;
   },

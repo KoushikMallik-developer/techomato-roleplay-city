@@ -4,11 +4,11 @@ import { roleOf } from '../auth.js';
 import { need, line } from './util.js';
 
 // what the database says right now, so a rank that was taken away counts at once, wherever the panel is still open
-async function fresh(g, p) {
+export async function fresh(g, p) {
   const [c] = await g.db.q('SELECT id, username_key, role, closed FROM citizens WHERE id = $1', [p.id]), role = c && !c.closed ? roleOf(c) : 'citizen';
-  if (role !== p.role) { p.role = role; if (g.players.get(p.id) === p) { g.all({ t: 'who', who: g.card(p) }); g.me(p); } }
+  if (role !== p.role) { p.role = role; if (!level(role)) g.endStaff(p); if (g.players.get(p.id) === p) { g.all({ t: 'who', who: g.card(p) }); g.me(p); } }
 }
-function check(p, right) { need(level(p.role) > 0, 'Only the city staff can do that'); need(typeof right === 'string' && Object.hasOwn(RIGHTS, right), 'No such tool'); need(can(p.role, right), `That needs the rank of ${needs(right).toLowerCase()}`); }
+function check(p, right) { need(level(p.role) > 0, 'Only the city staff can do that'); need(typeof right === 'string' && Object.hasOwn(RIGHTS, right), 'No such tool'); need(can(p.role, right), `That needs the rank of ${needs(right).toLowerCase()}`); need(p.staffOn, 'Start your staff duty first'); }
 // for reading: the rank is checked, nothing waits
 export async function staff(g, p, right) { await fresh(g, p); check(p, right); }
 // for acting: one at a time in the whole city, so two people can never decide on what was true a moment ago. Never call this from inside itself.

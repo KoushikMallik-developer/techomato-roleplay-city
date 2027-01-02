@@ -15,6 +15,7 @@ const at = (g, q) => (q.dim ? 'Inside' : placeName(q.x, q.z));
 // what each app shows when it opens
 const LISTS = {
   border: (g) => g.borderView(),
+  fleet: (g, p) => ({ list: g.fleetList(p.dept) }),
   team(g, p) { return { list: g.onDuty(p.dept).map((q) => { const c = q.task && g.calls.get(q.task), v = q.car && g.cars.get(q.car); return { id: q.id, name: q.name, look: q.look, title: g.titleIn(q, q.dept), x: q.dim ? null : Math.round(q.x), z: q.dim ? null : Math.round(q.z), place: at(g, q), task: c ? TASKS[c.kind].title : null, car: v ? v.type : null, down: !!q.downed }; }) }; },
   async wanted(g) {
     const here = [...g.players.values()].filter((q) => q.wanted.length).map((q) => ({ id: q.id, name: q.name, look: q.look, on: true, wanted: q.wanted })), away = await g.db.q('SELECT id, name, look, wanted FROM citizens WHERE jsonb_typeof(wanted) = \'array\' AND wanted <> \'[]\'::jsonb AND NOT closed ORDER BY seen DESC LIMIT 30');
