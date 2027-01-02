@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { hash2, padAt, hasHouse, LAND } from '../../../shared/world.js';
 import { letters } from './materials.js';
+import { pane, frame } from './facade.js';
 
 const X = Math.PI / 2, H = 3328, big = (n) => { const a = (n % 2) / 2, b = 1 - ((Math.floor(n / 2) + 1) * 768) / H; return [a + 0.003, b + 0.002, a + 0.497, b + 768 / H - 0.002]; }, small = (n) => { const a = (n % 4) / 4, b = 1 - (2304 + (Math.floor(n / 4) + 1) * 512) / H; return [a + 0.002, b + 0.0015, a + 0.248, b + 512 / H - 0.0015]; };
 export const WALL = [0, 1, 2, 3, 4, 5].map(big), SKIN = [0, 1, 2, 3].map(small), POSTER = [4, 5, 6, 7].map(small);
@@ -13,9 +14,15 @@ const lit = (k, text, x, y, z, w, h, c, face = 'tall') => { const l = letters(te
 const IRON = '#3a4046', GLOWS = ['#ff5a4a', '#ffb347', '#58d8ff', '#ff6ec7', '#7dff9a', '#ffe08a'], NAMES = ['HOTEL CHAMPA', 'RADIO MASALA', 'LASSI', 'THE NEELA', 'MANGO ICE', 'SITAR HALL', 'TIFFIN HOUSE', 'KITE WORKS'];
 // is there nothing in the way on this side of a building?
 const open = (x, z) => { const p = padAt(x, z); return !p || p.carpark || p.id === 'hotel' || (p.t === 'plot' && !hasHouse(p)); };
+// the two ends of a row of houses: windows with stone sills, and now and then a painting
+function rowEnds(k, p, L, r) {
+  for (const s of [-1, 1]) { const b = L.reduce((a, q) => ((q.x + (q.ox - p.x) * q.c - (q.oz - p.z) * q.s) * s > (a.x + (a.ox - p.x) * a.c - (a.oz - p.z) * a.s) * s ? q : a), L[0]); if (!b) return; const u = b.x + s * (b.w / 2 + 2.5), X0 = b.ox + u * b.c + b.z * b.s, Z0 = b.oz - u * b.s + b.z * b.c; if (!open(X0, Z0)) continue;
+    k.ox = b.ox; k.oy = b.oy; k.oz = b.oz; k.c = b.c; k.s = b.s; k.at2(b.x + (s * b.w) / 2, b.z, s * X, () => { const H2 = b.y1 - b.y0, n = Math.max(2, Math.round(H2 / 3.5)), fl = H2 / n, art = r(s + 60) < 0.32 && H2 > 8; if (art) { const h = Math.min(H2 - 1.6, 8.4), w = Math.min((h * 4) / 3, b.d - 2); picture(k, 0, b.y0 + 0.5, 0.03, w, (w * 3) / 4, WALL[Math.floor(r(s + 62) * 6)]); return; }
+      const cols = [-0.3, 0.02, 0.33].filter((_, i) => i !== 1 || r(s + 64) < 0.6), trim = pick(['#ece8dd', '#2a2320', '#d8cdb8'], r(61)); for (let f = 0; f < n; f++) for (const c of cols) { const x = c * b.d, y = b.y0 + f * fl + 0.85, q = r(70 + f * 5 + Math.round(c * 10)); pane(k, x - 0.5, x + 0.5, y, y + 1.75, 0.03, q * 50, q * 50 + 0.5, 0.25, 0.85); frame(k, x - 0.5, x + 0.5, y, y + 1.75, 0.06, trim, { bars: 0, rails: [0.5] }); k.box('ashlar', x, y - 0.16, 0.09, 1.3, 0.16, 0.2, '#c9bda8', 'n'); k.box('ashlar', x, y + 1.75, 0.07, 1.34, 0.24, 0.16, '#c9bda8', 'n'); } }); }
+}
 // after a building is drawn: what its bare walls and its roof get. k.bodies: its blocks of walls, noted by walls() in usa.js
 export function adorn(k, p, kind, lite) {
-  const L = k.bodies || [], r = (n) => hash2(Math.round(p.x * 2) + n * 7, Math.round(p.z * 2), 741); k.bodies = null; if (!['main', 'loft', 'apartments', 'warehouse', 'office', 'setback'].includes(kind) || !L.length) return; const into = (b, x, z, ry, fn) => { k.ox = b.ox; k.oy = b.oy; k.oz = b.oz; k.c = b.c; k.s = b.s; k.at2(x, z, ry, fn); };
+  const L = k.bodies || [], r = (n) => hash2(Math.round(p.x * 2) + n * 7, Math.round(p.z * 2), 741); k.bodies = null; if (kind === 'brownstone') return rowEnds(k, p, L, r); if (!['main', 'loft', 'apartments', 'warehouse', 'office', 'setback'].includes(kind) || !L.length) return; const into = (b, x, z, ry, fn) => { k.ox = b.ox; k.oy = b.oy; k.oz = b.oz; k.c = b.c; k.s = b.s; k.at2(x, z, ry, fn); };
   // one painting for a building, on the first side wall that can be seen
   const home = Math.hypot(p.x + 418, p.z - 312) < 130; let done = r(1) > 0.8 && !home; /* no bare wall around the hotel, where everybody arrives */ for (const [i, b] of L.entries()) { if (b.y0 > 7) continue; for (const [side, ry] of [['e', X], ['w', -X]]) { if (b.sides.includes(side) || b.open.includes(side)) continue; const s = side === 'e' ? 1 : -1, at = (o) => { const u = b.x + s * (b.w / 2 + o), v = b.z; return [b.ox + u * b.c + v * b.s, b.oz - u * b.s + v * b.c]; }; if (!open(...at(2.5))) continue;
     into(b, b.x + (s * b.w) / 2, b.z, ry, () => { const top = b.y1 - 0.5, h = Math.min(top - 1.1, (b.d - 1.4) * 0.75, 11), w = (h * 4) / 3; if (!done && h > 3.2) { done = !home; picture(k, 0, Math.max(0.9, (top - h) * 0.62), 0.03, w, h, WALL[(Math.floor(r(2) * 6) + (s > 0 ? 0 : 2)) % 6]); } else if (r(20 + i) < 0.5) { const n = 2 + Math.floor(r(30 + i) * 3), f = Math.floor(r(40 + i) * 4); for (let q = 0; q < n; q++) picture(k, b.d / 2 - 2.2 - q * 1.32, 0.95 + ((q * 7) % 3) * 0.04, 0.02 + q * 0.002, 1.25, 1.25, POSTER[r(50 + i) < 0.4 ? f : (f + q) % 4], 'mural', '#e6e2d8'); } }); } }
