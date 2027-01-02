@@ -4,22 +4,13 @@ These screens are finished, tested at all screen sizes and in the game, but nobo
 
 ## How a message becomes a window
 
-`SHOWN` in `client/src/game.js` lists the names. A message `{ t: 'fuel', ...fields }` is kept as `state.fuel` just as it came. Three words steer it:
+`SHOWN` in `client/src/game.js` lists the names. A message `{ t: 'pharmacy', ...fields }` is kept as `state.pharmacy` just as it came. Three words steer it:
 
 - `open: true` also opens the window of that name (never for somebody who is knocked out).
 - `off: true` takes the data away and closes the window.
 - Without either, an open window simply shows the newer data.
 
 Everything that belongs to the citizen comes inside `me` as always. Times (`until`, `at`) are server times in milliseconds; dates may be plain dates. Never send a field that the citizen must not know: the page shows only what it needs, but anybody can read what arrives. **Every price, distance, right and time is checked again on the server.** What the window sends is a wish.
-
-## Fuel (`ui/Fuel.jsx`, window `fuel`)
-
-`fuel { id, name, kind: 'petrol' | 'charge', bay, price, free, owe, took, car: null | { id, type, name, color, plate, tank, size }, run: null | { got, want, left } }`
-
-- `price` in rupees for a litre or a unit, `tank` from 0 to 100, `size` in litres, `got` and `want` in litres, `left` in seconds. Send it again every half second while `run` is there.
-- `owe` above 0 without `run` shows the bill. `free` is for vehicles of an organisation.
-- Sends: `fuelStart { station, bay, want }`, `fuelStop`, `fuelPay { how: 'cash' | 'bank' }`.
-- The tank beside the speed dial is `car.fuel` (0 to 100); below 15 it warns.
 
 ## Papers and insurance (`ui/Papers.jsx`, windows `papers`, `papersOf`)
 

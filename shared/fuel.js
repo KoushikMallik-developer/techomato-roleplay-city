@@ -3,7 +3,8 @@ import { CAR_SPEC, isTwo } from './catalog.js';
 import { handling } from './vehicles.js';
 
 // use: how fast it goes down, in percent of the usual. 0 switches the whole thing off, and nobody sees a gauge
-export const FUEL_CONF = { fuelUse: [0, 300] };
+// fuelPrice: a litre, chargePrice: a kWh
+export const FUEL_CONF = { fuelUse: [0, 300], fuelPrice: [1, 30], chargePrice: [1, 30] };
 export const FUEL = { warn: 15, last: 5, reserve: 5 }; // reserve: with this much every vehicle comes out of the garage, so that nobody is left without a way to the pump
 // 'petrol', 'electric', or 'none' for what one pedals
 export const energyOf = (type) => CAR_SPEC[type]?.fuel || 'petrol';

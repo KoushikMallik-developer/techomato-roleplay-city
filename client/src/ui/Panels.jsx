@@ -18,6 +18,7 @@ import { Homes, Hotel, Room } from './Homes.jsx';
 import { Custody, Case, Clinic, Towed } from './Services.jsx';
 import { City, Licences, DrivingSchool } from './Government.jsx';
 import { Bag, Shop, Bills } from './Business.jsx';
+import { Pump } from './Pump.jsx';
 import { Atm, Bank, Purse2, Send, Statement, wayToAtm } from './Bank.jsx';
 import { ArmyBoard, Drill } from './Army.jsx';
 import { Reception } from './Reception.jsx';
@@ -31,7 +32,6 @@ import { hasFile } from '../faces.js';
 import { MirrorWindow, MirrorButton } from './Mirror.jsx';
 import { Panel, Icon, Money, Key, Tabs, money, thumb, carPic, scene, Portrait } from './parts.jsx';
 import { Garage } from './Garage.jsx';
-import { Fuel } from './Fuel.jsx';
 import { Papers, PapersOf } from './Papers.jsx';
 import { Pharmacy } from './Health.jsx';
 import { GunShop, Armoury } from './Arms.jsx';
@@ -88,5 +88,5 @@ function Settings({ g }) {
     <h3>Text and buttons</h3><div className="choices" role="group" aria-label="Text size">{SIZES.map(([v, t]) => <button key={v} aria-pressed={size === v} onClick={() => { localStorage.setItem('tc_text', v); setSize(v); comfort(); }}>{t}</button>)}</div>{how === 'keys' && <Switch on={keysShown} set={(v) => { keep('tc_keys', v); set({ keysShown: v }); }}>Show the keys at the top right</Switch>}<Switch on={calm} set={(v) => { keep('tc_calm', v); setCalm(v); comfort(); }}>Fewer movements on the screen</Switch><Switch on={snd} set={(v) => { keep('tc_sound', v); set({ sound: v }); g.sound.toggle(v); }}>Sound</Switch>
     <h3>Picture</h3><div className="choices" role="group" aria-label="Picture">{[['low', 'Fast'], ['medium', 'Balanced'], ['high', 'Best']].map(([k, t]) => <button key={k} aria-pressed={q === k} onClick={() => { if (k === q) return; localStorage.setItem('tc_quality', k); location.reload(); }}>{t}</button>)}</div><p className="note">{fps} frames a second now{step ? ', with a slightly simpler picture to keep it smooth' : ''}. The game reloads when you change this.</p><Switch on={auto} set={(on) => { keep('tc_auto', on); localStorage.removeItem('tc_pace'); set({ auto: on, pace: {}, step: 0 }); g.pace.on = on; g.pace.step = 0; g.usePace(); }}>Keep it smooth: simplify the picture when frames drop</Switch>{g.lens?.blur && <Switch on={blur} set={(v) => { keep('tc_blur', v); set({ blur: v }); }}>Blur the road at speed</Switch>}<Switch on={readout} set={(v) => { keep('tc_readout', v); set({ readout: v }); }}>Show the frame rate on the screen</Switch><Account /></Panel>;
 }
-export const WINDOWS = { menu: Menu, mirror: MirrorWindow, jobs: Jobs, duty: Duty, org: Org, map: CityMap, wallet: Wallet, garage: Garage, dealer: Dealer, people: People, person: PersonCard, emotes: Emotes, help: Help, settings: Settings, desk: Desk, home: Home, report: Report, mod: Admin, homes: Homes, hotel: Hotel, room: Room, agency: Agency, lift: Lift, rules: CityRules, custody: Custody, trunk: Trunk, search: Search, case: Case, clinic: Clinic, towed: Towed, computer: Computer, city: City, licences: Licences, driving: DrivingSchool, bag: Bag, shop: Shop, bank: Bank, atm: Atm, reception: Reception, store: Store, phone: Phone, school: School, lesson: Teach, marking: Marking, sports: Sports, bus: BusStop, armyboard: ArmyBoard, drill: Drill,
-  fuel: Fuel, papers: Papers, papersOf: PapersOf, pharmacy: Pharmacy, gunshop: GunShop, armoury: Armoury, frisk: Frisk, booking: Booking, inmate: Inmate, gang: Gang };
+export const WINDOWS = { menu: Menu, mirror: MirrorWindow, jobs: Jobs, duty: Duty, org: Org, map: CityMap, wallet: Wallet, garage: Garage, dealer: Dealer, people: People, person: PersonCard, emotes: Emotes, help: Help, settings: Settings, desk: Desk, home: Home, report: Report, mod: Admin, homes: Homes, hotel: Hotel, room: Room, agency: Agency, lift: Lift, rules: CityRules, custody: Custody, trunk: Trunk, search: Search, case: Case, clinic: Clinic, towed: Towed, computer: Computer, city: City, licences: Licences, driving: DrivingSchool, bag: Bag, shop: Shop, bank: Bank, atm: Atm, reception: Reception, store: Store, phone: Phone, school: School, lesson: Teach, marking: Marking, sports: Sports, bus: BusStop, pump: Pump, armyboard: ArmyBoard, drill: Drill,
+  papers: Papers, papersOf: PapersOf, pharmacy: Pharmacy, gunshop: GunShop, armoury: Armoury, frisk: Frisk, booking: Booking, inmate: Inmate, gang: Gang };

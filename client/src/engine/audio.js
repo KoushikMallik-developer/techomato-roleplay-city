@@ -26,6 +26,7 @@ export class Sound {
   knock(v) { this.hit(120, 700, Math.min(0.35, v * 0.03), 'bandpass'); }
   siren(near) { if (!this.c) return; const t = this.c.currentTime; this.sir.g.gain.setTargetAtTime(near * 0.07, t, 0.12); this.sir.o.frequency.setTargetAtTime(680 + 420 * (0.5 + 0.5 * Math.sin(t * 2.6)), t, 0.03); }
   hit(ms, hz, vol, type = 'lowpass') { if (!this.c) return; const c = this.c, s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(), t = c.currentTime; s.buffer = this.noise; f.type = type; f.frequency.value = hz; g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + ms / 1000); s.connect(f).connect(g).connect(this.out); s.start(t, Math.random() * 0.8, ms / 1000); }
+  pump(el) { if (el) this.notes([[120, 0, 0.2, 0.02]]); else this.hit(230, 620, 0.035, 'bandpass'); } // the hum of a pump, a little at a time
   step(hard) { this.hit(70, hard ? 900 : 480, 0.07); }
   bump(v) { this.hit(260, 260, Math.min(0.7, v * 0.06)); if (v > 4) { this.hit(420, 1900, Math.min(0.4, v * 0.022), 'bandpass'); this.hit(700, 4200, Math.min(0.2, v * 0.01), 'highpass'); } }
   notes(list) { if (!this.c) return; const c = this.c; list.forEach(([hz, at, len, vol = 0.12]) => { const o = c.createOscillator(), g = c.createGain(), t = c.currentTime + at; o.type = 'sine'; o.frequency.value = hz; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + len); o.connect(g).connect(this.out); o.start(t); o.stop(t + len + 0.05); }); }

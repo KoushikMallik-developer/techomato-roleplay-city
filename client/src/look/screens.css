@@ -159,3 +159,5 @@ body.knocked canvas.world { filter: grayscale(1) contrast(1.08) brightness(.5); 
 /* the bank: both ways side by side */
 .bankio { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(17rem, 100%), 1fr)); gap: 1rem; margin-top: .875rem; } .bankio section { display: grid; align-content: start; gap: .625rem; padding: .875rem 1rem 1rem; border-radius: var(--r2); background: rgba(255,255,255,.04); } .bankio h3, .bankio .note { margin: 0; } .bankio .cashpick { grid-template-columns: repeat(2, 1fr); margin: 0; } .bankio .line { margin: 0; }
 .hud.aiming .quick { display: none; } body:has(.hud.aiming) .topline .toasts { visibility: hidden; } .slim:has(.score.race) .task, .slim:has(.score.race) .first { visibility: hidden; }
+/* the pump */
+.pump .choices.big { margin: 0; } .pump .choices.big button { flex: 1 1 4.5rem; min-height: 3rem; font-size: 1.125rem; } .pumped { display: grid; justify-items: center; gap: .5rem; padding: 1.5rem 0; text-align: center; } .pumped svg { color: #3fbf74; } .pumped h3, .pumped p { margin: 0; }

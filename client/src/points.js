@@ -6,9 +6,11 @@ import { fleetOf } from '../../shared/jobs.js';
 import { ATM, ATMS } from '../../shared/money.js';
 import { COURSE } from '../../shared/army.js';
 import { RECEPTIONS } from '../../shared/reception.js';
+import { besidePump, pumpNear, tillNear } from '../../shared/pumps.js';
 import { bayNear, fills, homeAt, openTo } from '../../shared/parking.js';
 
 export const TILLS = MARKET.map((m) => ({ shop: m.shop, ...m.till })), FRONTS = MARKET.map((m) => ({ shop: m.shop, ...m.front }));
+const beside = (g, o) => [...g.cars.values()].some((c) => besidePump(o.b, c.o.root.position)); // at a post in a car park only when a car stands there
 // each: where, how near, when it shows, what it offers
 const POINTS = [
   { at: () => ATMS, r: ATM.r - 0.4, on: () => true, e: (q) => ({ label: 'Cash machine', panel: 'atm', target: q.id }) },
@@ -47,6 +49,7 @@ export function pointNear(g, me, s, state) {
   if (s.jail) return { label: 'Custody', panel: 'custody' };
   if (s.labour?.at) return near(s.labour.at, 2.6) ? { label: 'Clean this up', hold: { k: 'litter' } } : null;
   for (const p of POINTS) { if (!p.on(s, state)) continue; const q = [p.at(g)].flat().find((x) => x && near(x, p.r)); const e = q && (typeof p.e === 'function' ? p.e(q, s, state) : p.e); if (e) return e; }
+  if (state.house === null) { if (s.owes && tillNear(me)) return { label: `Pay for the fuel: ${s.owes}`, panel: 'pump', target: state.pump && { st: state.pump.st, bay: state.pump.bay } }; const o = pumpNear(me); if (o && (o.s.kind === 'petrol' || beside(g, o))) return { label: s.owes ? `Pay ${s.owes}` : o.s.kind === 'petrol' ? 'Fill up' : 'Charge the car', panel: 'pump', target: { st: String(o.s.id), bay: o.i } }; }
   // at the back of a vehicle: its trunk, for whoever has a key, for the team of a service, and for the police
   if (state.house === null) for (const [id, c] of g.cars) { if (c.d) continue; const q = c.o.root.position; if (!near(q, 6)) continue; if (!near(rearOf({ type: c.type, x: q.x, z: q.z, h: c.o.root.rotation.y }), REACH - 0.1)) continue; if (c.garage ? c.owner === g.you.id || s.lent?.includes(c.garage) : s.dept && s.org?.id === s.dept && c.type in fleetOf(s.dept, s.post)) return { label: 'Open the trunk', panel: 'trunk', target: { v: id } }; if (c.garage && s.dept === 'police' && !s.escort) return { label: 'Look into the trunk', panel: 'search', target: { v: id, type: c.type } }; }
   if (!s.dept && (state.city?.duty?.police || 0) > 0) for (const t of TILLS) if (near(t, 1.9)) return { label: 'Rob the till', hold: { k: 'rob', id: t.shop } };

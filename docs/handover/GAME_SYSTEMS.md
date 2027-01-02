@@ -130,7 +130,7 @@ Files `shared/parking.js`, `trunk.js`, `harm.js`, `vehicles.js`, `physics.js`, `
 - `kindOf(type)` is car, air or boat. Air vehicles belong to `for: 'air'` pads, boats to `for: 'boat'` berths; neither exists yet.
 - Trunk: `SPACE` for each type (coupe 15, van 150), organisations share one store of 200. Reach 1.9 m behind the car. Police search from rank 3, or with the owner's yes, or when the driver is wanted. The log is kept for 14 days.
 - Damage is a share of 100 by the strength of the crash, at most 40 for one crash. `shared/harm.js` knows which parts are broken.
-- `cars.tank` (0 to 100) is already in the table and unused: it waits for fuel.
+- Fuel and charge: the tank itself is in `shared/fuel.js` and `server/systems/fuel.js` (see `3D_VEHICLES.md`). Stations are in `shared/pumps.js`, `server/systems/pumps.js` and `client/src/ui/Pump.jsx`. Filling runs in `tick`, 3 litres a second or 60 seconds for a whole battery, only while the car stands at the pump with nobody at the wheel and the person beside it. What has flowed is owed (`p.pump`): paid at the pump or at the till, in cash, by card or both. Who goes further than 45 m without paying is wanted for it; who leaves the game or is knocked out has paid from what they have. The city gets the money. Vehicles of a service fill for nothing. The fuel can (5 litres, general store and repair shops) is used from the inventory, and a road engineer leaves 15%. Settings `fuelUse` (0 switches everything off), `fuelPrice` and `chargePrice` are in the panel under City. Messages `pumpSee`, `pumpOut`, `fuelStart {st, bay, want}` (0 is full), `fuelStop`, `fuelPay {how, total}`; back come `pumpAt`, `pump`, `pumpDone`, `pumpOpen`. Tests: `tests/pumps.test.js`.
 - Messages: `carOut carIn carHome garageIn garageLevel garageOut carWhere keyGive keyBack`, `trunk trunkEnd trunkMove trunkSearch trunkLet`, `door garageDoor belt enter exit bump ram`.
 
 ## Things, shops, trade
@@ -225,16 +225,7 @@ The order is the one agreed so far. All numbers are first suggestions and belong
 
 ## 2. Fuel and charging
 
-Exists: `cars.tank`; `PLACES.stations`, 27 of `{ id, name, kind: 'petrol' | 'charge', bays: [{ x, z, y, h, pump }], till, shop, air }`, with 4 petrol bays and one charging bay each, and charging bays inside car parks (field `parking`).
-
-- Use: by distance and by how hard one drives, worked out on the server in `drove`. A small car gets about 25 km from a full tank, so about one stop an evening. Below 10% a sign, at 0 the car rolls out and does not start. Bicycles use nothing.
-- Fill: the car stands in a bay with the engine off, the person stands at the pump. Choose litres, money or full. 3 litres a second; charging takes 60 seconds from empty and costs less. Stops when somebody leaves the bay.
-- Price 6 a litre, 3 a unit of charge, set by the staff; 10% to the city. Pay at the pump with cash or card, or at the till.
-- Fuel can in the general store (5 litres, one thing in the bag). A road engineer can bring fuel to a stranded car.
-- Vehicles of organisations fill free at their base. A full tank stays full in the garage; putting away does not fill it.
-- Later a citizen can rent a station like a shop: price within limits, till, and deliveries by truck.
-- Messages, new: `fuelStart {station, bay, want}`, `fuelStop`, `fuelPay {how}`, `canUse {car}`. Setting `fuel` on or off: switch it on only when use, stations and prices all work, and give every car a full tank on that day.
-- Try: filling from a distance, two pumps for one car, driving off during filling (what flowed is owed; a crime "Left without paying", fine 100), closing the connection, a can used twice, a tank above 100.
+Built, see A. Open: a citizen renting a station like a shop (price within limits, till, deliveries by truck), and pumps for boats and helicopters when those exist.
 
 ## 3. One wallet for licences
 
@@ -340,7 +331,7 @@ A newspaper written by players, weddings with rings and a shared home, pets, wea
 ## Known weak spots
 
 - Nobody has played it in a real browser with several people yet. Do this first: sign up twice, drive, talk, trade, get hurt, on a phone too.
-- Voice needs a relay server for people behind strict networks; none is set up.
+- Voice needs a relay server for people behind strict networks. The server reads `VOICE_TURN`, `VOICE_TURN_SECRET` and `VOICE_RELAY_ONLY` (`server/systems/voice.js`); whether one is set depends on where it runs.
 - Largest test so far: 1,000 players at once from one computer. 10,000 at once is not shown.
 - There is no daily copy of the database from the game itself; the host has to make one.
 - Jobs repeat: see "Handwork" in part C, 1.
