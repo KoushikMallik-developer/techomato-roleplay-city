@@ -6,13 +6,9 @@ import { ARMY_STYLE } from './army.js';
 import { GANG_STYLE } from './gangs.js';
 import { PRISON_STYLE } from './prison.js';
 import { BORDER_STYLE } from './border.js';
-import { AIR_STYLE } from './airport.js'; import { HARBOUR_STYLE } from './harbour.js'; import { SHOW_STYLE } from './showroom.js';
-import { DARK, CREAM, STONE, M4, eachSide, holed, openings, pane, frame, strip, grid, shell, band, fronts, filling, doors, cornice, parapet, balustrade, quoins, bush, balcony, awning, shopfront, roof, mast, clock, wallLamp, downpipe, arch, archPane } from './facade.js';
+import { AIR_STYLE } from './airport.js'; import { HARBOUR_STYLE } from './harbour.js'; import { SHOW_STYLE } from './showroom.js'; import { BANK_STYLE } from './bank.js';
+import { DARK, CREAM, STONE, M4, eachSide, holed, openings, pane, frame, strip, grid, shell, band, fronts, filling, doors, cornice, parapet, balustrade, quoins, bush, balcony, awning, shopfront, roof, mast, clock, wallLamp, downpipe, arch, archPane, column, gable } from './facade.js';
 
-// a fluted column with a base and a capital
-const flute = (r0, r1, h) => { const g = new THREE.CylinderGeometry(r1, r0, h, 20, 1, true), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const a = Math.round((Math.atan2(p.getX(i), p.getZ(i)) / 6.28318) * 20), s = a & 1 ? 0.93 : 1; p.setX(i, p.getX(i) * s); p.setZ(i, p.getZ(i) * s); } g.computeVertexNormals(); return g; };
-function column(k, x, y, z, r, h, c = '#f7f3ea', plain = false) { k.box('wall_stone', x, y, z, r * 2.7, 0.22, r * 2.7, c, 'b'); k.cyl('wall_stone', x, y + 0.22, z, r * 1.25, r * 1.1, 0.2, c, 20); if (plain) k.cyl('wall_stone', x, y + 0.42, z, r, r * 0.86, h - 1.05, c, 18); else k.geo('wall_stone', flute(r, r * 0.86, h - 1.05), c, M4(x, y + 0.42 + (h - 1.05) / 2, z)); k.cyl('wall_stone', x, y + h - 0.63, z, r * 0.88, r * 1.2, 0.3, c, 20); k.box('wall_stone', x, y + h - 0.33, z, r * 2.6, 0.33, r * 2.6, c); }
-const gable = (k, mat, x0, x1, y, h, z, d, c) => { const m = (x0 + x1) / 2; k.tri(mat, [x0, y, z], [x1, y, z], [m, y + h, z], c); k.quad(mat, [x1, y, z], [x1, y, z - d], [m, y + h, z - d], [m, y + h, z], c); k.quad(mat, [x0, y, z - d], [x0, y, z], [m, y + h, z], [m, y + h, z - d], c); k.tri(mat, [x1, y, z - d], [x0, y, z - d], [m, y + h, z - d], c); };
 const cross = (k, x, y, z, s, c) => { k.box('gloss', x, y - s / 2, z, s * 0.32, s, 0.14, c); k.box('gloss', x, y - s * 0.16, z, s, s * 0.32, 0.14, c); };
 // a sectional door you can look through, in an opening of the front
 function bigDoor(k, a, c, y1, z, color, glazed = [2, 3], n = 5) { const w = c - a, h = y1 / n; for (let r = 0; r < n; r++) { const y = r * h; if (glazed.includes(r)) { const m = Math.max(3, Math.round(w / 1.2)); for (let i = 0; i <= m; i++) k.box('gloss', a + (w * i) / m, y, z, 0.12, h, 0.09, color, 'tb'); k.box('gloss', (a + c) / 2, y, z, w, 0.09, 0.09, color); k.box('gloss', (a + c) / 2, y + h - 0.09, z, w, 0.09, 0.09, color); k.quad('pane', [a, y, z], [c, y, z], [c, y + h, z], [a, y + h, z]); } else { k.box('gloss', (a + c) / 2, y + 0.015, z, w, h - 0.03, 0.09, color, 'ew'); k.box('gloss', (a + c) / 2, y + h * 0.28, z + 0.05, w - 0.5, h * 0.44, 0.03, color, 'n'); } } }
@@ -238,7 +234,7 @@ function bank(k, b) {
   k.box(S, 0, H - 0.65, 0, b.w + 1.7, 0.95, b.d + 1.7, '#f4efe4'); const y = cornice(k, b, H + 0.3, 1.1, S, '#efe9dc', 0.9); parapet(k, b, y, S, '#efeade', 0.9, 0.4, 0.5); k.box(S, 0, y, z - 0.2, 14, 2.1, 1.6, '#f4efe4', 'b'); k.box(S, 0, y + 2.1, z - 0.2, 14.8, 0.3, 2.2, '#f7f3ea'); k.geo('metal', new THREE.CylinderGeometry(0.7, 0.7, 0.12, 28).rotateX(1.5708), '#d9b45a', M4(0, y + 3.1, z)); k.box(S, 0, y + 2.4, z - 0.2, 2.4, 0.3, 1.4, '#f4efe4'); roof(k, b, y, 8, { free: [0, z - 1, 15, 3] });
   k.box('metal', 0, 3.25, z + 1.5, 7, 0.25, 3, BR); k.box('glow', 0, 3.2, z + 1.6, 4, 0.05, 0.3, '#fff3dc'); for (const s of [-1, 1]) { k.geo('metal', new THREE.CylinderGeometry(0.03, 0.03, 3.2, 6), BR, new THREE.Matrix4().makeRotationX(-0.95).setPosition(s * 3, 4.3, z + 1.6)); } return [{ x: 0, y: y + 1.05, z: z + 0.72, h: 1.25, color: '#ffffff', bg: ac }];
 }
-Object.assign(STYLE, ARMY_STYLE, GANG_STYLE, PRISON_STYLE, BORDER_STYLE, AIR_STYLE, HARBOUR_STYLE, SHOW_STYLE);
+Object.assign(STYLE, ARMY_STYLE, GANG_STYLE, PRISON_STYLE, BORDER_STYLE, AIR_STYLE, HARBOUR_STYLE, SHOW_STYLE, BANK_STYLE);
 export function drawBuilding(k, b, group, mats) {
   k.at(b.x, LAND, b.z); const boards = STYLE[b.style](k, b); k.at(0, 0, 0);
   if (b.inside && b.style !== 'cell') { b.fill = filling(b, mats); group.add(b.fill); }

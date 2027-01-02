@@ -1,5 +1,5 @@
 // The live city. The server owns everything that matters: who is where, what they own, which jobs are open and what they pay.
-import { P, SITE_NAMES, LAND, PLACES, SPAWN, SHOPFRONTS, plotInfo, plotAt, placeName, setOpened, solidsNear, inBox, surface, standY, tooDeep, groundAt, roadNear, lane, someStreet, pavementAt, laneAt, nearJunction, onRoad, inCell } from '../shared/city.js';
+import { P, SITE_NAMES, isOpen, openGate, gatesOpen, LAND, PLACES, SPAWN, SHOPFRONTS, plotInfo, plotAt, placeName, setOpened, solidsNear, inBox, surface, standY, tooDeep, groundAt, roadNear, lane, someStreet, pavementAt, laneAt, nearJunction, onRoad, inCell } from '../shared/city.js';
 import { hasLights } from '../shared/roadside.js';
 import { netsAhead } from '../shared/world.js';
 import { hold } from '../shared/edge.js';
@@ -78,7 +78,7 @@ export class Game {
   }
   // a bonus event set by the staff
   bonus() { const b = this.conf.boost; return b && b.until > Date.now() ? b.pay : 1; }
-  cityInfo() { return { ...this.govInfo(), hour: this.conf.hour, boost: this.bonus() > 1 ? this.conf.boost : null, orgs: this.orgList(), yards: this.yardColors(), medikit: this.conf.medikitPrice, carsOut: this.conf.carsOut, carWeak: this.conf.carWeak, pop: this.pop, treasury: this.treasury, plots: this.plotCount, duty: Object.fromEntries(Object.keys(DEPTS).map((d) => [d, this.inSight(d).length])) }; }
+  cityInfo() { return { ...this.govInfo(), hour: this.conf.hour, boost: this.bonus() > 1 ? this.conf.boost : null, orgs: this.orgList(), yards: this.yardColors(), gates: gatesOpen(), medikit: this.conf.medikitPrice, carsOut: this.conf.carsOut, carWeak: this.conf.carWeak, pop: this.pop, treasury: this.treasury, plots: this.plotCount, duty: Object.fromEntries(Object.keys(DEPTS).map((d) => [d, this.inSight(d).length])) }; }
   get now() { return Date.now() / 1000; }
 
   /* ---------- messages ---------- */
@@ -251,6 +251,8 @@ export class Game {
   inSight(dept) { return this.onDuty(dept).filter((p) => !DEPTS[dept].plain?.includes(p.post)); }
   onDuty(dept) { return [...this.players.values()].filter((p) => p.dept === dept); }
   law() { return [...this.players.values()].filter((p) => isLaw(p.dept)); } // police and FIB on duty
+  // open or lock one of the locked doors, such as 'bank.vault', for everybody
+  setGate(id, on) { if (isOpen(id) === !!on) return; openGate(id, !!on); this.all({ t: 'city', ...this.cityInfo() }); }
   dutyChanged() { this.all({ t: 'city', ...this.cityInfo() }); }
   callView(c) { return { id: c.id, kind: c.kind, dept: c.dept, x: r2(c.x), z: r2(c.z), step: c.step, taken: c.taken, place: c.place, note: c.note, at: c.at, who: c.who || null, look: c.look, a: c.a, hidden: c.hidden || false, y: c.y || 0, goal: c.goal && c.step ? c.goal : null, node: c.node, legs: c.legs?.length, leg: c.leg, on: c.on, spot: c.spot, bonus: c.bonus || undefined }; }
   sendCalls(p) { this.send(p, { t: 'calls', list: [...this.calls.values()].filter((c) => this.hearsOf(p, c)).map((c) => this.callView(c)) }); }
