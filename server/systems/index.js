@@ -36,5 +36,6 @@ import army from './army.js';
 import fuel from './fuel.js';
 import pumps from './pumps.js';
 import fleet from './fleet.js';
+import roofs from './roofs.js';
 
-export const SYSTEMS = [safety, admin, powers, watch, justice, health, asks, orgs, down, tablet, government, licences, goods, homes, lets, parking, trunk, rooms, indoors, money, store, reception, utility, trade, transport, school, social, sport, events, voice, roads, doors, fleet, fuel, pumps, map, army];
+export const SYSTEMS = [safety, admin, powers, watch, justice, health, asks, orgs, down, tablet, government, licences, goods, homes, lets, parking, trunk, rooms, indoors, money, store, reception, utility, trade, transport, school, social, sport, events, voice, roads, doors, fleet, fuel, pumps, roofs, map, army];

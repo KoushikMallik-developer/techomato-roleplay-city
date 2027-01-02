@@ -1,0 +1,16 @@
+// The roofs with a landing place: the house with the door, steps up to the pad, a wind sock, lamps and a red box with everything against fire. Places are in shared/roofs.js.
+import * as THREE from 'three';
+import { letters } from './materials.js';
+import { M4 } from './facade.js';
+import { bar } from './army.js';
+const PI = Math.PI, NIGHT = '#24272b', G = '#9aa1a6', W = '#f4f3ef', RED = '#c2301b', Y = '#f1c232';
+const text = (k, t, x, y, z, w, h, c = W, mat = 'letters') => { const l = letters(t, { face: 'heavy' }), H = Math.min(h, w / l.ratio), a = (H * l.ratio) / 2; k.quad(mat, [x - a, y - H / 2, z], [x + a, y - H / 2, z], [x + a, y + H / 2, z], [x - a, y + H / 2, z], c, [[l.u0, l.v0], [l.u1, l.v0], [l.u1, l.v1], [l.u0, l.v1]]); };
+export const ROOFPARTS = {
+  // the door looks towards +z of the piece
+  roofhut(k) { k.box('wall_plaster_white', 0, 0, 0, 4.2, 2.8, 3.4, '#dcd8ce', 'b'); k.box('wall_concrete', 0, 2.8, 0, 4.7, 0.18, 3.9, '#bdbab2'); k.box('gloss', 0, 0.02, 1.71, 1.7, 2.2, 0.06, '#4b545a', 'nb'); k.box('metal', 0, 0.02, 1.745, 0.03, 2.2, 0.02, NIGHT, 'nb'); for (const s of [-1, 1]) k.box('metal', s * 0.14, 1, 1.77, 0.04, 0.3, 0.05, '#d5d8da', 'n'); k.box('gloss', 0, 2.34, 1.78, 1.9, 0.3, 0.12, '#1f7a46'); text(k, 'STAIRS AND LIFT', 0, 2.49, 1.85, 1.7, 0.16, W, 'bright'); k.box('metal', 0, 2.72, 2.1, 2.4, 0.08, 0.9, NIGHT); k.box('glow', 0, 2.69, 2.1, 0.9, 0.04, 0.3, '#fff3dc'); k.box('floor_concrete', 0, 0, 2.1, 2.4, 0.05, 1, '#b9b6ae', 'b');
+    for (const x of [-1.1, 0, 1.1]) k.box('metal', -2.13, 1.2 + x * 0.3, x * 0.7, 0.05, 0.22, 0.5, G, 'e'); k.cyl('metal', -1.6, 2.98, -1.2, 0.05, 0.04, 2.6, W, 8); for (let i = 0; i < 5; i++) { const a = 0.24 - i * 0.03; k.geo('fabric_linen', new THREE.CylinderGeometry(a - 0.03, a, 0.42, 12, 1, true).rotateZ(PI / 2), i % 2 ? W : '#d9621e', M4(-1.3 + i * 0.42 - 0.1, 5.4 - i * 0.05, -1.2)); } },
+  padsteps(k, p) { for (const [i, d] of [[0, 1.9], [1, 1]]) k.box('wall_concrete', i ? -0.45 : 0, 0, 0, d, (p.up / 2) * (i + 1) - (i ? 0.012 : 0), 3.2, '#9da0a3', 'b'); for (const x of [-0.05 + 0.96, 0.02]) k.box('line', x - 0.1, x > 0.5 ? p.up / 2 : p.up - 0.01, 0, 0.14, 0.012, 3.2, Y, 'b'); for (const s of [-1, 1]) { k.cyl('metal', 0.85, 0, s * 1.7, 0.03, 0.03, 1, Y, 8); k.cyl('metal', -0.8, 0, s * 1.7, 0.03, 0.03, 1 + p.up, Y, 8); bar(k, 'metal', [0.85, 1, s * 1.7], [-0.8, 1 + p.up, s * 1.7], 0.03, Y, 8); } },
+  firebox(k) { k.box('gloss', 0, 0, 0, 1.3, 1.05, 0.6, RED, 'b'); text(k, 'FIRE', 0, 0.68, 0.305, 1, 0.26, W); k.cyl('gloss', 0.95, 0, 0, 0.13, 0.13, 0.75, RED, 12); k.cyl('metal', 0.95, 0.75, 0, 0.05, 0.04, 0.16, NIGHT, 8); },
+  // the pad on a roof that has none yet
+  roofpad(k, p) { const r = p.size, u = p.up; k.cyl('wall_concrete', 0, 0, 0, r, r, u - 0.02, '#8f9296', 36); k.cyl('floor_concrete', 0, u - 0.02, 0, r, r, 0.01, '#6d7276', 36); k.geo('line', new THREE.RingGeometry(r - 1.6, r - 1.2, 40).rotateX(-PI / 2), Y, M4(0, u + 0.005, 0)); for (const s of [-1, 1]) k.box('line', s * 1.4, u - 0.005, 0, 0.6, 0.012, 4.4, '#ffffff', 'bnsew'); k.box('line', 0, u - 0.005, 0, 2.4, 0.012, 0.6, '#ffffff', 'bnsew'); for (let i = 0; i < 12; i++) k.box('glow', Math.cos(i * 0.5236) * (r - 0.3), u - 0.02, Math.sin(i * 0.5236) * (r - 0.3), 0.18, 0.12, 0.18, '#7dff9a'); },
+};

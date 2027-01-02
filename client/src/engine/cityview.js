@@ -1,7 +1,7 @@
 // The city around the player: squares of 96 metres that come and go as you move. Each one is built in small steps, so the picture never stops for it.
 // Where everything stands is in shared/; this file only puts it on the screen.
 import * as THREE from 'three';
-import { P, LAND, PLOT, BOUNDS, CELLS, LOOSE, SITES, ROADS, toWorld, roadNear, landY, blockPlan, layer, plotInfo, roadside, shopKind, houseKind, onOpened } from '../../../shared/city.js';
+import { P, LAND, PLOT, BOUNDS, CELLS, LOOSE, SITES, ROADS, toWorld, roadNear, landY, blockPlan, layer, plotInfo, DRIVE, roadside, shopKind, houseKind, onOpened } from '../../../shared/city.js';
 import { near, hasHouse, toSea, readySlowly } from '../../../shared/world.js';
 import { carpark, LANE } from '../../../shared/lots.js';
 import { wild } from '../../../shared/roadside.js';
@@ -12,7 +12,7 @@ import { ARMY as BASE, sweep } from './army.js';
 import { GANG } from './gangs.js';
 import { PRISON } from './prison.js';
 import { BORDER, fences } from './border.js';
-import { AIRPORT } from './airport.js'; import { HARBOUR } from './harbour.js'; import { SHOW } from './showroom.js'; import { BANK } from './bank.js'; import { YARDS } from './yards.js'; import { MALLPARTS } from './mall.js'; import { COLLEGE } from './college.js';
+import { AIRPORT } from './airport.js'; import { HARBOUR } from './harbour.js'; import { SHOW } from './showroom.js'; import { BANK } from './bank.js'; import { YARDS } from './yards.js'; import { MALLPARTS } from './mall.js'; import { COLLEGE } from './college.js'; import { ROOFPARTS } from './roofs.js';
 import { onFence } from '../../../shared/border.js';
 import { draw, LAWN } from './usa.js';
 import { STREET, footShade } from './street.js';
@@ -42,7 +42,7 @@ import { Fades } from './fade.js';
 
 // materials of small things: see near()
 const SMALL = new Set(['decal', 'plates', 'poster', 'grate', 'fabric_cloth', 'rope']);
-const LAMP_H = 6.2, ARMY = { ...BASE, ...GANG, ...PRISON, ...BORDER, ...AIRPORT, ...HARBOUR, ...SHOW, ...BANK, ...YARDS, ...MALLPARTS, ...COLLEGE };
+const LAMP_H = 6.2, ARMY = { ...BASE, ...GANG, ...PRISON, ...BORDER, ...AIRPORT, ...HARBOUR, ...SHOW, ...BANK, ...YARDS, ...MALLPARTS, ...COLLEGE, ...ROOFPARTS };
 // how high above the block the flat things lie
 const FLAT = { bays: 0.064, arrow: 0.066, hatch: 0.068, courtlines: 0.064, grate: 0.004, gravel: 0.06, lawn: 0.03, bed: 0.05 };
 export function bench(k, x, y, z, r) { k.at(x, y, z, (r * Math.PI) / 2); for (const s of [-0.75, 0.75]) { k.box('metal', s, 0, 0, 0.06, 0.45, 0.45, '#2d3238', 'b'); k.box('metal', s, 0.45, -0.22, 0.06, 0.45, 0.05, '#2d3238'); } for (let i = 0; i < 4; i++) k.box('timber_grey_oak', 0, 0.45, -0.17 + i * 0.12, 1.9, 0.04, 0.1, '#e0b98c'); for (let i = 0; i < 3; i++) k.box('timber_grey_oak', 0, 0.56 + i * 0.13, -0.25, 1.9, 0.1, 0.035, '#e0b98c'); k.at(0, 0, 0); }
@@ -50,7 +50,7 @@ export function bench(k, x, y, z, r) { k.at(x, y, z, (r * Math.PI) / 2); for (co
 function* props(k, plan, view, g) {
   let n = 0; for (const p of plan.props) {
     if (LOOSE.has(p.t)) continue; if (n++ % 6 === 5 || ARMY[p.t]) yield;
-    const y = LAND; k.at(p.x, y, p.z, (p.r * Math.PI) / 2);
+    const y = LAND + (ROOFPARTS[p.t] ? p.y : 0); k.at(p.x, y, p.z, (p.r * Math.PI) / 2);
     if (STREET[p.t]) { k.at(p.x, y + FLAT[p.t] || y + 0.05, p.z, (p.r * Math.PI) / 2); STREET[p.t](k, p, view, g); } else if (p.t === 'parked') { if (view.cars) { const c = view.cars.still(p.v, CAR_COLORS[p.c]); c.position.set(p.x, y + 0.045, p.z); c.rotation.y = (p.r * Math.PI) / 2; g.add(c); } } else if (p.t === 'bench') bench(k, p.x, y, p.z, p.r); else if (ARMY[p.t]) ARMY[p.t](k, p, view, g); else if (PROPS[p.t]) { k.at(p.x, y + 0.03, p.z, (p.r * Math.PI) / 2); PROPS[p.t](k); }
     else if (p.t === 'planter') { k.soft('wall_stone', 0, 0, 0, 1.7, 0.6, 1.7, 0.06, '#e8e2d4'); k.box('grass', 0, 0.55, 0, 1.5, 0.06, 1.5, '#ffffff', 'b'); view.extraTrees.push({ x: p.x, y: y + 0.4, z: p.z, s: 0.42, k: 1 }); } else if (p.t === 'flag') { k.cyl('metal', 0, 0, 0, 0.09, 0.05, 9, '#d5d8da', 10); k.geo('metal', new THREE.SphereGeometry(0.12, 10, 8), '#d9b45a', new THREE.Matrix4().makeTranslation(0, 9.05, 0)); view.flags.push({ x: p.x, y: y + 7.9, z: p.z }); } else if (p.t === 'cone') { k.box('paint', 0, 0, 0, 0.36, 0.04, 0.36, '#c2510f'); k.cyl('paint', 0, 0.04, 0, 0.13, 0.03, 0.6, '#e0661a', 12); k.cyl('paint', 0, 0.26, 0, 0.1, 0.075, 0.14, '#f3f1ec', 12); } else if (p.t === 'barrier') { for (const s of [-0.9, 0.9]) k.box('metal', s, 0, 0, 0.06, 1, 0.4, '#8f959a'); for (let i = 0; i < 6; i++) k.box('paint', -0.85 + i * 0.34, 0.62, 0, 0.34, 0.28, 0.05, i % 2 ? '#f3f1ec' : '#c2301b'); } else if (p.t === 'pipes') { for (let r = 0; r < 3; r++) for (let i = 0; i < 4 - r; i++) k.geo('wall_concrete', new THREE.CylinderGeometry(0.55, 0.55, 5, 16, 1, true).rotateX(Math.PI / 2), '#c9c5bc', new THREE.Matrix4().makeTranslation(i * 1.12 + r * 0.56 - 1.7, 0.55 + r * 0.97, 0)); } else if (p.t === 'fountain') {
       const ring = (r, h, y0, c, w = 0.35) => k.geo('wall_stone', new THREE.LatheGeometry([[r - w, 0], [r, 0], [r, h], [r - w, h], [r - w, 0]].map(([a, b]) => new THREE.Vector2(a, b + y0)), 40).toNonIndexed(), c);
@@ -94,10 +94,24 @@ function forecourt(k, p, kind) { if (!PAVED.has(kind)) return; const r = ROADS[p
 // low walls and a gate around a plot, so a citizen sees where their land ends
 function fence(k, p) {
   k.turn(p); k.at(p.x, LAND, p.z); const w = PLOT.w / 2, d = PLOT.d / 2, c = '#ded9cf', wall = (x, z, a, b) => { k.box('wall_concrete', x, -0.4, z, a, 0.82, b, c, 'b'); k.box('wall_stone', x, 0.42, z, a + 0.08, 0.06, b + 0.08, '#efeae0', 'b'); };
-  wall(-(w + 1.5) / 2, d, w - 1.5, 0.2); wall((w + 1.5) / 2, d, w - 1.5, 0.2); wall(-w, 0, 0.18, d * 2 + 0.2); wall(w, 0, 0.18, d * 2 + 0.2);
+  wall(-(w + 1.5) / 2, d, w - 1.5, 0.2); { const a = DRIVE.u - 1.9, b = DRIVE.u + 1.9; wall((1.5 + a) / 2, d, a - 1.5, 0.2); wall((b + w) / 2, d, w - b, 0.2); for (const x of [a, b]) { k.box('wall_stone', x, 0, d, 0.34, 0.95, 0.34, '#efeae0', 'b'); k.box('wall_stone', x, 0.95, d, 0.44, 0.08, 0.44, '#d8d2c6'); } } wall(-w, 0, 0.18, d * 2 + 0.2); wall(w, 0, 0.18, d * 2 + 0.2);
   for (const s of [-1, 1]) { k.box('wall_stone', s * 1.5, 0, d, 0.34, 0.95, 0.34, '#efeae0', 'b'); k.box('wall_stone', s * 1.5, 0.95, d, 0.44, 0.08, 0.44, '#d8d2c6'); }
-  k.box('pave_bond', 0, 0, d - 0.6, 2.6, 0.014, 1.4, '#ffffff', 'b'); k.turn(null);
+  k.box('pave_bond', 0, 0, d - 0.6, 2.6, 0.014, 1.4, '#ffffff', 'b'); k.turn(null); driveway(k, p);
 }
+// the way in for a car at a home: two strips of paving with grass between inside the plot, and a slope over the pavement
+function driveway(k, p) {
+  const at = way(p); k.at(0, 0, 0); for (let v = -6.4; v < -0.01; v += 1.6) for (const s of [-1, 1]) strip(k, at, s < 0 ? DRIVE.u - 1.7 : DRIVE.u + 0.55, s < 0 ? DRIVE.u - 0.55 : DRIVE.u + 1.7, v, v + 1.6, 'slab', '#8f8c85'); ramp(k, p, { u: DRIVE.u, w: 3.5 }, '#8f8c85');
+}
+const way = (p, own) => (u, v, up = 0.025) => { const [x, z] = toWorld(p, u, p.d / 2 + v); const y = landY(x, z, p.y + 2) + up; return own ? [u, y - p.y, p.d / 2 + v] : [x, y, z]; }, strip = (k, at, a, b, v0, v1, m, c) => k.quad(m, ...over(c, at(a, v1), at(b, v1), at(b, v0), at(a, v0)));
+// from the front of a lot down or up to the kerb, in pieces that follow the ground, with sides where it stands above it
+function ramp(k, p, d, tone, m = 'slab', own = false) {
+  const at = way(p, own), n = Math.max(2, Math.ceil(d.w / 2.4)), side = []; for (let i = 0; i < n; i++) {
+    const a = d.u - d.w / 2 + (d.w * i) / n, b = a + d.w / n, [x, z] = toWorld(p, (a + b) / 2, p.d / 2), e = roadNear(x, z, 40); if (!e) continue; const end = Math.min(14, e.d - e.r.half - 0.08); if (end < 0.4) continue; const q = Math.ceil(end / 0.9); for (let j = 0; j < q; j++) strip(k, at, a, b, (end * j) / q, (end * (j + 1)) / q, m, tone); if (!i) side.push([a, -1, end]); if (i === n - 1) side.push([b, 1, end]);
+  }
+  const lo = (w) => [w[0], w[1] - 0.8, w[2]]; for (const [u, s, end] of side) for (let j = 0, q = Math.ceil(end / 0.9); j < q; j++) { const f = at(u - s * 0.02, (end * j) / q), g = at(u - s * 0.02, (end * (j + 1)) / q); k.quad(m, ...(s > 0 ? [lo(g), lo(f), f, g] : [lo(f), lo(g), g, f]), '#7d7a74'); }
+}
+// where a street lies higher than the yard, the yard rises towards it
+function risen(k, p, d, m, tone) { const at = way(p, true), n = Math.max(2, Math.ceil(d.w / 2.4)); let up = false; for (let i = 0; i <= n && !up; i++) up = at(d.u - d.w / 2 + 0.1 + ((d.w - 0.2) * i) / n, -0.05)[1] > LAND + 0.1; if (!up) return; for (let i = 0; i < n; i++) for (let j = 0; j < 4; j++) { const a = d.u - d.w / 2 + 0.06 + ((d.w - 0.12) * i) / n; strip(k, at, a, a + (d.w - 0.12) / n, -DRIVE.in + 1.25 * j, -DRIVE.in + 1.25 * (j + 1), m, tone); } }
 const TONE = { apron: ['slab', '#83827d'], court: ['slab', '#33628f'], track: ['slab', '#9a3d25'], play: ['slab', '#7f9a5a'], tactile: ['slab', '#d9a520'], road: ['road', '#c2c3c8'], pave_slab: ['pave_slab', '#cfcbc4'], pave_bond: ['pave_bond', '#e6e2da'] };
 const LAWNS = new Set(['garden', 'airport', 'army']);
 let FLAG = null; // the flag of India on public buildings: three stripes, and the wheel with 24 spokes in the middle
@@ -156,6 +170,7 @@ export class CityView {
     const g = new THREE.Group(), k = Object.assign(new Kit(), { lite: this.lite }), keep = { mats: this.mats, cars: this.cars, flags: [], beams: [], fountains: [], extraTrees: [] }, put = {}, green = LAWNS.has(id); g.position.set(site.x, site.y, site.z); g.rotation.y = site.h;
     if (!BIG(site)) pad(k, { x: 0, y: 0, z: 0, h: 0, w: site.w, d: site.d }, green ? 'grass' : 'pave_slab', green ? '#ffffff' : '#d6d1c8');
     plan.pave.forEach((p, n) => { const y = LAND + layer(p, n), [mat, tone] = TONE[p.m] || [p.m, '#ffffff']; k.quad(mat, [p.x - p.w / 2, y, p.z + p.d / 2], [p.x + p.w / 2, y, p.z + p.d / 2], [p.x + p.w / 2, y, p.z - p.d / 2], [p.x - p.w / 2, y, p.z - p.d / 2], tone); }); yield;
+    for (const d of site.drives || []) { if (!/^post_/.test(id)) { const yard = plan.pave.some((b) => b.m === 'road' && Math.abs(b.x - d.u) < b.w / 2 && b.z + b.d / 2 > site.d / 2 - 1.2), t = yard ? TONE.road : [green ? 'pave_bond' : 'pave_slab', '#d6d1c8']; ramp(k, site, d, yard ? '#8f8c85' : '#cfcbc4', yard ? 'slab' : 'pave_slab', true); risen(k, site, d, ...t); } } yield;
     for (const l of plan.lamps) { k.at(l.x, LAND, l.z, (l.r * Math.PI) / 2); k.cyl('metal', 0, 0, 0, 0.11, 0.09, 0.5, '#2d3238', 8); k.cyl('metal', 0, 0.5, 0, 0.065, 0.05, LAMP_H - 0.5, '#2d3238', 8); k.box('metal', 0, LAMP_H - 0.05, 0.9, 0.07, 0.07, 1.8, '#2d3238'); k.box('metal', 0, LAMP_H - 0.03, 1.7, 0.26, 0.09, 0.7, '#2d3238'); k.box('glow', 0, LAMP_H - 0.06, 1.7, 0.2, 0.03, 0.56, '#fff3dc'); } k.at(0, 0, 0);
     yield* props(k, plan, keep, g); yield; for (const b of plan.buildings) { k.at(b.x, 0, b.z); footShade(k, b, LAND + 0.075); drawBuilding(k, b, g, this.mats); yield; } k.at(0, 0, 0);
     for (const m of k.pieces(this.mats, { noCast: NOCAST })) { g.add(m); yield; }

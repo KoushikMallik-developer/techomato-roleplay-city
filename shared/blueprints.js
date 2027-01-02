@@ -32,7 +32,7 @@ const modern = () => [
   { t: 'table_dining', x: -2, z: -3, l: 0, r: 0 }, { t: 'chair_dining', x: -2.5, z: -2, l: 0, r: 2 }, { t: 'chair_dining', x: -1.5, z: -2, l: 0, r: 2 }, { t: 'chair_dining', x: -2.5, z: -4, l: 0, r: 0 }, { t: 'chair_dining', x: -1.5, z: -4, l: 0, r: 0 },
   { t: 'bed_double', x: 4.75, z: -3.5, l: 0, r: 0 }, { t: 'nightstand', x: 3.5, z: -4.5, l: 0, r: 0 }, { t: 'wardrobe', x: 3, z: 4.5, l: 0, r: 2 },
   { t: 'plant_floor_tall', x: 1.25, z: 4.25, l: 0, r: 0 }, { t: 'light_pendant_modern', x: -2, z: -3, l: 0, r: 0 }, { t: 'lamp_floor', x: -7.5, z: 0.75, l: 0, r: 0 },
-  { t: 'tree_birch', x: -9, z: 11, l: 0, r: 0 }, { t: 'tree_oak', x: 8, z: 11, l: 0, r: 0 }, { t: 'mailbox', x: 3, z: 15.5, l: 0, r: 0 }, { t: 'lamp_garden', x: -0.5, z: 8, l: 0, r: 0 },
+  { t: 'tree_birch', x: -9, z: 11, l: 0, r: 0 }, { t: 'tree_oak', x: 8, z: 9, l: 0, r: 0 }, { t: 'mailbox', x: 3, z: 15.5, l: 0, r: 0 }, { t: 'lamp_garden', x: -0.5, z: 8, l: 0, r: 0 },
 ];
 const family = () => {
   const hole = [-6, -5, -4, -1];
@@ -48,7 +48,7 @@ const family = () => {
     { t: 'table_dining', x: 1.5, z: -1.75, l: 0, r: 0 }, { t: 'chair_dining', x: 1, z: -0.75, l: 0, r: 2 }, { t: 'chair_dining', x: 2, z: -0.75, l: 0, r: 2 }, { t: 'chair_dining', x: 1, z: -2.75, l: 0, r: 0 }, { t: 'chair_dining', x: 2, z: -2.75, l: 0, r: 0 },
     { t: 'bed_double', x: 4.5, z: -3.5, l: 1, r: 0 }, { t: 'nightstand', x: 3.25, z: -4.5, l: 1, r: 0 }, { t: 'wardrobe', x: 1.25, z: -4.5, l: 1, r: 0 }, { t: 'rug_large', x: 3, z: 0.5, l: 1, r: 0, c: 7 },
     { t: 'desk', x: 5.5, z: 3.5, l: 1, r: 3 }, { t: 'bed_single', x: -5.25, z: 3.75, l: 1, r: 0 }, { t: 'toilet', x: -2, z: -4.5, l: 1, r: 0 }, { t: 'basin', x: -1, z: -4.5, l: 1, r: 0 },
-    { t: 'tree_oak', x: 9, z: 11, l: 0, r: 0 }, { t: 'tree_oak', x: -9, z: 9, l: 0, r: 0 }, ...[-11, -9, -7, -5, -3, 5, 7, 9, 11].map((x) => ({ t: 'hedge', x, z: 16.5, l: 0, r: 0 })), { t: 'mailbox', x: 3, z: 15.5, l: 0, r: 0 },
+    { t: 'tree_oak', x: 9, z: 9, l: 0, r: 0 }, { t: 'tree_oak', x: -9, z: 9, l: 0, r: 0 }, ...[-11, -9, -7, -5, -3, 5, 11].map((x) => ({ t: 'hedge', x, z: 16.5, l: 0, r: 0 })), { t: 'mailbox', x: 3, z: 15.5, l: 0, r: 0 },
   ];
 };
 
@@ -75,7 +75,7 @@ const bungalow = () => [
     ['counter', -3.25, -4.5], ['counter_sink', -2.25, -4.5], ['counter', -1.25, -4.5], ['stove', -0.25, -4.5], ['fridge', 1.25, -4.25], ['fruit_bowl', -3.25, -4.5], ['table_round', -1.5, -1.5], ['chair_dining', -1.5, -0.25, 2], ['chair_dining', -1.5, -2.75], ['chair_dining', -2.75, -1.5, 1], ['chair_dining', -0.25, -1.5, 3], ['light_pendant_industrial', -1.5, -1.5],
     ['sofa_corner', -6.5, 2.25, 1], ['table_coffee_round', -4.25, 2.75], ['cabinet_wood_modern', -4, -0.5], ['tv', -4, -0.5], ['bookcase', 1.75, 4, 3], ['plant_floor_tall', -7.25, 4.25],
     ['tree_oak', 9, 10], ['tree_oak', -9, 11], ['flower_bed', -5, 6, 0, 3], ['flower_bed', 5, 6, 0, 4], ['fountain', 5, 11], ['bench_painted', 5, 13.5, 2], ['mailbox', 1, 15.5]),
-  ...row('gate_post', 16.5, 0, -11, -9, -7, -5, -3, 3, 5, 7, 9, 11),
+  ...row('gate_post', 16.5, 0, -11, -9, -7, -5, -3, 3, 5, 11),
 ];
 const town = () => { const W = windows('wall_window_white', 's0', 's1', 's2', 's3', 'n1', 'n2'); return [
   ...shell({ x0: -4, x1: 4, z0: -7, z1: 3, floor: 'floor_walnut', wall: 'wall_whitebrick', open: { s2: 'wall_door_white', ...windows('wall_window_white', 's0', 's1', 'n0', 'n1') } }),
@@ -85,7 +85,7 @@ const town = () => { const W = windows('wall_window_white', 's0', 's1', 's2', 's
   ...put(0, ['counter', -3.25, -6.5], ['counter_sink', -2.25, -6.5], ['counter', -1.25, -6.5], ['stove', -0.25, -6.5], ['fridge', 1.25, -6.5], ['microwave', -1.25, -6.5], ['table_dining', -2.5, -4, 0], ['chair_dining', -3, -3, 2], ['chair_dining', -2, -3, 2], ['chair_dining', -3, -5], ['chair_dining', -2, -5], ['sofa_three_seat', -3.25, 0.75, 1], ['table_coffee_rect', -1.75, 0.75], ['fireplace', 3.5, 0, 3], ['rug_large', -1.5, 0.75, 1, 4], ['clock_wall', -3.75, -4, 1], ['tree_birch', 8, 9], ['tree_oak', -8, 11], ['flower_bed', -3, 4, 0, 4], ['mailbox', 3, 15.5], ['bench_painted', -6.5, 4.5]),
   ...put(1, ['bed_double', -2.75, 1.5], ['wardrobe', 3, 2.5, 2], ['nightstand', -1.5, 0.5], ['toilet', 1.25, -6.5], ['basin_double', -0.75, -6.5], ['bathtub', 0, -2, 0], ['towel_rail', 3.75, -2, 3, 6]),
   ...put(2, ['bed_single', -3.25, 1.75], ['desk', 3.5, 1.75, 3], ['computer', 3.5, 1.75, 3], ['chair_desk', 2.75, 1.75, 1], ['bookcase', 3.75, -4.5, 3], ['piano', 1, -6.5], ['guitar', 3.25, -6.25], ['rug_round', 1, -4, 0, 9]),
-  ...row('hedge', 16.5, 0, -11, -9, -7, -5, -3, 5, 7, 9, 11),
+  ...row('hedge', 16.5, 0, -11, -9, -7, -5, -3, 5, 11),
 ]; };
 const farm = () => [
   ...shell({ x0: -6, x1: 6, z0: -7, z1: 5, floor: 'floor_oak', wall: 'wall_stone', open: { s2: 'wall_door_stone', ...windows('wall_window_stone', 's0', 's4', 's5', 'e1', 'e4', 'w1', 'w4', 'n1', 'n4') } }),
@@ -96,7 +96,7 @@ const farm = () => [
   ...put(0, ['fireplace', -5.5, 2, 1], ['chair_arm_classic', -4, 3.75, 2], ['sofa_three_seat', -2, 2, 3], ['table_coffee_industrial', -3.75, 2], ['bookcase', -5.75, -0.5, 1], ['piano', 3, 4.5, 2], ['counter', -5.25, -6.5], ['counter_sink', -4.25, -6.5], ['counter', -3.25, -6.5], ['stove', -2.25, -6.5], ['cabinet_wall', -5.25, -6.75], ['fridge', -0.75, -6.25], ['table_dining', 1.5, -3], ['chair_dining', 1, -2, 2], ['chair_dining', 2, -2, 2], ['chair_dining', 1, -4], ['chair_dining', 2, -4], ['chandelier', 1.5, -3], ['rug_large', -3.5, 2.25, 1, 4],
     ['bench_painted', 3, 5.75], ['planter_box_long', 5, 6.5], ['shed', 9.5, -13], ['dog_house', 9, 2, 0, 4], ['swing', -8.75, -11], ['slide', -5.5, -11], ['trampoline', 0, -12], ['tree_oak', 9, 10], ['tree_oak', -9, 9], ['tree_birch', 5, -14], ['mailbox', 1, 15.5]),
   ...put(1, ['bed_double', -3.25, 3.75, 2], ['nightstand', -4.5, 4.5, 2], ['wardrobe', -5.5, 0.5, 1], ['bed_bunk', 5.25, 3.75], ['desk', 1, 4.5, 2], ['chair_desk', 1, 3.5], ['toilet', -5.5, -3, 1], ['bathtub', -4.5, -6.5], ['basin', -2.5, -6.5], ['dresser', 0.75, -6.5], ['rug_round', 3, 2, 0, 11]),
-  ...row('fence', 16.5, 0, -11, -9, -7, -5, -3, 1, 3, 5, 7, 9, 11), ...[-15, -13, -11, -9, -7, -5, -3, -1, 1, 3, 5, 7, 9, 11, 13, 15].flatMap((z) => [-11.75, 11.75].map((x) => ({ t: 'fence', x, z, l: 0, r: 1 }))),
+  ...row('fence', 16.5, 0, -11, -9, -7, -5, -3, 1, 3, 5, 11), ...[-15, -13, -11, -9, -7, -5, -3, -1, 1, 3, 5, 7, 9, 11, 13, 15].flatMap((z) => [-11.75, 11.75].map((x) => ({ t: 'fence', x, z, l: 0, r: 1 }))),
 ];
 const villa = () => [
   ...shell({ x0: -10, x1: 6, z0: -3, z1: 7, floor: 'floor_marble', wall: 'wall_concrete', open: { s0: 'wall_glass', s1: 'wall_glass', s2: 'wall_glass', s3: 'wall_glass', s5: 'wall_door_concrete', s7: 'wall_window_strip', n0: 'wall_glass', n1: 'wall_glass', n2: 'wall_door_glass', n3: 'wall_glass', n6: 'wall_window_strip', e1: 'wall_window_strip', e3: 'wall_window_strip', w1: 'wall_glass', w3: 'wall_window_strip' } }),
@@ -107,7 +107,7 @@ const villa = () => [
   ...put(0, ['sofa_corner', -8.25, 5, 2], ['table_coffee_round', -8, 2.75], ['cabinet_wood_modern', -9.5, 0.75, 1], ['tv', -9.5, 0.75, 1], ['rug_large', -7.75, 3, 0, 10], ['island', -3.25, 0], ['stool_bar_metal', -4, 1, 2], ['stool_bar_metal', -3.25, 1, 2], ['stool_bar_metal', -2.5, 1, 2], ['light_pendant_modern', -3.75, 0], ['light_pendant_modern', -2.75, 0], ['counter', 0.75, -2.5], ['counter_sink', 1.75, -2.5], ['stove', -0.25, -2.5], ['fridge', 3, -2.5], ['coffee_maker', 0.75, -2.5], ['table_dining', -3, 4.25], ['chair_dining', -3.5, 5.25, 2], ['chair_dining', -2.5, 5.25, 2], ['chair_dining', -3.5, 3.25], ['chair_dining', -2.5, 3.25], ['chandelier', -3, 4.25], ['pool_table', 3.75, 4.5, 1], ['aquarium', 5.5, 2.25, 3], ['plant_floor_tall', -9.25, 6.5],
     ['pool', -4, -10], ['sunbed', -8, -5.5, 2, 7], ['sunbed', -6.5, -5.5, 2, 7], ['parasol', -7.25, -6.5, 0, 7], ['barbecue', 1.25, -6.25], ['hot_tub', 5, -8], ['statue', 5, 12], ['tree_birch', 9, 9], ['tree_oak', -9, 12], ['tree_oak', 9, -13], ['lamp_garden', -0.5, 10], ['lamp_garden', 2.5, 13], ['mailbox', 3, 15.5]),
   ...put(1, ['bed_double', -7, -1.75], ['nightstand', -8.25, -2.5], ['nightstand', -5.75, -2.5], ['wardrobe', -9.5, 0, 1], ['bathtub', -9, 5.75, 1], ['basin_double', -6.5, 1.5], ['toilet', -4.5, 5, 3], ['shower', -7, 6.25], ['desk', -3.5, 5, 1], ['computer', -3.5, 5, 1], ['chair_desk', -2.75, 5, 3], ['bookcase', -3.75, 2.5, 1], ['treadmill', -1.25, -1.5], ['weights', -3, -1.75], ['outdoor_table_set', 2, 4], ['planter_box_long', 2, 6.5], ['planter_box_low', 4.5, 6.5]),
-  ...row('hedge', 16.5, 0, -11, -9, -7, -5, -3, 5, 7, 9, 11),
+  ...row('hedge', 16.5, 0, -11, -9, -7, -5, -3, 5, 11),
 ];
 
 function finish(id, name, note, list) {

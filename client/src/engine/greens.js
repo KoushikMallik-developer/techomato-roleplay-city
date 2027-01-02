@@ -1,7 +1,7 @@
 // Which plants grow in a square, and where: the trees along the streets, lawns, meadows on land nobody has bought yet, forests in the hills.
 // Everything here only looks good. What is solid (the trunks) is in shared/roadside.js.
 import { PLOT, LAND, hash2, toWorld, districtAt, toSea, padAt, surface, hasHouse } from '../../../shared/world.js';
-import { groundOf, houseKind } from '../../../shared/city.js';
+import { DRIVE, groundOf, houseKind } from '../../../shared/city.js';
 import { noise } from '../../../shared/terrain.js';
 import { yardOf } from '../../../shared/dressing.js';
 import { trodden, parkAt } from '../../../shared/parks.js';
@@ -50,7 +50,7 @@ export function beds(o, props, lite) {
 // land nobody has built on yet: high grass and wild flowers, thicker in some places than in others
 export function meadow(p, lite) {
   const o = {}, W = PLOT.w / 2 - 0.7, D = PLOT.d / 2 - 0.9, y = p.y + LAND, n = lite ? 90 : 330, FL = ['daisy', 'marigold', 'lavender', 'tulip'], f = hash2(p.idx, 1, 605); for (let i = 0; i < n; i++) {
-    const a = hash2(i, p.idx, 606), b = hash2(i, p.idx, 607), g = i % 11, cx = (hash2(g, p.idx, 608) * 2 - 1) * W, cz = (hash2(g, p.idx, 609) * 2 - 1) * D, in2 = i % 3 ? 1 : 0, u = in2 ? Math.max(-W, Math.min(W, cx + (a - 0.5) * 7)) : (a * 2 - 1) * W, w = in2 ? Math.max(-D, Math.min(D, cz + (b - 0.5) * 7)) : (b * 2 - 1) * D, [x, z] = toWorld(p, u, w), r = (a * 7 + b * 3) % 1;
+    const a = hash2(i, p.idx, 606), b = hash2(i, p.idx, 607), g = i % 11, cx = (hash2(g, p.idx, 608) * 2 - 1) * W, cz = (hash2(g, p.idx, 609) * 2 - 1) * D, in2 = i % 3 ? 1 : 0, u = in2 ? Math.max(-W, Math.min(W, cx + (a - 0.5) * 7)) : (a * 2 - 1) * W, w = in2 ? Math.max(-D, Math.min(D, cz + (b - 0.5) * 7)) : (b * 2 - 1) * D, [x, z] = toWorld(p, u, w), r = (a * 7 + b * 3) % 1; if (Math.abs(u - DRIVE.u) < 2 && w > PLOT.d / 2 - 6.8) continue;
     if (i % 9 === 0) (o[pick(FL, (f + g * 0.21) % 1)] ||= []).push(x, y, z, r * 6, 0.34 + r * 0.16, 1.2, 0xffffff, 0); else (o[i % 4 ? 'meadow' : 'wild'] ||= []).push(x, y, z, r * 6.28, (i % 4 ? 0.5 : 0.62) * (0.7 + r * 0.6), 1, pick(GRASS, a), 0); }
   return o;
 }

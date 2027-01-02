@@ -1,6 +1,6 @@
 // What stands along the streets: trees, lamps, traffic lights, stop signs, power poles, hydrants, benches, letter boxes.
 // Worked out from the map, so the server and every browser know the same solid things.
-import { AREA, SITES, LAND, PLOTS, near, along, surface, hash2, toWorld, padAt, districtAt, groundAt, landUse, roadNear, riverAt } from './world.js';
+import { AREA, SITES, LAND, PLOTS, near, along, surface, hash2, toWorld, padAt, districtAt, groundAt, landUse, roadNear, riverAt, DRIVE } from './world.js';
 import { noise } from './terrain.js';
 import { lanesOf } from './lanes.js';
 import { FUEL } from './lots.js';
@@ -30,7 +30,7 @@ export function roadside(i, j) {
   }
   const seen = new Set(); for (const { r } of at.segs) { if (seen.has(r) || r.air || r.kind === 'dirt' || r.kind === 'road') continue; seen.add(r); const big = r.kind === 'avenue' || r.kind === 'highway', gap = big ? 34 : 38, a = (r.t0 || 0) + 5, b = r.len - (r.t1 || 0) - 5; if (b - a < 6) continue; const n = Math.max(1, Math.floor((b - a) / gap)), home = !big && hash2(r.id, 2, 403) < 0.6;
     for (let q = 0; q <= n; q++) { const s = a + ((b - a) * (q + 0.5)) / (n + 1), p = along(r, s); if (Math.round(p.x / AREA) !== i || Math.round(p.z / AREA) !== j) continue; const f = q % 2 ? 1 : -1; for (const w of big ? [1, -1] : [f]) { const off = (r.half + Math.min(0.55, r.walk * 0.4)) * w, x = p.x + p.dz * off, z = p.z - p.dx * off, h = Math.atan2(-p.dz * w, p.dx * w); if (r.kind !== 'highway' && nearGate(x, z)) continue; o.lamps.push({ x, z, y: p.y + LAND, h, big }); post(x, z, p.y, 0.14, 7); }
-      if (home && !big) { const x = p.x + p.dz * (r.half + r.walk - 0.35), z = p.z - p.dx * (r.half + r.walk - 0.35); if (on(x, z, 'pave') !== null) { o.poles.push({ x, z, y: S.y, h: Math.atan2(p.dx, p.dz), r: r.id, q }); post(x, z, S.y, 0.2, 9); } }
+      if (home && !big) { let p, x, z; for (const m of [0, 3.5, -3.5, 7, -7]) { p = along(r, Math.max(a, Math.min(b, s + m))); x = p.x + p.dz * (r.half + r.walk - 0.35); z = p.z - p.dx * (r.half + r.walk - 0.35); if (!nearGate(x, z)) break; } if (on(x, z, 'pave') !== null) { o.poles.push({ x, z, y: S.y, h: Math.atan2(p.dx, p.dz), r: r.id, q }); post(x, z, S.y, 0.2, 9); } }
       const g = hash2(r.id, q, 404); if (g < 0.5) { const w = g < 0.25 ? 1 : -1, s2 = Math.min(b, s + 7), e = along(r, s2), off = (r.half + 0.6) * w, x = e.x + e.dz * off, z = e.z - e.dx * off; if (Math.round(x / AREA) === i && Math.round(z / AREA) === j && on(x, z, 'pave') !== null && !nearGate(x, z)) { const t = g < 0.14 ? 'hydrant' : g < 0.24 && big ? 'postbox' : g < 0.36 ? 'bin' : big ? 'seat' : 'hydrant'; o.things.push({ t, x, z, y: S.y, h: Math.atan2(-e.dz * w, e.dx * w) }); post(x, z, S.y, 0.3, 1, true); } } } }
   // green between the lots of the suburbs: rows of trees behind the pavement where nobody lives, and loose groups on the meadows between the houses
   let homes = 0; for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) homes += near(i + a, j + b).houses.length + near(i + a, j + b).plots.length; if (homes > 7) {
@@ -67,5 +67,5 @@ export function wild(i, j) {
   return o;
 }
 // is this in front of somebody's gate, door or drive?
-function nearGate(x, z) { for (const d of [[0, 0]]) { const p = around(x, z); if (p) { const c = Math.cos(p.h), s = Math.sin(p.h), u = (x - p.x) * c - (z - p.z) * s; if (p.t === 'plot' ? Math.abs(u) < 2.2 : p.t === 'house' ? Math.abs(u) < p.w / 2 - 1.2 : Math.abs(u) < 1.8) return true; } } return false; }
-function around(x, z) { for (let a = 0; a < 8; a++) { const p = padAt(x + Math.cos(a * 0.785) * 3.6, z + Math.sin(a * 0.785) * 3.6); if (p) return p; } return null; }
+function nearGate(x, z) { for (const d of [[0, 0]]) { const p = around(x, z); if (p) { const c = Math.cos(p.h), s = Math.sin(p.h), u = (x - p.x) * c - (z - p.z) * s; if (p.t === 'plot' ? Math.abs(u) < 2.2 || Math.abs(u - DRIVE.u) < 2.7 : p.t === 'house' ? Math.abs(u) < p.w / 2 - 1.2 : Math.abs(u) < 1.8) return true; } } return false; }
+function around(x, z) { for (const R of [2, 3.6, 5.6]) for (let a = 0; a < 8; a++) { const p = padAt(x + Math.cos(a * 0.785) * R, z + Math.sin(a * 0.785) * R); if (p) return p; } return null; }

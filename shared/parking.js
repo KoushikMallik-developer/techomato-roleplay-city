@@ -34,9 +34,11 @@ export function bayAt(v) { let best = null, d = Infinity; for (const o of round(
 export const fills = (b, v) => { if (!level(b, v)) return false; const [x, z] = within(b, v); return x < Math.min(2.1, b.wid * 0.78) && z < 5; };
 export const stands = (b, q) => { if (!level(b, q)) return false; const [x, z] = within(b, q); return x < b.wid / 2 && z < b.len / 2; }; // someone on foot
 
+// the yard beside the flats tower, where the cars of the residents come up
+const YARD = PLACES.flats.garage.spots, inYard = (q) => YARD.some((b) => away(b, q) < 4) || away(PLACES.flats.garage.entry, q) < 7;
 // the home whose garage opens here: at its gate, or anywhere on its land. lives: the numbers of the homes someone lives in
 export const GATE = 9;
-export function homeAt(q, lives = []) { for (const idx of lives) if (away(homeGate(idx), q) < GATE || (!isFlat(idx) && city.plotAt(q.x, q.z) === idx)) return idx; return null; }
+export function homeAt(q, lives = []) { for (const idx of lives) if (away(homeGate(idx), q) < GATE || (isFlat(idx) && inYard(q)) || (!isFlat(idx) && city.plotAt(q.x, q.z) === idx)) return idx; return null; }
 
 export const PARKED = { freeDays: 3, off: 15 * 60000, alone: 3 * 60000, sit: 5 * 60000 }; // off: the owner has gone. alone: empty in a bay. sit: with a driver who does nothing
 export const CAR_CONF = { carFee: [0, 500], carsOut: [1, 5], trunk: [50, 300], ...FUEL_CONF, ...SETTINGS };

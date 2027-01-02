@@ -5,7 +5,7 @@ import * as W from './world.js';
 import { PRISON } from './prison.js';
 import { groundPlan } from './plans.js';
 import { GANGS, GARAGE } from './gangs.js';
-import { AIRBAYS, PADS } from './airport.js'; import { BERTHS, GUARD, LOTBAYS, FUEL, DECK } from './harbour.js'; import { HALL, PLATES, PICKUP } from './showroom.js'; import { MALLBAYS, UNITS } from './mall.js';
+import { AIRBAYS, PADS } from './airport.js'; import { BERTHS, GUARD, LOTBAYS, FUEL, DECK } from './harbour.js'; import { HALL, PLATES, PICKUP } from './showroom.js'; import { MALLBAYS, UNITS } from './mall.js'; import { ROOFS, roofDoor } from './roofs.js';
 import { ROOMS, roomShape } from './rooms.js';
 import { roadside as bySide } from './roadside.js';
 import { shoreIn } from './shore.js';
@@ -15,7 +15,7 @@ import { POSTS, TOWER, borderPosts as postSites, fenceSolid } from './border.js'
 import { kindOf, houseOf, lotShape, carpark, pumps } from './lots.js';
 import { dress } from './dressing.js';
 
-export { LAND, PLOT, hash2, PLOTS_MAX, SITES, PARKS, ROADS, JUNCTIONS, DISTRICTS, BOUNDS, plotInfo, plotGate, plotsOfBlock, toWorld, toLocal, along, lane, roadNear, roadAt, nearJunction, routeTo, districtAt, landUse, openPlots, groundAt, toSea, toHills } from './world.js';
+export { LAND, PLOT, hash2, PLOTS_MAX, SITES, PARKS, ROADS, JUNCTIONS, DISTRICTS, BOUNDS, plotInfo, plotGate, plotDrive, DRIVE, plotsOfBlock, toWorld, toLocal, along, lane, roadNear, roadAt, nearJunction, routeTo, districtAt, landUse, openPlots, groundAt, toSea, toHills } from './world.js';
 export { solidOf, LOOSE } from './plans.js';
 const { LAND, SITES, toWorld, toLocal, AREA } = W;
 export const P = AREA; // things are handed out in squares of this size, metres
@@ -49,6 +49,8 @@ export const SITE_NAMES = {
   gang_red: 'Brickworks Yard', gang_purple: 'Lounge Yard', gang_yellow: 'Motor Yard', gang_blue: 'Boxing Yard', gang_green: 'Nursery Yard',
 };
 export const GROUNDS = Object.values(SITES).map((s) => ({ id: s.id, site: s, type: PLAN[s.id] || s.id, name: SITE_NAMES[s.id] || '', plan: groundPlan(PLAN[s.id] || s.id, s) }));
+// where the yard of a site runs up to its front edge cars come and go, and in the middle people do
+for (const g of GROUNDS) { if (g.id.startsWith('post_')) continue; const e = g.site.d / 2, l = g.plan.pave.filter((b) => /road|asphalt/.test(b.m) && b.z + b.d / 2 > e - 1.2 && b.w > 3).map((b) => ({ u: b.x, w: Math.min(b.w, g.site.w - 1) })); if (!l.some((d) => Math.abs(d.u) < d.w / 2)) l.push({ u: 0, w: 10 }); g.site.drives = l; }
 const ground = Object.fromEntries(GROUNDS.map((g) => [g.id, g]));
 export const groundOf = (id) => ground[id];
 export const BLOCK_NAMES = SITE_NAMES;
@@ -91,7 +93,8 @@ export const PLACES = {
   mall: (({ units, ...q }) => ({ ...q, units: units.map((u, i) => ({ id: UNITS[i].id, name: UNITS[i].name, ...u })) }))(spots('mall', 'mallhall')), college: spots('college', 'college'),
   harbour: { ...spots('harbour', 'harbourhall'), fuel: at('harbour', FUEL.x, FUEL.z + 1, Math.PI), berths: BERTHS.map((b) => ({ n: b.n, ...at('harbour', b.x, b.z, b.h), y: 0, len: b.len, wid: b.wid, stand: { ...at('harbour', ...b.stand), y: DECK } })) },
   airport: { ...spots('airport', 'heliclub'), terminal: at('airport', -10, 529, Math.PI), pads: at('airport', 231, 545, Math.PI) },
-  flats: { ...spots('flats', 'flats'), hall: { lift: { x: hall.x + hall.inside.spots.lift[0], z: hall.z + hall.inside.spots.lift[1], y: LAND, h: Math.PI / 2 }, doors: hall.inside.spots.doors.map(([x, z]) => ({ x: hall.x + x, z: hall.z + z, y: LAND, h: 0 })) } },
+  // residents' cars come up from below the tower and stand in the yard beside it
+  flats: { ...spots('flats', 'flats'), garage: { entry: at('flats', 13, -3, Math.PI / 2), spots: [4, 22].flatMap((z) => [0, 1, 2, 3, 4, 5].map((i) => at('flats', 21 + (i - 2.5) * 2.7, z, z === 4 ? 0 : Math.PI))) }, hall: { lift: { x: hall.x + hall.inside.spots.lift[0], z: hall.z + hall.inside.spots.lift[1], y: LAND, h: Math.PI / 2 }, doors: hall.inside.spots.doors.map(([x, z]) => ({ x: hall.x + x, z: hall.z + z, y: LAND, h: 0 })) } },
   // where people wake up after being knocked out: along the ward, between the two rows of beds. The first one is the usual one
   hospitalBed: { ...at('hospital', -22.6, -15), more: [[-22.6, -20.5], [-24.6, -18], [-24.6, -13], [-22.6, -11], [-24.6, -23]].map(([x, z]) => at('hospital', x, z)) },
 };
@@ -117,7 +120,11 @@ export const SPAWN = { ...at('hotel', -4, 27, Math.PI) };
   PLACES.parkings.push({ id: 'mall-cars', kind: 'public', name: 'Sunder Mall', site: 'mall', ...at('mall', 0, 23.9, 0), w: 74, d: 18, size: MALLBAYS.length, busy: false, bays: MALLBAYS.map((b) => ({ n: b.n, ...at('mall', b.x, b.z, b.h), len: b.len, wid: b.wid, charge: false, wheel: false })) });
   // where the police keep towed cars
   { const P = 'police', bays = Array.from({ length: 6 }, (_, i) => ({ n: i + 1, ...at(P, 36.7, -10.3 - i * 3.1, -Math.PI / 2), len: 5.8, wid: 3.1, charge: false, wheel: false })); PLACES.parkings.push({ id: 'police-impound', kind: 'impound', name: 'Police impound', site: P, ...at(P, 32, -17.4, 0), w: 16, d: 29, size: bays.length, busy: false, bays }); }
-  PLACES.helipads = PLACES.parkings.find((p) => p.id === 'airport-air').bays.map((b) => ({ n: b.n, x: b.x, z: b.z, y: b.y, h: b.h, name: `Airport pad ${b.n}` }));
+  // the landing places of the services: on the roofs, and on the ground in the army base. up: the lift inside, top: the door on the roof
+  for (const [id, r] of Object.entries(ROOFS)) { const P = PLACES[r.org], b = ground[id].plan.buildings.find((q) => q.roof === r), pad = at(id, b.x + r.pad.x, b.z + r.pad.z, 0, r.y + r.pad.up), [x, z, q] = roofDoor(r); P.roof = { up: P.roof, top: at(id, b.x + x, b.z + z, (q * Math.PI) / 2, r.y), pad }; }
+  PLACES.pads = [...Object.values(ROOFS).map((r) => ({ id: `${r.org}-pad`, org: r.org, name: r.name, site: PLACES[r.org].site, ...PLACES[r.org].roof.pad, size: 2 * r.pad.r })), { id: 'army-pad', org: 'army', name: 'Army base pad', site: 'army', ...PLACES.army.helipad, size: 26 }];
+  for (const q of PLACES.pads) PLACES.parkings.push({ id: q.id, kind: q.org, name: q.name, site: q.site, for: 'air', x: q.x, z: q.z, y: q.y, h: q.h, w: q.size, d: q.size, size: 1, busy: false, bays: [{ n: 1, x: q.x, z: q.z, y: q.y, h: q.h, len: Math.min(q.size, 24), wid: Math.min(q.size, 24), charge: false, wheel: false }] });
+  PLACES.helipads = PLACES.parkings.find((p) => p.id === 'airport-air').bays.map((b) => ({ n: b.n, x: b.x, z: b.z, y: b.y, h: b.h, name: `Airport pad ${b.n}` })).concat(PLACES.pads.map((q) => ({ n: 1, org: q.org, x: q.x, z: q.z, y: q.y, h: q.h, name: q.name })));
 }
 
 /* ---------- the border ---------- */
@@ -163,7 +170,7 @@ export function roadside(i, j) {
   // gates of homes and the way into every yard stay free
   const yards = []; for (let u = i - 1; u <= i + 1; u++) for (let v = j - 1; v <= j + 1; v++) { const q = W.near(u, v); for (const p of [...q.plots, ...q.houses]) yards.push(p); } const ahead = (p) => yards.some((q) => { const [u, v] = toLocal(q, p.x, p.z); return Math.abs(u) < 1.9 && v > 0 && v < q.d / 2 + 9; });
   const inLane = (p) => { const k = W.surface(p.x, p.z, (p.y ?? 0) + 1, S).kind; return k === 'road' || k === 'deck'; };
-  const free = (p) => stops.every((s) => Math.hypot(s.shelter.x - p.x, s.shelter.z - p.z) > 4.2) && gates.every((g) => Math.hypot(g.x - p.x, g.z - p.z) > 6) && cash.every((g) => Math.hypot(g.x - p.x, g.z - p.z) > 1.9) && !ahead(p) && (p.strip || !inLane({ x: p.x, z: p.z, y: p.y ?? p.y0 })), pick = (l) => l.filter(free);
+  const free = (p) => stops.every((s) => Math.hypot(s.shelter.x - p.x, s.shelter.z - p.z) > 4.2) && gates.every((g) => Math.hypot(g.x - p.x, g.z - p.z) > 6) && cash.every((g) => Math.hypot(g.x - p.x, g.z - p.z) > 1.9) && !ahead(p) && !W.inDrive(p.x, p.z) && (p.strip || !inLane({ x: p.x, z: p.z, y: p.y ?? p.y0 })), pick = (l) => l.filter(free);
   o = { ...a, trees: pick(a.trees), lamps: pick(a.lamps), poles: pick(a.poles), things: pick(a.things), signs: pick(a.signs), solid: pick(a.solid), free };
   sides.set(key, o); return o;
 }
@@ -182,7 +189,7 @@ PLACES.stations = (() => {
 })();
 export const SHOPFRONTS = W.SHOPS.filter((p) => !p.carpark).map((p) => { const [x, z] = toWorld(p, 0, p.d / 2 + 0.6); return { x, z, y: p.y + LAND, h: p.h }; });
 // the pillars and walls of bridges, and the walls around plots
-const FENCE = [[-W.PLOT.w / 2 - 0.09, -W.PLOT.d / 2, -W.PLOT.w / 2 + 0.09, W.PLOT.d / 2], [W.PLOT.w / 2 - 0.09, -W.PLOT.d / 2, W.PLOT.w / 2 + 0.09, W.PLOT.d / 2], [-W.PLOT.w / 2, W.PLOT.d / 2 - 0.1, -1.6, W.PLOT.d / 2 + 0.1], [1.6, W.PLOT.d / 2 - 0.1, W.PLOT.w / 2, W.PLOT.d / 2 + 0.1]].map(([x0, z0, x1, z1]) => ({ x0, z0, x1, z1, y0: -0.5, y1: LAND + 0.48, low: true }));
+const FENCE = [[-W.PLOT.w / 2 - 0.09, -W.PLOT.d / 2, -W.PLOT.w / 2 + 0.09, W.PLOT.d / 2], [W.PLOT.w / 2 - 0.09, -W.PLOT.d / 2, W.PLOT.w / 2 + 0.09, W.PLOT.d / 2], [-W.PLOT.w / 2, W.PLOT.d / 2 - 0.1, -1.6, W.PLOT.d / 2 + 0.1], [1.6, W.PLOT.d / 2 - 0.1, W.DRIVE.u - 1.9, W.PLOT.d / 2 + 0.1], [W.DRIVE.u + 1.9, W.PLOT.d / 2 - 0.1, W.PLOT.w / 2, W.PLOT.d / 2 + 0.1]].map(([x0, z0, x1, z1]) => ({ x0, z0, x1, z1, y0: -0.5, y1: LAND + 0.48, low: true }));
 // ground that is wider than a square is shared out: every square gets the houses, things, paving and walls that stand in it
 const isBig = (s) => s.w > P || s.d > P; let shared = null;
 function bigParts(i, j) {
@@ -205,7 +212,7 @@ export function blockPlan(i, j) {
   q = { i, j, x: i * P, z: j * P, type: 'city', name: '', grounds: [], buildings: [], props: [], solid: [], decks: [] };
   if (j === CELLS.j) { q.type = 'cell'; if (i === 2) { q.buildings = [hall]; q.solid = roomShape(hall, hall.inside, LAND).map((b) => boxAt({ x: 0, z: 0, y: 0, h: 0 }, b)); } plans.set(key, q); return q; }
   const near = W.near(i, j); for (const g of [...near.sites.filter((s) => !isBig(s)).map((s) => ground[s.id]), ...bigParts(i, j)]) {
-    const { plan, site } = g; q.grounds.push(g); for (const b of plan.buildings) q.buildings.push(Object.assign(b, { site })); for (const d of plan.decks) q.decks.push({ ...boxAt(site, { ...d, y0: 0, y1: d.y }), y: site.y + d.y });
+    const { plan, site } = g; q.grounds.push(g); for (const b of plan.buildings) q.buildings.push(Object.assign(b, { site })); for (const d of plan.decks) q.decks.push({ ...boxAt(site, { ...d, y0: 0, y1: d.y }), y: site.y + d.y, roof: d.roof });
     const loose = new Map(); for (const p of plan.props) { const [x, z] = toWorld(site, p.x, p.z), o = { ...p, x, z, y: site.y + LAND + (p.y || 0), h: site.h + (p.r * Math.PI) / 2, site }; loose.set(p, o); q.props.push(o); } for (const b of plan.solid) { const o = boxAt(site, b); if (b.loose) o.loose = loose.get(b.loose); q.solid.push(o); }
   }
   for (const s of STOPS) if (Math.round(s.shelter.x / P) === i && Math.round(s.shelter.z / P) === j) { const p = { ...s.shelter, r: 0 }; q.props.push(p); const c = Math.cos(p.h), n = Math.sin(p.h); q.solid.push(sized(p.t === 'shelter' ? { x: p.x - n * 0.5, z: p.z - c * 0.5, h: p.h, W: 3.4, L: 0.12, y0: p.y, y1: p.y + 2.4 } : { x: p.x, z: p.z, h: p.h, W: 0.16, L: 0.16, y0: p.y, y1: p.y + 3 })); }
@@ -232,7 +239,7 @@ export function solidsNear(x, z, reach, out = []) {
 // is a place inside a turned box? pad: how much bigger the box counts
 export const inBox = (b, x, z, pad = 0) => { const a = x - b.x, c = z - b.z; return Math.abs(a * b.c - c * b.s) <= b.W / 2 + pad && Math.abs(a * b.s + c * b.c) <= b.L / 2 + pad; };
 // steps and raised floors of public buildings: the highest one that is not above lim
-export function deckY(x, z, lim) { let y = -Infinity; for (let i = Math.round((x - 48) / P); i <= Math.round((x + 48) / P); i++) for (let j = Math.round((z - 48) / P); j <= Math.round((z + 48) / P); j++) for (const d of blockPlan(i, j).decks) if (d.y <= lim && d.y > y && inBox(d, x, z)) y = d.y; return y; }
+export function deckY(x, z, lim) { let y = -Infinity; for (let i = Math.round((x - 48) / P); i <= Math.round((x + 48) / P); i++) for (let j = Math.round((z - 48) / P); j <= Math.round((z + 48) / P); j++) for (const d of blockPlan(i, j).decks) if (d.y <= lim && d.y > y && !(d.roof && lim === Infinity) && inBox(d, x, z)) y = d.y; return y; }
 // where somebody stands who is at height y: ground, bridge, steps or a raised floor
 export const standY = (x, z, y = Infinity) => Math.max(landY(x, z, y), deckY(x, z, y + 0.6));
 // the room a point is in, if it is inside a public building
