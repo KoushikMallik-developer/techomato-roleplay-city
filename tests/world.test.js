@@ -68,3 +68,6 @@ test('trees of a wood keep a distance from each other, across the edges of squar
   const { wild } = await import('../shared/roadside.js'), l = []; for (let i = -34; i < -29; i++) for (let j = -10; j < -5; j++) l.push(...wild(i, j)); let least = 99;
   for (let a = 0; a < l.length; a++) for (let b = 0; b < a; b++) least = Math.min(least, Math.hypot(l[a].x - l[b].x, l[a].z - l[b].z)); assert.ok(l.length > 500, `only ${l.length} trees`); assert.ok(least > 4.59, `two trees ${least.toFixed(2)} m apart`);
 });
+test('no two streets leave a junction in the same direction', () => {
+  for (const n of W.JUNCTIONS) if (n.arms.length > 2) for (const a of n.arms) for (const b of n.arms) if (a !== b) { const d = Math.abs(Math.atan2(Math.sin(a.a - b.a), Math.cos(a.a - b.a))); assert.ok(d > 0.17, `${a.r.name} and ${b.r.name} at ${n.x | 0}, ${n.z | 0}`); }
+});
