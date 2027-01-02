@@ -53,7 +53,7 @@ const ground = Object.fromEntries(GROUNDS.map((g) => [g.id, g]));
 export const groundOf = (id) => ground[id];
 export const BLOCK_NAMES = SITE_NAMES;
 // a box or a spot of a ground plan, where it stands in the city
-const boxAt = (s, b) => { const [x, z] = toWorld(s, (b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2), o = { x, z, h: s.h, W: b.x1 - b.x0, L: b.z1 - b.z0, y0: s.y + b.y0, y1: s.y + b.y1 }; if (b.low) o.low = true; if (b.carOnly) o.carOnly = true; if (b.shut) o.shut = b.shut; return sized(o); };
+const boxAt = (s, b) => { const [x, z] = toWorld(s, (b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2), o = { x, z, h: s.h, W: b.x1 - b.x0, L: b.z1 - b.z0, y0: s.y + b.y0, y1: s.y + b.y1 }; if (b.low) o.low = true; if (b.carOnly) o.carOnly = true; if (b.gate) o.gate = b.gate; if (b.shut) o.shut = b.shut; return sized(o); };
 const sized = (o) => { o.c = Math.cos(o.h); o.s = Math.sin(o.h); o.ex = (Math.abs(o.c) * o.W + Math.abs(o.s) * o.L) / 2; o.ez = (Math.abs(o.s) * o.W + Math.abs(o.c) * o.L) / 2; return o; };
 export const spotOf = (id, x, z, h = 0, y = 0) => { const s = SITES[id], [X, Z] = toWorld(s, x, z); return { x: X, z: Z, y: s.y + LAND + y, h: s.h + h }; };
 const at = spotOf;
@@ -82,9 +82,9 @@ export const PLACES = {
   roads: { ...spots('roads', 'roads'), tip: at('roads', -12, 24), garage: cars('roads', [[6, 24], [14, 24], [22, 24], [30, 24]]) },
   courier: { ...spots('courier', 'courier'), yard: at('courier', 14, 14), garage: cars('courier', [[-26, 26], [-22, 26], [-18, 26], [-14, 26]]) },
   dealer: { ...spots('dealer', 'dealer'), garage: cars('dealer', [[26, 25], [32, 25]]) },
-  bank: spots('bank', 'bank'), school: { ...spots('school', 'school'), garage: cars('school', [[24, 4], [30, 4]]) }, sports: { ...spots('sports', 'club') }, utility: { ...spots('works', 'works'), garage: cars('works', [[2, -8], [7, -8], [12, -8]]) },
+  bank: (({ vaultDoor, vaultIn, loot, ...q }) => ({ ...q, vault: { ...vaultIn, door: vaultDoor, loot }, yard: at('bank', 34.7, -24, 0) }))(spots('bank', 'bank')), school: { ...spots('school', 'school'), garage: cars('school', [[24, 4], [30, 4]]) }, sports: { ...spots('sports', 'club') }, utility: { ...spots('works', 'works'), garage: cars('works', [[2, -8], [7, -8], [12, -8]]) },
   transport: { ...spots('station', 'station'), garage: cars('station', [[-26, 16], [-19, 16], [-12, 16], [-5, 16]]), rank: cars('station', [[6, 12], [12, 12], [18, 12], [24, 12], [30, 12]]) },
-  hotel: spots('hotel', 'hotel'), agency: spots('agency', 'agency'), store: spots('store', 'store'), gunshop: spots('gunshop', 'gunshop'),
+  hotel: spots('hotel', 'hotel'), agency: spots('agency', 'agency'), store: spots('store', 'store'), gunshop: (({ way, lanes, targets, ...q }) => ({ ...q, range: { door: way, lanes, targets } }))(spots('gunshop', 'gunshop')),
   fbi: { ...spots('fbi', 'fbi'), garage: cars('fbi', [[9, 13], [15, 13], [23, 13], [29, 13]]) },
   // the showroom of the finest cars: spots are its turning plates, pickup is where a car is handed over
   showroom: { ...spots('showroom', 'luxhall'), spots: PLATES.map(([x, z, h]) => at('showroom', HALL.x + x, HALL.z + z, h)), pickup: at('showroom', PICKUP.x, PICKUP.z, 0), garage: [at('showroom', PICKUP.x, PICKUP.z, 0), ...cars('showroom', [[28.8, 11.1], [28.8, 5.1]], -Math.PI / 2)] },
@@ -113,6 +113,8 @@ export const SPAWN = { ...at('hotel', -4, 27, Math.PI) };
   // in the harbour: a car park, the berths for everybody's boats, and two each for the police and the army. y of a berth is the sea, stand is where one gets in
   { const H = (b) => ({ n: b.n, ...at('harbour', b.x, b.z, b.h), y: 0, len: b.len, wid: b.wid, charge: false, wheel: false, stand: { ...at('harbour', ...b.stand), y: DECK } }), put = (id, kind, name, x, z, w, d, bays, o) => PLACES.parkings.push({ id, kind, name, site: 'harbour', ...at('harbour', x, z, 0), w, d, size: bays.length, busy: false, ...o, bays });
     put('harbour-cars', 'public', 'City Harbour', 36, 9.2, 36, 23, LOTBAYS.map((b) => ({ ...H({ ...b, stand: [b.x, b.z, b.h] }), y: SITES.harbour.y + LAND, stand: undefined }))); put('harbour-boats', 'public', 'Harbour berths', 2, -78, 100, 80, BERTHS.map(H), { for: 'boat' }); for (const org of ['police', 'army']) put(`harbour-${org}`, org, `${org === 'police' ? 'Police' : 'Army'} berths`, GUARD.find((b) => b.org === org).x, -61, 5, 26, GUARD.filter((b) => b.org === org).map(H), { for: 'boat' }); }
+  // where the police keep towed cars
+  { const P = 'police', bays = Array.from({ length: 6 }, (_, i) => ({ n: i + 1, ...at(P, 36.7, -10.3 - i * 3.1, -Math.PI / 2), len: 5.8, wid: 3.1, charge: false, wheel: false })); PLACES.parkings.push({ id: 'police-impound', kind: 'impound', name: 'Police impound', site: P, ...at(P, 32, -17.4, 0), w: 16, d: 29, size: bays.length, busy: false, bays }); }
   PLACES.helipads = PLACES.parkings.find((p) => p.id === 'airport-air').bays.map((b) => ({ n: b.n, x: b.x, z: b.z, y: b.y, h: b.h, name: `Airport pad ${b.n}` }));
 }
 
@@ -219,9 +221,11 @@ export function blockPlan(i, j) {
 // more plots are open for auction now: their houses are gone
 export function setOpened(n) { const was = W.openPlots(); W.setOpened(n); for (let k = Math.min(was, n); k < Math.max(was, W.openPlots()); k++) { const p = W.PLOTS[k]; if (p) plans.delete(Math.round(p.x / P) * 4096 + Math.round(p.z / P)); } if (n !== was) opened.forEach((f) => f(Math.min(was, n), Math.max(was, n))); }
 const opened = new Set(); export const onOpened = (f) => { opened.add(f); return () => opened.delete(f); };
+// locked doors: which of them are open now. The server decides, every browser follows
+const OPEN = new Set(); export const isOpen = (id) => OPEN.has(id), openGate = (id, on) => { if (on) OPEN.add(id); else OPEN.delete(id); }, openGates = (l) => { OPEN.clear(); for (const id of l || []) OPEN.add(id); }, gatesOpen = () => [...OPEN];
 // everything solid within reach of a place. Fills and returns out
 export function solidsNear(x, z, reach, out = []) {
-  const m = reach + 48; for (let i = Math.round((x - m) / P); i <= Math.round((x + m) / P); i++) for (let j = Math.round((z - m) / P); j <= Math.round((z + m) / P); j++) for (const s of blockPlan(i, j).solid) if (!s.gone && Math.abs(s.x - x) < s.ex + reach && Math.abs(s.z - z) < s.ez + reach) out.push(s); return out;
+  const m = reach + 48; for (let i = Math.round((x - m) / P); i <= Math.round((x + m) / P); i++) for (let j = Math.round((z - m) / P); j <= Math.round((z + m) / P); j++) for (const s of blockPlan(i, j).solid) if (!s.gone && !(s.gate && OPEN.has(s.gate)) && Math.abs(s.x - x) < s.ex + reach && Math.abs(s.z - z) < s.ez + reach) out.push(s); return out;
 }
 // is a place inside a turned box? pad: how much bigger the box counts
 export const inBox = (b, x, z, pad = 0) => { const a = x - b.x, c = z - b.z; return Math.abs(a * b.c - c * b.s) <= b.W / 2 + pad && Math.abs(a * b.s + c * b.c) <= b.L / 2 + pad; };

@@ -115,8 +115,9 @@ export class Person {
   // turns the whole body round the ground
   lift(x, y, z, a) { const B = this.bones, s = Math.sin(a / 2), w = Math.cos(a / 2), p = B.wp, o = 3, vx = p[o], vy = p[o + 1], vz = p[o + 2], tx = 2 * (y * s * vz - z * s * vy), ty = 2 * (z * s * vx - x * s * vz), tz = 2 * (x * s * vy - y * s * vx); p[o] = vx + w * tx + (y * s * tz - z * s * ty); p[o + 1] = vy + w * ty + (z * s * tx - x * s * tz); p[o + 2] = vz + w * tz + (x * s * ty - y * s * tx); B.spin(1, x * s, y * s, z * s, w); }
   sitting(o, k) {
-    const B = this.bones, J = this.J, p = B.wp, at = (v) => v, kf = ss(0, 1, k); const s = at(o.seat); p[3] += (s[0] - p[3]) * kf; p[4] += (s[1] + 0.09 - p[4]) * kf; p[5] += (s[2] - p[5]) * kf; B.fk(1); if (o.back) { B.about(J.spine_01, 1, 0, 0, o.back * 0.5 * kf); B.about(J.spine_02, 1, 0, 0, o.back * 0.5 * kf); B.about(J.neck_01, 1, 0, 0, -o.back * 0.6 * kf); }
+    const B = this.bones, J = this.J, p = B.wp, at = (v) => v, kf = ss(0, 1, k); const s = at(o.seat); p[3] += (s[0] - p[3]) * kf; p[4] += (s[1] + 0.09 - p[4]) * kf; p[5] += (s[2] + Math.min(0, o.back || 0) * 0.1 - p[5]) * kf; B.fk(1); if (o.back) { const q = o.back < 0 ? 0.55 : 0; if (q) B.about(J.pelvis, 1, 0, 0, o.back * q * kf); B.about(J.spine_01, 1, 0, 0, o.back * (0.5 - q / 2) * kf); B.about(J.spine_02, 1, 0, 0, o.back * (0.5 - q / 2) * kf); } /* leaning back starts at the hips */ this.nod = o.back ? kf : 0; if (this.level > 1) this.nodding(); // however one leans, one looks at the road
   }
+  nodding(neck = true) { const B = this.bones, J = this.J, h = J.head * 4, up = () => (0.13 - 2 * Math.asin(clamp(B.wq[h], -1, 1))) * this.nod; if (neck) B.about(J.neck_01, 1, 0, 0, up() * 0.5); B.about(J.head, 1, 0, 0, up()); }
   // feet and hands go where they belong
   holding(o, k, dt) {
     const B = this.bones, J = this.J, kf = ss(0, 1, k); if (o.pedal) { const a = (this.crank = (this.crank || 0) + dt * o.pedal * 6.2832); o = { ...o, footL: [o.footL[0], o.footL[1] + Math.sin(a) * 0.17, o.footL[2] + Math.cos(a) * 0.17], footR: [o.footR[0], o.footR[1] - Math.sin(a) * 0.17, o.footR[2] - Math.cos(a) * 0.17] }; }
@@ -140,7 +141,7 @@ export class Person {
       let up = 0, turn = 0; if (on) { const o = J[`foot${sd}`] * 3, x = p[o], z = p[o + 2], at = (d) => clamp((this.people.ground(r.position.x + x * c + (z + d) * s, r.position.z - x * s + (z + d) * c, y0, this) ?? y0) - y0, -0.4, 0.4), heel = at(-0.03), toe = at(0.13), d = toe - heel; if (Math.abs(d) < 0.09) { up = heel + d * 0.2; turn = Math.atan2(d, 0.16); } else up = Math.max(heel, toe); } // over the edge of a step the foot rests on the step
       F[i] += (up - F[i]) * k; T[i] += (turn - T[i]) * k;
     }
-    const low = Math.min(0, F[0], F[1]); this.drop += (low - this.drop) * k; if (Math.abs(F[0]) + Math.abs(F[1]) + Math.abs(this.drop) + Math.abs(T[0]) + Math.abs(T[1]) < 0.006) return;
+    const low = Math.min(F[0], F[1], 0.1); this.drop += (low - this.drop) * k; if (Math.abs(F[0]) + Math.abs(F[1]) + Math.abs(this.drop) + Math.abs(T[0]) + Math.abs(T[1]) < 0.006) return;
     const l = [J.foot_l, J.foot_r].map((j) => [p[j * 3], p[j * 3 + 1], p[j * 3 + 2], ...B.wq.subarray(j * 4, j * 4 + 4)]); p[4] += this.drop; B.fk(1);
     for (const [i, sd, g] of [[0, '_l', 1], [1, '_r', -1]]) { const q = l[i], n = Math.sin(-T[i] / 2), m = Math.cos(T[i] / 2), a = q[3], b = q[4], d = q[5], w = q[6]; B.reach(J[`thigh${sd}`], J[`calf${sd}`], J[`foot${sd}`], q[0], q[1] + F[i], q[2], g * 0.12, 0.1, 1); B.put(J[`foot${sd}`], m * a + n * w, m * b - n * d, m * d + n * b, m * w - n * a); }
   }
@@ -148,7 +149,7 @@ export class Person {
     const B = this.bones, J = this.J; if (this.life > this.blinkAt) { this.blinkAt = this.life + (rnd() < 0.15 ? 0.25 : 1.8 + rnd() * 4.2); this.blinkT = 0; } this.blinkT = (this.blinkT ?? 9) + dt; const b = this.blinkT, down = ['down', 'hurt', 'bed'].includes(this.a); this.shut = down ? 1 : b < 0.07 ? b / 0.07 : b < 0.19 ? 1 - (b - 0.07) / 0.12 : 0; const v = this.voice || 0; this.mouth = damp(this.mouth || 0, v > 0.03 ? clamp(v * (0.5 + 0.5 * Math.sin(this.life * 19) * Math.sin(this.life * 7.3)), 0, 1) : 0, 24, dt || 0.02);
     if (this.life > this.gazeAt) { this.gazeAt = this.life + 2.5 + rnd() * 5; this.gaze = rnd() < 0.4 ? { x: 0, y: 0 } : { x: (rnd() - 0.5) * 1.1, y: (rnd() - 0.6) * 0.25 }; } let to = this.gaze; if (this.sp > 1) to = { x: to.x * 0.35, y: to.y * 0.4 };
     if (this.eyeTo) { const r = this.root, dx = this.eyeTo.x - r.position.x, dz = this.eyeTo.z - r.position.z, dy = (this.eyeTo.y ?? r.position.y + 1.6) - r.position.y - 1.6, a = ((Math.atan2(dx, dz) - r.rotation.y + Math.PI * 3) % (Math.PI * 2)) - Math.PI; if (Math.abs(a) < 1.9) to = { x: clamp(a, -1.15, 1.15), y: clamp(Math.atan2(dy, Math.hypot(dx, dz)), -0.5, 0.5) }; } const w = calm || s.arms ? 1 : 0.25; this.head.x = damp(this.head.x, to.x * w, 3.2, dt); this.head.y = damp(this.head.y, to.y * w, 3.2, dt);
-    const { x, y } = this.head; if (Math.abs(x) + Math.abs(y) > 0.004) { B.about(J.spine_03, 0, 1, 0, x * 0.12); B.about(J.neck_01, 0, 1, 0, x * 0.33); B.about(J.head, 0, 1, 0, x * 0.5); B.about(J.head, Math.cos(x), 0, -Math.sin(x), -y * 0.85); }
+    const { x, y } = this.head, nod = this.seat && this.nod; if (Math.abs(x) + Math.abs(y) > 0.004 || nod) { B.about(J.spine_03, 0, 1, 0, x * 0.12); if (nod) this.nodding(); /* after the chest: turning a bone puts its children back where the movement has them */ B.about(J.neck_01, 0, 1, 0, x * 0.33); if (nod) this.nodding(false); B.about(J.head, 0, 1, 0, x * 0.5); B.about(J.head, Math.cos(x), 0, -Math.sin(x), -y * 0.85); }
   }
   // what is in the hand
   carry(s) {

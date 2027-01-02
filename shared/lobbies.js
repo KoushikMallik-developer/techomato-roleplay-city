@@ -28,10 +28,15 @@ const fbi = () => ({
   lamps: lamps([-11, 0, 11], [-8, 7]), signs: [['FIB', 0, 2.2, -0.86, 0, 0.9], ['CUSTODY', 6.14, 2.75, -5.8, 1, 0.3], ['ARMOURY', 5.86, 2.75, 3.6, 3, 0.3], ['CASE ROOM', -5.86, 2.75, 3.6, 1, 0.3]],
   spots: { duty: [0, 4.6], desk: [-12.6, 4.2], cells: [[8.4, -11.2], [13, -11.2]], reception: [0, 1.7], lockers: [14.2, 1.8], office: [-11, 10.6], meeting: [-0.4, -6.8], storage: [12.6, 5.4], armory: [12.6, 5.4], records: [-9.4, 9], board: [-0.4, -5.6] },
 });
+// the shop in front, behind a wall with one door the shooting range: five lanes, and nobody gets past the counters into the line of fire
+const LANES = [-6.4, -3.2, 0, 3.2, 6.4];
 const gunshop = () => ({
-  h: 3.2, front: [[-7.2, -1.6, 0.9, 2.7], [1.6, 7.2, 0.9, 2.7]], door: { x: 0, w: 1.9, h: 2.5 }, floor: 'floor_concrete', tone: '#b9b4aa', wall: ['wall_brick_dark', '#d8cfc4'], trim: '#3b4a34', wains: ['timber_planks', '#8d6f4e'], ceil: 'beams', zones: [], walls: [],
-  items: [one('gunwall', -4.6, -6.58), one('gunwall', -1.9, -6.58), one('gunwall', 1.9, -6.58), one('gunwall', 4.6, -6.58), one('till', 0, -3.8), one('showcase', -3.2, -3.8), one('showcase', 3.2, -3.8), one('ammoshelf', -7.2, 0, 1), one('ammoshelf', 7.2, 0, 3), one('mannequin', -5.6, 5, 0, { c: 6 }), one('mannequin', 5.6, 5, 0, { c: 6 }), one('crates', -6.4, 3, 1), one('doormat', 0, 5.4), one('pendants', 0, -2.4, 0, { c: 3.2 }), ...posters(-7.6, 1, [3, 1])],
-  lamps: lamps([-3, 3], [-2, 3]), signs: [], spots: { till: [0, -2.4] },
+  h: 3.2, front: [[-7.2, -1.6, 0.9, 2.7], [1.6, 7.2, 0.9, 2.7]], door: { x: 0, w: 1.9, h: 2.5 }, floor: 'floor_concrete', tone: '#b9b4aa', wall: ['wall_brick_dark', '#d8cfc4'], trim: '#3b4a34', wains: ['timber_planks', '#8d6f4e'], ceil: 'beams', zones: [['floor_concrete', '#70767a', 0, -6.7, 17.3, 15]], walls: [...wallX(0.8, -8.7, 8.7, [6.5, 8.1])],
+  items: [one('gunwall', -6.4, 0.93), one('gunwall', -3.7, 0.93), one('gunwall', -1, 0.93), one('gunwall', 1.7, 0.93), one('till', 0, 3.7), one('showcase', -3.2, 3.7), one('showcase', 3.2, 3.7), one('ammoshelf', -8.2, 7.5, 1), one('ammoshelf', 8.2, 7.5, 3), one('mannequin', -5.6, 12.5, 0, { c: 6 }), one('mannequin', 5.6, 12.5, 0, { c: 6 }), one('crates', -7.4, 10.8, 1), one('doormat', 0, 12.9), one('pendants', 0, 5.1, 0, { c: 3.2 }), one('lounge', 6.2, 10.2, 3), ...posters(-8.6, 1, [5, 1]),
+    ...LANES.map((x, i) => one('lanebooth', x, -2.4, 0, { c: i + 1 })), ...LANES.map((x) => one('papertarget', x, -12.4)), one('backstop', 0, -13.9), one('foamwall', -8.66, -7.4, 1), one('foamwall', 8.66, -7.4, 3), one('foamwall', -8.66, -1.9, 1), one('foamwall', 8.66, -1.9, 3), one('rulesboard', 4.4, 0.68, 2), one('benchgym', -4, 0.3), one('locker', -7.8, 0.4, 2)],
+  // glass from the counters to the ceiling keeps people out of the line of fire
+  block: [{ x: 0, z: -3, r: 0, size: [17.4, 0.3, 2.9] }], lamps: lamps([-3, 3], [5.5, 10.5]).concat([[-4, -1.4], [4, -1.4], [0, -11]]), signs: [['SHOOTING RANGE', 7.3, 2.74, 0.9, 0, 0.18]],
+  spots: { till: [0, 5.1], way: [7.3, 2], lanes: LANES.map((x) => [x, -1.3, 2]), targets: LANES.map((x) => [x, -12.4]) },
 });
 const store = () => ({
   h: 3.4, front: [[-8.2, -1.7, 0.5, 2.9], [1.7, 8.2, 0.5, 2.9]], door: { x: 0, w: 2.2, h: 2.6 }, floor: 'floor_tile', tone: '#efe7d6', wall: ['wall_plaster_white', '#fdf4e0'], trim: '#c0392b', wains: ['paint', '#e9b13a'], ceil: 'tile', zones: [], walls: [],
