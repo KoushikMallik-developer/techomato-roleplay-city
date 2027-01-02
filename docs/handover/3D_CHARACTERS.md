@@ -140,6 +140,10 @@ Hair in the wind: `hair()` in `people.js` is a spring that follows speed, turns,
 
 Collars (`photo.py`): `LIGHTCOLLAR` and `COLLAR` name the shirts and jackets that keep the inner side of their collar; for the others it is cut away as lining, because there it only made dark corners.
 
+Shirts under jackets (`photo.py`, `sink` and `find`): the pieces of the shirt are found by their colour, lie a few millimetres deeper than the jacket and take the second colour all over, so nothing white shows through a lapel.
+
+Hats (`build.js`, `rim`): hair in front is tucked under the rim, the forehead goes on under it, and the skin there has no colour of hair.
+
 People in cars (`sitting`, `nodding`, `grip` in `people.js`, `insideOf` in `vehicles/show.js`): one leans back from the hips as far as the roof asks for, the head stays level, and the driver's hands close round the rim.
 
 Faces (`heads.py`): hair that hung over neck or cheeks in the photograph is painted over (`neck cleaned`), `PHOTOHAIR` lists the men who keep their photographed short hair and lose our skull under it, and the lower end of a head takes the normals of the body (`build.js`), so no line shows round the neck.
