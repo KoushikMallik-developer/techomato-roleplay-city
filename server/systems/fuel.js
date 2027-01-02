@@ -18,7 +18,7 @@ const methods = {
   // what is in the tank when it comes out of the garage: with a little reserve, once an hour for each
   outFull(g, tank) { const n = tank ?? 100, now = Date.now(), m = (this.reserves ||= new Map()), t = m.get(g.id); if (n >= FUEL.reserve || (t && now - t < FUEL.again)) return n; if (m.size > 5000) for (const [k, at] of m) if (now - at > FUEL.again) m.delete(k); m.set(g.id, now); return FUEL.reserve; },
   // the nearest place that has what it needs
-  pumpFor(v) { const kind = energyOf(v.type) === 'electric' ? 'charge' : 'petrol', l = PLACES.stations.filter((s) => s.kind === kind); return l.length ? l.reduce((a, b) => (dist(b, v) < dist(a, v) ? b : a)) : null; },
+  pumpFor(v) { const kind = energyOf(v.type) === 'electric' ? 'charge' : 'petrol', l = PLACES.stations.filter((s) => s.kind === kind && (s.for || 'car') === 'car'); return l.length ? l.reduce((a, b) => (dist(b, v) < dist(a, v) ? b : a)) : null; },
   burn(p, v, d) {
     if (!this.hasTank(v) || !(d > 0)) return; if (!v.gauge) { v.gauge = true; this.tellTank(v); } const a = v.tank ?? 100; if (a <= 0) return; const b = (v.tank = Math.max(0, a - burnt(v.type, d, v.real ?? v.v, this.conf.fuelUse))), e = energyOf(v.type) === 'electric';
     if (Math.ceil(a) !== Math.ceil(b)) this.tellTank(v); if (Math.ceil(a / 5) !== Math.ceil(b / 5)) this.keepTank(v);

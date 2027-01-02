@@ -5,7 +5,7 @@ import * as W from './world.js';
 import { PRISON } from './prison.js';
 import { groundPlan } from './plans.js';
 import { GANGS, GARAGE } from './gangs.js';
-import { AIRBAYS, PADS } from './airport.js';
+import { AIRBAYS, PADS } from './airport.js'; import { BERTHS, GUARD, LOTBAYS, FUEL, DECK } from './harbour.js'; import { HALL, PLATES, PICKUP } from './showroom.js';
 import { ROOMS, roomShape } from './rooms.js';
 import { roadside as bySide } from './roadside.js';
 import { shoreIn } from './shore.js';
@@ -34,17 +34,17 @@ export const landY = (x, z, y = Infinity) => surface(x, z, y, S).y;
 export const onRoad = (x, z) => !inCell(x, z) && W.onRoad(x, z);
 export const nearestRoad = W.nearestRoad;
 export const plotAt = (x, z) => (inCell(x, z) ? -1 : W.plotAt(x, z));
-// is the water here too deep to stand in?
-export const WADE = 1.25; export const tooDeep = (x, z, y = Infinity, more = 0) => { const s = surface(x, z, y, S); return s.water !== null && !s.deck && s.water - s.y > WADE + more; };
+// is the water here too deep to stand in? Whoever stands on a pier or a jetty is not in it
+export const WADE = 1.25; export const tooDeep = (x, z, y = Infinity, more = 0) => { const s = surface(x, z, y, S); return s.water !== null && !s.deck && s.water - s.y > WADE + more && !(deckY(x, z, y + 0.6) > s.water - 0.4); };
 // how far the city's price list counts a plot from the centre
 export const ringOfPlot = (idx) => { const p = W.PLOTS[idx]; return 2 + Math.round(Math.hypot(p.x + 330, p.z - 500) / 260); };
 
 /* ---------- public places ---------- */
 // what stands on the ground of a site. Places without an entry have a plan of their own name
-const PLAN = { ...Object.fromEntries(Object.keys(POSTS).map((id) => [id, 'borderpost'])), mall: 'plaza', college: 'plaza', showroom: 'plaza', harbour: 'plaza', heliport: 'plaza' };
+const PLAN = { ...Object.fromEntries(Object.keys(POSTS).map((id) => [id, 'borderpost'])), mall: 'plaza', college: 'plaza', quaypark: 'plaza', heliport: 'plaza' };
 export const SITE_NAMES = {
   cityhall: 'City Hall', hospital: 'City Hospital', police: 'Police Headquarters', roads: 'Roads & Traffic Depot', fire: 'Fire Station', market: 'Market Row', dealer: 'Motor House', bank: 'City Bank', school: 'City School', sports: 'Sports Ground', works: 'Water & Power Works', station: 'Bus & Taxi Station',
-  hotel: 'Neelkamal Hotel', flats: 'Surya Heights', store: 'Chandni General Store', agency: 'Naya Ghar Estates', gunshop: 'Shergarh Arms', fbi: 'FIB Office', courier: 'Courier Centre', college: 'City College', mall: 'Sunder Mall', offices: 'Trade Centre', garden: 'Lotus Garden', showroom: 'Marine Drive Motors', harbour: 'City Harbour', heliport: 'City Heliport', airport: 'City Airport', army: 'Army Base', prison: 'Neem Valley Prison',
+  hotel: 'Neelkamal Hotel', flats: 'Surya Heights', store: 'Chandni General Store', agency: 'Naya Ghar Estates', gunshop: 'Shergarh Arms', fbi: 'FIB Office', courier: 'Courier Centre', college: 'City College', mall: 'Sunder Mall', offices: 'Trade Centre', garden: 'Lotus Garden', showroom: 'Marine Drive Motors', harbour: 'City Harbour', quaypark: 'Harbour Square', heliport: 'City Heliport', airport: 'City Airport', army: 'Army Base', prison: 'Neem Valley Prison',
   ...Object.fromEntries(Object.entries(POSTS).map(([id, p]) => [id, p[0]])),
   gang_red: 'Brickworks Yard', gang_purple: 'Lounge Yard', gang_yellow: 'Motor Yard', gang_blue: 'Boxing Yard', gang_green: 'Nursery Yard',
 };
@@ -86,6 +86,9 @@ export const PLACES = {
   transport: { ...spots('station', 'station'), garage: cars('station', [[-26, 16], [-19, 16], [-12, 16], [-5, 16]]), rank: cars('station', [[6, 12], [12, 12], [18, 12], [24, 12], [30, 12]]) },
   hotel: spots('hotel', 'hotel'), agency: spots('agency', 'agency'), store: spots('store', 'store'), gunshop: spots('gunshop', 'gunshop'),
   fbi: { ...spots('fbi', 'fbi'), garage: cars('fbi', [[9, 13], [15, 13], [23, 13], [29, 13]]) },
+  // the showroom of the finest cars: spots are its turning plates, pickup is where a car is handed over
+  showroom: { ...spots('showroom', 'luxhall'), spots: PLATES.map(([x, z, h]) => at('showroom', HALL.x + x, HALL.z + z, h)), pickup: at('showroom', PICKUP.x, PICKUP.z, 0), garage: [at('showroom', PICKUP.x, PICKUP.z, 0), ...cars('showroom', [[28.8, 11.1], [28.8, 5.1]], -Math.PI / 2)] },
+  harbour: { ...spots('harbour', 'harbourhall'), fuel: at('harbour', FUEL.x, FUEL.z + 1, Math.PI), berths: BERTHS.map((b) => ({ n: b.n, ...at('harbour', b.x, b.z, b.h), y: 0, len: b.len, wid: b.wid, stand: { ...at('harbour', ...b.stand), y: DECK } })) },
   airport: { ...spots('airport', 'heliclub'), terminal: at('airport', -10, 529, Math.PI), pads: at('airport', 231, 545, Math.PI) },
   flats: { ...spots('flats', 'flats'), hall: { lift: { x: hall.x + hall.inside.spots.lift[0], z: hall.z + hall.inside.spots.lift[1], y: LAND, h: Math.PI / 2 }, doors: hall.inside.spots.doors.map(([x, z]) => ({ x: hall.x + x, z: hall.z + z, y: LAND, h: 0 })) } },
   // where people wake up after being knocked out: along the ward, between the two rows of beds. The first one is the usual one
@@ -107,7 +110,10 @@ export const SPAWN = { ...at('hotel', -4, 27, Math.PI) };
   // at the airport: a car park in front of the terminal, and the pads where helicopters come out and go back in
   const lot = (id, name, x, z, h, w, d, bays, o = {}) => PLACES.parkings.push({ id, kind: 'public', name, site: 'airport', ...at('airport', x, z, h), w, d, size: bays.length, busy: false, ...o, bays: bays.map((b) => ({ n: b.n, ...at('airport', b.x, b.z, b.h || 0), len: b.len || 24, wid: b.wid || 24, charge: false, wheel: false })) });
   lot('airport-cars', 'City Airport 1', -68, 563, 0, 92, 23, AIRBAYS.filter((b) => b.x < 0)); lot('airport-cars2', 'City Airport 2', 77, 563, 0, 74, 23, AIRBAYS.filter((b) => b.x > 0)); lot('airport-air', 'Airport pads', 243, 466, 0, 142, 112, PADS, { for: 'air' });
-  PLACES.helipads = PLACES.parkings.at(-1).bays.map((b) => ({ n: b.n, x: b.x, z: b.z, y: b.y, h: b.h, name: `Airport pad ${b.n}` }));
+  // in the harbour: a car park, the berths for everybody's boats, and two each for the police and the army. y of a berth is the sea, stand is where one gets in
+  { const H = (b) => ({ n: b.n, ...at('harbour', b.x, b.z, b.h), y: 0, len: b.len, wid: b.wid, charge: false, wheel: false, stand: { ...at('harbour', ...b.stand), y: DECK } }), put = (id, kind, name, x, z, w, d, bays, o) => PLACES.parkings.push({ id, kind, name, site: 'harbour', ...at('harbour', x, z, 0), w, d, size: bays.length, busy: false, ...o, bays });
+    put('harbour-cars', 'public', 'City Harbour', 36, 9.2, 36, 23, LOTBAYS.map((b) => ({ ...H({ ...b, stand: [b.x, b.z, b.h] }), y: SITES.harbour.y + LAND, stand: undefined }))); put('harbour-boats', 'public', 'Harbour berths', 2, -78, 100, 80, BERTHS.map(H), { for: 'boat' }); for (const org of ['police', 'army']) put(`harbour-${org}`, org, `${org === 'police' ? 'Police' : 'Army'} berths`, GUARD.find((b) => b.org === org).x, -61, 5, 26, GUARD.filter((b) => b.org === org).map(H), { for: 'boat' }); }
+  PLACES.helipads = PLACES.parkings.find((p) => p.id === 'airport-air').bays.map((b) => ({ n: b.n, x: b.x, z: b.z, y: b.y, h: b.h, name: `Airport pad ${b.n}` }));
 }
 
 /* ---------- the border ---------- */
@@ -166,6 +172,7 @@ PLACES.stations = (() => {
   const l = [], names = new Map(), of = (p, x, z, h = 0) => { const [X, Z] = toWorld(p, x, z); return { x: X, z: Z, y: p.y + LAND, h: p.h + h }; }, named = (n) => { const k = (names.get(n) || 0) + 1; names.set(n, k); return k > 1 ? `${n} ${k}` : n; };
   for (const p of W.SHOPS) if (shopKind(p) === 'petrol') { const q = pumps(p), name = named(`${W.ROADS[p.road].name} Fuel`), c = q.charge; l.push({ id: `f${p.id}`, name, kind: 'petrol', for: 'car', ...of(p, 0, p.d / 2 - 7), bays: q.bays.map((b) => ({ ...of(p, b.x, b.z, b.h), pump: of(p, ...b.pump) })), till: of(p, ...q.till, Math.PI), shop: of(p, ...q.shop, Math.PI), air: of(p, q.air[0] + 1, q.air[1], -Math.PI / 2) }, { id: `e${p.id}`, name, kind: 'charge', for: 'car', ...of(p, c.x, c.z), bays: [{ ...of(p, c.x, c.z, c.h), pump: of(p, ...c.post) }] }); }
   for (const q of PLACES.parkings) { const bays = q.bays.filter((b) => b.charge).map((b) => ({ x: b.x, z: b.z, y: b.y, h: b.h, n: b.n })); if (bays.length) l.push({ id: `e-${q.id}`, name: q.name, kind: 'charge', for: 'car', x: bays[0].x, z: bays[0].z, y: q.y, h: q.h, parking: q.id, bays }); }
+  l.push({ id: 'f-boat', name: 'Harbour Fuel', kind: 'petrol', for: 'boat', ...at('harbour', FUEL.x, FUEL.z), y: DECK, bays: [{ ...at('harbour', FUEL.x, FUEL.z - 6.2, Math.PI / 2), y: 0, pump: { ...at('harbour', FUEL.x, FUEL.z - 3), y: DECK } }], till: { ...at('harbour', FUEL.x + 1.6, FUEL.z + 0.7, Math.PI / 2), y: DECK }, shop: PLACES.harbour.door, air: { ...at('harbour', FUEL.x - 2.4, FUEL.z + 2, Math.PI), y: DECK } });
   l.push({ id: 'f-air', name: 'Airport Fuel', kind: 'petrol', for: 'air', ...at('airport', 175.2, 538.5), bays: [{ ...at('airport', 175.2, 534), pump: at('airport', 172, 534) }], till: at('airport', 174.2, 537, -Math.PI / 2), shop: PLACES.airport.door, air: at('airport', 174.2, 531) });
   return l;
 })();

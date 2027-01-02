@@ -1,5 +1,5 @@
 // The live city. The server owns everything that matters: who is where, what they own, which jobs are open and what they pay.
-import { P, LAND, PLACES, SPAWN, SHOPFRONTS, plotInfo, plotAt, placeName, setOpened, solidsNear, inBox, surface, standY, tooDeep, groundAt, roadNear, lane, someStreet, pavementAt, laneAt, nearJunction, onRoad, inCell } from '../shared/city.js';
+import { P, SITE_NAMES, LAND, PLACES, SPAWN, SHOPFRONTS, plotInfo, plotAt, placeName, setOpened, solidsNear, inBox, surface, standY, tooDeep, groundAt, roadNear, lane, someStreet, pavementAt, laneAt, nearJunction, onRoad, inCell } from '../shared/city.js';
 import { hasLights } from '../shared/roadside.js';
 import { netsAhead } from '../shared/world.js';
 import { hold } from '../shared/edge.js';
@@ -10,7 +10,7 @@ import { COUNCIL, fineFor } from '../shared/government.js';
 import { isGang, isLaw, isOrg } from '../shared/orgs.js';
 import { WEARS, slowOf } from '../shared/goods.js';
 import { CRASH, FALLS, crashOf, crewLoss, doorOf, strength } from '../shared/harm.js';
-import { ITEM, CAR_SPEC, CARS, CAR_SIZE, SEATS, isTwo } from '../shared/catalog.js';
+import { ITEM, CAR_SPEC, CARS, CAR_SIZE, SEATS, isTwo, soldAt } from '../shared/catalog.js';
 import { limitAt } from '../shared/limits.js';
 import { cleanPiece, replaces } from '../shared/build.js';
 import { BLUEPRINTS } from '../shared/blueprints.js';
@@ -480,7 +480,7 @@ const ACTIONS = {
   },
   exit(p) { need(p.car, 'You are not in a car'); const v = this.cars.get(p.car); if (v && isTwo(v.type) && (v.real ?? 0) > 4 && Math.abs(v.v) > 4) { const f = Math.min(v.real, Math.abs(v.v)); if (p.seat) { p.fallen = Date.now() + FALLS.ms; this.shaken(p, crewLoss(f * 0.7, p.belt, crashOf(this.conf))); if (p.car) { this.getOut(p); p.a = 'down'; } } else { this.throwOff(v, crewLoss(f * 0.7, p.belt, crashOf(this.conf))); } return; } this.getOut(p); }, // who jumps off a moving motorcycle falls
   siren(p, m) { const v = this.cars.get(p.car); if (v && p.seat === 0 && (CAR_SPEC[v.type].siren || CAR_SPEC[v.type].beacon)) v.siren = !!m.on; },
-  async buyCar(p, m) { need(dist(p, PLACES.dealer.duty) < 14, 'Visit Motor House to buy a car'); const r = await bank.buyCar(this.db, p.id, m.type, m.color), g = { ...r.car, cond: 100 }; p.money = r.money; p.garage.push(g); const q = this.players.get(p.id); if (q !== p) { const w = await this.nowHere(p.id); if (w && !w.garage.some((x) => x.id === g.id)) { w.garage.push(g); this.me(w); } return; } const out = this.bringOut(p, g, PLACES.dealer.garage); this.me(p); this.toast(p, out ? `The ${CARS[m.type].name} is yours. It is waiting outside.` : `The ${CARS[m.type].name} is yours. It is in your garage: take it out at any car park.`, 'good'); },
+  async buyCar(p, m) { const at = soldAt(Object.hasOwn(CARS, String(m.type)) ? m.type : ''), shop = PLACES[at]; need(dist(p, shop.duty) < 14, `Visit ${SITE_NAMES[at]} to buy this car`); const r = await bank.buyCar(this.db, p.id, m.type, m.color), g = { ...r.car, cond: 100 }; p.money = r.money; p.garage.push(g); const q = this.players.get(p.id); if (q !== p) { const w = await this.nowHere(p.id); if (w && !w.garage.some((x) => x.id === g.id)) { w.garage.push(g); this.me(w); } return; } const out = this.bringOut(p, g, shop.garage); this.me(p); this.toast(p, out ? `The ${CARS[m.type].name} is yours. It is waiting outside.` : `The ${CARS[m.type].name} is yours. It is in your garage: take it out at any car park.`, 'good'); },
 
   async duty(p, m) {
     if (!m.dept) { need(p.dept, 'You are not on duty'); this.goOff(p); this.toast(p, 'You are off duty'); return; }
