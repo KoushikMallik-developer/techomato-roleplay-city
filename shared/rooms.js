@@ -2,7 +2,7 @@
 import { sizeOf, isFree } from './fittings.js'; import { CAR_SIZE } from './catalog.js';
 
 import { OAK, WALL, wallX, wallZ, row, one, palms, posters, lamps } from './roomkit.js';
-import { LOBBIES } from './lobbies.js';
+import { LOBBIES } from './lobbies.js'; import { bank } from './bank.js';
 export { WALL };
 
 const hospital = () => ({
@@ -65,11 +65,6 @@ export const shopItems = (kind) => [...SHELF.map(([x, z, r], k) => one(SHOP_FIT[
 const shop = () => ({
   h: 3.2, front: [[-10.3, -1.7, 0.6, 3.05], [1.7, 10.3, 0.6, 3.05]], door: { x: 0, w: 1.9, h: 2.6 }, floor: 'floor_oak', wall: ['wall_plaster_white', '#fbf6ea'], trim: '#5a4a42', wains: ['timber_planks', '#c9a27c'], ceil: 'beams', feature: [[0, -7.62, 5.6, 0, 'timber_planks', '#a87a52']], walls: [], shop: true, items: [one('till', 0, -4.6), one('shelfwall', 0, -7.55), one('doormat', 0, 6.7), one('baskets', 2.3, 6.9), ...palms([-10.2, 6.9], [10.2, 6.9]), one('pendants', 0, -4, 0, { c: 3.2 }), one('pendants', -4.6, 1, 0, { c: 3.2 }), one('pendants', 4.6, 1, 0, { c: 3.2 }), ...posters(-7.6, 0, [-3.5, 0], [3.5, 4])], block: [...SHELF.map(([x, z, r]) => ({ x, z, r, size: [2.4, 0.8, 1.9] })), ...[-6.2, 6.2].map((x) => ({ x, z: 6.8, r: 0, size: [3.2, 0.8, 1.2] }))], lamps: lamps([-6, 6], [-3, 4]), signs: [], spots: { duty: [0, -3], till: [0, -6.2] },
 });
-const bank = () => ({
-  h: 3.3, front: [[-20.6, -3.4, 0.55, 3], [3.4, 20.6, 0.55, 3]], door: { x: 0, w: 5, h: 2.9 }, floor: 'floor_slab', tone: '#ece6d8', wall: ['wall_plaster_white', '#faf6ea'], trim: '#c9a24a', wains: ['wall_walnut', '#d9bfa8'], ceil: 'coffer', zones: [['floor_carpet_wool', '#3f6f62', -18.6, 4.4, 7.4, 8], ['floor_carpet_wool', '#3f6f62', 18.6, 6.6, 7.4, 9]], feature: [[13.2, -5.9, 5, 0, 'paint', '#1b5a4b']],
-  walls: [...wallX(-6, -22.7, 22.7, [-1, 1.2])], items: [...row('teller', 5, -12, -3.4, 2.6, 0), ...row('teller', 2, 4.4, -3.4, 2.6, 0), one('rope', -8, 0), one('rope', -5.6, 0), ...row('atm', 3, 17, -5.6, 1.6, 0), one('lounge', -18.8, 4.6, 0, { c: 3 }), one('officedesk', 18, 5, 3), one('officechair', 19.4, 5, 3), one('officedesk', 18, 9, 3), one('officechair', 19.4, 9, 3), ...palms([-22, 11.6], [22, 11.6], [-22, -5], [22, 1.6], [2.2, -5.2], [-2.2, -5.2]), ...[-11, -4, 4, 11].map((x) => one('pillar', x, 5.4, 0, { c: 3.3 })), one('leaflets', 10.2, -5.4), one('screens', 13.2, -5.84), one('bigclock', -14.6, -5.9), one('showcase', -10, 11.4), one('showcase', 10, 11.4), one('doormat', 0, 11.8), one('seal', 0, 0.8, 0, { c: 2 }), ...posters(-22.6, 1, [0, 3]), ...posters(22.6, 3, [-2.6, 0]), one('meeting', 14, -9.6), one('shelfwall', 10, -12.6), one('workpod', -4, -10),  one('vault', -12, -12.3), one('filing', 4, -12.3), one('filing', 4.6, -12.3), one('runner', 0, 7.4, 0, { c: 2 })],
-  lamps: lamps([-14, 0, 14], [-9, 5]), signs: [['CITY BANK', 0, 2.7, -5.86, 0, 0.44]], spots: { counter: [-5.4, -1.9], atm: [18.6, -4.4], duty: [-5.4, -1.9], reception: [-4.2, -4.7] },
-});
 const school = () => ({
   h: 3.2, front: [[-26.4, -8.6, 0.95, 2.85], [-4.8, -2.5, 0.6, 2.8], [2.5, 4.8, 0.6, 2.8], [8.6, 26.4, 0.95, 2.85]], door: { x: 0, w: 4, h: 2.8 }, floor: 'floor_oak', wall: ['wall_plaster_white', '#fbf8ea'], trim: '#e0a11b', wains: ['paint', '#7fa7a0'], ceil: 'tile', zones: [['floor_slab', '#e6ddc8', 0, 4.4, 13.7, 14.4], ['floor_carpet_wool', '#7f9f6a', -23, 8, 8.4, 6.4], ['floor_carpet_wool', '#c98a4a', 23, 8, 8.4, 6.4]], feature: [[0, -2.9, 7, 0, OAK, '#ffffff']],
   walls: [...wallZ(-7, -11.7, 11.7, [6, 8.4]), ...wallZ(7, -11.7, 11.7, [6, 8.4], [-9.4, -7.6]), ...wallX(-3, -7, 7)],
@@ -96,11 +91,12 @@ export const ROOMS = { hospital, police, cityhall, fire, roads, dealer, shop, ba
 // everything solid and everything to stand on in a building with an inside, in world coordinates
 export function roomShape(b, r, LAND) {
   const X = b.x, Z = b.z, W = b.w / 2, D = b.d / 2, Y = r.base || 0, top = LAND + Y + r.h, out = [], box = (x0, z0, x1, z1, y0, y1, o) => out.push({ x0: X + Math.min(x0, x1), x1: X + Math.max(x0, x1), z0: Z + Math.min(z0, z1), z1: Z + Math.max(z0, z1), y0, y1, ...o }), t = WALL, d = r.door;
-  box(-W, -D, W, -D + t, 0, b.h); box(-W, -D, -W + t, D, 0, b.h); box(W - t, -D, W, D, 0, b.h); box(-W, D - t, d.x - d.w / 2, D, 0, b.h); box(d.x + d.w / 2, D - t, W, D, 0, b.h); box(-W, -D, W, D, top, b.h);
+  box(-W, -D, W, -D + t, 0, b.h); box(-W, -D, -W + t, D, 0, b.h); if (r.back) { const q = r.back; box(W - t, -D, W, q.z - q.w / 2, 0, b.h); box(W - t, q.z + q.w / 2, W, D, 0, b.h); box(W - t, q.z - q.w / 2, W, q.z + q.w / 2, LAND + Y + q.h, b.h); } else box(W - t, -D, W, D, 0, b.h); box(-W, D - t, d.x - d.w / 2, D, 0, b.h); box(d.x + d.w / 2, D - t, W, D, 0, b.h); box(-W, -D, W, D, top, b.h);
   box(d.x - d.w / 2, D - t, d.x + d.w / 2, D, LAND + Y + d.h, b.h); box(d.x - d.w / 2, D - 1.2, d.x + d.w / 2, D + 0.3, LAND + Y, LAND + Y + 1.6, { low: true, carOnly: true }); // cars stay outside
   if (r.shut) box(d.x - d.w / 2, D - t, d.x + d.w / 2, D, 0, b.h);
   for (const [x0, z0, x1, z1] of r.walls) box(x0 - (x0 === x1 ? 0.08 : 0), z0 - (z0 === z1 ? 0.08 : 0), x1 + (x0 === x1 ? 0.08 : 0), z1 + (z0 === z1 ? 0.08 : 0), LAND + Y, top);
   const thing = (q, [w, dd, h]) => { const [a, c] = q.r % 2 ? [dd, w] : [w, dd]; box(q.x - a / 2, q.z - c / 2, q.x + a / 2, q.z + c / 2, LAND + Y, LAND + Y + h, { low: h < 1.7 }); };
+  for (const q of r.gates || []) { const [w, o] = q.r ? [0.3, q.w] : [q.w, 0.3]; box(q.x - w / 2, q.z - o / 2, q.x + w / 2, q.z + o / 2, LAND + Y, LAND + Y + q.h, { gate: q.id }); } // locked doors
   for (const q of r.items) if (!isFree(q.t)) thing(q, sizeOf(q.t)); for (const q of r.block || []) thing(q, q.size);
   // show cars are as long and as wide as they look, in three pieces, since they stand at an angle
   for (const [v, x, z, a = 0] of r.cars || []) { const [w, l] = CAR_SIZE[v] || [2, 4.6], s = Math.sin(a), c = Math.cos(a), hx = (Math.abs(s) * l) / 6 + (c * w) / 2, hz = (c * l) / 6 + (Math.abs(s) * w) / 2; for (const q of [-l / 3, 0, l / 3]) thing({ x: x + s * q, z: z + c * q, r: 0 }, [hx * 2, hz * 2, 1.5]); }
