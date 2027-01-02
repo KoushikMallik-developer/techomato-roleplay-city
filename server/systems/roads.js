@@ -48,7 +48,6 @@ const methods = {
   // a helicopter in the air, and what is right below it
   overGround(v) { return v.y - floorAt(v.x, v.z, v.y + 0.3, allNear(v.x, v.z, 2), S).y; },
   flying(v) { return craftOf(v.type) === 'air' && this.overGround(v) > 1.2; },
-  // where something for the showroom, the airfield or the harbour is sold
   // the place a helicopter or a boat is brought back to when it lies where it cannot stay
   homeOf(v) { const k = craftOf(v.type), l = PARKINGS.filter((q) => q.for === k).flatMap((q) => q.bays); if (!k || !l.length) return nearestRoad(v.x, v.z); l.sort((a, b) => Math.hypot(a.x - v.x, a.z - v.z) - Math.hypot(b.x - v.x, b.z - v.z)); return l.find((b) => ![...this.cars.values()].some((u) => u !== v && Math.hypot(u.x - b.x, u.z - b.z) < 9)) || l[0]; },
   // the driver got out while it was moving
@@ -99,7 +98,7 @@ export default {
 };
 // how fast a helicopter came down, by what the server saw itself: over about half a second, so that a hiccup changes nothing
 function flown(g, v, now, dt) {
-  if (craftOf(v.type) !== 'air') return; const over = g.overGround(v), l = (v.sank ||= []); l.push([now, v.y]); while (l.length > 2 && now - l[0][0] > 450) l.shift(); const s = (now - l[0][0]) / 1000, down = s > 0.15 ? (l[0][1] - v.y) / s : 0;
+  if (craftOf(v.type) !== 'air') return; const over = g.overGround(v), l = (v.sank ||= []), t = (v.flew = (v.flew || 0) + dt); l.push([t, v.y]); while (l.length > 2 && t - l[0][0] > 0.45) l.shift(); const s = t - l[0][0], down = s > 0.15 ? (l[0][1] - v.y) / s : 0;
   if (over > 0.6) { v.aloft = true; v.sink = Math.max(down, (v.sink || 0) - 12 * dt); v.fell = null; } else if (v.aloft) { v.aloft = false; const f = touchdown(Math.max(0, v.sink || 0)); v.sink = 0; v.sank = null; if (f > 0) { v.fell = { f: f + 1.5, at: now }; if (f > 6) v.odd = { f: f * 0.8, at: now, part: 8 }; } }
 }
 // how high a boat or a helicopter can be. null: a boat cannot be there. A helicopter gains height only as fast as it can climb, never over the limit, and with a dead engine it comes down

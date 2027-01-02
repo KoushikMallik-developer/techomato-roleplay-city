@@ -25,7 +25,7 @@ import { DEFAULTS } from '../shared/safety.js';
 import { inside, craftHeight } from './systems/roads.js';
 import { handling } from '../shared/vehicles.js';
 import { heightAt } from '../shared/ground.js';
-import { GOES } from '../shared/parking.js';
+import { GOES, stepOut } from '../shared/parking.js';
 import { RUN, footing, heightFor, carHeight, mayStep, walled } from './systems/steps.js';
 
 const { Refused } = bank;
@@ -228,6 +228,8 @@ export class Game {
   addCar(o) { const v = { id: this.nextId++, v: 0, st: 0, siren: false, seats: Array(SEATS[o.type] || 2).fill(null), used: Date.now(), color: 0, base: { x: o.x, z: o.z }, ...o }; v.y ??= heightAt(v.x, v.z); this.cars.set(v.id, v); if (v.garage) (this.outs ||= new Map()).set(v.garage, v); return v; }
   emptyCar(v) { for (const id of v.seats) { const p = id && this.players.get(id); if (p) this.getOut(p); } }
   // where somebody stands after getting out: beside their own door, or wherever there is room, and never on the other side of a wall
+  // where whoever leaves this boat can stand: on a jetty, or on dry land close by. Nobody steps out into deep water
+  landing(v) { const q = stepOut(v); if (q) return q; const r = (CAR_SIZE[v.type]?.[1] || 5) / 2; for (const e of [r + 1, r + 3, r + 5]) for (let a = 0; a < 12; a++) { const x = v.x + Math.sin(v.h + a * 0.5236) * e, z = v.z + Math.cos(v.h + a * 0.5236) * e, y = standY(x, z, (v.y || 0) + 1); if (!tooDeep(x, z, y, -0.5) && Math.abs(y - (v.y || 0)) < 1.6 && !walled(this, x, z, y)) return { x, y, z }; } return null; }
   besideCar(p, v, side) {
     const [w = 1.9, l = 4.4] = CAR_SIZE[v.type] || [], s = w / 2 + 0.7, e = l / 2 + 0.7, c = Math.cos(v.h), n = Math.sin(v.h), y = v.y || 0, at = { x: v.x, z: v.z, y }; Object.assign(p, at);
     for (const [a, b] of [[side * s, 0], [-side * s, 0], [0, -e], [0, e]]) { const x = v.x + c * a + n * b, z = v.z - n * a + c * b, m = { x, z, y }; if (!walled(this, x, z, y) && mayStep(this, at, m, y, Math.hypot(a, b) + 0.01) && this.mayPass(p, m)) return [x, z]; } return [v.x, v.z];
@@ -235,7 +237,7 @@ export class Game {
   getOut(p) {
     const v = this.cars.get(p.car); const seat = p.seat;
     p.car = null; p.seat = 0; p.a = 'idle'; p.belt = false;
-    if (v) { this.passDoor(v, seat); if (v.seats[seat] === p.id) v.seats[seat] = null; if (seat === 0) { this.rollOn(v); if (!v.free) v.v = 0; v.hand = 0; v.lim = v.was = v.top = v.odo = v.lies = undefined; v.siren = false; } [p.x, p.z] = this.besideCar(p, v, doorOf(v.type, seat) % 2 ? -1 : 1); p.y = standY(p.x, p.z, (v.y ?? p.y) + 0.5); p.h = v.h; }
+    if (v) { this.passDoor(v, seat); if (v.seats[seat] === p.id) v.seats[seat] = null; if (seat === 0) { this.rollOn(v); if (!v.free) v.v = 0; v.hand = 0; v.lim = v.was = v.top = v.odo = v.lies = undefined; v.siren = false; } if (craftOf(v.type) === 'boat') { const q = this.landing(v) || this.streetBeside(v.x, v.z); Object.assign(p, { x: q.x, z: q.z, y: q.y ?? groundAt(q.x, q.z), h: q.h ?? v.h }); } else { [p.x, p.z] = this.besideCar(p, v, doorOf(v.type, seat) % 2 ? -1 : 1); p.y = standY(p.x, p.z, (v.y ?? p.y) + 0.5); p.h = v.h; } }
     p.budget = 8; p.fast = 0; p.fresh = true;
     this.send(p, { t: 'out', x: p.x, y: p.y, z: p.z, h: p.h, fell: p.fallen > Date.now() ? p.fallen - Date.now() : undefined });
   }
@@ -477,12 +479,12 @@ const ACTIONS = {
   },
 
   enter(p, m) {
-    need(!p.car, 'You are already in a car'); const v = this.cars.get(m.v); need(v && dist(p, v) < Math.max(6, (CAR_SIZE[v.type]?.[1] || 0) / 2 + 2.5) && Math.abs(p.y - (v.y ?? p.y)) < 3.5, 'Walk up to it first'); need(!(p.fallen > Date.now()), 'Get up first'); need(!v.recall, 'Its owner is calling it home');
+    need(!p.car, 'You are already in a car'); const v = this.cars.get(m.v); need(v && dist(p, v) < Math.max(6, (CAR_SIZE[v.type]?.[1] || 0) / 2 + (craftOf(v.type) === 'boat' ? 5.5 : 2.5)) && Math.abs(p.y - (v.y ?? p.y)) < 3.5, 'Walk up to it first'); need(!(p.fallen > Date.now()), 'Get up first'); need(!v.recall, 'Its owner is calling it home');
     const mine = v.owner === p.id || v.keys?.has(p.id) || v.work === p.id || (v.dept && v.dept === p.dept);
     const seat = !v.seats[0] && mine ? 0 : v.seats[0] ? v.seats.findIndex((s, i) => i && !s) : -1; need(seat >= 0, v.seats[0] ? 'The car is full' : 'This car is locked');
     this.sit(p, v, seat);
   },
-  exit(p) { need(p.car, 'You are not in a car'); const v = this.cars.get(p.car); need(!v || !this.flying(v), 'Land first'); need(!v || craftOf(v.type) !== 'boat' || Math.abs(v.v) < 3, 'Stop the boat first'); if (v && isTwo(v.type) && (v.real ?? 0) > 4 && Math.abs(v.v) > 4) { const f = Math.min(v.real, Math.abs(v.v)); if (p.seat) { p.fallen = Date.now() + FALLS.ms; this.shaken(p, crewLoss(f * 0.7, p.belt, crashOf(this.conf))); if (p.car) { this.getOut(p); p.a = 'down'; } } else { this.throwOff(v, crewLoss(f * 0.7, p.belt, crashOf(this.conf))); } return; } this.getOut(p); }, // who jumps off a moving motorcycle falls
+  exit(p) { need(p.car, 'You are not in a car'); const v = this.cars.get(p.car); need(!v || !this.flying(v), 'Land first'); if (v && craftOf(v.type) === 'boat') { need(Math.abs(v.v) < 2, 'Stop the boat first'); need(this.landing(v), 'Go to a jetty or the shore first'); } if (v && isTwo(v.type) && (v.real ?? 0) > 4 && Math.abs(v.v) > 4) { const f = Math.min(v.real, Math.abs(v.v)); if (p.seat) { p.fallen = Date.now() + FALLS.ms; this.shaken(p, crewLoss(f * 0.7, p.belt, crashOf(this.conf))); if (p.car) { this.getOut(p); p.a = 'down'; } } else { this.throwOff(v, crewLoss(f * 0.7, p.belt, crashOf(this.conf))); } return; } this.getOut(p); }, // who jumps off a moving motorcycle falls
   siren(p, m) { const v = this.cars.get(p.car); if (v && p.seat === 0 && (CAR_SPEC[v.type].siren || CAR_SPEC[v.type].beacon)) v.siren = !!m.on; },
   async buyCar(p, m) { const at = soldAt(Object.hasOwn(CARS, String(m.type)) ? m.type : ''), shop = PLACES[at]; need(dist(p, shop.duty) < 14, `Visit ${SITE_NAMES[at]} to buy that`); const r = await bank.buyCar(this.db, p.id, m.type, m.color), g = { ...r.car, cond: 100 }; p.money = r.money; p.garage.push(g); const q = this.players.get(p.id); if (q !== p) { const w = await this.nowHere(p.id); if (w && !w.garage.some((x) => x.id === g.id)) { w.garage.push(g); this.me(w); } return; } const k = CARS[m.type].for, out = !k && this.bringOut(p, g, shop.garage); this.me(p); this.toast(p, out ? `The ${CARS[m.type].name} is yours. It is waiting outside.` : k ? `The ${CARS[m.type].name} is yours. Take it out at ${GOES[k]}.` : `The ${CARS[m.type].name} is yours. It is in your garage: take it out at any car park.`, 'good'); },
 
