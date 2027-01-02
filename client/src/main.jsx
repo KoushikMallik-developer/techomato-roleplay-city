@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import '@fontsource/bricolage-grotesque/700.css'; import '@fontsource/bricolage-grotesque/800.css'; // the signs in the city are drawn with this one
-import './look/base.css'; import './look/ui.css'; import './look/hud.css'; import './look/screens.css'; import './look/staff.css';
+import './look/base.css'; import './look/ui.css'; import './look/hud.css'; import './look/screens.css'; import './look/law.css'; import './look/staff.css';
 import { Game } from './game.js';
 import { state, set, useStore } from './store.js';
 import { oops } from './oops.js';
@@ -29,7 +29,7 @@ function Lost() { const restart = useStore((s) => s.restart), [t, tick] = useSta
 // a new version waits until nothing gets lost, or until someone asks for it
 function Fresh() { const on = useStore((s) => s.fresh && s.link === 'on'), build = useStore((s) => s.build); return on && !build ? <div className="fresh" role="status"><span>A new version<i> of the city</i> is ready.</span><button className="btn small" onClick={() => location.reload()}>Load it now</button></div> : null; }
 // everything that comes by itself stands here, one below the other, so nothing ever lies on top of something else
-function Topline({ g, link }) { const low = useStore(newsLow), over = useStore((s) => !!s.panel || !!s.deal?.live), car = useStore((s) => !!s.car), work = useStore((s) => !!s.me?.task), says = useStore((s) => s.typing), build = useStore((s) => !!s.build); return <div className={`topline ${build ? 'building' : ''} ${says ? 'talking' : ''} ${over ? 'over' : ''} ${car ? 'riding' : ''} ${work ? 'busy' : ''}`}>{safely([...(g ? [['staff duty', <StaffLine g={g} />], ['coordinates', <CoordsLine g={g} />], ['announcement', <Announce />]] : []), ...(link === 'lost' ? [['connection', <Lost />]] : []), ['new version', <Fresh />], ...(g ? [['trade question', <DealAsk g={g} />], ['police question', <PleaAsk g={g} />], ['question', <Asked g={g} />]] : []), ...(low ? [] : [['toasts', <Toasts />]])])}</div>; }
+function Topline({ g, link }) { const low = useStore(newsLow), over = useStore((s) => !!s.panel || !!s.deal?.live), car = useStore((s) => !!s.car), work = useStore((s) => !!(s.me?.task || s.guide || s.heist || s.me?.held || s.me?.aims)), says = useStore((s) => s.typing), build = useStore((s) => !!s.build); return <div className={`topline ${build ? 'building' : ''} ${says ? 'talking' : ''} ${over ? 'over' : ''} ${car ? 'riding' : ''} ${work ? 'busy' : ''}`}>{safely([...(g ? [['staff duty', <StaffLine g={g} />], ['coordinates', <CoordsLine g={g} />], ['announcement', <Announce />]] : []), ...(link === 'lost' ? [['connection', <Lost />]] : []), ['new version', <Fresh />], ...(g ? [['trade question', <DealAsk g={g} />], ['police question', <PleaAsk g={g} />], ['question', <Asked g={g} />]] : []), ...(low ? [] : [['toasts', <Toasts />]])])}</div>; }
 function City() {
   const cv = useRef(null), [g, setG] = useState(null), [fail, setFail] = useState(''), load = useStore((s) => s.loading), link = useStore((s) => s.link), build = useStore((s) => s.build), panel = useStore((s) => s.panel), ready = load >= 100;
   useEffect(() => {
