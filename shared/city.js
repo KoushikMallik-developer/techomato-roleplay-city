@@ -248,6 +248,9 @@ export function roomAt(x, z) {
   const p = W.padAt(x, z); if (p?.t !== 'site') return null; const [u, v] = toLocal(p, x, z); for (const b of ground[p.id].plan.buildings) if (b.inside && Math.abs(u - b.x) < b.w / 2 && Math.abs(v - b.z) < b.d / 2) return Object.assign(b, { site: p }); return null;
 }
 
+// the same for somebody at height y: on the roof nobody is in a room any more
+export const roomIn = (p) => { const b = roomAt(p.x, p.z); return b?.roof && p.y > b.site.y + b.roof.y - 1 ? null : b; };
+
 /* ---------- rounds through the streets, for the driving test and the street race ---------- */
 // from a road on, always the next street on the left, until it is back where it began
 export function leftLoop(id, way = 1) {
