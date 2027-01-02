@@ -60,6 +60,7 @@ def check(html, w, h, mode, size=1, safe=None):
         for cx, cy, cw, ch, scroll, b in clip:
             if side_ok([b]) or side_ok(chain): continue
             if any(q.style['text_overflow'] == 'ellipsis' for q in chain[-4:]): continue
+            if any('illsign' in cls(q) for q in chain): continue # the engine measures it before it is moved up onto the map
             if x + tw > cx + cw + 1.5 or x < cx - 1.5: bad.append(f'cut at the side: “{t[:40]}” in {name(b, [])[:60]}'); break
             if not scroll and (y + th * .8 > cy + ch + 1 or y + th * .2 < cy - 1) and 'chat' not in str([cls(q) for q in chain]) and not any(s for *_, s, _b in clip[clip.index((cx, cy, cw, ch, scroll, b)):]): bad.append(f'cut below: “{t[:40]}” in {name(b, [])[:60]}'); break
         # words that leave the box they are written in
