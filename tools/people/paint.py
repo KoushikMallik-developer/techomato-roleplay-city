@@ -110,7 +110,16 @@ def skin():
         warm = 0.45 * near('lowerarm_l', 0.045, (0, 0, -0.035)) + 0.4 * near('calf_l', 0.055, (0, 0, 0.045)) + 0.28 * ss(0.4, 0.9, fi) + 0.25 * near('ball_l', 0.07) + 0.08 * blot + 0.04
         nail = np.zeros((S, S)); hem = np.exp(-(((d - 0.011) / 0.0009) ** 2)); belt = ss(0.019, 0.017, np.abs(w)) * (d > 0.012); rib = np.sin(np.arctan2(P[..., 0], z - j['spine_01'][2]) * 260) * (1 - belt) * up + np.sin(y * 2300) * belt; fold = noise(S, 9, 23, 3)
         cs = 1.0 + 0.03 * fold - 0.05 * hem + 0.02 * rib - 0.10 * np.exp(-(((np.abs(w) - 0.018) / 0.0012) ** 2)); cs *= 0.55 + 0.45 * occ; h = np.where(cloth > 0.5, 0.00035 * rib - 0.0006 * hem + 0.0012 * fold + 0.0003 * ss(0, 0.004, d) + 0.0009 * belt, 2.0e-5 * pores); nx, ny = bump(blur(h, 0.8), m); _ = nail
+        # light and dark, hair and veins of real arms and legs
+        L, K = photographed(g, P, N); K = K * (1 - cloth) * ss(0.02, 0.0, y - j['neck_01'][1] + 0.06); lum = L @ [0.2126, 0.7152, 0.0722]; big = lambda x, r: blur(x * K, r) / np.maximum(blur(K, r), 1e-3); med = np.median(lum[K > 0.5]); far_ = big(lum, 90) / med; light = lum / np.maximum(med * far_ ** 0.55, 1e-4); K = blur(K, 3) * (K > 0.02); red = np.log((L[..., 0] + 0.004) / (L[..., 1] + 0.004)); red = red - np.median(red[K > 0.5]); print(g, 'photographed skin', round(float((K > 0.5).mean()), 3), 'light', np.percentile(light[K > 0.5], [2, 50, 98]).round(2), 'red', np.percentile(red[K > 0.5], [2, 98]).round(2))
+        s = s * (1 - K) + np.clip(light, 0.45, 1.45) ** 0.9 * (0.80 + 0.20 * occ) * K; warm = warm * (1 - K) + np.clip(0.30 + red * 1.6, 0, 1) * K; fine_ = lum / np.maximum(blur(lum, 5), 1e-4) - 1; rx, ry = bump(blur(np.clip(fine_, -0.3, 0.3) * 0.0011 * K * (cloth < 0.5), 0.9), m); nx, ny = nx + rx, ny + ry
         save('body_' + g, s * (1 - cloth) + cs * cloth, np.maximum(np.clip(warm, 0, 1) * 0.25, np.clip(0.5 + d / 0.02, 0, 1)), nx, ny)
+BARE = dict(m='Sports_Male_01', f='Sports_Female_01')  # two people of Rocketbox who were photographed in shorts
+def photographed(g, P, N):
+    """the bare arms, hands and legs of a photograph, laid on our body. P, N: place and direction of every pixel. -> how light, how red, how sure"""
+    from raw import Raw; from photo import bare, lin, pick; from tailor import Body
+    r = Raw(BARE[g]); B = Body(g); p = r.part('body'); v = r.on(B, p); sk = bare(r, p['mat']); m = geo.Mesh(v, p['t']); vn = geo.normals(v, p['t']); S = P.shape[0]; ok = np.isfinite(P).all(2) & (np.abs(P).sum(2) > 0); q = P[ok].astype(float); w, c, d = m.nearest(q + N[ok] * 0.012); uv = (p['uv'][p['t'][w]] * c[..., None]).sum(1); n = (vn[p['t'][w]] * c[..., None]).sum(1); same = (n * N[ok]).sum(1) > 0.35
+    col = lin(pick(r.pic[p['mat']]['col'][..., :3], uv[None])[0]); sure = pick(sk[..., None], uv[None])[0, :, 0]; L = np.zeros((S, S, 3)); K = np.zeros((S, S)); L[ok] = col; K[ok] = ss(0.35, 0.7, sure) * same * (d < 0.045); return L, K
 tri_c = lambda uv: np.concatenate([uv[:, [0, 1, 2]], uv[:, [0, 2, 3]]])
 if __name__ == '__main__':
     import sys

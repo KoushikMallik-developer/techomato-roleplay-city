@@ -74,18 +74,18 @@ def mirror(p, q):
     for j in range(B):
         if PAR[j] >= 0: q2[:, j] = rel(W2[:, PAR[j]], W2[:, j])
     p2 = p.copy(); r = R.from_quat(W[:, I['root']]); r2 = R.from_quat(W2[:, I['root']]); p2[:, 1] = r2.inv().apply(r.apply(p[:, 1]) * S); return p2, q2
-def stance(n=97, secs=8, shift=0.034, hip=4.0, feet=((0.075, -0.012), (-0.125, 0.055)), yaw=(7, 20), turn=2.0, arms=None, curl=(16, 26, 14), narrow=1.0):
-    """weight on the left leg. Breathes every four seconds, sways every eight"""
+def stance(n=97, secs=8, shift=0.040, hip=-2.6, feet=((0.070, -0.030), (-0.125, 0.030)), yaw=(6, 19), turn=2.0, arms=None, curl=(16, 26, 14), narrow=1.0):
+    """weight on the left leg: that leg is straight and its hip higher (hip < 0), the other knee is loose, the shoulders tip the other way. Breathes every four seconds, sways every eight"""
     s = Pose.rest(n); t = np.linspace(0, 1, n) * 2 * np.pi; br = np.sin(t * round(secs / 4)); sw = np.sin(t); r = R.from_quat(world(s.p, s.q)[1][0, 0]); want = np.stack([shift * narrow + 0.005 * sw, np.full(n, RP[I['pelvis']][1]) + 0.0008 * br, -0.012 + 0.003 * np.cos(t)], 1); s.p[:, 1] = r.inv().apply(want)
     s.deg('pelvis', Y_, -turn).deg('pelvis', Z_, -hip + 0.3 * sw).deg('pelvis', X_, 1.5)
-    s.deg('spine_01', Z_, hip * 0.8 - 0.3 * sw).deg('spine_01', Y_, turn * 0.6).deg('spine_01', X_, -2.0).deg('spine_02', Z_, hip * 0.55).deg('spine_02', X_, 1.0 - 0.45 * br).deg('spine_03', Z_, -0.4 * hip * 0.4).deg('spine_03', X_, 1.6 - 0.5 * br).deg('neck_01', X_, 1.0 + 0.5 * br).deg('head', X_, -1.2 + 0.3 * br).deg('head', Z_, -hip * 0.25)
-    for sd, g in (('_l', 1), ('_r', -1)): s.deg('clavicle' + sd, Z_, g * (-3.5 + 0.9 * br)).deg('clavicle' + sd, Y_, g * -3)
+    s.deg('spine_01', Z_, hip * 0.8 - 0.3 * sw).deg('spine_01', Y_, turn * 0.6).deg('spine_01', X_, -2.0).deg('spine_02', Z_, hip * 0.55).deg('spine_02', X_, -0.6 - 0.45 * br).deg('spine_03', Z_, -0.4 * hip * 0.4).deg('spine_03', X_, -2.2 - 0.5 * br).deg('neck_01', X_, 0.8 + 0.5 * br).deg('head', X_, 0.6 + 0.3 * br).deg('head', Z_, -hip * 0.25)
+    for sd, g in (('_l', 1), ('_r', -1)): s.deg('clavicle' + sd, Z_, g * (-8.0 + 0.9 * br)).deg('clavicle' + sd, Y_, g * -3)
     # as high as the straighter leg lets the hips be
     P = world(s.p, s.q)[0]; up = []
-    for sd, f in (('_l', feet[0]), ('_r', feet[1])): H, K, F = (P[:, I[b + sd]] for b in ('thigh', 'calf', 'foot')); L = (np.linalg.norm(K - H, axis=1) + np.linalg.norm(F - K, axis=1)) * 0.9965; up.append(RP[I['foot' + sd]][1] + np.sqrt(L ** 2 - (H[:, 0] - f[0] * (narrow * 0.6 + 0.4)) ** 2 - (H[:, 2] - f[1]) ** 2) - H[:, 1])
+    for sd, f in (('_l', feet[0]), ('_r', feet[1])): H, K, F = (P[:, I[b + sd]] for b in ('thigh', 'calf', 'foot')); L = (np.linalg.norm(K - H, axis=1) + np.linalg.norm(F - K, axis=1)) * (0.9993 if sd == '_l' else 0.9975); up.append(RP[I['foot' + sd]][1] + np.sqrt(L ** 2 - (H[:, 0] - f[0] * (narrow * 0.6 + 0.4)) ** 2 - (H[:, 2] - f[1]) ** 2) - H[:, 1])
     s.p[:, 1] += r.inv().apply([0, 1.0, 0]) * np.min(up)
     for sd, f, y in (('_l', feet[0], yaw[0]), ('_r', feet[1], yaw[1])): s.leg(sd, (f[0] * (narrow * 0.6 + 0.4), f[1]), y)
-    A = arms or dict(_l=([0.165, -0.98, -0.12], [0.05, -0.97, 0.22], [-0.02, -0.965, 0.25], [-0.32, 0.1, 0.94]), _r=([0.18, -0.98, -0.08], [0.035, -0.96, 0.27], [-0.03, -0.95, 0.3], [-0.38, 0.1, 0.92]))
+    A = arms or dict(_l=([0.125, -0.98, -0.10], [0.01, -0.97, 0.20], [-0.03, -0.965, 0.22], [-0.32, 0.1, 0.94]), _r=([0.135, -0.98, -0.06], [0.0, -0.96, 0.25], [-0.04, -0.95, 0.27], [-0.38, 0.1, 0.92]))
     for sd, a in A.items(): k = 0.012 * sw[:, None]; s.arm(sd, np.asarray(a[0]) + k * Z_, np.asarray(a[1]) + k * 1.5 * Z_, a[2], a[3]); s.fingers(sd, curl)
     s.arms = A; return s
 def held(s, side, T, pole, hand, across, curl=None):
@@ -95,7 +95,7 @@ def held(s, side, T, pole, hand, across, curl=None):
     return s
 def clasped(narrow=1.0):
     """hands laid into each other in front, as people behind a counter stand"""
-    s = stance(narrow=narrow, shift=0.02, hip=2.4, feet=((0.085, 0.0), (-0.11, 0.03)), yaw=(9, 14)); br = 0.002 * np.sin(np.linspace(0, 1, s.n) * 4 * np.pi)[:, None]
+    s = stance(narrow=narrow, shift=0.02, hip=-2.2, feet=((0.085, 0.0), (-0.11, 0.03)), yaw=(9, 14)); br = 0.002 * np.sin(np.linspace(0, 1, s.n) * 4 * np.pi)[:, None]
     held(s, '_r', np.array([-0.075, 0.925, 0.185]) + br, [-0.8, -0.3, -0.6], [0.86, -0.42, 0.28], [0.25, 0.75, 0.6], (20, 30, 16)); return held(s, '_l', np.array([0.085, 0.93, 0.215]) + br, [0.8, -0.3, -0.6], [-0.86, -0.42, 0.22], [-0.25, 0.75, 0.6], (20, 30, 16))
 def behind(narrow=1.0):
     """hands behind the back, as guards stand"""

@@ -4,7 +4,7 @@ import { unpackLook, shapeOf, SKINS, HAIRS, EYES, LIPS, LIDS, UNDER, OWN, LOOSE,
 import { PARTS } from './build.js';
 
 // pieces that are drawn by us instead of photographed
-const DRAWN = new Set(['cap', 'beanie', 'sunhat', 'turban', 'beret', 'headphones', 'bandana', 'sunglasses', 'aviators', 'glasses', 'glasses_round', 'watch', 'bangles', 'backpack', 'satchel', 'peaked', 'fire_helmet', 'hard_hat']);
+const DRAWN = new Set(['sandals', 'juttis', 'saree', 'scarf', 'headscarf', 'kufi', 'dupatta', 'cap', 'beanie', 'sunhat', 'turban', 'beret', 'headphones', 'bandana', 'sunglasses', 'aviators', 'glasses', 'glasses_round', 'watch', 'bangles', 'backpack', 'satchel', 'peaked', 'fire_helmet', 'hard_hat']);
 const CURLY = new Set(['afro', 'bigcurls', 'curlybun', 'wavyshort', 'curlytop']);
 const PLAIN = { [PARTS.legs]: '#2c3444', [PARTS.shoes]: '#1d1f25' };
 const C = new THREE.Color(), TIP = new THREE.Color(), put = (v, c, a = 1) => { C.set(c); v.set(C.r, C.g, C.b, a); }, BASE = ['eye', 'mask', 'brows', 'scalp'];
@@ -13,7 +13,7 @@ const SCALP = { buzz: 0 }, LONG = { 9: 'beard_full', 10: 'beard_long' };
 // things: [{ part, n: garment, l: its picture, a, b: colours, r: roughness, m: metal }]
 export function styleOf(look, things = []) {
   const o = unpackLook(look), g = o.g, H = HAIRS[o.hc], T = HAIRS[o.ht], head = OWN[g][o.own], wear = things.map((t) => ({ ...t, part: PARTS[t.part], ...(DRAWN.has(t.n) ? { pic: `${t.l || t.n}_${g}` } : { fine: `${t.l || t.n}_${g}` }) })), tips = { a: H[0], b: o.ht === o.hc ? H[1] : T[1], r: 0.5 };
-  const kind = o.hair === 'own' && OWNLOCKS[head] ? OWNLOCKS[head] : o.hair === 'own' && NOHAIR.has(head) ? (g === 'm' ? 'short' : 'long') : o.hair, file = kind === 'own' ? LOOSE.has(head) && head : HAIRFILE[kind];
+  const kind = wear.some((w) => w.n === 'headscarf') ? 'bald' : o.hair === 'own' && OWNLOCKS[head] ? OWNLOCKS[head] : o.hair === 'own' && NOHAIR.has(head) ? (g === 'm' ? 'short' : 'long') : o.hair, file = kind === 'own' ? LOOSE.has(head) && head : HAIRFILE[kind];
   if (LOCKS[kind]) wear.push({ part: PARTS.hair, n: `locks_${LOCKS[kind]}`, fine: CURLY.has(kind) ? 'strands_curly' : 'strands_straight', ...tips }); else if (file) wear.push({ part: PARTS.hair, n: `${kind === 'own' ? 'own' : 'hair'}_${file}`, fine: `hair_${file}`, ...tips }); if (g === 'm' && LONG[o.beard]) wear.push({ part: PARTS.beard, n: LONG[o.beard], pic: 'hair_straight', ...tips });
   const beard = g === 'm' ? (LONG[o.beard] ? 5 : o.beard) : 0, sheet = beard > 4 ? 'beards2' : 'beards1', pics = [`body_${g}`, ...BASE, sheet, ...wear.filter((w) => w.pic).map((w) => w.pic)];
   return { shape: { ...shapeOf(o), ownHair: kind === 'own' }, g, wear, pics, head, fine: [`${head}_1`, `${head}_2`, ...wear.filter((w) => w.fine).map((w) => w.fine)], paint(u, at, fine, G) {

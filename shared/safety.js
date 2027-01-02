@@ -33,6 +33,7 @@ export const DEFAULTS = {
   crashMost: 40, // the most one single crash may take, of 100
   crashCrew: 100, // how much a crash hurts the people inside, in percent of the usual
   carWeak: 40, // below this health a car gets slower and smokes
+  fuelUse: 0, // how fast tanks and batteries go down, in percent of the usual. 0: nobody needs to fill up
   carsOut: 2, // how many cars of one citizen may be out at once
   trunk: 100, // how much fits into every trunk, in percent
   staffDay: 50000, // what an admin may give and take in 24 hours, all together, in money
