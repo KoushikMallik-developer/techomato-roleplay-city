@@ -2,6 +2,7 @@
 import { ITEM } from '../../shared/catalog.js';
 import { state, set } from './store.js';
 import { KICK_OK } from './game.js';
+import { answer } from './asked.js';
 
 export const how = (h) => { if (state.how === h) return; document.body?.classList.toggle('touch', h === 'touch'); document.body?.classList.toggle('pad', h === 'pad'); set({ how: h }); slim(); };
 // a small window gets the small arrangement of the play screen, whatever it is steered with
@@ -78,6 +79,7 @@ export class Pad {
     } else {
       s.x = lx; s.y = -ly; s.gas = g.ride ? v(RT) - v(LT) || null : null; if (g.army.aim) { if (rx || ry || lx || ly) g.look((rx || lx) * dt * 520, (ry || ly) * dt * 420); if (hit(A) || hit(RT) || hit(RB)) g.army.fire(); if (hit(B) || hit(X)) g.army.stop(); if (hit(START)) set({ panel: 'menu', target: null }); this.was = now; return; } if (rx || ry) g.look(rx * dt * 1150, ry * dt * 820); const key = (i, code) => { if (hit(i)) g.key(code, true); if (off(i)) g.key(code, false); };
       key(A, 'KeyE'); key(X, 'KeyF'); if (!g.ride) key(Y, 'Space'); else key(B, 'Space'); if (hit(LB) && state.car?.seat === 0 && !g.voice.on) g.key('KeyG', true); else if (g.voice.on) key(LB, 'KeyT'); if (hit(RB)) { if (KICK_OK()) g.kick(); else if (g.ride) g.key('KeyU', true); else if (state.near?.part) g.key('KeyY', true); else g.key('KeyN', true); } if (hit(BACK)) g.key('KeyB', true); if (hit(START)) set({ panel: 'menu', target: null });
+      if (state.asked.length && (hit(LEFT) || hit(RIGHT))) { answer(g, hit(RIGHT)); this.was = now; return; }
       if (hit(UP)) set({ panel: 'map', target: null }); if (hit(DOWN)) set({ panel: 'phone', target: null }); if (hit(LEFT)) set({ panel: 'jobs', target: null }); if (hit(RIGHT)) set({ panel: 'bag', target: null });
     }
     this.was = now;

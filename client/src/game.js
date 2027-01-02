@@ -6,7 +6,9 @@ import { flipCoords } from './ui/Coords.jsx';
 import { bayAt, homeAt, openTo } from '../../shared/parking.js';
 import { CAR_SPEC, CAR_SIZE, CAR_COLORS, ITEM, isTwo } from '../../shared/catalog.js';
 import { box, levelY } from '../../shared/build.js';
-import { DEPTS, TASKS, dayTime, fleetOf } from '../../shared/jobs.js';
+import { DEPTS, TASKS, dayTime, fleetOf, uniformOf } from '../../shared/jobs.js';
+import { isLaw, isOrg } from '../../shared/orgs.js';
+import { answer } from './asked.js';
 import { WEAK_PACE } from '../../shared/care.js';
 import { Materials } from './engine/materials.js';
 import { CityView } from './engine/cityview.js';
@@ -53,7 +55,7 @@ export const QUALITY = { low: { shadow: 0, ...RANGE.low, ratio: PHONE ? 1.25 : 0
 export const groundY = (q) => q.y ?? standY(q.x, q.z); // places know their height; a point on the map does not
 const lerp = (a, b, f) => a + (b - a) * f, lerpA = (a, b, f) => a + ((((b - a) % 6.28319) + 9.42478) % 6.28319 - 3.14159) * f;
 const FEET = {};
-export const clothesFor = (who) => outfitOf(who, who.dept && DEPTS[who.dept].uniform);
+export const clothesFor = (who) => outfitOf(who, uniformOf(who.dept, who.post));
 // where the current step of a call happens
 export function spotOf(c) { const s = TASKS[c.kind].steps[c.step]; return s?.to ? PLACES[c.dept][s.to] : c.goal || c; }
 
@@ -168,6 +170,8 @@ export class Game {
   on_shops(m) { set({ shops: m.list }); this.rooms.shops = Object.fromEntries(m.list.map((s) => [s.id, s])); this.city.setShops(m.list); }
   on_shop(m) { set({ shop: m }); }
   on_trunk(m) { if (m.shut) { set({ trunk: null, ...(state.panel === 'trunk' && { panel: null, target: null }) }); return; } set({ trunk: m, ...(m.open && { panel: 'trunk', target: null }) }); if (m.open) document.exitPointerLock?.(); }
+  on_ask(m) { set((s) => ({ asked: [...s.asked.filter((q) => q.id !== m.id), m] })); this.sound.call(); }
+  on_askGone(m) { set((s) => ({ asked: s.asked.filter((q) => q.id !== m.id) })); }
   on_plea(m) { set({ plea: { ...m, left: m.ms } }); }
   on_deal(m) { set({ deal: m.on ? m : null }); if (m.on) document.exitPointerLock?.(); }
   on_power(m) { this.city.setOut(m.blocks); }
@@ -215,6 +219,7 @@ export class Game {
   /* ---------- input ---------- */
   key(code, down) {
     this.keys[code] = down; if (code === 'KeyT' && this.voice.on) this.voice.push(down); if (!down) { if (code === 'KeyE' && this.eHold) { this.eHold = false; this.net.send({ t: 'hold', on: false }); } return; }
+    if (down && state.how === 'keys' && state.asked.length && (code === 'KeyY' || code === 'KeyN') && !this.build && answer(this, code === 'KeyY')) return;
     if (this.army.aim) { this.army.key(code); return; }
     if (this.build) { if (code === 'KeyB') this.closeBuild(); else if (!this.build.key(code) && code === 'Escape') this.closeBuild(); return; }
     if (code === 'KeyE') this.use('E'); else if (code === 'KeyF') this.use('F'); else if (code === 'KeyG' && state.car?.seat === 0) { const c = this.cars.get(this.ride), on = !c?.siren; this.net.send({ t: 'siren', on }); set({ car: { ...state.car, siren: on } }); } else if (code === 'KeyB') this.openBuild(); else if (code === 'KeyO') flipCoords(); else if (code === 'KeyN') this.takeNearest(); else if (code === 'KeyY' && state.near?.part && !this.ride) this.net.send(this.inside ? { t: 'garageDoor', id: state.near.part.id, n: state.near.part.n } : { t: 'door', v: state.near.part.id, n: state.near.part.n }); else if (code === 'KeyU' && this.ride) this.net.send({ t: 'belt', on: !state.car?.belt }); else if (['KeyW', 'KeyA', 'KeyS', 'KeyD'].includes(code)) this.emote = null;
@@ -303,7 +308,7 @@ export class Game {
   others(dt, now) {
     if (this.self) { const w = this.walk; const c = this.cam.position; this.self.root.visible = !this.ride && !this.build && !this.army.aim && this.dist > 0.9 && Math.hypot(c.x - w.x, c.y - w.y - 1.5, c.z - w.z) > (state.panel ? 2.4 : 0.8); // a wall can push the camera right behind your head: then it would fill the picture
       this.self.root.position.set(w.x, w.y + this.soles(this, w.x, w.z, dt), w.z); this.self.root.rotation.y = w.h; const a = this.moveName(), o = this.self; if (a !== o.a && a !== o.once) o.play(a); o.air = w.air && w.off > 0.12; if (this.voice.level !== undefined) o.speak(this.voice.level); this.self.update(dt, w.sp); }
-    const crowd = (p, vis) => { const s = p.k; if (!s.b.length) return; s.step(now, dt); const r = p.o.root, d = Math.hypot(r.position.x - s.x, r.position.z - s.z); p.sp = THREE.MathUtils.damp(p.sp || 0, dt > 0 ? Math.min(8, d / dt) : 0, 9, dt); r.position.set(s.x, this.inside ? s.y + this.inside.y : s.y + this.soles(p, s.x, s.z, dt), s.z); r.rotation.y = s.h; r.visible = vis; const a = p.a, gy = standY(s.x, s.z, s.y + 0.4); p.o.air = !this.inside && s.y > gy + 0.25 && Math.abs(s.y - (p.y0 ?? s.y)) > dt * 1.6; p.y0 = s.y; if (a !== p.o.a) p.o.play(a); if (vis) p.o.watch(this.cam, dt, p.sp); };
+    const crowd = (p, vis) => { const s = p.k; if (!s.b.length) return; s.step(now, dt); const r = p.o.root, d = Math.hypot(r.position.x - s.x, r.position.z - s.z); p.sp = THREE.MathUtils.damp(p.sp || 0, dt > 0 ? Math.min(8, d / dt) : 0, 9, dt); r.position.set(s.x, this.inside ? s.y + this.inside.y : s.y + this.soles(p, s.x, s.z, dt), s.z); r.rotation.y = s.h; r.visible = vis; const a = p.a, gy = standY(s.x, s.z, s.y + 0.4); if (Math.abs(s.y - (p.y0 ?? s.y)) > dt * 1.6) p.fell = now; p.o.air = !this.inside && s.y > gy + 0.25 && now - (p.fell ?? -1e9) < 220; /* at the top of a jump nobody moves up or down for a moment */ p.y0 = s.y; if (a !== p.o.a) p.o.play(a); if (vis) p.o.watch(this.cam, dt, p.sp); };
     for (const p of this.people.values()) crowd(p, !p.car);
     this.clerks.update(dt, this.walk); this.army.update(dt, this.drive || this.walk); this.sound.siren(this.traffic.others(dt));
     // on two wheels one is seen: the figures sit on what they ride, lean with it and hold the handlebar
@@ -349,9 +354,9 @@ export class Game {
         if (s.dept === 'gov' && near(PLACES.gov.desk, 3.6)) e = { label: 'Take the next paper', send: { t: 'deskNext' } };
         if (!e && s.team && state.match?.state === 'play' && near(this.ball.to, 1.9)) e = { label: 'Kick the ball', kick: true };
         if (!e) e = pointNear(this, me, s, state);
-        for (const d of Object.keys(DEPTS)) if (!e && near(PLACES[d].duty, d === 'courier' ? 4 : 2.6)) e = s.dept === d ? { label: `${DEPTS[d].name} desk`, panel: 'jobs' } : s.dept ? null : { label: `Work here: ${DEPTS[d].role}`, panel: 'duty', target: d };
+        for (const d of Object.keys(DEPTS)) if (!e && near(PLACES[d].duty, d === 'courier' ? 4 : 2.6)) e = s.dept === d ? { label: `${DEPTS[d].name} desk`, panel: 'jobs' } : s.dept ? null : { label: isOrg(d) && s.org?.id !== d ? `${DEPTS[d].name}: how to join` : `Work here: ${DEPTS[d].role}`, panel: 'duty', target: d };
         if (!e && near(PLACES.dealer.duty, 5)) e = { label: 'Look at cars', panel: 'dealer' };
-        if (!e) { let b = 3; for (const [id, p] of this.people) { const d = p.o.root.position.distanceTo(this.self.root.position); if (!p.car && d < b) { b = d; const q = this.who.get(id); e = p.o.a === 'down' ? (s.dept === 'medical' || state.bag?.medikit > 0 ? { label: `Revive ${q?.name || 'them'}`, hold: { k: 'revive', id } } : { label: `${q?.name || 'Someone'} is knocked out. A medikit helps`, panel: 'person', target: id }) : q?.wanted && s.dept === 'police' && !s.escort ? { label: `Arrest ${q.name}`, hold: { k: 'arrest', id } } : { label: `${q?.name || 'Citizen'} (#${id})`, panel: 'person', target: id }; } } }
+        if (!e) { let b = 3; for (const [id, p] of this.people) { const d = p.o.root.position.distanceTo(this.self.root.position); if (!p.car && d < b) { b = d; const q = this.who.get(id); e = p.o.a === 'down' ? (s.dept === 'medical' || state.bag?.medikit > 0 ? { label: `Revive ${q?.name || 'them'}`, hold: { k: 'revive', id } } : { label: `${q?.name || 'Someone'} is knocked out. A medikit helps`, panel: 'person', target: id }) : q?.wanted && isLaw(s.dept) && s.org?.rights.includes('arrest') && !s.escort ? { label: `Arrest ${q.name}`, hold: { k: 'arrest', id } } : { label: `${q?.name || 'Citizen'} (#${id})`, panel: 'person', target: id }; } } }
         let b = 4.6; for (const [id, q] of this.cars) { const p = q.o.root.position, d = Math.hypot(p.x - me.x, p.z - me.z) - q.o.T.L / 2 + 1.6 + (Math.abs(p.y - me.y) > 3 ? 99 : 0), mine = q.owner === this.you.id || (q.garage && s.lent?.includes(q.garage)) || s.test?.car === id || (s.dept && q.type in fleetOf(s.dept, s.post)); if (d < b && state.house === null && (q.d ? !q.r : mine)) { b = d; car = { id, label: isTwo(q.type) ? (q.d ? 'Get on behind' : q.o.lying ? 'Pick it up and ride' : 'Ride') : q.d ? 'Get in as passenger' : 'Drive' }; } if (d < 3.4 && state.house === null && !this.inside) part = this.traffic.partNear(id, q, me, mine) || part; }
       }
     }

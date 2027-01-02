@@ -67,9 +67,9 @@ Files `server/bank.js`, `server/systems/money.js`, `shared/money.js`, `client/sr
 
 ## Jobs, ranks, organisations
 
-Files `shared/jobs.js`, `shared/orgs.js`, `server/systems/orgs.js`, `client/src/ui/Jobs.jsx`, `Org.jsx`. Tables `service`, `members`, `orgs`, `applications`, `orgbars`, `orglog`, `jobsdone`.
+Files `shared/jobs.js`, `shared/orgs.js`, `server/systems/orgs.js`, `asks.js`, `client/src/ui/Orgs.jsx`, `Jobs.jsx`. Tables `service`, `members`, `orgs`, `orgranks`, `orglog`, `jobsdone`.
 
-- Ten services in `DEPTS`: medical, police, fire, army, gov, roads, utility, transport, school, courier.
+- `DEPTS` holds two kinds of work. **Plain jobs**: fire, gov, roads, utility, transport, school, courier. Anybody reports at the desk and starts; nobody belongs to them. **Organisations** (`ORGS`): police, fbi (shown as FIB), army, medical. Only their team goes on duty there. **Gangs** are organisations without a service: the staff founds them (`gang1`, `gang2` and so on), and there is none to begin with.
 - A call is one entry of `TASKS`: service, title, pay, and steps with `act`, `hold` (seconds), `r` (metres), `near` (how close the work vehicle has to be), `car` (from inside), `to` (a place), `auto` (the server ends it).
 
 | Work | Pay | Work | Pay |
@@ -89,22 +89,26 @@ Files `shared/jobs.js`, `shared/orgs.js`, `server/systems/orgs.js`, `client/src/
 | Hospital supplies | 150 | Desk case, textbook case | 45, 60 |
 
 - On duty without a call, the nearest open one shows itself for 14 seconds; N, RB or its button takes it (`client/src/work.js`).
-- Five ranks after 0, 5, 15, 35 and 70 finished jobs, each adds 10% pay. Up to rank 2 jobs are enough; ranks 3 and 4 are confirmed by the leader if there is one.
-- Salary for every 10 active minutes on duty: 40, 55, 75, 100, 130; leaders get 40 more; open work (transport, courier) pays 30.
-- One membership at a time. An application nobody answers is accepted after 24 hours. A dismissed member stays out for 3 days. Police, army and City Hall need three days without an entry in the register.
-- A leader who stays away for 7 days is no longer waited for, after 14 the lead is free. Rank 2 is needed to take a free lead.
+- Experience is the same everywhere: 0, 5, 15, 35 and 70 finished jobs, each step adds 10% pay. It has nothing to do with the rank in an organisation.
+- Salary for every 10 active minutes on duty: 40, 55, 75, 100, 130 by the step of the ladder (plain jobs: by experience); heads get 40 more.
+- One membership at a time, gangs included. People are hired face to face: within 5 m (`HIRE`), by a rank with the right `hire`, and the other person has 30 seconds to say yes (`game.ask`, message `ask`, answer `askSay`).
+- The head is named by the city staff alone (owner or chief admin). Taking the head away lets the whole team go. Whoever led before a new head stays at the top of the ladder.
+- The head makes the ladder: up to 20 ranks (`orgranks`, n = 0 is the lowest) with names of their own, and gives each rank some of the `RIGHTS`: vehicles, heavy, store, files, charge, strike, arrest, jail, order, cases, gate, hire, members, ranks, notice, log. `RIGHTS[k].in` says which organisations know a right. `game.may(p, right)` decides on the server. Everybody acts only below their own step and gives only rights they have.
+- `game.order(p, right, fn)` is the way to change anything in an organisation: it locks the row in `orgs`, reads the rights again behind that lock, and loads the ladder afterwards.
+- Agents of the FIB can work in plain clothes: then `card` shows neither service nor membership, and `inSight(dept)` leaves them out of every list others can read.
+- A gang is never shown to others: not on a card, not in a list, not in the city's news. Only the colour of its yard is public (`city.yards`, by place). Its members see each other on the map and have a chat of their own (`ch: 'org'`).
 - Tax 10%, set by the mayor. Below 25,000 in the treasury wages are cut to 75%, below 3,000 to 50%.
-- Work vehicles by rank: `fleet` in `DEPTS`, read with `fleetOf`.
-- Messages: `duty shift take drop hold`, `org orgJoin orgTakeBack orgAnswer orgLeave orgLead orgStepDown orgHandOver orgRank orgOut orgSet orgName`.
+- Work vehicles by right: `fleet` in `DEPTS`, read with `fleetOf`, names the right each needs. Plain jobs go by experience.
+- Messages: `duty shift take drop hold`, `org orgShut orgHire askSay orgLeave orgStep orgOut orgNotice`, `rankNew rankName rankRight rankMove rankGone`, and for the staff `admDo` with `job jobOut lead`, `admCity` with `noLead gang gangSet gangEnd`.
 
 ## Tablet and calls
 
 Files `shared/tablet.js`, `server/systems/tablet.js`, `client/src/ui/Tablet.jsx`. Tables `cases`, `casenotes`, `casepeople`, `lookups`, `teamreports`, `treatments`, `offences`.
 
-- Only on duty, key J. `APPS` lists each app with its services and lowest rank. `mayApp` decides on the server.
-- Everybody: calls, colleagues, team chat, reports, organisation. Police: citizens, vehicles, wanted, case files (rank 1). Hospital: patients. City Hall: register and counter. School: pupils. Army: border.
-- Records from rank 1, homes from rank 2. At most 20 files in 5 minutes. Each look is kept for 30 days and the leader reads the log.
-- Charges an officer may write from rank 1: parked in the way 60, red light 100, noise 80, dangerous driving 160, obstruction 140. Striking one takes rank 2.
+- Only on duty, key J. `APPS` lists each app with its services and the right it needs (plain jobs: the experience). `mayApp` decides on the server.
+- Everybody: calls, colleagues, team chat, reports. The four organisations: their team window. Police and FIB: citizens, vehicles, wanted, case files. Hospital: patients. City Hall: register and counter. School: pupils. Army: border.
+- At most 20 files in 5 minutes. Each look is kept for 30 days, and ranks with the right `log` read it.
+- Charges, with the right `charge`: parked in the way 60, red light 100, noise 80, dangerous driving 160, obstruction 140. Striking one takes the right `strike`.
 - A call for help can be sent every 60 seconds.
 - Messages: `tabHold tab tabFind tabFile tabCar tabCase caseNew caseNote casePerson caseClose tabReport tabCharge tabStrike tabHelp`.
 
@@ -128,7 +132,7 @@ Files `shared/parking.js`, `trunk.js`, `harm.js`, `vehicles.js`, `physics.js`, `
 - Putting away or recalling a car makes it whole (`makeWhole`). A car whose owner left goes home after 15 minutes, one standing alone in a bay after 3.
 - A recall is refused while somebody sits in the car, police hold it, or it is towed. Towed cars cost 2% of the price, at least 200.
 - `kindOf(type)` is car, air or boat. Air vehicles belong to `for: 'air'` pads, boats to `for: 'boat'` berths; neither exists yet.
-- Trunk: `SPACE` for each type (coupe 15, van 150), organisations share one store of 200. Reach 1.9 m behind the car. Police search from rank 3, or with the owner's yes, or when the driver is wanted. The log is kept for 14 days.
+- Trunk: `SPACE` for each type (coupe 15, van 150), organisations share one store of 200. Reach 1.9 m behind the car. Police search by order of a rank with the right `order`, or with the owner's yes, or when the driver is wanted. The log is kept for 14 days.
 - Damage is a share of 100 by the strength of the crash, at most 40 for one crash. `shared/harm.js` knows which parts are broken.
 - Fuel and charge: the tank itself is in `shared/fuel.js` and `server/systems/fuel.js` (see `3D_VEHICLES.md`). Stations are in `shared/pumps.js`, `server/systems/pumps.js` and `client/src/ui/Pump.jsx`. Filling runs in `tick`, 3 litres a second or 60 seconds for a whole battery, only while the car stands at the pump with nobody at the wheel and the person beside it. What has flowed is owed (`p.pump`): paid at the pump or at the till, in cash, by card or both. Who goes further than 45 m without paying is wanted for it; who leaves the game or is knocked out has paid from what they have. The city gets the money. Vehicles of a service fill for nothing. The fuel can (5 litres, general store and repair shops) is used from the inventory, and a road engineer leaves 15%. Settings `fuelUse` (0 switches everything off), `fuelPrice` and `chargePrice` are in the panel under City. Messages `pumpSee`, `pumpOut`, `fuelStart {st, bay, want}` (0 is full), `fuelStop`, `fuelPay {how, total}`; back come `pumpAt`, `pump`, `pumpDone`, `pumpOpen`. Tests: `tests/pumps.test.js`.
 - Messages: `carOut carIn carHome garageIn garageLevel garageOut carWhere keyGive keyBack`, `trunk trunkEnd trunkMove trunkSearch trunkLet`, `door garageDoor belt enter exit bump ram`.
@@ -200,7 +204,7 @@ File `server/systems/justice.js`. Crimes in `CRIMES`: speeding 120, hit a pedest
 
 **A shop of the city.** Copy `server/systems/store.js`: check the place, work out the price on the server, compare with the total the buyer saw, `roomFor`, then one `db.tx` with `bank.change`, `bank.treasury` and `give`.
 
-**An organisation.** In this order: `DEPTS` and `TASKS` (`shared/jobs.js`), `ORGS` (`shared/orgs.js`), `pay_<id>` in `POLICY` (`shared/government.js`), uniform (`shared/clothes.js`), vehicles (`shared/catalog.js`), `APPS` (`shared/tablet.js`), reception (`shared/reception.js`), its places in `PLACES` with `door`, `duty`, `desk`, a system file with `makeCall`, and the entry in `server/systems/index.js`. The row in the table `orgs` makes itself with the first leader.
+**An organisation.** In this order: `DEPTS` and `TASKS` (`shared/jobs.js`), `ORGS` (`shared/orgs.js`), `pay_<id>` in `POLICY` (`shared/government.js`), uniform (`shared/clothes.js`), vehicles (`shared/catalog.js`), `APPS` (`shared/tablet.js`), reception (`shared/reception.js`), its places in `PLACES` with `door`, `duty`, `desk`, a system file with `makeCall`, and the entry in `server/systems/index.js`. A plain job needs no `ORGS`. An organisation needs a migration that adds its row to `orgs` and a first ladder to `orgranks`.
 
 **A message.** An entry in `actions`. Check first, then write in one `db.tx`, then tell the browser. `tests/hostile.test.js` sends nonsense to every message by itself. Add a sensible example to `tests/chaos.js` so that random play uses it.
 
@@ -253,9 +257,9 @@ Ready as files from the older map in `docs/handover/solo-work/` (`.txt`, so noth
 
 Every service has `door reception duty lockers office meeting storage garage`. Only the reception is open to visitors; other doors open by service and rank, checked on the server with `barred`. Storage is `orgtrunk`, reached inside too, with the log. Lockers keep one set of work clothes. The leader's office holds the money of the organisation: new table `orgmoney (org, balance)`, 10% of what its work brings, spent by the leader on vehicles, bonuses up to 200 a person a day, and notices. Try: a dismissed member still inside, taking the last thing twice.
 
-## 7. FBI
+## 7. FIB
 
-Rooms stand at `PLACES.fbi` (`door duty desk cells armory records board garage`). An organisation by invitation: ranks Trainee, Agent, Senior agent, Supervisor, Director; 15 finished police jobs to apply. Owner or chief admin names the first director. Own apps: gangs (what is known, only from evidence), large cases, a search of accounts with an order from the director, which the leader of the police sees too. Work alone: look over places where smugglers landed, collect traces, evaluate them at the desk. Unmarked cars. Everything it looks up is logged.
+Rooms stand at `PLACES.fbi` (`door duty desk cells armory records board garage`). The organisation itself stands: head, ladder, uniform or plain clothes, and the files, cases and arrests it shares with the police. Still to build, own apps: gangs (what is known, only from evidence), large cases, a search of accounts with an order from the director, which the leader of the police sees too. Work alone: look over places where smugglers landed, collect traces, evaluate them at the desk. Unmarked cars. Everything it looks up is logged.
 
 ## 8. Arrest, evidence and prison
 
@@ -275,7 +279,7 @@ Start of the crime part, before robberies. Exists: arrest, custody, bail, commun
 
 ## 9. Guns, fighting and the gun shop
 
-- Weapons are items with a number: new table `guns (serial, type, owner, state, ammo, made_by, at)`. Three open kinds: pistol, shotgun, hunting rifle, with invented names. Weapons of police, FBI and army come only from the armoury, with rank and a log, and go back at the end of a shift.
+- Weapons are items with a number: new table `guns (serial, type, owner, state, ammo, made_by, at)`. Three open kinds: pistol, shotgun, hunting rifle, with invented names. Weapons of police, FIB and army come only from the armoury, with rank and a log, and go back at the end of a shift.
 - Ammunition is one item for each kind, in boxes of 12. A magazine is loaded with R and takes 2 seconds.
 - **The server decides a shot**: weapon drawn, ammunition there, time since the last shot, where the person really stands, direction within what they can see, then a ray against the same walls the city uses, then people where they were at the shooter's moment (at most 200 ms back). The browser sends only a direction. `rangeShot` and `sway` in the army system are the base for it.
 - Damage: 15 to 35, less with distance, less with a vest. Nobody dies: at zero health the rescue from part A starts. No blood, no wounds in detail. Fists do 6.
@@ -303,13 +307,13 @@ All with switches and numbers for the staff. Stolen money is marked: new columns
 
 ## 11. Gangs, territory, smuggling
 
-- Five gangs: red, purple, yellow, blue, green, at `PLACES.gang_red` and so on, each `door duty desk lockers office meeting storage garage (3) gate`. No receptionist, no tablet. Players only, one gang at a time and not together with police, army or FBI. The owner names the first leaders. Ranks Newcomer, Member, Trusted, Deputy, Boss; the boss sets who may use storage and money.
+- Founding, boss, ranks, rights, hiring and the chat stand (see Jobs, ranks, organisations). No gang is fixed: the staff founds each one and gives it one of five yards, `PLACES.gang_red` and so on, each `door duty desk lockers office meeting storage garage (3) gate`. No receptionist, no tablet. What follows is still to build.
 - Storage and money as in part 6. Clothes, cars and bikes in the colour.
 - **Territory**: 15 areas. An area belongs to the gang that keeps 3 members there for 10 minutes while the other has fewer, announced 10 minutes before, at most two a day, between hours set by the staff. It gives a share of the washing fee, never a right to bother citizens.
 - **Smuggling**: `landings()` gives 16 quiet places, 8 at the coast and 8 behind holes in the fence. Never send them to browsers. A gang orders a load (guns without numbers, tools for robberies) and hears only the area. The exact place is told 2 minutes before to those who are near. Open for 8 minutes. Goods are heavy and go into a trunk. With soldiers on duty the tablet shows a wide circle that gets smaller; without any, a patrol of the state can still take the load with a chance of 25%. Loads that soldiers or police find are evidence and pay them.
 - New citizens are warned before the border zone. The next place never lies within 2 km of the last.
 - Black market: a seller's list at a hideout that changes each day, only for members, with small numbers.
-- Tables, new: `gangs`, `gangmembers`, `gangstore`, `areas`, `loads`.
+- Tables, new: `areas`, `loads`. Storage uses `orgtrunk`.
 - Try: one person in two gangs, taking an area with sleeping players, reading landings from the network, storage after being thrown out, moving money between accounts through a gang.
 
 ## 12. Courts
