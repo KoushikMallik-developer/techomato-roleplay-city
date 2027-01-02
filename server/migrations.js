@@ -233,4 +233,11 @@ CREATE TABLE slots (id serial PRIMARY KEY, org text NOT NULL REFERENCES orgs(org
 CREATE INDEX slots_org ON slots (org);
 ALTER TABLE orgs ADD COLUMN slotted boolean NOT NULL DEFAULT false;
 `,
+// 24: time to serve, with what somebody has worked off already, and what the police took as evidence
+`
+CREATE TABLE sentences (id serial PRIMARY KEY, citizen_id int NOT NULL REFERENCES citizens(id) ON DELETE CASCADE, officer int, what text NOT NULL DEFAULT '', secs int NOT NULL, worked int NOT NULL DEFAULT 0, place text NOT NULL, at timestamptz NOT NULL DEFAULT now(), done timestamptz, complained boolean NOT NULL DEFAULT false);
+CREATE INDEX sentences_open ON sentences (citizen_id) WHERE done IS NULL;
+CREATE TABLE evidence (id serial PRIMARY KEY, citizen_id int REFERENCES citizens(id) ON DELETE SET NULL, officer int, org text NOT NULL, item text NOT NULL, qty int NOT NULL, place text NOT NULL DEFAULT '', at timestamptz NOT NULL DEFAULT now());
+CREATE INDEX evidence_who ON evidence (citizen_id, at);
+`,
 ];
