@@ -63,6 +63,7 @@ export function spotOf(c) { const s = TASKS[c.kind].steps[c.step]; return s?.to 
 
 // inside a building the bar on top says what its sign says
 const signName = (s) => s && (s.length < 4 ? s : s.toLowerCase().replace(/(^|\s)\S/g, (c) => c.toUpperCase()));
+const SHOWN = new Set(['papersOf', 'pharmacy', 'gunshop', 'gunDone', 'armoury', 'wheel', 'heist', 'frisk', 'booking', 'prison', 'gang', 'craft', 'bureau', 'hearing']);
 export class Game {
   constructor({ canvas, renderer, base = '', load, loadHdr, loader, loadFar, pixels, quality = state.quality, socket = true } = {}) {
     const q = (this.q = QUALITY[quality]); this.canvas = canvas; this.renderer = renderer || new THREE.WebGLRenderer({ canvas, antialias: quality !== 'low', powerPreference: 'high-performance' });
@@ -78,7 +79,7 @@ export class Game {
   say(t, k) { toast(t, k); if (k === 'bad') this.sound.bad(); }
 
   /* ---------- what the server tells us ---------- */
-  on(m) { const f = this[`on_${m.t}`]; if (f) try { f.call(this, m); } catch (e) { oops(`message ${m.t}`, e); } }
+  on(m) { if (SHOWN.has(m.t)) return this.shown(m); const f = this[`on_${m.t}`]; if (f) try { f.call(this, m); } catch (e) { oops(`message ${m.t}`, e); } }
   on_hello(m) {
     this.net.sync(m.now); this.came = m.first ? arrived(m.now / 1000) : arrival(); this.net.send({ t: 'see', n: this.q.see }); this.you = m.you; this.who = new Map(m.people.map((p) => [p.id, p])); for (const p of this.people.values()) p.o.dispose(); this.people.clear(); for (const c of this.cars.values()) c.o.dispose(); this.cars.clear(); this.drive = null; this.ride = null; this.inside?.dispose(); this.inside = null;
     { const l = new Set(m.fence || []); for (const s of fenceSpots()) setFence(s.id, l.has(s.id)); }
@@ -187,6 +188,10 @@ export class Game {
   on_pumpDone(m) { set({ pump: null, pumpDone: m }); this.sound.paid(); } on_pumpOpen(m) { set({ panel: 'pump', target: { st: m.st, bay: m.bay } }); }
   on_fuel(m) { if (m.v !== this.ride || !state.car) return; const dry = m.n === 0; set({ car: { ...state.car, fuel: m.n ?? undefined } }); if (this.drive && dry !== this.traffic.dry) { this.traffic.dry = dry; this.drive.tune(specOf(state.car.type, state.car.cond ?? 100, this.cars.get(m.v)?.harm, state.city?.carWeak, dry)); } }
   on_atm(m) { set({ atm: { i: m.i, k: performance.now() } }); if (m.i !== null) this.sound.call(); }
+  // what a window shows and nothing else in the game needs: kept as it came, under its own name. `off` takes it away, `open` opens the window of that name
+  shown({ t, open, off, ...m }) { set({ [t]: off ? null : m, ...(open && !state.me?.downed ? { panel: t, target: null } : off && state.panel === t ? { panel: null } : {}) }); if (open) document.exitPointerLock?.(); }
+  // is that citizen within so many metres, in the same room?
+  reach(id, r) { const p = this.people.get(Number(id)), a = p?.o?.root?.position, w = this.walk; return !!a && !!w && Math.hypot(a.x - w.x, a.z - w.z) <= r && Math.abs(a.y - (w.y ?? a.y)) < 2.5; }
   on_reception(m) { set({ reception: m }); }
   on_store(m) { set({ store: m }); }
   on_course(m) { this.army.on_course(m); } on_range(m) { this.army.on_range(m); } on_rangeHit(m) { this.army.on_rangeHit(m); } on_rangeBang(m) { this.army.on_rangeBang(m); } on_rangeDone(m) { this.army.on_rangeDone(m); } on_armyBoard(m) { set({ armyBoard: m }); }
