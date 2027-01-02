@@ -17,6 +17,7 @@ import { inCell, plotAt } from '../../shared/city.js';
 import { heightAt, surface } from '../../shared/ground.js';
 import { footing, walled } from './steps.js';
 import { give } from './goods.js';
+import { MORE } from './powers.js';
 import { act, staff, log, lines, notAbove, reason, targetOf, used, within } from './staff.js';
 import { need, line, whole, dist } from './util.js';
 
@@ -56,6 +57,7 @@ const DO = {
   async plot(p, c) { const idx = await this.givePlot(c.id, true), at = homeInfo(idx).address; await this.tell(c.id, 'The city gave you a plot', `${at} is yours. Press B there to build.`); return at; },
   async lead(p, c, m) { const o = known(this, m.org); await this.appoint(c.id, o.id, p); return `${o.head}, ${o.name}`; },
 };
+Object.assign(DO, MORE);
 const limit = async (g, k, m) => { const [a, b] = STAFF_CONF[k]; need(whole(m.n, a, b), `Between ${a} and ${b.toLocaleString('en-IN')}`); await g.setConf(k, m.n); return [`${m.n}`]; };
 const CITY = {
   async treasury(p, m) { need(whole(m.n, -1e7, 1e7) && m.n, 'Enter an amount'); const [c] = await this.db.q('UPDATE city SET treasury = GREATEST(0, treasury + $1) WHERE id = 1 RETURNING treasury', [m.n]); this.treasury = c.treasury; return [`${m.n > 0 ? '+' : ''}${m.n}, now ${c.treasury}`, null, Math.abs(m.n)]; },
@@ -78,7 +80,7 @@ const CITY = {
 };
 const LIST = 'SELECT id, name, username_key, look, role, money, seen, created, muted_until, banned_until, jail FROM citizens WHERE NOT closed';
 // about someone of the same rank or above, only what everyone can see
-const row = (g, p, c) => { const q = g.players.get(c.id), role = roleOf(c), open = c.id === p.id || above(p.role, role); return { id: c.id, name: c.name, look: q?.look || c.look, role, money: !open ? null : q ? q.money : c.money, here: !!q, dept: q?.dept || null, org: q?.org?.id || null, place: q && open ? placeOf(g, q) : '', seen: +new Date(c.seen), jail: (q ? q.jail : c.jail) > 0, muted: !!c.muted_until && new Date(c.muted_until) > new Date(), banned: !!c.banned_until && new Date(c.banned_until) > new Date() }; };
+const row = (g, p, c) => { const q = g.players.get(c.id), role = roleOf(c), open = c.id === p.id || above(p.role, role); return { id: c.id, name: c.name, look: q?.look || c.look, role, money: !open ? null : q ? q.money : c.money, here: !!q, frozen: q?.frozen > Date.now(), dept: q?.dept || null, org: q?.org?.id || null, place: q && open ? placeOf(g, q) : '', seen: +new Date(c.seen), jail: (q ? q.jail : c.jail) > 0, muted: !!c.muted_until && new Date(c.muted_until) > new Date(), banned: !!c.banned_until && new Date(c.banned_until) > new Date() }; };
 const PAGE = 40, FILTERS = { here: 'In the city', all: 'Everyone', new: 'Newest', rich: 'Richest', staff: 'Staff', out: 'Removed or muted' };
 const methods = {
   async admList(p, m) {
@@ -93,7 +95,7 @@ const methods = {
     if (!may && id !== p.id) { this.send(p, { t: 'admSee', c: { ...row(this, p, c), created: +new Date(c.created), shut: true, may: false, mine: false, bag: [], cars: [], homes: [], org: null, service: [], licences: [], offences: [], history: [], ledger: [], wanted: [] } }); return; }
     const [bag, cars, plot, member, service, licences, offences, hist, mail] = await Promise.all([this.db.q('SELECT item, qty FROM items WHERE citizen_id = $1 AND qty > 0 ORDER BY item', [id]), this.db.q("SELECT id, type, color, cond, impounded, (SELECT json_object_agg(t.item, t.qty) FROM trunk t WHERE t.car = cars.id) AS trunk FROM cars WHERE citizen_id = $1 ORDER BY id", [id]), this.db.q('SELECT p.idx, p.name, p.locked, (SELECT count(*)::int FROM pieces x WHERE x.plot = p.idx) AS pieces FROM plots p WHERE p.citizen_id = $1', [id]), this.db.q('SELECT org, rank FROM members WHERE citizen_id = $1', [id]), this.db.q('SELECT dept, done FROM service WHERE citizen_id = $1 AND done > 0 ORDER BY done DESC', [id]), this.db.q('SELECT kind, state, points FROM licences WHERE citizen_id = $1', [id]), this.db.q('SELECT what, outcome, at FROM offences WHERE citizen_id = $1 ORDER BY id DESC LIMIT 10', [id]), this.db.q(`SELECT l.action, l.note, l.at, a.name AS by_name FROM modlog l LEFT JOIN citizens a ON a.id = l.by_id WHERE l.about = $1 AND ${see.sql} ORDER BY l.id DESC LIMIT 15`, [id, ...see.args]), this.db.q("SELECT delta, balance, reason, at FROM ledger WHERE citizen_id = $1 ORDER BY id DESC LIMIT 12", [id])]);
     const at = (l) => l.map((x) => ({ ...x, at: +new Date(x.at) })), me = member[0] || null;
-    this.send(p, { t: 'admSee', c: { ...row(this, p, c), day: await used(this, p), created: +new Date(c.created), savings: c.savings, loan: q ? q.loan : c.loan, hp: Math.round(q ? q.hp : c.hp), food: Math.round(q ? q.food : c.food), drink: Math.round(q ? q.drink : c.drink), downed: !!q?.downed, jailLeft: Math.ceil(q ? q.jail || 0 : c.jail), wanted: (q ? q.wanted : c.wanted || []).map((w) => w.what), mutedUntil: c.muted_until ? +new Date(c.muted_until) : 0, ban: c.banned_until && new Date(c.banned_until) > new Date() ? { until: +new Date(c.banned_until), why: c.ban_reason } : null, bag: bag.filter((b) => isGood(b.item)), cars, dim: q?.dim || 0, homes: plot.map((x) => ({ ...x, address: homeInfo(x.idx).address })), org: me && this.orgs[me.org] ? { ...me, lead: this.orgs[me.org].lead?.id === id, name: this.orgs[me.org].name, title: this.orgs[me.org].lead?.id === id ? this.orgs[me.org].head : this.orgs[me.org].ranks[me.rank]?.name || '' } : null, service, licences, offences: at(offences), history: at(hist), ledger: at(mail), mine: id === p.id, may } });
+    this.send(p, { t: 'admSee', c: { ...row(this, p, c), day: await used(this, p), created: +new Date(c.created), savings: c.savings, loan: q ? q.loan : c.loan, frozen: q?.frozen > Date.now(), hp: Math.round(q ? q.hp : c.hp), food: Math.round(q ? q.food : c.food), drink: Math.round(q ? q.drink : c.drink), downed: !!q?.downed, jailLeft: Math.ceil(q ? q.jail || 0 : c.jail), wanted: (q ? q.wanted : c.wanted || []).map((w) => w.what), mutedUntil: c.muted_until ? +new Date(c.muted_until) : 0, ban: c.banned_until && new Date(c.banned_until) > new Date() ? { until: +new Date(c.banned_until), why: c.ban_reason } : null, bag: bag.filter((b) => isGood(b.item)), cars, dim: q?.dim || 0, homes: plot.map((x) => ({ ...x, address: homeInfo(x.idx).address })), org: me && this.orgs[me.org] ? { ...me, lead: this.orgs[me.org].lead?.id === id, name: this.orgs[me.org].full, title: this.orgs[me.org].lead?.id === id ? this.orgs[me.org].head : this.orgs[me.org].ranks[me.rank]?.name || '' } : null, service, licences, offences: at(offences), history: at(hist), ledger: at(mail), mine: id === p.id, may } });
   },
   async admStaff(p) {
     const list = await this.db.q("SELECT id, name, username_key, look, role, seen, (SELECT coalesce(sum(worth), 0)::bigint FROM modlog l WHERE l.by_id = c.id AND l.at > now() - interval '24 hours') AS day, (SELECT count(*)::int FROM modlog l WHERE l.by_id = c.id AND l.at > now() - interval '7 days') AS acts FROM citizens c WHERE NOT closed AND (role <> 'citizen' OR id = 1 OR username_key = $1) ORDER BY id LIMIT 500", [String(process.env.OWNER || '').trim().toLowerCase()]);
@@ -118,7 +120,7 @@ export default {
     async admDo(p, m) {
       need(typeof m.what === 'string' && Object.hasOwn(DO, m.what), 'No such tool');
       await act(this, p, m.what, async () => {
-        const self = m.id === p.id && p.role === 'owner' && !['kick', 'goto', 'bring'].includes(m.what), c = self ? { id: p.id, name: p.name, role: p.role } : await targetOf(this, p, m.id), why = reason(m.what, m.why), done = await DO[m.what].call(this, p, c, m), [note, worth = 0] = Array.isArray(done) ? done : [done];
+        const self = m.id === p.id && p.role === 'owner' && !['kick', 'goto', 'bring', 'freeze', 'unfreeze', 'down'].includes(m.what), c = self ? { id: p.id, name: p.name, role: p.role } : await targetOf(this, p, m.id), why = reason(m.what, m.why), done = await DO[m.what].call(this, p, c, m), [note, worth = 0] = Array.isArray(done) ? done : [done];
         await log(this, p, c.id, m.what, [note, why].filter(Boolean).join('. Reason: '), worth);
       }); if (this.players.get(p.id) !== p) return; this.toast(p, 'Done', 'good'); if (m.what !== 'goto') await this.act(p, { t: 'admSee', id: m.id });
     },

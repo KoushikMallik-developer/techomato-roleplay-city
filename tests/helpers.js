@@ -29,7 +29,8 @@ export class Client {
     this.ws.on('message', (d) => { const m = JSON.parse(d); if (m.t === 'me') this.me = m; if (m.t === 'hello') this.hello = m; if (m.t === 's') this.snap = m; else this.log.push(m); this.waits = this.waits.filter((w) => !w(m)); });
     this.closed = new Promise((ok) => { this.ws.on('close', (c) => ok(c)); });
   }
-  send(m) { this.ws.send(JSON.stringify(m)); }
+  // whoever is on the city staff starts their duty first, as the panel has them do. asIs: to test what happens without
+  send(m, asIs = this.asIs) { if (!asIs && this.me?.staff && !this.me.staff.on && /^(adm(?!Duty)|mod|cityRules|announce|election|policyAs)/.test(m.t || '')) { this.ws.send(JSON.stringify({ t: 'admDuty', on: true })); this.me.staff.on = true; } this.ws.send(JSON.stringify(m)); }
   wait(f, ms = 4000) { const g = typeof f === 'string' ? (m) => m.t === f : f; return new Promise((ok, no) => { const t = setTimeout(() => no(new Error(`waited for ${f} in vain; last: ${JSON.stringify(this.log.slice(-4))}`)), ms); this.waits.push((m) => { if (!g(m)) return false; clearTimeout(t); ok(m); return true; }); }); }
   ask(m, f, ms) { const w = this.wait(f, ms); this.send(m); return w; }
   close() { this.ws.close(); return this.closed; }

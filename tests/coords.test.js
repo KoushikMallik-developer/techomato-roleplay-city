@@ -8,7 +8,7 @@ test('there and back: the same place and the same direction', () => {
   for (const x of ['', '5', 'a, b', '1,2,3,4,5', '1e9, 4', '999999, 1', 'NaN, 2', null, 7, {}, '1 '.repeat(60), '5; DROP TABLE cars']) assert.equal(readText(x), null); assert.deepEqual(readText('3 4'), { x: 3, z: -4 });
 });
 test('going to a position: an admin, on the ground, inside the city, not into walls or rooms, and written down', async () => {
-  const o = await enter(c, 'own', 'Own Er'), a = await enter(c, 'adm', 'Adm In'), n = await enter(c, 'nor', 'Nor Mal'); await c.db.q("UPDATE citizens SET role = 'senior' WHERE id = $1", [a.id]); const q = nearestPark({ x: 0, z: 0 }).bays[1], at = asText({ x: q.x, z: q.z, h: 0 });
+  const o = await enter(c, 'own', 'Own Er'), a = await enter(c, 'adm', 'Adm In'), n = await enter(c, 'nor', 'Nor Mal'); await c.db.q("UPDATE citizens SET role = 'senior' WHERE id = $1", [a.id]); G(a).role = 'senior'; c.game.me(G(a)); await until(() => a.me.staff); assert.equal(await act(a, { t: 'admDuty', on: true }), null); const q = nearestPark({ x: 0, z: 0 }).bays[1], at = asText({ x: q.x, z: q.z, h: 0 });
   assert.match(await act(n, { t: 'admJump', at }), /city staff/); const was = { x: G(n).x, z: G(n).z }; assert.equal(G(n).x, was.x); assert.equal(await act(a, { t: 'admJump', at }), null); const p = G(a); assert.ok(Math.hypot(p.x - q.x, p.z - q.z) < 0.1); assert.ok(Math.abs(p.y - heightAt(q.x, q.z)) < 0.05); assert.equal(bearing(p.h), 180);
   for (const x of ['90000, 0', '0, 90000, 3, 1', '0, -6144', 'here', undefined, 5, ['1,2']]) assert.ok(await act(a, { t: 'admJump', at: x }), String(x)); assert.ok(Math.hypot(p.x - q.x, p.z - q.z) < 0.1, 'nothing moved');
   // out of a room of another dimension it goes to the city, in the city's own dimension

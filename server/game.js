@@ -174,6 +174,7 @@ export class Game {
     p.moved = now;
     if (!num(m.x) || !num(m.z) || !num(m.h)) return;
     if (p.downed || p.cuffed) return;
+    if (p.pow && this.flies(p, m, dt)) return;
     if (p.pen && Math.hypot(m.x - p.pen.x, m.z - p.pen.z) > p.pen.r) { this.send(p, { t: 'fix', x: p.x, y: p.y, z: p.z, h: p.h }); return; }
     if (p.in) { if (!this.inRoom(p, m, dt)) return; }
     else if (p.still > now) { this.send(p, { t: 'fix', x: p.x, y: p.y, z: p.z, h: p.h }); return; }
@@ -348,7 +349,7 @@ export class Game {
 
   /* ---------- getting hurt, speeding ---------- */
   hurt(v, amount, by, why = by ? `Hit by the car of ${by.name}` : 'You are badly hurt') {
-    if (v.downed || v.car) return;
+    if (v.downed || v.car || v.pow?.safe || v.pow?.fly) return;
     v.hp -= amount;
     if (v.hp <= 0) this.knockOut(v, why);
     this.me(v); this.send(v, { t: 'hit' });
@@ -396,8 +397,9 @@ export class Game {
   snapshot(now) {
     const g = {}; for (const p of this.players.values()) { const c = p.task && moving(this.calls.get(p.task)); if (c) g[p.id] = c; }
     const d = {}; for (const p of this.players.values()) if (p.dim) d[p.id] = p.dim;
-    const frame = { now, g, d,
-      p: [...this.players.values()].map((q) => [q.id, r2(q.x), r2(q.y), r2(q.z), r2(q.h), q.downed ? 'down' : q.a, q.car || 0, q.seat, ...(q.at && now - q.at > 0 ? [Math.min(2000, now - q.at)] : [])]),
+    const x = []; for (const p of this.players.values()) if (this.hides(p)) { x.push(p.id); const w = p.pow.watch && this.players.get(p.pow.watch); if (w) { if (w.dim) d[p.id] = w.dim; else delete d[p.id]; } }
+    const frame = { now, g, d, ...(x.length && { x }), // x: staff out of sight, whom nobody is told about. Whoever watches somebody sees what there is around that person
+      p: [...this.players.values()].map((p) => { const w = p.pow?.watch && this.players.get(p.pow.watch); return w ? { id: p.id, x: w.x, y: w.y, z: w.z, h: w.h, a: 'idle', seat: 0 } : p; }).map((q) => [q.id, r2(q.x), r2(q.y), r2(q.z), r2(q.h), q.downed ? 'down' : q.a, q.car || 0, q.seat, ...(q.at && now - q.at > 0 ? [Math.min(2000, now - q.at)] : [])]),
       v: [...this.cars.values()].map((v) => [v.id, v.type, v.color, r2(v.x), r2(v.z), r2(v.h), r2(v.v), r2(v.st), (v.siren ? 1 : 0) | (v.hand ? 2 : 0) | (v.over ? 4 : 0), v.seats[0] || 0, v.seats.every((s, i) => !i || s) ? 1 : 0, v.owner || 0, r2((v.cond ?? 100) / 10), v.dents || 0, r2(v.y ?? heightAt(v.x, v.z)), v.garage || 0, ...(v.seats[0] && v.at && now > v.at ? [v.open || 0, v.harm || 0, Math.min(2000, now - v.at)] : v.open || v.harm ? [v.open || 0, v.harm || 0] : [])]),
     };
     this.links?.frame(frame); // the doors work out what their own players see
@@ -474,7 +476,7 @@ const ACTIONS = {
 
   enter(p, m) {
     need(!p.car, 'You are already in a car'); const v = this.cars.get(m.v); need(v && dist(p, v) < 6, 'Walk up to the car first'); need(!(p.fallen > Date.now()), 'Get up first'); need(!v.recall, 'Its owner is calling it home');
-    const mine = v.owner === p.id || v.keys?.has(p.id) || v.work === p.id || (v.dept && v.dept === p.dept);
+    const mine = v.owner === p.id || v.keys?.has(p.id) || v.work === p.id || v.staff === p.id || (v.dept && v.dept === p.dept);
     const seat = !v.seats[0] && mine ? 0 : v.seats[0] ? v.seats.findIndex((s, i) => i && !s) : -1; need(seat >= 0, v.seats[0] ? 'The car is full' : 'This car is locked');
     this.sit(p, v, seat);
   },
