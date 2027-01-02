@@ -5,7 +5,7 @@ import { COURSE, COURSE_PASS, LEGS, PRIZE, RANGE, SECTORS, VISIT, ZONE, courseLe
 import { RUN } from './steps.js';
 import { dist, need, pickOf, whole, r2 } from './util.js';
 
-const A = PLACES.army, OUT = { x: A.gate.x, z: A.gate.z + 4 }, MIN = 60000, HELPERS = new Set(['medical', 'fire', 'police']);
+const A = PLACES.army, OUT = { x: A.gate.x, z: A.gate.z + 4 }, MIN = 60000, HELPERS = new Set(['medical', 'fire', 'police', 'fbi']);
 const mine = (p) => p.org?.id === 'army', soldiers = (g) => g.onDuty('army'), num = (v) => typeof v === 'number' && Number.isFinite(v);
 const on = (p) => need(p.dept === 'army', 'Report for duty at the army desk first');
 const here = (p, q, r, why) => { need(!p.car && !p.dim && !p.downed && !p.cuffed, 'Not right now'); need(dist(p, q) < r && Math.abs((p.y ?? 0) - (q.y ?? 0)) < 5, why); };
@@ -46,7 +46,7 @@ const methods = {
   async trained(p, kind, value) {
     const k = kind === 'course' ? 'course' : 'range', better = await this.best(p, `army_${k}`, value, k === 'course'); if (better) p.army[k] = value; const pass = k === 'course' ? value <= COURSE_PASS * 1000 : value >= RANGE.pass;
     if (pass && p.dept === 'army') { const [f] = await this.db.q("INSERT INTO records (citizen_id, kind, best) VALUES ($1, $2, 1) ON CONFLICT (citizen_id, kind) DO UPDATE SET at = now() WHERE records.at < now() - interval '20 hours' RETURNING 1 AS y", [p.id, `army_${k}_paid`]); if (f) await this.pay(p, 'army', PRIZE[k], k === 'course' ? 'Training course' : 'Shooting range'); }
-    this.me(p); if (mine(p) && p.org.rank === 0) await this.rise(p, 'army', 0); return { better, pass };
+    this.me(p); return { better, pass };
   },
   // a recruit becomes a soldier only with both exercises passed
   armyReady(p) { return p.army.course > 0 && p.army.course <= COURSE_PASS * 1000 && p.army.range >= RANGE.pass; },
@@ -110,7 +110,7 @@ export default {
       on(p); need(typeof m.yes === 'boolean' && whole(m.id, 1, 2 ** 31 - 1), 'Choose a visitor'); const v = this.border.visits.get(m.id), q = v && this.players.get(m.id); need(q, 'They are not at the gate any more');
       if (m.yes) this.letIn(q, p); else { this.border.visits.delete(q.id); q.baseNo = Date.now() + VISIT.no * MIN; this.toast(q, 'Not now. Try again in a few minutes, or call the army on the phone.', 'bad'); say(this, `${q.name} (#${q.id}) was turned away`, `By ${p.name}`); } this.borderNews();
     },
-    gateOut(p, m) { on(p); need(this.rankIn(p, 'army') >= 1, 'You need a higher rank for that'); const q = whole(m.id, 1, 2 ** 31 - 1) && this.players.get(m.id); need(q && q.basePass > Date.now() && !mine(q), 'They are no visitor'); q.basePass = 1; q.baseNo = Date.now() + VISIT.no * MIN; say(this, `The visit of ${q.name} (#${q.id}) was ended`, `By ${p.name}`); this.borderNews(); },
+    gateOut(p, m) { on(p); need(this.may(p, 'gate'), 'Your rank may not do that'); const q = whole(m.id, 1, 2 ** 31 - 1) && this.players.get(m.id); need(q && q.basePass > Date.now() && !mine(q), 'They are no visitor'); q.basePass = 1; q.baseNo = Date.now() + VISIT.no * MIN; say(this, `The visit of ${q.name} (#${q.id}) was ended`, `By ${p.name}`); this.borderNews(); },
     /* the training course */
     courseGo(p) { need(mine(p) || p.basePass > Date.now(), 'The course is for soldiers and their guests'); here(p, COURSE.start, 4, 'Go to the start of the course'); need(!p.run, 'You are running already'); p.aim = null; p.run = { i: 0, at: Date.now() + 3000 }; this.send(p, { t: 'course', i: 0, n: COURSE.points.length, wait: 3000, best: p.army.course || null }); },
     courseQuit(p) { this.courseEnd(p, null); },

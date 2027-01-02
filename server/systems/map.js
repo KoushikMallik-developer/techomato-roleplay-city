@@ -1,4 +1,5 @@
 // The city map: pins of your own, and where your cars, your colleagues on duty and the friends who allow it are. Nobody else's place ever leaves the server through here.
+import { isGang } from '../../shared/orgs.js';
 import { BOUNDS } from '../../shared/city.js';
 import { need, line, whole } from './util.js';
 export const PINS = 20;
@@ -8,7 +9,7 @@ const methods = {
   // out in the city, not in a room of their own: only then somebody has a place on a map
   onMap(q) { return !(q.dim > 0) && !q.in; },
   seenBy(p) {
-    const l = []; for (const q of this.players.values()) { if (q === p || !this.onMap(q)) continue; const friend = q.share && p.friends?.get(q.id)?.state === 'ok' && this.hears(q, p), mate = !!p.dept && p.dept === q.dept; if (friend || mate) l.push([q.id, Math.round(q.x), Math.round(q.z), mate ? 1 : 0]); if (l.length >= 80) break; } return l;
+    const l = []; for (const q of this.players.values()) { if (q === p || !this.onMap(q)) continue; const friend = q.share && p.friends?.get(q.id)?.state === 'ok' && this.hears(q, p), mate = (!!p.dept && p.dept === q.dept) || (isGang(p.org?.id) && p.org.id === q.org?.id); if (friend || mate) l.push([q.id, Math.round(q.x), Math.round(q.z), mate ? 1 : 0]); if (l.length >= 80) break; } return l;
   },
 };
 export default {

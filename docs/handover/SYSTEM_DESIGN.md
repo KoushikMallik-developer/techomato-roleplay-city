@@ -195,7 +195,7 @@ Tables are made by `server/migrations.js`: a list of steps, each run once and in
 | Money | `ledger`; cash, account and loan are columns of `citizens` |
 | Homes | `plots`, `pieces`, `homekeys`, `auctions`, `bids`, `tolet`, `letasks`, `leases` |
 | Things and cars | `items`, `cars`, `carkeys`, `trunk`, `orgtrunk`, `trunklog`, `shops`, `shopstock`, `freight` |
-| Work | `service`, `members`, `orgs`, `applications`, `orgbars`, `orglog`, `jobsdone`, `teamreports`, `stock`, `records` |
+| Work | `service`, `members`, `orgs`, `orgranks`, `orglog`, `jobsdone`, `teamreports`, `stock`, `records` |
 | Government and papers | `elections`, `candidates`, `voted`, `petition`, `licences`, `requests`, `diplomas` |
 | Police and hospital | `offences`, `cases`, `casenotes`, `casepeople`, `lookups`, `treatments` |
 | Life | `friends`, `messages`, `events`, `sport`, `pins` |

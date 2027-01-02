@@ -1,11 +1,11 @@
 // What a page is told: only what the person at it may know.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { city, enter, put, until, atPlot, caught } from './helpers.js';
+import { city, enter, put, until, atPlot, caught, join } from './helpers.js';
 import { PLACES, plotInfo } from '../shared/city.js';
 const all = (k) => { const l = []; k.ws.on('message', (d) => l.push(JSON.parse(d))); return l; };
 test('who needs help and where is told to the service and to that person, a fire to everyone', async () => {
-  const c = await city(), a = await enter(c, 'needy', 'Nina Need'), cop = await enter(c, 'copy', 'Cora Cop'), x = await enter(c, 'nosy', 'Nils Nosy'), [la, lc, lx] = [a, cop, x].map(all); put(c, cop, PLACES.police.duty.x, PLACES.police.duty.z); const list = cop.wait('calls'); await cop.ask({ t: 'duty', dept: 'police' }, (m) => m.t === 'me' && m.dept === 'police'); await list;
+  const c = await city(), a = await enter(c, 'needy', 'Nina Need'), cop = await enter(c, 'copy', 'Cora Cop'), x = await enter(c, 'nosy', 'Nils Nosy'), [la, lc, lx] = [a, cop, x].map(all); await join(c, cop, 'police'); put(c, cop, PLACES.police.duty.x, PLACES.police.duty.z); const list = cop.wait('calls'); await cop.ask({ t: 'duty', dept: 'police' }, (m) => m.t === 'me' && m.dept === 'police'); await list;
   const mine = [], seen = (l) => l.filter((m) => m.t === 'call' && mine.includes(m.c.id)).map((m) => m.c.kind), call = c.game.addCall('report', { x: 5, z: 5, who: a.id, hidden: true, note: 'Nina asks for an officer' }); const fire = c.game.addCall('blaze', { x: 60, z: 5, note: 'Smoke' }); mine.push(call.id, fire.id); await caught(a, cop, x); // the city may start a fire of its own meanwhile
   assert.deepEqual([la, lc, lx].map(seen), [['report', 'blaze'], ['report', 'blaze'], ['blaze']]); assert.ok(!JSON.stringify(lx).includes('Nina asks'));
   const again = cop.wait('calls'); cop.send({ t: 'duty' }); assert.deepEqual((await again).list.filter((k) => mine.includes(k.id)).map((k) => k.kind), ['blaze'], 'off duty the list is empty of people'); assert.ok(call); await c.app.close();

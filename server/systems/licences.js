@@ -1,4 +1,5 @@
 // Papers from City Hall: the driving test with theory and a real drive, penalty points, and the trade licence for a shop.
+import { isLaw } from '../../shared/orgs.js';
 import { PLACES, leftLoop, loopPoints, wayPoints, roadNear, along, JUNCTIONS } from '../../shared/city.js';
 import { lightAt, hasLights } from '../../shared/roadside.js';
 import { LICENCE as L, THEORY, ASK, PASS } from '../../shared/government.js';
@@ -67,7 +68,7 @@ export default {
       p.money = await bank.fee(this.db, p.id, L.trade, 'Trade licence application'); await this.db.q("INSERT INTO requests (citizen_id, kind, body) VALUES ($1, 'trade', $2)", [p.id, name]); this.me(p); this.toast(p, this.onDuty('gov').length ? 'A clerk will look at it soon' : 'No clerk is on duty. The office decides in about ten minutes.', 'good');
     },
     async papers(p, m) {
-      need(p.dept === 'police', 'Only police can do that'); const q = this.players.get(m.id); need(q && q !== p && dist(p, q) < 8, 'Get closer'); const v = q.car && this.cars.get(q.car); need(!v || Math.abs(v.v) < 3, 'The car has to stop first'); const driving = v && q.seat === 0 && v.garage; this.toast(q, `Officer ${p.name} is checking your papers`);
+      need(isLaw(p.dept), 'Only police can do that'); const q = this.players.get(m.id); need(q && q !== p && dist(p, q) < 8, 'Get closer'); const v = q.car && this.cars.get(q.car); need(!v || Math.abs(v.v) < 3, 'The car has to stop first'); const driving = v && q.seat === 0 && v.garage; this.toast(q, `Officer ${p.name} is checking your papers`);
       if (driving && q.driving?.state !== 'active') { this.offence(q, 'Driving without a licence', L.none); this.toast(p, `${q.name}: ${words(q)}. You can fine them.`, 'call'); } else this.toast(p, `${q.name}: ${words(q)}`, 'good');
     },
   },

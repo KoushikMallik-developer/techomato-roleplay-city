@@ -1,12 +1,13 @@
 import test, { after, before } from 'node:test';
 import assert from 'node:assert/strict';
-import { city, enter, put, bad } from './helpers.js';
+import { isOrg } from '../shared/orgs.js';
+import { city, enter, put, bad, join } from './helpers.js';
 import { PLACES, plotGate } from '../shared/city.js';
 import { BLUEPRINTS } from '../shared/blueprints.js';
 
 let c; before(async () => { c = await city(); }); after(() => c.app.close());
 const cash = async (k) => (await c.db.q('SELECT money + savings AS money FROM citizens WHERE id = $1', [k.id]))[0].money;
-const duty = async (k, d) => { put(c, k, PLACES[d].duty.x, PLACES[d].duty.z); await k.ask({ t: 'duty', dept: d }, (m) => m.t === 'me' && m.dept === d); };
+const duty = async (k, d) => { if (isOrg(d)) await join(c, k, d, 2); put(c, k, PLACES[d].duty.x, PLACES[d].duty.z); await k.ask({ t: 'duty', dept: d }, (m) => m.t === 'me' && m.dept === d); };
 const workCar = async (k) => { await k.ask({ t: 'workCar' }, 'mark'); return [...c.game.cars.values()].find((v) => v.work === k.id); };
 const call = (kind, o) => c.game.addCall(kind, o);
 const take = (k, id) => k.ask({ t: 'take', id }, (m) => m.t === 'me' && m.task === id);

@@ -49,7 +49,7 @@ Collected from the owner's messages up to 27 December 2026. Words in quotation m
 
 ## Roleplay
 
-- Hospital, police, FBI, army, bus, taxi, and gangs: Red, Purple, Yellow, Blue and Green.
+- Hospital, police, FIB, army as organisations whose head makes the ranks; gangs are founded in the admin panel (no fixed ones); bus, taxi and all other work is open to everybody.
 - "army objective is protecting the city borders."
 - Knocked out: a 3 minute timer; medical staff or anyone with a medical kit can revive; the kit is sold only at the hospital; otherwise one wakes up in the hospital. Meanwhile one can only call medical help: no moving, inventory, phone, chat or voice.
 - Guns, a gun store with ammunition, fighting and crime.
