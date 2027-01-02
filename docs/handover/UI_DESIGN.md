@@ -81,7 +81,7 @@ Short and calm, .12 to .35 seconds, only `opacity` and `translate`. Everything h
 | `client/src/look/base.css` | font, colours, sizes |
 | `client/src/look/ui.css` | shared parts: buttons, fields, tabs, windows, lists, cards, news, loading |
 | `client/src/look/hud.css` | play screen, touch buttons, small arrangements |
-| `client/src/look/law.css` | fuel, papers, pharmacy, guns, robberies, prison, gangs, boats and helicopters |
+| `client/src/look/law.css` | pumps, papers, pharmacy, guns, robberies, prison, gangs, boats and helicopters |
 | `client/src/look/screens.css` | screens with a shape of their own: sign-in, phone, inventory, menu, tablet, admin, building, map, bank |
 | `client/src/main.jsx` | start, keys, loading screen, `Topline` |
 | `client/src/input.js` | touch, controller, `slim`, `tight`, text size |
@@ -210,7 +210,7 @@ Play screen, all windows, phone, tablet, inventory with trunk, map, bank and cas
 
 Known small faults:
 
-- Windows for fuel, papers and insurance, pharmacy, guns, armoury, robberies, search, charge sheet, prison, gangs, boats and helicopters are finished and wait for their server side. `UI_CONTRACT.md` lists what each one needs.
+- Windows for papers and insurance, pharmacy, guns, armoury, robberies, search, charge sheet, prison, gangs, boats and helicopters are finished and wait for their server side. `UI_CONTRACT.md` lists what each one needs.
 - Announcements lie over the lower edge of an open window for a few seconds.
 - The estate agency's floor plans are small and plain. Emotes have words but no pictures.
 - The airport, the harbour, the college and the mall have no photo yet, because their buildings were not there when the photos were made.
