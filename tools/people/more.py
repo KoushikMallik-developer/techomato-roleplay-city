@@ -96,7 +96,7 @@ def ride_helmet(B):
 def cycle_helmet(B):
     """a light cycle helmet with openings for the air"""
     G, a = dome(B, brow(1.624, 1.596), lambda f, x: 0.020 + 0.016 * np.sin(np.clip(f, 0, 1) * np.pi / 2), 14, 96); c = G.mean((0, 1)); n_ = unit(G - c); f = np.linspace(0, 1, len(G))[:, None]; x = G[..., 0] - c[0]; rib = np.cos(x / 0.021 * np.pi); G = G + n_ * (0.006 * rib * np.clip(f * 6, 0, 1) * np.clip((1 - f) * 8, 0, 1))[..., None]; back = np.clip((np.abs(a) - 120) / 50, 0, 1)[None] * (1 - f) ** 2; G[..., 2] -= 0.018 * back; e = G[0]; inn = c + (e - c) * [0.88, 1, 0.88]; inn[:, 1] = e[:, 1] + 0.006; P = [grid(np.concatenate([[inn], G]), (0, 0.02, 1, 1))]
-    for sg in (-1, 1): q = toB(B, np.array([[sg * 0.082, 1.600, 0.066], [sg * 0.079, 1.540, 0.074], [sg * 0.058, 1.486, 0.084], [0, 1.463, 0.102]])); q = np.stack([np.interp(np.linspace(0, 3, 12), range(4), q[:, d_]) for d_ in range(3)], 1); P.append(tube(q, np.full(12, 0.0045), 5, 0, 0.2, 0.0, 0.015))
+    for sg in (-1, 1): q = toB(B, np.array([[sg * 0.077, 1.634, 0.046], [sg * 0.081, 1.555, 0.064], [sg * 0.058, 1.486, 0.084], [0, 1.463, 0.102]])); q = np.stack([np.interp(np.linspace(0, 3, 12), range(4), q[:, d_]) for d_ in range(3)], 1); P.append(tube(q, np.full(12, 0.0045), 5, 0, 0.2, 0.0, 0.015))
     def p(X):
         u, w = UV(X); xx = X['x']; z = X['z']; r = np.cos(xx / (0.021 * _fit_k(B)) * np.pi); seg = np.sin((w * 3.2 + 0.1) * np.pi * 2); hole = (r < -0.45) & (w > 0.22) & (w < 0.92) & (seg > -0.55); s = np.where(w < 0.02, 0.15, np.where(hole, 0.10, 1)); return s, np.where((w > 0.06) & (w < 0.13), 1.0, 0) * (s > 0.5), 0.001 * hole
     return pack_(B, P, tris=(1700, 520, 180), paintf={'cycle_helmet': p})
@@ -116,7 +116,13 @@ def life_jacket(B):
         s, m, h = plain(X, c); y, x = X['y'], X['x']; fr = X['z'] > B.cz; w = B.waist; belt = (np.abs(y - w - 0.045) < 0.013) | (np.abs(y - w - 0.155) < 0.013); zip_ = fr & (np.abs(x) < 0.006); buckle = fr & belt & (np.abs(x) < 0.030); light = (np.abs(y - w - 0.262) < 0.016) & (np.abs(x) > 0.045) & (np.abs(x) < 0.125); seams = sum(line(y - w - k, 0.003) for k in (-0.035, 0.100, 0.210)); s = s * (1 - 0.35 * np.clip(seams, 0, 1)); s = np.where(belt | zip_, 0.14, s); s = np.where(buckle, 0.22, s); return s, np.where(light, 1.0, 0), h - 0.004 * np.clip(seams, 0, 1)
     o = top(B, 'life_jacket', 0.0, B.hip + 0.065, 0.13, 0.016, 0.0, None, {'life_jacket': p}, base=0.034, lay=9, wide=0.74, tris=(1700, 520, 170)); n = geo.normals(o['v'], o['t']); a_ = adj(len(n), o['t'])
     for _ in range(12): n = unit(0.4 * n + 0.6 * (a_ @ n))
-    o['v'] = o['v'] + n * 0.010; o['hem'] = 0.012; return o
+    o['v'] = o['v'] + n * 0.010; w = o['w'].copy()
+    for s_ in ('_l', '_r'): k = w[:, BI['upperarm' + s_]].copy(); w[:, BI['upperarm' + s_]] = 0.15 * k; w[:, BI['clavicle' + s_]] += 0.35 * k; w[:, BI['spine_03']] += 0.50 * k  # foam is stiff: it does not follow the arm
+    # wide openings for the arms and a level lower edge, cut out of the sheet
+    from photo import clip; ex = list(o['extra']); g = dict(v=o['v'], t=o['t'], w=np.column_stack([w] + [o['extra'][k] for k in ex]), uv=o['uvc'], isl=np.zeros(len(o['t']), int)); sh = B.j['upperarm_l']
+    def arm(v): y = v[:, 1]; low = np.log1p(np.exp(np.clip((sh[1] - 0.150 - y) / 0.014, -40, 40))) * 0.014; return np.abs(v[:, 0]) - (0.86 * sh[0] - 0.020 * np.exp(-(((y - sh[1] + 0.06) / 0.05) ** 2)) + 3.0 * low)
+    g = clip(g, arm(g['v'])); g = clip(g, B.hip + 0.078 - g['v'][:, 1]); used = np.unique(g['t']); re = np.full(len(g['v']), -1); re[used] = np.arange(len(used)); q = g['w'][used]; m = w.shape[1]
+    o.update(v=g['v'][used], t=re[g['t']], uvc=g['uv'], w=q[:, :m], extra={k: q[:, m + i] for i, k in enumerate(ex)}, hem=0.055, deep=0.016, thick=0.010); return o
 MORE = dict(headset=headset, life_jacket=life_jacket, ride_helmet=ride_helmet, cycle_helmet=cycle_helmet, juttis=jutti, headscarf=headscarf, kufi=kufi, dupatta=dupatta, saree=saree2)
 if __name__ == '__main__':
     bodies = {g: Body(g) for g in 'mf'}
