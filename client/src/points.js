@@ -16,6 +16,7 @@ const beside = (g, o) => [...g.cars.values()].some((c) => besidePump(o.b, c.o.ro
 const POINTS = [
   { at: () => ATMS, r: ATM.r - 0.4, on: () => true, e: (q) => ({ label: 'Cash machine', panel: 'atm', target: q.id }) },
   { at: () => [PLACES.store.till, ...PLACES.store.shelves], r: 2.2, on: () => true, e: { label: 'General store', panel: 'store' } },
+  { at: () => [PLACES.mall.till, ...PLACES.mall.shelves], r: 2.2, on: () => true, e: { label: 'Annapurna Fresh Market', panel: 'store' } },
   { at: () => PLACES.police.book, r: 4, on: (s) => s.escort, e: { label: 'Book into custody', hold: { k: 'book' } } },
   { at: () => PLACES.police.impound, r: 3, on: (s) => s.cars.some((c) => c.impounded), e: { label: 'Get your towed car back', panel: 'towed' } },
   { at: () => PLACES.police.records, r: 3, on: (s) => isLaw(s.dept), e: { label: 'Police computer', panel: 'computer' } },

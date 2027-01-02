@@ -5,7 +5,7 @@ import * as W from './world.js';
 import { PRISON } from './prison.js';
 import { groundPlan } from './plans.js';
 import { GANGS, GARAGE } from './gangs.js';
-import { AIRBAYS, PADS } from './airport.js'; import { BERTHS, GUARD, LOTBAYS, FUEL, DECK } from './harbour.js'; import { HALL, PLATES, PICKUP } from './showroom.js';
+import { AIRBAYS, PADS } from './airport.js'; import { BERTHS, GUARD, LOTBAYS, FUEL, DECK } from './harbour.js'; import { HALL, PLATES, PICKUP } from './showroom.js'; import { MALLBAYS, UNITS } from './mall.js';
 import { ROOMS, roomShape } from './rooms.js';
 import { roadside as bySide } from './roadside.js';
 import { shoreIn } from './shore.js';
@@ -41,7 +41,7 @@ export const ringOfPlot = (idx) => { const p = W.PLOTS[idx]; return 2 + Math.rou
 
 /* ---------- public places ---------- */
 // what stands on the ground of a site. Places without an entry have a plan of their own name
-const PLAN = { ...Object.fromEntries(Object.keys(POSTS).map((id) => [id, 'borderpost'])), mall: 'plaza', college: 'plaza', quaypark: 'quaypark', heliport: 'plaza' };
+const PLAN = { ...Object.fromEntries(Object.keys(POSTS).map((id) => [id, 'borderpost'])), heliport: 'plaza' };
 export const SITE_NAMES = {
   cityhall: 'City Hall', hospital: 'City Hospital', police: 'Police Headquarters', roads: 'Roads & Traffic Depot', fire: 'Fire Station', market: 'Market Row', dealer: 'Motor House', bank: 'City Bank', school: 'City School', sports: 'Sports Ground', works: 'Water & Power Works', station: 'Bus & Taxi Station',
   hotel: 'Neelkamal Hotel', flats: 'Surya Heights', store: 'Chandni General Store', agency: 'Naya Ghar Estates', gunshop: 'Shergarh Arms', fbi: 'FIB Office', courier: 'Courier Centre', college: 'City College', mall: 'Sunder Mall', offices: 'Trade Centre', garden: 'Lotus Garden', showroom: 'Marine Drive Motors', harbour: 'City Harbour', quaypark: 'Harbour Square', heliport: 'City Heliport', airport: 'City Airport', army: 'Army Base', prison: 'Neem Valley Prison',
@@ -88,6 +88,7 @@ export const PLACES = {
   fbi: { ...spots('fbi', 'fbi'), garage: cars('fbi', [[9, 13], [15, 13], [23, 13], [29, 13]]) },
   // the showroom of the finest cars: spots are its turning plates, pickup is where a car is handed over
   showroom: { ...spots('showroom', 'luxhall'), spots: PLATES.map(([x, z, h]) => at('showroom', HALL.x + x, HALL.z + z, h)), pickup: at('showroom', PICKUP.x, PICKUP.z, 0), garage: [at('showroom', PICKUP.x, PICKUP.z, 0), ...cars('showroom', [[28.8, 11.1], [28.8, 5.1]], -Math.PI / 2)] },
+  mall: (({ units, ...q }) => ({ ...q, units: units.map((u, i) => ({ id: UNITS[i].id, name: UNITS[i].name, ...u })) }))(spots('mall', 'mallhall')), college: spots('college', 'college'),
   harbour: { ...spots('harbour', 'harbourhall'), fuel: at('harbour', FUEL.x, FUEL.z + 1, Math.PI), berths: BERTHS.map((b) => ({ n: b.n, ...at('harbour', b.x, b.z, b.h), y: 0, len: b.len, wid: b.wid, stand: { ...at('harbour', ...b.stand), y: DECK } })) },
   airport: { ...spots('airport', 'heliclub'), terminal: at('airport', -10, 529, Math.PI), pads: at('airport', 231, 545, Math.PI) },
   flats: { ...spots('flats', 'flats'), hall: { lift: { x: hall.x + hall.inside.spots.lift[0], z: hall.z + hall.inside.spots.lift[1], y: LAND, h: Math.PI / 2 }, doors: hall.inside.spots.doors.map(([x, z]) => ({ x: hall.x + x, z: hall.z + z, y: LAND, h: 0 })) } },
@@ -113,6 +114,7 @@ export const SPAWN = { ...at('hotel', -4, 27, Math.PI) };
   // in the harbour: a car park, the berths for everybody's boats, and two each for the police and the army. y of a berth is the sea, stand is where one gets in
   { const H = (b) => ({ n: b.n, ...at('harbour', b.x, b.z, b.h), y: 0, len: b.len, wid: b.wid, charge: false, wheel: false, stand: { ...at('harbour', ...b.stand), y: DECK } }), put = (id, kind, name, x, z, w, d, bays, o) => PLACES.parkings.push({ id, kind, name, site: 'harbour', ...at('harbour', x, z, 0), w, d, size: bays.length, busy: false, ...o, bays });
     put('harbour-cars', 'public', 'City Harbour', 36, 9.2, 36, 23, LOTBAYS.map((b) => ({ ...H({ ...b, stand: [b.x, b.z, b.h] }), y: SITES.harbour.y + LAND, stand: undefined }))); put('harbour-boats', 'public', 'Harbour berths', 2, -78, 100, 80, BERTHS.map(H), { for: 'boat' }); for (const org of ['police', 'army']) put(`harbour-${org}`, org, `${org === 'police' ? 'Police' : 'Army'} berths`, GUARD.find((b) => b.org === org).x, -61, 5, 26, GUARD.filter((b) => b.org === org).map(H), { for: 'boat' }); }
+  PLACES.parkings.push({ id: 'mall-cars', kind: 'public', name: 'Sunder Mall', site: 'mall', ...at('mall', 0, 23.9, 0), w: 74, d: 18, size: MALLBAYS.length, busy: false, bays: MALLBAYS.map((b) => ({ n: b.n, ...at('mall', b.x, b.z, b.h), len: b.len, wid: b.wid, charge: false, wheel: false })) });
   // where the police keep towed cars
   { const P = 'police', bays = Array.from({ length: 6 }, (_, i) => ({ n: i + 1, ...at(P, 36.7, -10.3 - i * 3.1, -Math.PI / 2), len: 5.8, wid: 3.1, charge: false, wheel: false })); PLACES.parkings.push({ id: 'police-impound', kind: 'impound', name: 'Police impound', site: P, ...at(P, 32, -17.4, 0), w: 16, d: 29, size: bays.length, busy: false, bays }); }
   PLACES.helipads = PLACES.parkings.find((p) => p.id === 'airport-air').bays.map((b) => ({ n: b.n, x: b.x, z: b.z, y: b.y, h: b.h, name: `Airport pad ${b.n}` }));
@@ -125,7 +127,7 @@ export { fenceSpots, setFence, onFence, landings } from './border.js';
 
 /* ---------- cash machines: in the street beside car parks in every district, and inside some public places ---------- */
 // x, z: where somebody stands in front of it. box: the machine itself
-PLACES.atms = [...['hotel', 'medical', 'store', 'transport'].map((id) => ({ id: `in-${id}`, name: SITE_NAMES[PLACES[id].site], ...PLACES[id].atm, inside: true }))];
+PLACES.atms = [...['hotel', 'medical', 'store', 'transport', 'mall'].map((id) => ({ id: `in-${id}`, name: SITE_NAMES[PLACES[id].site], ...PLACES[id].atm, inside: true }))];
 {
   const lots = PLACES.parkings.filter((p) => !p.site), far = (p) => PLACES.atms.every((q) => Math.hypot(q.x - p.x, q.z - p.z) > 330), add = (p) => { const b = spotOn(p, 6.6, p.d / 2 - 0.55), s = spotOn(p, 6.6, p.d / 2 + 0.55); PLACES.atms.push({ id: `at-${p.id}`, name: p.name, x: s.x, z: s.z, y: s.y, h: p.h + Math.PI, box: { ...b, h: p.h } }); };
   function spotOn(p, u, v) { const [x, z] = toWorld(p, u, v); return { x, z, y: p.y }; }
