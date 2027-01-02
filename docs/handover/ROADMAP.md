@@ -18,7 +18,7 @@ Each part is finished when: it works on computer, phone and controller; the serv
 
 ## 2. Everyday life
 
-- [ ] Fuel: tank and battery, filling and paying at a pump, charging
+- [x] Fuel: tank and battery, filling and paying at a pump, charging
 - [ ] Licences in one wallet: car, motorcycle, water, air, gun
 - [ ] Health insurance, mild illnesses, pharmacy
 - [ ] Car showroom and a separate one for luxury cars
