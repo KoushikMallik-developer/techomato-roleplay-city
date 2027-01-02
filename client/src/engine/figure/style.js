@@ -4,7 +4,7 @@ import { unpackLook, shapeOf, SKINS, HAIRS, EYES, LIPS, LIDS, UNDER, OWN, LOOSE,
 import { PARTS } from './build.js';
 
 // pieces that are drawn by us instead of photographed
-const DRAWN = new Set(['sandals', 'juttis', 'saree', 'scarf', 'headscarf', 'kufi', 'dupatta', 'cap', 'beanie', 'sunhat', 'turban', 'beret', 'headphones', 'bandana', 'sunglasses', 'aviators', 'glasses', 'glasses_round', 'watch', 'bangles', 'backpack', 'satchel', 'peaked', 'fire_helmet', 'hard_hat']);
+const DRAWN = new Set(['ride_helmet', 'cycle_helmet', 'headset', 'life_jacket', 'sandals', 'juttis', 'saree', 'scarf', 'headscarf', 'kufi', 'dupatta', 'cap', 'beanie', 'sunhat', 'turban', 'beret', 'headphones', 'bandana', 'sunglasses', 'aviators', 'glasses', 'glasses_round', 'watch', 'bangles', 'backpack', 'satchel', 'peaked', 'fire_helmet', 'hard_hat']);
 const CURLY = new Set(['afro', 'bigcurls', 'curlybun', 'wavyshort', 'curlytop']);
 const PLAIN = { [PARTS.legs]: '#2c3444', [PARTS.shoes]: '#1d1f25' };
 const C = new THREE.Color(), TIP = new THREE.Color(), put = (v, c, a = 1) => { C.set(c); v.set(C.r, C.g, C.b, a); }, BASE = ['eye', 'mask', 'brows', 'scalp'];
