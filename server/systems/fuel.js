@@ -16,7 +16,7 @@ const methods = {
     if (energyOf(v.type) === 'none' || !(n > 0)) return { n: 0, amount: 0, unit: unitOf(v.type) }; const a = v.tank ?? 100, b = Math.min(100, a + n); v.tank = b; v.low = null; if (b > 0) v.dying = null; this.tellTank(v); this.keepTank(v); return { n: b - a, amount: ((b - a) / 100) * holdsOf(v.type), unit: unitOf(v.type) };
   },
   // the nearest place that has what it needs
-  pumpFor(v) { const kind = energyOf(v.type) === 'electric' ? 'charge' : 'petrol', l = PLACES.stations.filter((s) => s.kind === kind); return l.length ? l.reduce((a, b) => (dist(b, v) < dist(a, v) ? b : a)) : null; },
+  pumpFor(v) { const kind = energyOf(v.type) === 'electric' ? 'charge' : 'petrol', l = PLACES.stations.filter((s) => s.kind === kind && (s.for || 'car') === 'car'); return l.length ? l.reduce((a, b) => (dist(b, v) < dist(a, v) ? b : a)) : null; },
   burn(p, v, d) {
     if (!this.hasTank(v) || !(d > 0)) return; if (!v.gauge) { v.gauge = true; this.tellTank(v); } const a = v.tank ?? 100; if (a <= 0) return; const b = (v.tank = Math.max(0, a - burnt(v.type, d, v.real ?? v.v, this.conf.fuelUse))), e = energyOf(v.type) === 'electric';
     if (Math.ceil(a) !== Math.ceil(b)) this.tellTank(v); if (Math.ceil(a / 5) !== Math.ceil(b / 5)) this.keepTank(v);
