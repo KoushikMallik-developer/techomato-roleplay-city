@@ -3,7 +3,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { CAR_SPEC, ITEM, isTwo } from '../../../shared/catalog.js';
 import { set, useStore } from '../store.js';
 import { DEPTS } from '../../../shared/jobs.js';
-import { titleOf } from '../../../shared/orgs.js';
+import { workLine } from './Orgs.jsx';
 import { Icon, Panel, Money, thumb, Portrait } from './parts.jsx';
 import { openCalls } from '../work.js';
 
@@ -44,10 +44,10 @@ export function PlaceBar({ g }) { const how = useStore((s) => s.how), b = useSto
 const ALL = [['You', [['bag', 'bag', 'Inventory', 'I'], ['phone', 'phone', 'Phone', 'L'], ['wallet', 'coin', 'Wallet', 'K'], ['garage', 'car', 'Cars', 'V'], ['build', 'home', 'Homes', 'B'], ['emotes', 'smile', 'Emotes', 'X']]], ['The city', [['jobs', 'briefcase', 'Work', 'J'], ['map', 'map', 'Map', 'M'], ['city', 'flag', 'City Hall', 'C'], ['people', 'users', 'Citizens', 'P'], ['chat', 'chat', 'Chat', 'Enter']]], ['The game', [['help', 'help', 'Help', 'H'], ['settings', 'gear', 'Settings'], ['rules', 'shield', 'City rules']]]];
 export function Menu({ g, onClose }) {
   const me = useStore((s) => s.me), you = useStore((s) => s.you), role = me.role, how = useStore((s) => s.how), full = document.documentElement.requestFullscreen && !document.fullscreenElement && how === 'touch', count = { phone: (me.unread || 0) + (me.asks || 0), mod: me.reports };
-  const mine = [...(me.papers ? [['papers', 'briefcase', 'Papers']] : []), ...(me.gang ? [['gang', 'users', 'Gang']] : []), ...(me.jail ? [['inmate', 'lock', 'My sentence']] : [])], go = (id) => { if (id === 'build') { set({ panel: null }); g.openBuild(); } else if (id === 'chat') set({ panel: null, typing: true }); else if (id === 'full') { document.documentElement.requestFullscreen({ navigationUI: 'hide' }).catch(() => {}); onClose(); } else set({ panel: id, target: null }); };
-  const work = me.dept ? `${titleOf(me.dept, me.rank, me.org?.lead && me.org.id === me.dept)}, ${DEPTS[me.dept].name}, on duty` : me.mayor ? 'Mayor of the city' : me.org ? `${titleOf(me.org.id, me.org.rank, me.org.lead)}, ${DEPTS[me.org.id].name}` : 'No work yet';
+  const mine = [...(me.papers ? [['papers', 'briefcase', 'Papers']] : []), ...(me.gang ? [['gang', 'map', 'Hideout']] : []), ...(me.jail ? [['inmate', 'lock', 'My sentence']] : [])], go = (id) => { if (id === 'build') { set({ panel: null }); g.openBuild(); } else if (id === 'chat') set({ panel: null, typing: true }); else if (id === 'full') { document.documentElement.requestFullscreen({ navigationUI: 'hide' }).catch(() => {}); onClose(); } else set({ panel: id, target: id === 'org' ? me.org.id : null }); };
+  const work = workLine(me);
   return <Panel wide title="Menu" onClose={onClose}><div className="mehead"><Portrait look={you.look} /><div><h3>{you.name} <s>#{you.id}</s></h3><small>{work}</small></div><dl><div><dt>Cash</dt><dd><Money n={me.money} /></dd></div><div><dt>Bank</dt><dd><Money n={me.savings} /></dd></div></dl></div>
-    {ALL.map(([t, l]) => <React.Fragment key={t}><h3>{t}</h3><div className="menu">{[...l, ...(t === 'You' ? mine : []), ...(t === 'The game' ? [...(role && role !== 'citizen' ? [['mod', 'shield', 'Admin']] : []), ...(full ? [['full', 'move', 'Full screen']] : [])] : [])].map(([id, i, n, k]) => <button key={id} onClick={() => go(id)}><Icon name={i} size={24} /><span>{id === 'jobs' && me.dept ? 'Tablet' : n}</span>{count[id] > 0 && <em className="count">{count[id]}</em>}{k && how === 'keys' && <kbd>{k}</kbd>}</button>)}</div></React.Fragment>)}</Panel>;
+    {ALL.map(([t, l]) => <React.Fragment key={t}><h3>{t}</h3><div className="menu">{[...l, ...(t === 'You' ? mine : []), ...(t === 'You' && me.org ? [['org', 'shield', me.org.gang ? 'Your gang' : 'Your team']] : []), ...(t === 'The game' ? [...(role && role !== 'citizen' ? [['mod', 'shield', 'Admin']] : []), ...(full ? [['full', 'move', 'Full screen']] : [])] : [])].map(([id, i, n, k]) => <button key={id} onClick={() => go(id)}><Icon name={i} size={24} /><span>{id === 'jobs' && me.dept ? 'Tablet' : n}</span>{count[id] > 0 && <em className="count">{count[id]}</em>}{k && how === 'keys' && <kbd>{k}</kbd>}</button>)}</div></React.Fragment>)}</Panel>;
 }
 // top right on a phone: the four things you open all the time. A controller has a button for the menu
 export function MenuButton() {

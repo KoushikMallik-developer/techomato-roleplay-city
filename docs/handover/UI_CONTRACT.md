@@ -47,13 +47,13 @@ Everything that belongs to the citizen comes inside `me` as always. Times (`unti
 
 ## Gangs (`ui/Gang.jsx`, window `gang`)
 
-`gang { id, name, color, yard, boss, head, rank, ranks: [names from the lowest up], may: { invite, rank, take, spend }, money, members: [{ id, name, look, rank, on }], areas: [{ id, name, x, z, gang, color, owner, until }], next, store: [{ item, name, qty }], space, log: [{ text, at }], loads: [{ id, name, does, price }], load, market: [{ id, name, does, price, left }], here }`
+`gang { id, name, color, yard, boss, rank, may: { take, spend }, online, money, areas: [{ id, name, x, z, gang, color, owner, until }], next, store: [{ item, name, qty }], space, log: [{ text, at }], loads: [{ id, name, does, price }], load, market: [{ id, name, does, price, left }], here }`
 
 - `yard` is the key of the place where the gang lives, such as `gang_blue`, for the picture at the top. Without it the top is plain in the gang's colour.
-- Nothing depends on the number of ranks. `may` holds the rights of the one who reads it. Without `rank` the window only says that one is taken in face to face.
+- Members, ranks and rights stand in the window of the organisation (`org`); this one is about what the gang holds. `rank` is the name of the reader's rank, `may` their rights. Without `rank` the window only says that one is taken in face to face.
 - `load { name, state: 'coming' | 'near' | 'open', area, x, z, until }`: send a rounded place until the last two minutes, never the real one.
-- The tile shows in the menu while `me.gang`.
-- Sends: `gang`, `gangPay { n }` (below 0 takes out), `gangRank { id, rank }`, `gangOut { id }`, `gangLeave`, `loadOrder { id }`, `marketBuy { id }`.
+- The tile "Hideout" shows in the menu while `me.gang`.
+- Sends: `gang`, `gangPay { n }` (below 0 takes out), `loadOrder { id }`, `marketBuy { id }`.
 
 ## Boats and helicopters (`ui/Craft.jsx`)
 

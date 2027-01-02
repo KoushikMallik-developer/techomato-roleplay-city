@@ -1,6 +1,6 @@
 import test, { after, before } from 'node:test';
 import assert from 'node:assert/strict';
-import { city, enter, put, bad } from './helpers.js';
+import { city, enter, put, bad, join } from './helpers.js';
 import { PLACES, ROADS, lane, along } from '../shared/city.js';
 import { THEORY, STAND_JOBS, wageFor, COUNCIL, LICENCE, STAND_FEE } from '../shared/government.js';
 import { COURSE } from '../server/systems/licences.js';
@@ -42,7 +42,7 @@ test('the driving licence: theory, a drive with faults, points, and losing it', 
   // four faults: too fast and on the wrong side, twice each
   const n = k.wait((m) => m.t === 'notice' && /Not this time/.test(m.title), 9000); const R = ROADS.filter((r) => !r.air && r.half > 4 && r.len > 200).sort((p, q) => q.len - p.len)[0], W = lane(R, R.len / 2, 1); go({ x: 2 * along(R, R.len / 2).x - W.x, z: 2 * along(R, R.len / 2).z - W.z }, { h: W.h, v: 40, real: 40 }); await until(() => G(k).test.faults.length >= 2, 6000); assert.deepEqual([...G(k).test.faults].sort(), ['On the wrong side of the road', 'Too fast']); G(k).test.last = {}; await n; assert.equal(G(k).test, null); assert.ok(!c.game.cars.has(v.id)); assert.equal(G(k).driving.state, 'theory');
   v = await start(); for (let i = 0; i < COURSE.length; i++) { go(COURSE[i]); await until(() => !G(k).test || G(k).test.k > i); } await until(() => G(k).driving.state === 'active'); assert.equal(c.game.cars.has(v.id), false); await k.ask({ t: 'drivingTest' }, bad);
-  const cop = await enter(c, 'cop', 'Co Pper'); at(cop, PLACES.police.duty); await cop.ask({ t: 'duty', dept: 'police' }, (m) => m.t === 'me' && m.dept); at(k, PLACES.police.duty); G(k).driving.points = 9; c.game.offence(G(k), 'Speeding', 120); const gone = k.wait((m) => m.t === 'notice' && /licence is gone/.test(m.title)); await cop.ask({ t: 'fine', id: k.id }, 'paid'); await gone; assert.equal(G(k).driving.state, 'suspended');
+  const cop = await enter(c, 'cop', 'Co Pper'); await join(c, cop, 'police', 1); at(cop, PLACES.police.duty); await cop.ask({ t: 'duty', dept: 'police' }, (m) => m.t === 'me' && m.dept); at(k, PLACES.police.duty); G(k).driving.points = 9; c.game.offence(G(k), 'Speeding', 120); const gone = k.wait((m) => m.t === 'notice' && /licence is gone/.test(m.title)); await cop.ask({ t: 'fine', id: k.id }, 'paid'); await gone; assert.equal(G(k).driving.state, 'suspended');
   at(k, PLACES.dealer.duty); await k.ask({ t: 'buyCar', type: 'hatch', color: 0 }, (m) => m.t === 'me' && m.cars.length); const own = [...c.game.cars.values()].find((q) => q.owner === k.id); at(k, own); await k.ask({ t: 'enter', v: own.id }, 'in'); at(cop, { x: own.x + 2, z: own.z }); await cop.ask({ t: 'papers', id: k.id }, 'toast'); assert.ok(G(k).wanted.some((w) => /without a licence/.test(w.what) && w.fine === LICENCE.none)); await k.ask({ t: 'papers', id: cop.id }, bad); at(cop, PLACES.police.records); const r = await cop.ask({ t: 'tabFile', id: k.id }, (m) => m.t === 'tab' && m.app === 'file').then((m) => m.data); assert.match(r.licence, /taken away/); await k.close(); await cop.close();
 });
 test('the trade licence: a clerk decides, or the office does when nobody is on duty', async () => {
