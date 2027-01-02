@@ -2,15 +2,16 @@
 // Worked out from the map and always the same, so the server and every browser know the same solid things. The shapes themselves are drawn by
 // client/src/engine/props.js and leaves.js. Nothing stands on a citizen's plot, in front of a door, a gate, a drive or a bus stop, and every
 // pavement keeps a free way at least 1.6 metres wide.
-import { hash2, near, along, roadNear, toWorld, hasHouse, ROADS, LAND, AREA, districtAt, surface, toSea } from './world.js';
+import { hash2, landUse, near, padAt, along, roadNear, toWorld, hasHouse, ROADS, LAND, AREA, districtAt, surface, toSea } from './world.js';
 import { pick, lotV, shopsBelow } from './lots.js';
 import { lanesOf } from './lanes.js';
 import { shoreIn } from './shore.js';
-import { parkIn } from './parks.js';
+import { parkAt, parkIn } from './parks.js';
 import { welcomeIn } from './welcome.js';
 
 /* ---------- shops ---------- */
 // what a shop sells decides its window, its sign and what stands outside. Invented names, see docs/DESIGN.md
+const SPOT = {};
 export const TRADES = {
   cafe: ['Kettle & Kulhad', 'Moti Bean', 'Saffron Crumb', 'Tuesday Toast'],
   grocer: ['Hariyali Basket', 'Sabzi Lane', 'Old Mango Store', 'Nimbu Pantry'],
@@ -93,6 +94,17 @@ export function dress(i, j, side, ground, kindOf) {
     if (kind === 'deco') { const z = -1.9 + (p.d - 4.6) / 2; for (const s of [-1, 1]) for (let q = 0; q * 2.6 + 5 < p.w / 2; q++) { const u = s * (4 + q * 2.6); put2('cafeset', u, z + 0.8, 1.57, 1, 1, pick(BRIGHT, v(65))); if (q % 2 === 0) put2('parasol', u + s * 0.3, z + 0.95, q, 0.9, 1.05, pick(BRIGHT, v(65))); box(u, z + 0.62, 1.9, 1, 0.95); } }
     if (kind === 'apartments' && !shopsBelow(p)) for (const s of [-1, 1]) { const [X, Z] = T(s * 1.95, p.d / 2 - 0.5); pot(X, base, Z, v(66), 0.55); block(X, Z, base, 0, 0.62, 0.62, 0.7); }
     if (kind === 'office' || kind === 'setback' || kind === 'glass') { const n = Math.floor(p.w / 7); for (let q = 0; q <= n; q++) { const u = -p.w / 2 + 1.2 + ((p.w - 2.4) * q) / n; if (Math.abs(u) < 3.4) continue; const w = p.d / 2 + Math.min(0.1, walk - 3), [X, Z] = T(u, w); if (walk < 2.2 || !side.free({ x: X, z: Z, y: base }) || !clear(X, Z, 0.7)) continue; pot(X, y(X, Z, w), Z, v(67), 0.95); box(u, w, 1.15, 1.15, 0.8); } }
+  }
+
+  /* paved ground downtown that no lot, road or park uses: small squares with trees in tubs, benches back to back with flowers, and tables. At least 1.9 m stay free around everything */
+  const G = 5.4, N = Math.ceil(AREA / G); for (let a = 0; a < N; a++) for (let b = 0; b < N; b++) {
+    const x = i * AREA - half + (a + 0.5) * G + (hash2(i * 97 + a, j * 97 + b, 551) - 0.5) * 1.2, z = j * AREA - half + (b + 0.5) * G + (hash2(i * 97 + a, j * 97 + b, 552) - 0.5) * 1.2; if (x >= i * AREA + half || z >= j * AREA + half || landUse(x, z) !== 'city') continue; const g = hash2(i * 97 + a, j * 97 + b, 553); if (g > 0.86) continue;
+    surface(x, z, Infinity, SPOT); if (SPOT.kind !== 'pave' || SPOT.road >= 0 || SPOT.deck || SPOT.water !== null || SPOT.ny < 0.985) continue; const y = SPOT.y; let ok = true; for (let q = 0; q < 8 && ok; q++) { const X = x + Math.cos(q * 0.785) * 3, Z = z + Math.sin(q * 0.785) * 3; if (padAt(X, Z) || Math.abs(ground(X, Z) - y) > 0.45) ok = false; } if (!ok || padAt(x, z) || parkAt(x, z)) continue;
+    const o = roadNear(x, z, 60, (r) => !r.air); if (!o || o.d < o.r.half + o.r.walk + 1.3 || !clear(x, z, 1.1) || !side.free({ x, z, y })) continue; if (roadNear(x, z, 14, (r) => r.air)) continue; const e = along(o.r, o.s), h = Math.atan2(-e.dz * o.side, e.dx * o.side), tint = pick(BRIGHT, hash2(i, j, 554)), c = Math.cos(h), s = Math.sin(h), at2 = (u, w) => [x + u * c + w * s, z - u * s + w * c]; taken.push([x, z, 1.1]);
+    const t = (a + b) % 2 && !side.trees.some((q) => Math.hypot(q.x - x, q.z - z) < 5.5) ? 'tree' : pick(['bench', 'bed', 'table', 'bench', 'bed'], g / 0.86);
+    if (t === 'tree') { put('planter', x, y, z, h, 1.25, 1.1, 0xb9b2a4); put(pick(['maple', 'bloom', 'neem'], hash2(i, j, 555)), x, y + 0.45, z, g * 6, 0.62 + g * 0.2, 1); const f = pick(FL, hash2(i, j, 556)); for (let k = 0; k < 6; k++) put(f, x + Math.cos(k * 1.05) * 0.5, y + 0.6, z + Math.sin(k * 1.05) * 0.5, k, 0.4); block(x, z, y, h, 1.4, 1.4, 4, false); }
+    else if (t === 'table') { put('cafeset', x, y, z, h, 1, 1, tint); put('parasol', x, y, z, g * 6, 0.95, 1.05, tint); block(x, z, y, h, 1.9, 1.2, 0.95); }
+    else { put('trough', x, y, z, h, 1.15, 1.1, 0x6a4c34); flowers(at2, -0.8, 0.8, 0, y + 0.52, g, 0.2); if (t === 'bench') { const [X, Z] = at2(0, 0.62), [A, B] = at2(0, 0.35); put('bench', X, y, Z, h); block(A, B, y, h, 1.9, 1.15, 0.9); } else block(x, z, y, h, 1.9, 0.58, 0.9); }
   }
 
   /* along the kerb */

@@ -8,7 +8,8 @@ import { grab } from './grab.js'; import { Pictures } from './load.js';
 const SIDE = 128, CHUNK = 24, HEAD = `
   uniform sampler2D uMask; uniform vec3 uSunDir, uSun, uSky, uLow; uniform float uNight;
   bool here(vec2 p){ return texture2D(uMask, (floor(p / ${P}.0 + 0.5) + ${SIDE / 2}.5) / ${SIDE}.0).r > 0.5; }
-  vec3 lit(vec3 a, vec3 n){ return a * (uSun * max(dot(n, uSunDir), 0.0) + mix(uLow, uSky, n.y * 0.5 + 0.5)); }`;
+  float gShade = 1.0;
+  vec3 lit(vec3 a, vec3 n){ return a * (uSun * gShade * max(dot(n, uSunDir), 0.0) + mix(uLow, uSky, n.y * 0.5 + 0.5)); }`;
 const END = `
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
@@ -26,7 +27,7 @@ export class Far {
   }
   // a bit of work for the first frames. true: everything is there
   work(ms = 2) { if (!this.steps) return false; const t = performance.now(); while (performance.now() - t < ms) if (this.steps.next().done) { this.steps = null; this.done = true; return true; } return false; }
-  mat(o, extra = {}) { return new THREE.ShaderMaterial({ fog: true, ...o, uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), ...this.own, ...extra } }); }
+  mat(o, extra = {}) { if (!this.small && o.fragmentShader.includes('lit(') && o.fragmentShader.includes('fog_pars_fragment')) o.fragmentShader = o.fragmentShader.replace(/void main\(\)\s*\{/, 'void main(){ gShade = cloudShade();'); return new THREE.ShaderMaterial({ fog: true, ...o, uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), ...this.own, ...extra } }); }
   *build(buf, tex, T) {
     const [tag, nx, nz, nb] = new Int32Array(buf, 0, 5); if (tag !== 0x46415233 || nx !== FAR.nx || nz !== FAR.nz) throw new Error('far.bin does not fit this version'); let at = 20; const Y = new Int16Array(buf, at, nx * nz); at += (nx * nz + ((nx * nz) % 2)) * 2; const B = new Int16Array(buf, at, nb * 12);
     /* the land, in pieces, so that what lies behind the camera is not drawn */
@@ -63,7 +64,7 @@ export class Far {
           a = mix(a, vS.x > 1.5 ? vec3(0.07, 0.1, 0.13) : vec3(0.045, 0.05, 0.055), in1 * 0.85); glow = vec3(1.0, 0.72, 0.4) * in1 * on * uNight * 0.6; }
         gl_FragColor = vec4(lit(a, normalize(vN)) + glow, 1.0); ${END}
       }` });
-    this.towns = []; const shape = houseShape(), groups = new Map(), CELL = 1600; for (let n = 0; n < nb; n++) { const o = n * 12; if (this.small && B[o + 3] * B[o + 4] < 28000) continue; const key = `${Math.floor(B[o] / 4 / CELL)},${Math.floor(B[o + 1] / 4 / CELL)}`; if (!groups.has(key)) groups.set(key, []); groups.get(key).push(o); if (n % 4000 === 3999) yield; }
+    this.towns = []; const shape = houseShape(), groups = new Map(), CELL = 1600; for (let n = 0; n < nb; n++) { const o = n * 12; const key = `${Math.floor(B[o] / 4 / CELL)},${Math.floor(B[o + 1] / 4 / CELL)}`; if (!groups.has(key)) groups.set(key, []); groups.get(key).push(o); if (n % 4000 === 3999) yield; }
     for (const l of groups.values()) { const big = (o) => Math.max(B[o + 3], B[o + 4]) * (B[o + 5] + B[o + 6]); l.sort((p, q) => big(q) - big(p)); const n = l.length, A = new Float32Array(n * 4), S2 = new Float32Array(n * 4), K = new Float32Array(n * 4), D = new Float32Array(n * 2), b = new THREE.Box3(), v = new THREE.Vector3(); l.forEach((o, i) => { A.set([B[o], B[o + 1], B[o + 2], B[o + 7]], i * 4); S2.set([B[o + 3], B[o + 4], B[o + 5], B[o + 6]], i * 4); K.set([B[o + 8], B[o + 9], B[o + 10], B[o + 11]], i * 4); b.expandByPoint(v.set(B[o] / 4, B[o + 2] / 20, B[o + 1] / 4)); });
       const g = new THREE.InstancedBufferGeometry(); g.instanceCount = n; for (const k of ['position', 'normal']) g.setAttribute(k, shape.attributes[k]); g.setIndex(shape.index); for (const [k, a, s] of [['iA', A, 4], ['iB', S2, 4], ['iC', K, 4], ['iD', D, 2]]) g.setAttribute(k, new THREE.InstancedBufferAttribute(a, s)); g.boundingSphere = b.getBoundingSphere(new THREE.Sphere()); g.boundingSphere.radius += 60; this.root.add(new THREE.Mesh(g, box)); this.towns.push({ g, n, b }); yield; }
     /* trees */
@@ -79,7 +80,7 @@ export class Far {
       #include <fog_pars_fragment>
       void main(){ vec3 a = vW * 1.9; float n = sin(a.x + sin(a.y * 1.3) * 1.7) * sin(a.y * 1.1 + sin(a.z) * 1.6) * sin(a.z * 0.9 + sin(a.x * 0.8) * 1.9), f = 1.0 - smoothstep(150.0, 700.0, distance(vW, cameraPosition)); gl_FragColor = vec4(lit(vC * (1.0 + n * 0.85 * f), normalize(vN + vec3(n, 0.0, -n) * 0.5 * f)), 1.0); ${END}
       }` }); if (this.small) this.own.uPx = wood.uniforms.uPx = { value: 1.25 };
-    const nt = T.length / 4, tree = treeShape(), woods = new Map(), WOOD = this.small ? 960 : 480; for (let n = 0; n < nt; n++) { if (this.small && n % 3) continue; const key = `${Math.floor(T[n * 4] / 4 / WOOD)},${Math.floor(T[n * 4 + 1] / 4 / WOOD)}`; if (!woods.has(key)) woods.set(key, []); woods.get(key).push(n * 4); if (n % 6000 === 5999) yield; }
+    const nt = T.length / 4, tree = treeShape(), woods = new Map(), WOOD = 480; for (let n = 0; n < nt; n++) { const key = `${Math.floor(T[n * 4] / 4 / WOOD)},${Math.floor(T[n * 4 + 1] / 4 / WOOD)}`; if (!woods.has(key)) woods.set(key, []); woods.get(key).push(n * 4); if (n % 6000 === 5999) yield; }
     this.woods = []; let done = 0; for (const l of woods.values()) { const A = new Float32Array(l.length * 4), b = new THREE.Box3(), v = new THREE.Vector3(); l.forEach((o, i) => { A.set([T[o], T[o + 1], T[o + 2], T[o + 3]], i * 4); b.expandByPoint(v.set(T[o] / 4, T[o + 2] / 20, T[o + 1] / 4)); }); const g = new THREE.InstancedBufferGeometry(); g.instanceCount = l.length; for (const a of ['position', 'aFir', 'aOut']) g.setAttribute(a, tree.attributes[a]); g.setIndex(tree.index); if (!this.trees) this.trees = [tree.index, tree.top]; g.setAttribute('iA', new THREE.InstancedBufferAttribute(A, 4)); g.boundingSphere = b.getBoundingSphere(new THREE.Sphere()); g.boundingSphere.radius += 20; const m = new THREE.Mesh(g, wood); this.root.add(m); this.woods.push({ m, g, n: l.length, b }); if (++done % 6 === 0) yield; }
     /* the sea */
     const sea = this.mat({ vertexShader: `varying vec3 vP;\n#include <fog_pars_vertex>\nvoid main(){ vec4 q = modelMatrix * vec4(position, 1.0); vP = q.xyz; vec4 mvPosition = viewMatrix * q; gl_Position = projectionMatrix * mvPosition;\n#include <fog_vertex>\n}`, fragmentShader: `${HEAD} varying vec3 vP; uniform vec3 uTop, uHaze;\n#include <fog_pars_fragment>
@@ -105,7 +106,7 @@ export class Far {
   // the farther a wood is, the fewer of its trees are drawn, and from 650 m on only the upper half of each. They stand in the list in a mixed order, so it grows thin evenly.
   // Of a town more than 1.5 km away the smallest houses go first: they would be two or three points high, and the picture on the ground shows their place
   thin(p) { if (this.seen && this.seen.distanceToSquared(p) < 400) return; (this.seen ||= new THREE.Vector3()).copy(p); for (const w of this.woods) { const d = w.b.distanceToPoint(p); w.m.visible = d < 3600; w.g.instanceCount = Math.ceil(w.n * Math.min(1, ((this.small ? 260 : 600) / Math.max(d, 1)) ** 0.9)); const i = this.trees[d > 650 ? 1 : 0]; if (w.g.index !== i) w.g.setIndex(i); }
-    for (const t of this.towns) t.g.instanceCount = Math.ceil(t.n * Math.max(0.3, Math.min(1, 1 - (t.b.distanceToPoint(p) - 1500) / 3000))); }
+    const from = this.small ? 300 : 1500; for (const t of this.towns) t.g.instanceCount = Math.ceil(t.n * Math.max(this.small ? 0.2 : 0.3, Math.min(1, 1 - (t.b.distanceToPoint(p) - from) / (from * 2)))); }
   // the whole picture: first what is far, then the scene on top of it. away: inside a room outside the city, where only the sky is needed
   paint(renderer, scene, cam, away = false) {
     const c = this.cam; if (c.fov !== cam.fov || c.aspect !== cam.aspect) { c.fov = cam.fov; c.aspect = cam.aspect; c.updateProjectionMatrix(); } cam.updateMatrixWorld(); cam.matrixWorld.decompose(c.position, c.quaternion, c.scale); this.root.visible = !away; if (this.woods && !away) this.thin(c.position); const was = renderer.autoClear;
