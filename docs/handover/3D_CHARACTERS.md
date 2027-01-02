@@ -138,12 +138,15 @@ Short hair (`cards.py`): `front`, `over`, `fade`, `bangs` lay the front row, `ta
 
 Hair in the wind: `hair()` in `people.js` is a spring that follows speed, turns, steps and a light wind; `uSway` in `skin.js` moves the loose ends, never into the neck. Long hair lies over whatever is worn (`thick` in `build.js`), and the lower end of a photographed neck steps back under a shirt. The hem of the vest is drawn through the triangles the game draws (`paint.py`, `skin`), not through the finer ones it was made on: that was why it looked wavy. `level` in `photo.py` cuts a ragged lower edge level.
 
+Collars (`photo.py`): `LIGHTCOLLAR` and `COLLAR` name the shirts and jackets that keep the inner side of their collar; for the others it is cut away as lining, because there it only made dark corners.
+
+People in cars (`sitting`, `nodding`, `grip` in `people.js`, `insideOf` in `vehicles/show.js`): one leans back from the hips as far as the roof asks for, the head stays level, and the driver's hands close round the rim.
+
 Faces (`heads.py`): hair that hung over neck or cheeks in the photograph is painted over (`neck cleaned`), `PHOTOHAIR` lists the men who keep their photographed short hair and lose our skull under it, and the lower end of a head takes the normals of the body (`build.js`), so no line shows round the neck.
 
 ## Open, in the order I would take it
 
 1. Knees on slopes: a foot turned uphill bends the knee a little more than a person would.
-2. More kinds of trouser folds. The big curls could have finer locks at their rim.
+2. The big curls could have finer locks at their rim.
 3. Swimming: the rules let nobody swim (`tooDeep` in `walker.js` and `server/game.js`), so there is no movement for it. It needs that rule changed on both sides first.
-4. A tiny dark spot inside the collar of the men's shirt.
-5. A look at everything in a real browser on real phones. So far it was only seen in our own drawing tool.
+4. A look at everything in a real browser on real phones. So far it was only seen in our own drawing tool.
