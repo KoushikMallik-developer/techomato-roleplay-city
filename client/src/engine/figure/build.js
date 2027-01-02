@@ -4,7 +4,7 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v || 0));
 // which shapes a person is made of, and how much of each. b: what the person chose, always within the limits of an adult
 export function mix(b) {
   const g = b.g === 'f' ? 'f' : 'm', w = [], add = (n, v) => { if (v > 0.001) w.push([n, v]); }, two = (lo, hi, v) => { add(lo, -v); add(hi, v); };
-  two('thin', 'heavy', clamp(b.weight, -1, 1)); two('soft', 'strong', clamp(b.muscle, -1, 1)); two('short', 'tall', clamp(b.height, -1, 1) * 0.5); add('old', clamp(b.age, 0, 1));
+  const firm = g === 'm' ? 0.42 : 0.22, lean = g === 'm' ? 0.14 : 0.08, near = (v, o) => (v < 0 ? o + v * (1 + o) : o + v * (1 - o)); /* the middle of the sliders is somebody who moves: some muscle, little fat */ two('thin', 'heavy', near(clamp(b.weight, -1, 1), -lean)); two('soft', 'strong', near(clamp(b.muscle, -1, 1), firm)); two('short', 'tall', clamp(b.height, -1, 1) * 0.5); add('old', clamp(b.age, 0, 1));
   const t = [0, 1, 2].map((i) => clamp(b.type?.[i] ?? 1, 0, 1)), s = t[0] + t[1] + t[2] || 1; t.forEach((v, i) => add(`face${i + 1}`, v / s)); return { g, w };
 }
 export function shapeBody(D, b, head) {

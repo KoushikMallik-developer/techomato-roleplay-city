@@ -19,7 +19,18 @@ _x0 = {}
 def plain(g):
     if g not in _x0: V0 = body.body('male' if g == 'm' else 'female'); _x0[g] = body.clothe(V0, body.zones(V0))
     return _x0[g]
-EARS = 40
+BROWS = {'Business_Female_03': 'Female_Adult_11', 'Female_Adult_03': 'Female_Adult_08', 'Female_Adult_12': 'Female_Adult_07'}  # whose brows lay under hair in the photograph gets those of somebody else
+OWNHAIR = ('Female_Adult_13',)  # keeps the hair of the photograph
+EARS = 180  # so many triangles has an ear that is seen whole in the photograph
+def ears(X, own, sides, g):
+    """an ear that nobody could see keeps the shape of ours: it only moves along with the skull it grows on. Where the photographed ear is there, ours lies flat inside the head. -> shape, and how much of an ear each point is"""
+    e = K[g]['eye']; P = X[:NB]; out = own.copy(); flat = np.zeros(NB); hd = W[:NB, BI['head']] > 0.5; zone = hd & (np.abs(P[:, 1] - e[1] + 0.02) < 0.05) & (P[:, 2] < e[2] - 0.045) & (P[:, 2] > e[2] - 0.15)
+    for z in (1, -1):
+        x = P[:, 0] * z; root = zone & (x > 0.055) & (x < 0.069); D = np.median(own[:NB][root], 0); w = (ramp(0.064, 0.072, x) * zone * ramp(0.05, 0.043, np.abs(P[:, 1] - e[1] + 0.02)))[:, None]
+        if z in sides: out[:NB] = out[:NB] * (1 - w) + D * w
+        else: skull = np.median((P + own[:NB])[root, 0]) - z * 0.003; out[:NB, 0] += (skull - P[:, 0] - out[:NB, 0]) * w[:, 0]; flat = np.maximum(flat, w[:, 0])
+    return out, flat
+name_of = lambda h: h.P.avatar
 def neck(X, own, Vn, tn, g):
     """our neck takes on the thickness of the photographed one, and goes back to its own shape at the shoulders"""
     import scipy.sparse as sp; from scipy.sparse.linalg import splu; from body import T; from tailor import adj
@@ -32,7 +43,9 @@ def make(name, g):
     p = h.P.part('head'); e = np.mean([q.mean(0) for q in h.eyes], 0); eye = K[g]['eye']; to = lambda v: (v - e) * 1.02 + [0, eye[1], eye[2] + 0.0085]; V = to(p['v']); t, uv = p['t'], p['uv']; c = islands(p); main = np.isin(c, np.unique(c[np.isin(t, h.t).all(1)])) & np.isin(t, np.unique(h.t)).all(1); ey = p['eye'][t].mean(1); ball = (ey.max(1) > 0.9) & ~main; um = uv[t].mean(1); mouth = ~main & ~ball & (um[:, 0] < 0.2) & (um[:, 1] > 0.62) & (np.abs(V[t].mean(1)[:, 0]) < 0.045) & (V[t][..., 2].mean(1) > eye[2] - 0.1)
     q, pr = where_hair(h, p); H_ = q.shape[0]; at = lambda im, u: im[np.clip((u[..., 1] * H_).astype(int), 0, H_ - 1), np.clip((u[..., 0] * H_).astype(int), 0, H_ - 1)]; hv = np.stack([at(q, uv[t][:, i]) for i in range(3)] + [at(q, um)], 1); y0 = K[g]['mb']; hp = np.stack([at(pr, uv[t][:, i]) for i in range(3)] + [at(pr, um)], 1); ty = V[t][..., 1].mean(1); tx = np.abs(V[t][..., 0]).max(1); low_ = ty < eye[1] - 0.075; hv = np.where(low_[:, None], hp > 0.78, hv); earz = (tx > 0.071) & (np.abs(ty - eye[1] + 0.022) < 0.036) & (V[t][..., 2].mean(1) < eye[2] - 0.07) & (V[t][..., 2].mean(1) > eye[2] - 0.13); hv = np.where(earz[:, None], hp > 0.9, hv); face_ = (tx < 0.062) & (ty < eye[1] + 0.035) & (V[t][..., 2].mean(1) > eye[2] - 0.06); hv = np.where(face_[:, None], 0, hv); skin = main & (hv.min(1) < 0.5) & ((hv < 0.5).sum(1) >= 2); skin &= V[t][..., 1].min(1) > y0 - 0.135
     # behind the ears nothing stands away from the skull but hair. An ear that hides under hair in the photograph is ours
-    mt = V[t].mean(1); bw_, bc_, bd_ = bm.nearest(mt); ear = (tx > 0.066) & (np.abs(ty - eye[1] + 0.02) < 0.042) & (mt[:, 2] < eye[2] - 0.062) & (mt[:, 2] > eye[2] - 0.132); seen = [(skin & ear & (mt[:, 0] * z > 0)).sum() for z in (1, -1)]; back_ = mt[:, 2] < eye[2] - 0.07; loose = back_ & (bd_ > np.where(ty < y0 + 0.02, 0.004, 0.006)) & ~(ear & np.where(mt[:, 0] > 0, seen[0] >= EARS, seen[1] >= EARS)) & (ty > y0 - 0.13); print(name, 'ears', seen, 'loose', (loose & skin).sum()); skin &= ~loose
+    mt = V[t].mean(1); bw_, bc_, bd_ = bm.nearest(mt); ear = (tx > 0.066) & (np.abs(ty - eye[1] + 0.02) < 0.042) & (mt[:, 2] < eye[2] - 0.062) & (mt[:, 2] > eye[2] - 0.132); seen = [(skin & ear & (mt[:, 0] * z > 0)).sum() for z in (1, -1)]; hid = [z for z, n_ in zip((1, -1), seen) if n_ < EARS]
+    own, flat = ears(X0, own, hid, g); Dl = own[vi]; bv = L['v'] + Dl; bm = geo.Mesh(bv, ht); bw_, bc_, bd_ = bm.nearest(mt); flat = np.r_[flat, np.zeros(vi.max() + 1 - NB)][vi] > 0.4
+    back_ = mt[:, 2] < eye[2] - 0.07; loose = back_ & (bd_ > np.where(ty < y0 + 0.02, 0.004, 0.006)) & ~(ear & np.where(mt[:, 0] > 0, seen[0] >= EARS, seen[1] >= EARS)) & (ty > y0 - 0.13); print(name, 'ears', seen, 'loose', (loose & skin).sum()); skin &= ~loose; fr_ = (((ty > eye[1] + 0.032) & (bd_ > 0.0045)) | ((ty > eye[1] + 0.012) & (hv.mean(1) > 0.3) & (bd_ > 0.002)) | ((ty > eye[1] + 0.012) & (hp.mean(1) > 0.4) & (bd_ > 0.002))) & (g == 'f') & (name not in OWNHAIR); print(name, 'fringe', (fr_ & skin).sum()); skin &= ~fr_; skin &= ~(((tx > 0.06) & (np.abs(ty - eye[1] + 0.02) < 0.06) & (mt[:, 2] < eye[2] - 0.05) & (hp.mean(1) > 0.6)) if g == 'f' and name not in OWNHAIR else np.zeros(len(t), bool)); skin &= ~(ear & np.isin(np.sign(mt[:, 0]), hid) & (tx > 0.07))
     # single triangles left hanging are dropped
     from scipy.sparse.csgraph import connected_components; import scipy.sparse as sp
     ts = t[skin]; key = np.unique(np.round(V * 2e4).astype(int), axis=0, return_inverse=True)[1].ravel(); kt = key[ts]; m = sp.coo_matrix((np.ones(len(kt) * 2), (np.r_[kt[:, 0], kt[:, 1]], np.r_[kt[:, 1], kt[:, 2]])), (key.max() + 1,) * 2); cc = connected_components(m, False)[1][kt[:, 0]]; big = np.bincount(cc).argmax(); idx = np.where(skin)[0]; skin[idx[cc != big]] = False; ts = t[skin]; kt = key[ts]
@@ -44,6 +57,14 @@ def make(name, g):
     lt_ = vi[L['t']]; nb_ = sp.coo_matrix((np.ones(lt_.size * 3), (np.repeat(lt_, 3, 1).ravel(), np.tile(lt_, (1, 3)).ravel())), (vi.max() + 1,) * 2).tocsr()
     def within(m): bad = np.zeros(vi.max() + 1); np.maximum.at(bad, vi, (~m) * 1.0); return (nb_ @ bad)[vi] == 0
     kn, kc, kd = geo.Mesh(Vs, tw).nearest(bv); cov = np.maximum(0, 1 - 1.4 * (fade[tw[kn]] * kc).sum(1)) * (kd < 0.03) * (bv[:, 1] < y0 - 0.012) * (L['part'] < 2); Dl = Dl - bn * (np.where(within(cov > 0.02), 0.005, 0.0012) * cov)[:, None]; bv = L['v'] + Dl; bm = geo.Mesh(bv, ht)
+    # wherever our body still looks through the photographed skin it steps back
+    fd_ = np.maximum(fade, hfade); smp = np.array([[1, 0, 0], [0, 1, 0], [0, 0, 1], [.5, .5, 0], [0, .5, .5], [.5, 0, .5], [1 / 3] * 3]); Sp = np.einsum('kc,tcd->tkd', smp, Vs[ts]).reshape(-1, 3); Sf = np.einsum('kc,tc->tk', smp, fd_[ts]).ravel(); Sn = np.einsum('kc,tcd->tkd', smp, Ns[ts]).reshape(-1, 3); ok_ = ~((np.abs(Sp[:, 0]) > 0.062) & (np.abs(Sp[:, 1] - eye[1] + 0.02) < 0.05) & (Sp[:, 2] < eye[2] - 0.05)) & (np.linalg.norm((np.c_[np.abs(Sp[:, 0]) - eye[0], Sp[:, 1:] - eye[1:]]) * [0.6, 1, 0.6], axis=1) > 0.016) & ~((np.abs(Sp[:, 0]) < 0.034) & (np.abs(Sp[:, 1] - eye[1] + 0.055) < 0.035)); Sp, Sf, Sn = Sp[ok_], Sf[ok_], Sn[ok_]
+    gone_ = np.zeros(len(vi))
+    for _ in range(8):
+        bw_, bc_, bd_ = bm.nearest(Sp); at_ = (bv[ht[bw_]] * bc_[:, :, None]).sum(1); an_ = (bn[ht[bw_]] * bc_[:, :, None]).sum(1); an_ /= np.linalg.norm(an_, axis=1, keepdims=True); need = np.where((bd_ < 0.012) & (Sf < 0.98) & ((an_ * Sn).sum(1) > 0.6), 0.0016 * (1 - Sf) + 0.0002 - ((Sp - at_) * an_).sum(1), 0); bad = need > 0
+        if bad.sum() < 3: break
+        back = np.zeros(vi.max() + 1); np.maximum.at(back, vi[ht[bw_[bad]]].ravel(), np.repeat(need[bad], 3)); step_ = np.minimum(back[vi], 0.005 - gone_); gone_ += step_; Dl = Dl - bn * step_[:, None]; bv = L['v'] + Dl; bm = geo.Mesh(bv, ht)
+    print(name, 'looks through', int(bad.sum()))
     # pieces: skin, eyes, the inside of the mouth, lashes
     out = dict(v=[], n=[], uv=[], prt=[], fade=[], hfade=[], blink=[], talk=[], smile=[], t=[]); n0 = 0
     def add(T_, v, n, u, prt, fd, mo):
@@ -67,8 +88,8 @@ def make(name, g):
     w_, c_, _ = bm.nearest(v); bi = ht[w_]; bw = np.round(c_ * 255).astype(int); bw[:, 0] += 255 - bw.sum(1); off = v - (bv[bi] * (bw / 255.0)[:, :, None]).sum(1); ww = (W[vi[bi]] * (bw / 255.0)[:, :, None]).sum(1); ww[prt > 1] = 0; ww[prt > 1, BI['head']] = 1; ww[(prt == 1) & (np.arange(len(v)) >= len(out['v'][0]))] = np.eye(len(NAMES))[BI['head']]; i4 = np.argsort(-ww, 1)[:, :4]; w4 = np.take_along_axis(ww, i4, 1); w4 /= w4.sum(1, keepdims=True); q8 = np.round(w4 * 255).astype(int); q8[:, 0] += 255 - q8.sum(1); i4[q8 <= 0] = 0
     bn_ = L['n']
     def cover(tq, fq):  # at the back a point of the body is only out of sight when the head really lies over it, not beside it: no holes in the neck
-        w_, c_, d_ = geo.Mesh(Vs, tq).nearest(bv); at_ = (Vs[tq[w_]] * c_[..., None]).sum(1) - bv; side_ = np.linalg.norm(at_ - (at_ * bn_).sum(1, keepdims=True) * bn_, axis=1); return (L['part'] < 2) & (d_ < 0.03) & ((fq[tq[w_]] * c_).sum(1) < 0.5) & ((side_ < 0.004) | (bv[:, 2] > eye[2] - 0.07))
-    hide = cover(ts, np.maximum(fade, hfade)); hide2 = cover(tw, fade); near_eye = np.linalg.norm((bv - [0, eye[1], eye[2]]) * [0.5, 1, 1], axis=1) < 0.045; inner = (L['part'] == 1) & (bv[:, 2] > eye[2] - 0.06) & (np.abs(bv[:, 0]) < 0.05) & (bv[:, 1] < eye[1] + 0.03) & (bv[:, 1] > y0 - 0.03); low3 = bv[:, 1] < y0 + 0.01; hide &= ~low3 | within(hide); hide2 &= ~low3 | within(hide2); hide |= inner; hide |= L['part'] >= 2; hide2 |= hide
+        w_, c_, d_ = geo.Mesh(Vs, tq).nearest(bv); at_ = (Vs[tq[w_]] * c_[..., None]).sum(1) - bv; side_ = np.linalg.norm(at_ - (at_ * bn_).sum(1, keepdims=True) * bn_, axis=1); return (L['part'] < 2) & (d_ < 0.03) & ((fq[tq[w_]] * c_).sum(1) < 0.5) & ((side_ < 0.004) | ((bv[:, 2] > eye[2] - 0.07) & (bv[:, 1] < eye[1] + 0.012)))
+    hide = cover(ts, np.maximum(fade, hfade)); hide2 = cover(tw, fade); near_eye = np.linalg.norm((bv - [0, eye[1], eye[2]]) * [0.5, 1, 1], axis=1) < 0.045; inner = (L['part'] == 1) & (bv[:, 2] > eye[2] - 0.06) & (np.abs(bv[:, 0]) < 0.05) & (bv[:, 1] < eye[1] + 0.03) & (bv[:, 1] > y0 - 0.03); low3 = (bv[:, 1] < y0 + 0.01) | (bv[:, 1] > eye[1] + 0.02); hide &= ~low3 | within(hide); hide2 &= ~low3 | within(hide2); hide |= inner; hide |= L['part'] >= 2; hide2 |= hide
     B = Bin(); at_ = np.where(np.abs(Dl).max(1) > 6e-5)[0]; ks = float(np.abs(Dl).max() / 127); B.add('own_i', at_, 'u2'); B.add('own_d', np.round(Dl[at_] / ks), 'i1'); meta = dict(k=ks, tone=[round(float(x), 4) for x in skin_of(h)], g=g); ks2 = {}
     for k in ('blink', 'talk', 'smile'): ks2[k] = float(np.abs(G[k]).max() / 127); B.add(f'{k}_{g}', np.round(G[k] / ks2[k]), 'i1')
     meta['move'] = ks2; meta[g] = dict(n=len(v), lay=1)
@@ -85,6 +106,14 @@ def paint(id_, h, q, pr, lash):
     for ex, eyy in ((0.5 - 0.066, 0.283), (0.5 + 0.066, 0.283)): X, Y = src[..., 0], src[..., 1]; hair *= 1 - np.clip(1.6 - 1.6 * np.hypot((X - ex) / 0.042, (Y - eyy) / 0.022), 0, 1)
     hair *= 1 - np.clip(1.8 - 1.8 * np.hypot((src[..., 0] - 0.5) / 0.055, (src[..., 1] - 0.408) / 0.02), 0, 1); hair *= 1 - np.clip(1.8 - 1.8 * np.hypot((src[..., 0] - 0.5) / 0.045, (src[..., 1] - 0.352) / 0.02), 0, 1)
     if h.P.avatar in ('Female_Adult_06', 'Business_Male_04', 'Business_Male_07'): hair = np.clip((0.42 - lum / ls) / 0.2, 0, 1) * (src[..., 1] < 0.29) * (np.abs(src[..., 0] - 0.5) < 0.14) * (src[..., 1] > 0.2)  # only the brows
+    # a woman's hair is always made of locks: what the photograph shows of hair on her skin is painted over, only the brows stay
+    if 'Female' in h.P.avatar and h.P.avatar not in OWNHAIR:
+        from scipy.ndimage import gaussian_filter as blur, binary_dilation
+        lend = BROWS.get(name_of(h))
+        ex_ = np.abs(src[..., 0] - 0.5); brow = np.clip(1.5 - 1.5 * np.hypot((ex_ - 0.066) / 0.062, (src[..., 1] - 0.247) / 0.024), 0, 1); face__ = (ex_ < 0.11) & (src[..., 1] > 0.262) & (src[..., 1] < 0.45); k_ = binary_dilation((np.maximum(hair, np.clip((0.55 - lum / ls) / 0.2, 0, 1) * ~face__) > 0.22) & ((brow < 0.35) | bool(lend)) & ~m & ~face__, iterations=5); w0 = (~k_ & ~m).astype(float); fill = np.ones_like(ratio); 
+        for s_ in (90, 30, 10): den = blur(w0, s_); q_ = np.stack([blur(ratio[..., i] * w0, s_) for i in range(3)], -1) / np.maximum(den, 1e-4)[..., None]; c_ = np.clip(den / 0.12, 0, 1)[..., None]; fill = fill * (1 - c_) + q_ * c_
+        a_ = blur(k_.astype(float), 2.5)[..., None]; a_ = np.where(k_[..., None], np.maximum(a_, 0.9), a_); ratio = ratio * (1 - a_) + fill * a_; hair = hair * (1 - a_[..., 0]) * (brow > 0.02); nm = nm * (1 - a_) + np.array([0, 0, 1.0]) * a_; print(id_, 'painted over', round(float(k_.mean()), 3))
+        if lend: d = Head(lend); c2 = lin(pick(d.pic['col'], src)[..., :3]); r2 = c2 / skin_of(d); b_ = np.clip(brow * 1.6, 0, 1)[..., None]; near_ = blur(np.where(brow[..., None] > 0.05, r2, 1.0), (12, 12, 0)); ratio = ratio * (1 - b_ + b_ * np.clip(r2 / np.maximum(near_, 0.1), 0.05, 1.15)); l2 = c2 @ [0.2126, 0.7152, 0.0722] / (skin_of(d) @ [0.2126, 0.7152, 0.0722]); hair = np.maximum(hair, np.clip((0.5 - l2) / 0.25, 0, 1) * (brow > 0.15))
     # hair keeps only its light and dark, so it can take any colour
     hh = hair > 0.6
     if hh.sum() > 500: med = np.median(lum[hh & (q2 > 0.5)]) if (hh & (q2 > 0.5)).sum() > 500 else np.median(lum[hh]); hs = 0.11 * np.clip((np.maximum(lum, 1e-4) / med) ** 0.6, 0.25, 2.2); flat = hs[..., None] / ls * np.ones(3); w_ = np.clip(hair * 1.4, 0, 1)[..., None]; ratio = ratio * (1 - w_) + flat * w_
