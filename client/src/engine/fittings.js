@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { roundBox } from './kit.js';
 import { GANG_FIT } from './gangs.js';
-import { PRISON_FIT } from './prison.js'; import { SHOW_FIT } from './showroom.js';
+import { PRISON_FIT } from './prison.js'; import { SHOW_FIT } from './showroom.js'; import { BANK_FIT } from './bank.js'; import { YARD_FIT } from './yards.js';
 const M4 = (x, y, z) => new THREE.Matrix4().makeTranslation(x, y, z), W = '#f3f2ee', D = '#26282c', G = '#9aa1a6', OAK = 'floor_oak', WAL = 'wall_walnut';
 const legs = (k, w, d, h, t = 0.05, c = D, m = 'metal') => { for (const x of [-1, 1]) for (const z of [-1, 1]) k.box(m, x * (w / 2 - t), 0, z * (d / 2 - t), t, h, t, c); };
 const rnd = (a, b = 0) => { const s = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return s - Math.floor(s); };
@@ -15,7 +15,7 @@ const pc = (k, x, y, z, s = 1) => { k.box('metal', x, y, z, 0.2, 0.012, 0.16, '#
 const people = (k, x, z, col, y = 0) => { k.geo('fabric_linen', new THREE.CylinderGeometry(0.19, 0.15, 0.62, 14).scale(1, 1, 0.62), col, M4(x, y + 1.18, z)); for (const s of [-1, 1]) k.geo('fabric_linen', new THREE.CylinderGeometry(0.055, 0.045, 0.58, 9), col, new THREE.Matrix4().makeRotationZ(s * 0.16).setPosition(x + s * 0.24, y + 1.17, z)); };
 
 export const FIT = {
-  ...GANG_FIT, ...PRISON_FIT, ...SHOW_FIT,
+  ...GANG_FIT, ...PRISON_FIT, ...SHOW_FIT, ...BANK_FIT, ...YARD_FIT,
   // army base
   bordermap(k) { k.soft('metal', 0, 0, -0.02, 7.6, 3, 0.08, 0.03, '#2b3024'); k.quad('screen', [-3.7, 0.1, 0.03], [3.7, 0.1, 0.03], [3.7, 2.9, 0.03], [-3.7, 2.9, 0.03], '#7fb0a0'); const g = (x, y, w, h, c) => k.box('lampOn', x, y, 0.036, w, h, 0.004, c, 'nb'); for (let i = 0; i < 9; i++) g(-3.2 + i * 0.8, 0.14, 0.008, 2.7, '#2c4a44'); for (let i = 0; i < 4; i++) g(0, 0.4 + i * 0.7, 7.2, 0.008, '#2c4a44'); let q = null; for (let i = 0; i <= 26; i++) { const a = (i / 26) * 6.2832, r = 1 + rnd(i % 26, 4) * 0.22, x = Math.cos(a) * 2.7 * r, y = 1.5 + Math.sin(a) * 1.02 * r; if (q) { const l = Math.hypot(x - q[0], y - q[1]); k.geo('lampOn', new THREE.BoxGeometry(l, 0.035, 0.006), i % 7 === 3 ? '#ff6a4a' : '#ffd36a', new THREE.Matrix4().makeRotationZ(Math.atan2(y - q[1], x - q[0])).setPosition((x + q[0]) / 2, (y + q[1]) / 2, 0.045)); } q = [x, y]; if (i % 4 === 0) k.geo('lampOn', new THREE.CircleGeometry(0.07, 10), '#7dff9a', M4(x, y, 0.05)); } for (let i = 0; i < 40; i++) g((rnd(i, 1) - 0.5) * 3.6, 1.5 + (rnd(i, 2) - 0.5) * 1.3, 0.05 + rnd(i, 3) * 0.3, 0.03, '#4d8f86'); },
   maptable(k) { k.soft(WAL, 0, 0, 0, 3.8, 0.78, 1.7, 0.03, '#ffffff'); k.soft('metal', 0, 0.78, 0, 4.4, 0.1, 2.2, 0.03, '#2b3024'); k.quad('screen', [-2, 0.886, 0.95], [2, 0.886, 0.95], [2, 0.886, -0.95], [-2, 0.886, -0.95], '#8fc0a8'); for (let i = 0; i < 14; i++) k.cyl('lampOn', (rnd(i, 7) - 0.5) * 3.6, 0.89, (rnd(i, 8) - 0.5) * 1.6, 0.035, 0.035, 0.02, i % 3 ? '#7dff9a' : '#ff6a4a', 10); for (let i = 0; i < 7; i++) k.geo('grass', new THREE.ConeGeometry(0.14 + rnd(i) * 0.1, 0.12 + rnd(i, 3) * 0.12, 6), '#7f8f68', M4(-1.7 + i * 0.32, 0.94, -0.7 + rnd(i, 5) * 0.2)); },
