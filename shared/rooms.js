@@ -1,5 +1,5 @@
 // The insides of the public buildings: rooms, furniture and the spots where something happens. All in metres from the middle of the building, the street door on +z.
-import { sizeOf, isFree } from './fittings.js';
+import { sizeOf, isFree } from './fittings.js'; import { CAR_SIZE } from './catalog.js';
 
 import { OAK, WALL, wallX, wallZ, row, one, palms, posters, lamps } from './roomkit.js';
 import { LOBBIES } from './lobbies.js';
@@ -102,6 +102,7 @@ export function roomShape(b, r, LAND) {
   for (const [x0, z0, x1, z1] of r.walls) box(x0 - (x0 === x1 ? 0.08 : 0), z0 - (z0 === z1 ? 0.08 : 0), x1 + (x0 === x1 ? 0.08 : 0), z1 + (z0 === z1 ? 0.08 : 0), LAND + Y, top);
   const thing = (q, [w, dd, h]) => { const [a, c] = q.r % 2 ? [dd, w] : [w, dd]; box(q.x - a / 2, q.z - c / 2, q.x + a / 2, q.z + c / 2, LAND + Y, LAND + Y + h, { low: h < 1.7 }); };
   for (const q of r.items) if (!isFree(q.t)) thing(q, sizeOf(q.t)); for (const q of r.block || []) thing(q, q.size);
-  for (const [, x, z, , ] of r.cars || []) thing({ x, z, r: 0 }, [2.3, 5.4, 1.6]);
+  // show cars are as long and as wide as they look, in three pieces, since they stand at an angle
+  for (const [v, x, z, a = 0] of r.cars || []) { const [w, l] = CAR_SIZE[v] || [2, 4.6], s = Math.sin(a), c = Math.cos(a), hx = (Math.abs(s) * l) / 6 + (c * w) / 2, hz = (c * l) / 6 + (Math.abs(s) * w) / 2; for (const q of [-l / 3, 0, l / 3]) thing({ x: x + s * q, z: z + c * q, r: 0 }, [hx * 2, hz * 2, 1.5]); }
   return out;
 }

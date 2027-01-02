@@ -98,7 +98,10 @@ Files `shared/jobs.js`, `shared/orgs.js`, `server/systems/orgs.js`, `asks.js`, `
 - Agents of the FIB can work in plain clothes: then `card` shows neither service nor membership, and `inSight(dept)` leaves them out of every list others can read.
 - A gang is never shown to others: not on a card, not in a list, not in the city's news. Only the colour of its yard is public (`city.yards`, by place). Its members see each other on the map and have a chat of their own (`ch: 'org'`).
 - Tax 10%, set by the mayor. Below 25,000 in the treasury wages are cut to 75%, below 3,000 to 50%.
-- Work vehicles by right: `fleet` in `DEPTS`, read with `fleetOf`, names the right each needs. Plain jobs go by experience.
+- **Service vehicles** of the police, FIB, army and hospital (`shared/fleet.js`, `server/systems/fleet.js`, table `slots`). Each one has its own place and stands there until somebody from the team takes it. Anybody on duty with the right `vehicles` may drive it, trucks and carriers need `heavy`. What a team can have: `FLEET`. What stands in the bays of a new headquarters: `STARTER_CARS`.
+- The app Service vehicles on the tablet shows which are free, who drives the others and where they are. "Call it back" puts one at its place, whole and full, when nobody sits in it and the place is free. Left alone for ten minutes with no colleague within 30 m it goes home by itself. Parked at its place it is repaired.
+- The staff (rank Admin, rights `city:slot`, `city:slotSet`, `city:slotEnd`) adds, names, changes, moves and removes them in the admin panel under Organisation: the place is where the staff member stands, looking the way they look. At most 30 for one organisation, 3 m apart, with room for the vehicle. A bay of the headquarters is stored by its number, so it moves along when the city is rebuilt.
+- Plain jobs keep one work car for everybody on duty (`workCar`).
 - Messages: `duty shift take drop hold`, `org orgShut orgHire askSay orgLeave orgStep orgOut orgNotice`, `rankNew rankName rankRight rankMove rankGone`, and for the staff `admDo` with `job jobOut lead`, `admCity` with `noLead gang gangSet gangEnd`.
 
 ## Tablet and calls
@@ -182,6 +185,10 @@ File `server/systems/justice.js`. Crimes in `CRIMES`: speeding 120, hit a pedest
 `shared/ranks.js`, `server/systems/staff.js`, `admin.js`, `safety.js`, `client/src/ui/Admin.jsx`. Tables `modlog`, `reports`, `oddities`.
 
 - Citizen 0, moderator 1, senior moderator 2, admin 3, chief admin 4, owner 5. One table `RIGHTS` gives each tool its lowest rank; the server asks `can(role, right)` for every staff message and reads the rank fresh from the database.
+- **Staff duty** (`server/systems/powers.js`, `client/src/ui/Duty.jsx`, window on F2). Off duty the staff are citizens like everybody else: every staff message is refused. On duty their name shows their rank, and they cannot take a shift, trade, bid or rob. Starting and ending stand in the log. Leaving the game, or losing the rank, ends the duty and everything that was switched on.
+- Powers: flying (`self:fly`, senior moderator, 75 m/s at most, checked in `flies()`), cannot be hurt (`self:safe`), out of sight (`self:hidden`: the server tells nobody where they are, `frame.x` in `server/crowd.js`), heal oneself, clear one's wanted list, go to the map marker. Watching (`admWatch`) shows the surroundings of a person in the open city; the staff member stays where they were and is out of sight meanwhile.
+- Players: go to, bring, watch, revive and heal, stop (ten minutes at most), give cash, custody, knock out, kick, ban. Vehicles: bring one out for the duty (three at most, nobody else can drive them, they go with the duty), repair and fill, set on its wheels, remove, clear standing ones, look up by number, bring here. Owned vehicles only ever go into the garage of their owner.
+- A new tool: a function in `DO`, `CITY`, `SELF` or `CAR`, its rank in `RIGHTS`, a button in `Duty.jsx` or `Admin.jsx`, its words in `DID`. `tests/ranks.test.js` fails until every right has a tool.
 - Only the owner makes and removes chief admins. Nobody acts on an equal or higher rank. Admins have a daily limit of 50,000 in money, things and cars together. Everything is written into a log that nobody can edit.
 - Private messages and passwords are never shown to staff.
 - Key O shows coordinates (X east, Y north, Z height, heading). `shared/coords.js` is the only place that turns them.

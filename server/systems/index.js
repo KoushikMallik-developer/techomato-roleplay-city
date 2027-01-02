@@ -1,6 +1,7 @@
 // The parts of the city, in the order they are asked. Each may offer: start, stop, join, entered, leave (at once), left (afterwards, waited for), hello, me, card, before, tick, boarded, legDone, newDay, actions.
 import safety from './safety.js';
 import admin from './admin.js';
+import powers from './powers.js';
 import justice from './justice.js';
 import health from './health.js';
 import orgs from './orgs.js';
@@ -34,5 +35,6 @@ import store from './store.js';
 import army from './army.js';
 import fuel from './fuel.js';
 import pumps from './pumps.js';
+import fleet from './fleet.js';
 
-export const SYSTEMS = [safety, admin, watch, justice, health, asks, orgs, down, tablet, government, licences, goods, homes, lets, parking, trunk, rooms, indoors, money, store, reception, utility, trade, transport, school, social, sport, events, voice, roads, doors, fuel, pumps, map, army];
+export const SYSTEMS = [safety, admin, powers, watch, justice, health, asks, orgs, down, tablet, government, licences, goods, homes, lets, parking, trunk, rooms, indoors, money, store, reception, utility, trade, transport, school, social, sport, events, voice, roads, doors, fleet, fuel, pumps, map, army];

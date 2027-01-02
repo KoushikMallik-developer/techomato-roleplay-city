@@ -1,6 +1,6 @@
 import test, { after, before } from 'node:test';
 import assert from 'node:assert/strict';
-import { city, Client, enter, put, bad, join } from './helpers.js';
+import { city, Client, enter, put, bad, join, teamCar } from './helpers.js';
 import { PLACES, plotGate, nearestRoad } from '../shared/city.js';
 import { TILLS } from '../server/systems/justice.js';
 import { ILLS, CRIMES } from '../shared/jobs.js';
@@ -18,7 +18,7 @@ test('robbery, arrest, custody and the money going back', async () => {
   await hold(bob, { k: 'rob', id: 2 }); const took = (await cash(bob)) - 5000; assert.ok(took >= 150 && took <= 350); await bob.ask({ t: 'hold', on: true, k: 'rob', id: 2 }, bad); at(ann, TILLS[2]); await ann.ask({ t: 'hold', on: true, k: 'rob', id: 2 }, bad);
   assert.equal(c.game.card(G(bob)).wanted, 1); at(cop, { x: TILLS[2].x + 1, z: TILLS[2].z }); await cop.ask({ t: 'fine', id: bob.id }, bad); await cop.ask({ t: 'hold', on: true, k: 'arrest', id: ann.id }, bad); await ann.ask({ t: 'hold', on: true, k: 'arrest', id: bob.id }, bad); await hold(cop, { k: 'arrest', id: bob.id }); assert.equal(G(bob).cuffed, cop.id);
   await bob.ask({ t: 'pay', to: ann.id, amount: 100 }, bad); bob.send({ t: 'mv', x: G(bob).x + 3, y: 0, z: G(bob).z, h: 0, a: 'run', sp: 6 }); at(cop, { x: 40, z: 60 }); await until(() => Math.hypot(G(bob).x - 40, G(bob).z - 60) < 2); // he comes along whatever his browser says
-  await cop.ask({ t: 'workCar' }, bad); at(cop, PLACES.police.duty); await cop.ask({ t: 'workCar' }, 'mark'); const v = [...c.game.cars.values()].find((q) => q.work === cop.id); at(cop, { x: v.x + 1, z: v.z }); const inside = bob.wait('in'); await cop.ask({ t: 'enter', v: v.id }, 'in'); assert.ok((await inside).seat > 0); await cop.ask({ t: 'exit' }, 'out'); await until(() => !G(bob).car);
+  const v = teamCar(c, 'police', 'police'); at(cop, { x: v.x + 1, z: v.z }); const inside = bob.wait('in'); await cop.ask({ t: 'enter', v: v.id }, 'in'); assert.ok((await inside).seat > 0); await cop.ask({ t: 'exit' }, 'out'); await until(() => !G(bob).car);
   await cop.ask({ t: 'hold', on: true, k: 'book' }, bad); at(cop, PLACES.police.book); const before = await cash(cop), told = bob.wait('notice'); await hold(cop, { k: 'book' }); assert.match((await told).title, /custody/); await until(() => G(bob).jail > 0); assert.ok(G(bob).jail > CRIMES.rob.jail - 5); await until(() => G(cop).funds > before); assert.equal(await cash(bob), 5000, 'the stolen money went back');
   const x = G(bob).x; bob.send({ t: 'mv', x: x + 3.5, y: 0, z: G(bob).z, h: 0, a: 'walk', sp: 2 }); await bob.wait('fix'); assert.equal(G(bob).x, x, 'no way out of the cell'); await bob.ask({ t: 'taxi', to: 'home' }, bad);
   const [rec] = await c.db.q('SELECT what, outcome, officer FROM offences WHERE citizen_id = $1', [bob.id]); assert.deepEqual(rec, { what: CRIMES.rob.what, outcome: '4 minutes in custody', officer: cop.id });
