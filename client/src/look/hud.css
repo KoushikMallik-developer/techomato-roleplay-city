@@ -30,7 +30,7 @@ kbd { display: inline-block; min-width: 1.5rem; height: 1.5rem; padding: 0 .375r
 .barv.low u { animation: warn 1.1s ease-in-out infinite alternate; } .barv.low b { color: #ffc4bc; } @keyframes warn { to { opacity: .55; } } .barv.hurt { animation: hurt .5s ease-out; } @keyframes hurt { 25% { transform: scale(1.05); } }
 .weakv { flex: 1 1 100%; display: flex; font-weight: 600; font-size: 1.0625rem; line-height: 1; align-items: center; gap: .3125rem; color: #d5b3ff; } .weakv .glyph { flex: none; width: 1.125rem; height: 1.125rem; }
 .duty { display: inline-grid; place-items: center; width: 1.5rem; height: 1.5rem; border-radius: var(--r1); background: var(--c); color: #fff; } .duty .glyph { width: .9375rem; height: .9375rem; } .mic0 .live { color: var(--good); } .cab0 { display: inline-flex; align-items: center; gap: .3125rem; padding: 0; border: 0; background: none; color: var(--gold); font: 600 1.125rem/1 var(--font); white-space: nowrap; } .cab0 .glyph { width: 1rem; height: 1rem; }
-.place b { display: block; font-weight: 700; font-size: 1.8125rem; line-height: 1.05; letter-spacing: .015em; text-transform: uppercase; }
+.place b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font-weight: 700; font-size: 1.8125rem; line-height: 1.05; letter-spacing: .015em; text-transform: uppercase; }
 .place small { display: block; margin-top: .125rem; color: #e3e6ec; font-weight: 500; font-size: 1.1875rem; line-height: 1.1; letter-spacing: .03em; text-transform: uppercase; }
 .purses { display: flex; flex-direction: column; gap: .1875rem; }
 .purse { position: relative; display: flex; align-items: center; gap: .5rem; font-weight: 600; font-size: 1.5rem; line-height: 1.2; white-space: nowrap; }
