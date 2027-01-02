@@ -1,5 +1,6 @@
 // The rooms of the hotel, the apartment tower, the federal office and the small shops on Motor Row. Same rules as rooms.js: metres from the middle, the street door on +z.
 // Nobody works at these counters: there is a screen to press instead.
+import { heliclub } from './airport.js';
 import { GANGROOMS } from './gangs.js';
 import { ARMYROOMS } from './armybase.js';
 import { PRISONROOMS } from './prison.js';
@@ -24,7 +25,7 @@ const fbi = () => ({
     one('screens', -0.4, -13.58), one('meeting', -0.4, -8.6), ...palms([5.2, -13], [-5.2, -13]), one('pinboard', 3.6, -13.6), one('sofaset', -11, 12.2, 2), one('meeting', -11.4, 1.4 + 0.6), one('bookcase', -7, 8, 3), one('bookcase', -7, 10, 3), one('leaflets', -5.5, 5.9, 1), one('screens', 0, -0.9),
     ...[7, 8, 9, 10].map((x) => one('bars', x + 0.05, -8.6)), ...[11.5, 12.5, 13.5, 14.5].map((x) => one('bars', x, -8.6)), one('cellbed', 6.7, -12, 0), one('cellbed', 14.9, -12, 0), one('officedesk', 13.6, -4.4, 0), one('officechair', 13.6, -5.4),
     ...row('gearrack', 2, 9.4, -2.5, 3, 0), one('locker', 15.3, 0, 3), one('locker', 15.3, 1.8, 3), one('locker', 15.3, 3.6, 3), one('gunwall', 15.58, 8.4, 3), one('gunwall', 15.58, 11, 3), one('workbench', 11.6, 9), one('table_steel', 8.6, 11.6), one('table_steel', 11.4, 4.4), one('crates', 9, 9, 1), one('filing', 6.8, -1.9, 1), one('crates', 7.4, 6.6, 1)],
-  lamps: lamps([-11, 0, 11], [-8, 7]), signs: [['FBI', 0, 2.2, -0.86, 0, 0.9], ['CUSTODY', 6.14, 2.75, -5.8, 1, 0.3], ['ARMOURY', 5.86, 2.75, 3.6, 3, 0.3], ['CASE ROOM', -5.86, 2.75, 3.6, 1, 0.3]],
+  lamps: lamps([-11, 0, 11], [-8, 7]), signs: [['FIB', 0, 2.2, -0.86, 0, 0.9], ['CUSTODY', 6.14, 2.75, -5.8, 1, 0.3], ['ARMOURY', 5.86, 2.75, 3.6, 3, 0.3], ['CASE ROOM', -5.86, 2.75, 3.6, 1, 0.3]],
   spots: { duty: [0, 4.6], desk: [-12.6, 4.2], cells: [[8.4, -11.2], [13, -11.2]], reception: [0, 1.7], lockers: [14.2, 1.8], office: [-11, 10.6], meeting: [-0.4, -6.8], storage: [12.6, 5.4], armory: [12.6, 5.4], records: [-9.4, 9], board: [-0.4, -5.6] },
 });
 const gunshop = () => ({
@@ -58,4 +59,4 @@ const courier = () => ({
   cars: [['van', 14, 4, 0]], lamps: lamps([-16, 0, 14, 23], [-6, 6]), signs: [['COURIER CENTRE', 0, 3.3, 1.2 - 12.7, 0, 0.36], ['SORTING', 4.88, 3, 3.3, 3, 0.32], ['TEAM', -4.88, 3, 3.3, 1, 0.32]],
   spots: { duty: [0, 5], reception: [0, 2.3], lockers: [-23.6, -9.9], office: [-20, 6.3], meeting: [-15, -4.1], storage: [12.4, -6.3] },
 });
-export const LOBBIES = { hotel, courier, flats, fbi, gunshop, store, agency, hallway, ...ARMYROOMS, ...GANGROOMS, ...PRISONROOMS, ...BORDERROOMS };
+export const LOBBIES = { hotel, courier, flats, fbi, gunshop, store, agency, hallway, ...ARMYROOMS, ...GANGROOMS, ...PRISONROOMS, ...BORDERROOMS, heliclub };

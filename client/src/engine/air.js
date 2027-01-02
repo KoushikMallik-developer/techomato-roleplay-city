@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { spread } from './herd.js';
 import { HAZE } from './haze.js';
-import { landY } from '../../../shared/world.js';
+import { landY, surface } from '../../../shared/world.js';
 import { parkAt } from '../../../shared/parks.js';
 
 // soft puffs that rise, grow and fade. Each point knows the middle of its puff (position) and its corner
@@ -45,5 +45,25 @@ export class Motes {
   }
   look(cam, h, dt, night) {
     const p = cam.position, u = this.u; u.uH.value = h / (2 * Math.tan((cam.fov * Math.PI) / 360)); u.uNight.value = night; if (this.n-- <= 0) { this.n = 20; this.ground = landY(p.x, p.z); this.want = parkAt(p.x, p.z) ? 1 : 0; if (this.new === undefined) { this.new = false; u.uGreen.value = this.want; } } u.uSun.value.set(HAZE[0], HAZE[1], HAZE[2]); if (Math.abs(u.uGround.value - this.ground) > 6) u.uGround.value = this.ground; u.uGround.value += (this.ground - u.uGround.value) * Math.min(1, dt * 2); u.uGreen.value += (this.want - u.uGreen.value) * Math.min(1, dt); this.mesh.visible = p.y - this.ground < 30 && (night < 0.5 || u.uGreen.value > 0.02);
+  }
+}
+// gusts: every quarter of a minute the wind picks up what lies around, leaves in town and sand at the beach, and lets it go again. In between nothing is
+// drawn. The way of the wind is a sum whose speed swells and falls to nothing, so leaves never move backwards and never jump
+const WIND = 90;
+export class Gusts {
+  constructor(root, time, n = WIND) {
+    const g = new THREE.InstancedBufferGeometry(), own = new Float32Array(n * 4); g.setAttribute('position', new THREE.Float32BufferAttribute([-1, 0, 0, 0, -0.55, 0.16, 0, 0.55, 0.16, 1, 0, 0.05], 3)); g.setIndex([0, 1, 2, 2, 1, 3]); for (let i = 0; i < n; i++) own.set([(i * 0.7548777) % 1, (i * 0.5698403) % 1, (i * 0.4301597) % 1, (i * 0.618034) % 1], i * 4); g.setAttribute('own', new THREE.InstancedBufferAttribute(own, 4)); g.instanceCount = n;
+    this.u = { uTime: time, uGround: { value: new THREE.Vector3() }, uAt: { value: new THREE.Vector2() }, uSand: { value: 0 }, uLight: { value: 1 }, uMuch: { value: 0 } }; this.n = 0;
+    const m = new THREE.ShaderMaterial({ side: THREE.DoubleSide, uniforms: this.u, vertexShader: `attribute vec4 own; uniform float uTime, uSand, uLight, uMuch; uniform vec3 uGround; uniform vec2 uAt; varying vec3 vC; void main() {
+        float w = 0.41, a = uTime * w - own.z * 0.5, gust = pow(0.5 - 0.5 * cos(a), 2.0), way = (0.375 * a - 0.5 * sin(a) + 0.0625 * sin(2.0 * a)) / w * (3.4 + own.w * 1.8);
+        vec2 dir = vec2(0.91, 0.41), side = vec2(-0.41, 0.91), box = vec2(30.0), p = own.xy * box + dir * way + side * sin(a * 2.0 + own.w * 30.0) * 0.9; p = uAt + box * (fract((p - uAt) / box) - 0.5); vec2 q = abs(p - uAt) / box;
+        float up = gust * (0.12 + 1.5 * own.w * own.w) * (0.65 + 0.35 * sin(uTime * (1.7 + own.x) + own.y * 40.0)), y = uGround.x + dot(uGround.yz, p - uAt) + 0.1 + up * mix(1.0, 0.45, uSand);
+        float grow = smoothstep(0.03, 0.25, gust) * (1.0 - smoothstep(0.38, 0.5, max(q.x, q.y))) * step(own.w, uMuch), t = uTime * (3.0 + 5.0 * own.x) + own.y * 40.0, s = sin(t), c = cos(t); vec3 v = position * mix(0.06 + 0.03 * own.y, 0.014, uSand) * grow; v = vec3(v.x * c - v.y * s, v.x * s + v.y * c, v.z); v = vec3(v.x, v.y * cos(t * 0.6) - v.z * sin(t * 0.6), v.y * sin(t * 0.6) + v.z * cos(t * 0.6));
+        vec3 leaf = own.y < 0.4 ? vec3(0.42, 0.20, 0.05) : own.y < 0.7 ? vec3(0.34, 0.29, 0.07) : vec3(0.16, 0.24, 0.06); vC = mix(leaf, vec3(0.62, 0.52, 0.38), uSand) * (0.7 + 0.3 * abs(s)) * uLight; gl_Position = grow < 0.01 ? vec4(2.0, 2.0, 2.0, 1.0) : projectionMatrix * viewMatrix * vec4(p.x + v.x, y + v.y, p.y + v.z, 1.0); }`, fragmentShader: 'varying vec3 vC; void main() { gl_FragColor = vec4(vC, 1.0);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}' });
+    this.mesh = new THREE.Mesh(g, m); this.mesh.frustumCulled = false; this.mesh.name = 'gusts'; root.add(this.mesh);
+  }
+  look(p, dt, night) {
+    const u = this.u, g = u.uGround.value; u.uAt.value.set(p.x, p.z); if (this.n-- <= 0) { this.n = 12; const y = landY(p.x, p.z, p.y), s = surface(p.x, p.z, p.y, this.s ||= {}); this.to = [y, (landY(p.x + 4, p.z, p.y) - landY(p.x - 4, p.z, p.y)) / 8, (landY(p.x, p.z + 4, p.y) - landY(p.x, p.z - 4, p.y)) / 8]; const steep = Math.hypot(this.to[1], this.to[2]) > 0.6; this.sand = s.kind === 'sand' ? 1 : 0; this.much = steep || s.water !== null || y > 260 ? 0 : parkAt(p.x, p.z) || this.sand ? 1 : 0.6; if (!this.on) { this.on = true; g.set(...this.to); } }
+    const k = Math.min(1, dt * 4); g.x += (this.to[0] - g.x) * k; g.y += (this.to[1] - g.y) * k; g.z += (this.to[2] - g.z) * k; u.uMuch.value += (this.much - u.uMuch.value) * Math.min(1, dt); u.uSand.value += (this.sand - u.uSand.value) * Math.min(1, dt); u.uLight.value = 0.8 - 0.74 * night; this.mesh.visible = p.y - g.x < 25 && u.uMuch.value > 0.02;
   }
 }

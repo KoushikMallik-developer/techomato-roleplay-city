@@ -45,3 +45,5 @@ export const bad = (m) => m.t === 'toast' && m.kind === 'bad';
 export const still = (o = {}) => city({ ...o, game: { run: false, ...o.game } });
 export const run = async (c, ms, step = 100) => { for (let t = 0; t < ms; t += step) { c.game.step(c.game.last + step); await new Promise((r) => setImmediate(r)); } };
 export async function until(f, what = 'it', ms = 5000) { const end = Date.now() + ms; for (;;) { const v = await f(); if (v) return v; if (Date.now() > end) throw new Error(`waited for ${what} in vain`); await new Promise((r) => setTimeout(r, 10)); } }
+// makes somebody a member of an organisation, as the city staff could. lead: also its head
+export async function join(c, k, org, rank = 0, lead = false) { const g = c.game; if (g.players.get(k.id)?.org?.id !== org || g.players.get(k.id).org.rank !== rank) await g.welcome(k.id, org, null, rank); if (lead) await g.appoint(k.id, org, { id: k.id, name: 'The city staff' }); await caught(k); }

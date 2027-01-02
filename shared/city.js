@@ -5,6 +5,7 @@ import * as W from './world.js';
 import { PRISON } from './prison.js';
 import { groundPlan } from './plans.js';
 import { GANGS, GARAGE } from './gangs.js';
+import { AIRBAYS, PADS } from './airport.js';
 import { ROOMS, roomShape } from './rooms.js';
 import { roadside as bySide } from './roadside.js';
 import { shoreIn } from './shore.js';
@@ -40,12 +41,12 @@ export const ringOfPlot = (idx) => { const p = W.PLOTS[idx]; return 2 + Math.rou
 
 /* ---------- public places ---------- */
 // what stands on the ground of a site. Places without an entry have a plan of their own name
-const PLAN = { ...Object.fromEntries(Object.keys(POSTS).map((id) => [id, 'borderpost'])), mall: 'plaza', college: 'plaza', showroom: 'plaza', harbour: 'plaza', heliport: 'plaza', airport: 'plaza' };
+const PLAN = { ...Object.fromEntries(Object.keys(POSTS).map((id) => [id, 'borderpost'])), mall: 'plaza', college: 'plaza', showroom: 'plaza', harbour: 'plaza', heliport: 'plaza' };
 export const SITE_NAMES = {
   cityhall: 'City Hall', hospital: 'City Hospital', police: 'Police Headquarters', roads: 'Roads & Traffic Depot', fire: 'Fire Station', market: 'Market Row', dealer: 'Motor House', bank: 'City Bank', school: 'City School', sports: 'Sports Ground', works: 'Water & Power Works', station: 'Bus & Taxi Station',
-  hotel: 'Neelkamal Hotel', flats: 'Surya Heights', store: 'Chandni General Store', agency: 'Naya Ghar Estates', gunshop: 'Shergarh Arms', fbi: 'FBI Office', courier: 'Courier Centre', college: 'City College', mall: 'Sunder Mall', offices: 'Trade Centre', garden: 'Lotus Garden', showroom: 'Marine Drive Motors', harbour: 'City Harbour', heliport: 'City Heliport', airport: 'City Airport', army: 'Army Base', prison: 'Neem Valley Prison',
+  hotel: 'Neelkamal Hotel', flats: 'Surya Heights', store: 'Chandni General Store', agency: 'Naya Ghar Estates', gunshop: 'Shergarh Arms', fbi: 'FIB Office', courier: 'Courier Centre', college: 'City College', mall: 'Sunder Mall', offices: 'Trade Centre', garden: 'Lotus Garden', showroom: 'Marine Drive Motors', harbour: 'City Harbour', heliport: 'City Heliport', airport: 'City Airport', army: 'Army Base', prison: 'Neem Valley Prison',
   ...Object.fromEntries(Object.entries(POSTS).map(([id, p]) => [id, p[0]])),
-  gang_red: 'Red Gang', gang_purple: 'Purple Gang', gang_yellow: 'Yellow Gang', gang_blue: 'Blue Gang', gang_green: 'Green Gang',
+  gang_red: 'Brickworks Yard', gang_purple: 'Lounge Yard', gang_yellow: 'Motor Yard', gang_blue: 'Boxing Yard', gang_green: 'Nursery Yard',
 };
 export const GROUNDS = Object.values(SITES).map((s) => ({ id: s.id, site: s, type: PLAN[s.id] || s.id, name: SITE_NAMES[s.id] || '', plan: groundPlan(PLAN[s.id] || s.id, s) }));
 const ground = Object.fromEntries(GROUNDS.map((g) => [g.id, g]));
@@ -85,6 +86,7 @@ export const PLACES = {
   transport: { ...spots('station', 'station'), garage: cars('station', [[-26, 16], [-19, 16], [-12, 16], [-5, 16]]), rank: cars('station', [[6, 12], [12, 12], [18, 12], [24, 12], [30, 12]]) },
   hotel: spots('hotel', 'hotel'), agency: spots('agency', 'agency'), store: spots('store', 'store'), gunshop: spots('gunshop', 'gunshop'),
   fbi: { ...spots('fbi', 'fbi'), garage: cars('fbi', [[9, 13], [15, 13], [23, 13], [29, 13]]) },
+  airport: { ...spots('airport', 'heliclub'), terminal: at('airport', -10, 529, Math.PI), pads: at('airport', 231, 545, Math.PI) },
   flats: { ...spots('flats', 'flats'), hall: { lift: { x: hall.x + hall.inside.spots.lift[0], z: hall.z + hall.inside.spots.lift[1], y: LAND, h: Math.PI / 2 }, doors: hall.inside.spots.doors.map(([x, z]) => ({ x: hall.x + x, z: hall.z + z, y: LAND, h: 0 })) } },
   // where people wake up after being knocked out: along the ward, between the two rows of beds. The first one is the usual one
   hospitalBed: { ...at('hospital', -22.6, -15), more: [[-22.6, -20.5], [-24.6, -18], [-24.6, -13], [-22.6, -11], [-24.6, -23]].map(([x, z]) => at('hospital', x, z)) },
@@ -102,6 +104,10 @@ export const SPAWN = { ...at('hotel', -4, 27, Math.PI) };
     const bays = carpark(p).bays.map((b) => ({ n: b.n, ...of(p, b), len: b.len, wid: b.wid, charge: !!b.charge, wheel: !!b.wheel }));
     return { id: p.carpark, kind: 'public', name: n > 1 ? `${street} ${n}` : street, x: p.x, z: p.z, y: p.y + LAND, h: p.h, w: p.w, d: p.d, bays, size: bays.length, busy: W.landUse(p.x, p.z) === 'city' };
   });
+  // at the airport: a car park in front of the terminal, and the pads where helicopters come out and go back in
+  const lot = (id, name, x, z, h, w, d, bays, o = {}) => PLACES.parkings.push({ id, kind: 'public', name, site: 'airport', ...at('airport', x, z, h), w, d, size: bays.length, busy: false, ...o, bays: bays.map((b) => ({ n: b.n, ...at('airport', b.x, b.z, b.h || 0), len: b.len || 24, wid: b.wid || 24, charge: false, wheel: false })) });
+  lot('airport-cars', 'City Airport 1', -68, 563, 0, 92, 23, AIRBAYS.filter((b) => b.x < 0)); lot('airport-cars2', 'City Airport 2', 77, 563, 0, 74, 23, AIRBAYS.filter((b) => b.x > 0)); lot('airport-air', 'Airport pads', 243, 466, 0, 142, 112, PADS, { for: 'air' });
+  PLACES.helipads = PLACES.parkings.at(-1).bays.map((b) => ({ n: b.n, x: b.x, z: b.z, y: b.y, h: b.h, name: `Airport pad ${b.n}` }));
 }
 
 /* ---------- the border ---------- */
@@ -113,7 +119,7 @@ export { fenceSpots, setFence, onFence, landings } from './border.js';
 // x, z: where somebody stands in front of it. box: the machine itself
 PLACES.atms = [...['hotel', 'medical', 'store', 'transport'].map((id) => ({ id: `in-${id}`, name: SITE_NAMES[PLACES[id].site], ...PLACES[id].atm, inside: true }))];
 {
-  const lots = PLACES.parkings, far = (p) => PLACES.atms.every((q) => Math.hypot(q.x - p.x, q.z - p.z) > 330), add = (p) => { const b = spotOn(p, 6.6, p.d / 2 - 0.55), s = spotOn(p, 6.6, p.d / 2 + 0.55); PLACES.atms.push({ id: `at-${p.id}`, name: p.name, x: s.x, z: s.z, y: s.y, h: p.h + Math.PI, box: { ...b, h: p.h } }); };
+  const lots = PLACES.parkings.filter((p) => !p.site), far = (p) => PLACES.atms.every((q) => Math.hypot(q.x - p.x, q.z - p.z) > 330), add = (p) => { const b = spotOn(p, 6.6, p.d / 2 - 0.55), s = spotOn(p, 6.6, p.d / 2 + 0.55); PLACES.atms.push({ id: `at-${p.id}`, name: p.name, x: s.x, z: s.z, y: s.y, h: p.h + Math.PI, box: { ...b, h: p.h } }); };
   function spotOn(p, u, v) { const [x, z] = toWorld(p, u, v); return { x, z, y: p.y }; }
   for (const d of W.DISTRICT_NAMES) { const l = lots.filter((p) => W.districtAt(p.x, p.z) === d && p.w > 20); if (!l.length) continue; const x = l.reduce((a, p) => a + p.x, 0) / l.length, z = l.reduce((a, p) => a + p.z, 0) / l.length; l.sort((a, b) => a.busy === b.busy ? Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z) : a.busy ? -1 : 1); const a = l.find(far); if (a) add(a); }
   for (const p of lots) if (p.busy && p.w > 20 && PLACES.atms.length < 44 && far(p)) add(p);
@@ -160,6 +166,7 @@ PLACES.stations = (() => {
   const l = [], names = new Map(), of = (p, x, z, h = 0) => { const [X, Z] = toWorld(p, x, z); return { x: X, z: Z, y: p.y + LAND, h: p.h + h }; }, named = (n) => { const k = (names.get(n) || 0) + 1; names.set(n, k); return k > 1 ? `${n} ${k}` : n; };
   for (const p of W.SHOPS) if (shopKind(p) === 'petrol') { const q = pumps(p), name = named(`${W.ROADS[p.road].name} Fuel`), c = q.charge; l.push({ id: `f${p.id}`, name, kind: 'petrol', for: 'car', ...of(p, 0, p.d / 2 - 7), bays: q.bays.map((b) => ({ ...of(p, b.x, b.z, b.h), pump: of(p, ...b.pump) })), till: of(p, ...q.till, Math.PI), shop: of(p, ...q.shop, Math.PI), air: of(p, q.air[0] + 1, q.air[1], -Math.PI / 2) }, { id: `e${p.id}`, name, kind: 'charge', for: 'car', ...of(p, c.x, c.z), bays: [{ ...of(p, c.x, c.z, c.h), pump: of(p, ...c.post) }] }); }
   for (const q of PLACES.parkings) { const bays = q.bays.filter((b) => b.charge).map((b) => ({ x: b.x, z: b.z, y: b.y, h: b.h, n: b.n })); if (bays.length) l.push({ id: `e-${q.id}`, name: q.name, kind: 'charge', for: 'car', x: bays[0].x, z: bays[0].z, y: q.y, h: q.h, parking: q.id, bays }); }
+  l.push({ id: 'f-air', name: 'Airport Fuel', kind: 'petrol', for: 'air', ...at('airport', 175.2, 538.5), bays: [{ ...at('airport', 175.2, 534), pump: at('airport', 172, 534) }], till: at('airport', 174.2, 537, -Math.PI / 2), shop: PLACES.airport.door, air: at('airport', 174.2, 531) });
   return l;
 })();
 export const SHOPFRONTS = W.SHOPS.filter((p) => !p.carpark).map((p) => { const [x, z] = toWorld(p, 0, p.d / 2 + 0.6); return { x, z, y: p.y + LAND, h: p.h }; });

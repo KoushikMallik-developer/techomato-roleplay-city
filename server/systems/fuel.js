@@ -15,6 +15,8 @@ const methods = {
   fuelIn(v, n) {
     if (energyOf(v.type) === 'none' || !(n > 0)) return { n: 0, amount: 0, unit: unitOf(v.type) }; const a = v.tank ?? 100, b = Math.min(100, a + n); v.tank = b; v.low = null; if (b > 0) v.dying = null; this.tellTank(v); this.keepTank(v); return { n: b - a, amount: ((b - a) / 100) * holdsOf(v.type), unit: unitOf(v.type) };
   },
+  // what is in the tank when it comes out of the garage: with a little reserve, once an hour for each
+  outFull(g, tank) { const n = tank ?? 100, now = Date.now(), m = (this.reserves ||= new Map()), t = m.get(g.id); if (n >= FUEL.reserve || (t && now - t < FUEL.again)) return n; if (m.size > 5000) for (const [k, at] of m) if (now - at > FUEL.again) m.delete(k); m.set(g.id, now); return FUEL.reserve; },
   // the nearest place that has what it needs
   pumpFor(v) { const kind = energyOf(v.type) === 'electric' ? 'charge' : 'petrol', l = PLACES.stations.filter((s) => s.kind === kind); return l.length ? l.reduce((a, b) => (dist(b, v) < dist(a, v) ? b : a)) : null; },
   burn(p, v, d) {

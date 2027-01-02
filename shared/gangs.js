@@ -1,12 +1,12 @@
-// The areas of the five gangs: each has its own trade as a front, its own yard and its own colour. Metres from the middle of the ground, the street on +z.
+// Five walled yards, each with its own trade as a front. They belong to nobody at the start: the staff can give one to a gang as its base, so no sign here names a gang. Each has its own yard and its own colour. Metres from the middle of the ground, the street on +z.
 // Looks are drawn by client/src/engine/gangs.js. Names and signs are invented.
 import { OAK, wallX, wallZ, row, one, palms, posters, lamps } from './roomkit.js';
 export const GANGS = {
-  gang_red: { c: 0, color: '#b3271e', dark: '#6d1712', name: 'RED GANG', sign: 'LAL BRICK WORKS', style: 'brickworks', mat: 'wall_brick_red', floors: 1, fh: 5.4 },
-  gang_purple: { c: 1, color: '#7a3fa8', dark: '#3a1d55', name: 'PURPLE GANG', sign: 'JAMUN LOUNGE', style: 'lounge', mat: 'wall_plaster_white', floors: 1, fh: 5.6 },
-  gang_yellow: { c: 2, color: '#d9a015', dark: '#7a5708', name: 'YELLOW GANG', sign: 'HALDI MOTORS', style: 'garagehall', mat: 'wall_concrete', floors: 1, fh: 5.4 },
-  gang_blue: { c: 3, color: '#2563b8', dark: '#14305c', name: 'BLUE GANG', sign: 'NEEL BOXING CLUB', style: 'gymhall', mat: 'wall_brick_dark', floors: 2, fh: 4.6 },
-  gang_green: { c: 4, color: '#2f8a3f', dark: '#174a20', name: 'GREEN GANG', sign: 'HARIYALI NURSERY', style: 'barn', mat: 'siding', floors: 1, fh: 5 },
+  gang_red: { c: 0, color: '#b3271e', dark: '#6d1712', name: 'BRICKWORKS YARD', sign: 'LAL BRICK WORKS', style: 'brickworks', mat: 'wall_brick_red', floors: 1, fh: 5.4 },
+  gang_purple: { c: 1, color: '#7a3fa8', dark: '#3a1d55', name: 'LOUNGE YARD', sign: 'JAMUN LOUNGE', style: 'lounge', mat: 'wall_plaster_white', floors: 1, fh: 5.6 },
+  gang_yellow: { c: 2, color: '#d9a015', dark: '#7a5708', name: 'MOTOR YARD', sign: 'HALDI MOTORS', style: 'garagehall', mat: 'wall_concrete', floors: 1, fh: 5.4 },
+  gang_blue: { c: 3, color: '#2563b8', dark: '#14305c', name: 'BOXING YARD', sign: 'NEEL BOXING CLUB', style: 'gymhall', mat: 'wall_brick_dark', floors: 2, fh: 4.6 },
+  gang_green: { c: 4, color: '#2f8a3f', dark: '#174a20', name: 'NURSERY YARD', sign: 'HARIYALI NURSERY', style: 'barn', mat: 'siding', floors: 1, fh: 5 },
 };
 export const GANG_COLORS = Object.values(GANGS).map((g) => g.color);
 export const GARAGE = [[16.4, -13], [20.8, -13], [25.2, -13]]; // where a gang's cars stand, under the roof beside the house

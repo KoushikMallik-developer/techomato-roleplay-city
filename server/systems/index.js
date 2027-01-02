@@ -4,6 +4,7 @@ import admin from './admin.js';
 import justice from './justice.js';
 import health from './health.js';
 import orgs from './orgs.js';
+import asks from './asks.js';
 import government from './government.js';
 import licences from './licences.js';
 import goods from './goods.js';
@@ -32,5 +33,6 @@ import reception from './reception.js';
 import store from './store.js';
 import army from './army.js';
 import fuel from './fuel.js';
+import pumps from './pumps.js';
 
-export const SYSTEMS = [safety, admin, watch, justice, health, orgs, down, tablet, government, licences, goods, homes, lets, parking, trunk, rooms, indoors, money, store, reception, utility, trade, transport, school, social, sport, events, voice, roads, doors, fuel, map, army];
+export const SYSTEMS = [safety, admin, watch, justice, health, asks, orgs, down, tablet, government, licences, goods, homes, lets, parking, trunk, rooms, indoors, money, store, reception, utility, trade, transport, school, social, sport, events, voice, roads, doors, fuel, pumps, map, army];

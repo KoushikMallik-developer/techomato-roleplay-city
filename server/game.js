@@ -7,7 +7,7 @@ import { DOWN_MAY } from '../shared/care.js';
 import { SHOWS } from '../shared/moves.js';
 import { DEPTS, TASKS, carOf, fleetOf, DESK_PAY, FEES, EMOTES, RULES, rankOf } from '../shared/jobs.js';
 import { COUNCIL, fineFor } from '../shared/government.js';
-import { titleOf } from '../shared/orgs.js';
+import { isGang, isLaw, isOrg } from '../shared/orgs.js';
 import { WEARS, slowOf } from '../shared/goods.js';
 import { CRASH, FALLS, crashOf, crewLoss, doorOf, strength } from '../shared/harm.js';
 import { ITEM, CAR_SPEC, CARS, CAR_SIZE, SEATS, isTwo } from '../shared/catalog.js';
@@ -78,7 +78,7 @@ export class Game {
   }
   // a bonus event set by the staff
   bonus() { const b = this.conf.boost; return b && b.until > Date.now() ? b.pay : 1; }
-  cityInfo() { return { ...this.govInfo(), hour: this.conf.hour, boost: this.bonus() > 1 ? this.conf.boost : null, orgs: this.orgList(), medikit: this.conf.medikitPrice, carsOut: this.conf.carsOut, carWeak: this.conf.carWeak, pop: this.pop, treasury: this.treasury, plots: this.plotCount, duty: Object.fromEntries(Object.keys(DEPTS).map((d) => [d, this.onDuty(d).length])) }; }
+  cityInfo() { return { ...this.govInfo(), hour: this.conf.hour, boost: this.bonus() > 1 ? this.conf.boost : null, orgs: this.orgList(), yards: this.yardColors(), medikit: this.conf.medikitPrice, carsOut: this.conf.carsOut, carWeak: this.conf.carWeak, pop: this.pop, treasury: this.treasury, plots: this.plotCount, duty: Object.fromEntries(Object.keys(DEPTS).map((d) => [d, this.inSight(d).length])) }; }
   get now() { return Date.now() / 1000; }
 
   /* ---------- messages ---------- */
@@ -90,7 +90,7 @@ export class Game {
   async tell(id, title, text) { const p = this.players.get(id); if (p) this.notice(p, title, text); else await this.db.q('INSERT INTO notices (citizen_id, title, body) VALUES ($1, $2, $3)', [id, title, text]); }
   // work for one citizen that must not overlap with their own messages
   later(p, fn, what = 'work') { p.queue = p.queue.then(fn).catch((e) => { if (e instanceof Refused) this.toast(p, e.message, 'bad'); else this.log(`${what} failed`, e); }); return p.queue; }
-  card(p) { const c = { id: p.id, name: p.name, look: p.look, dept: p.dept, plot: p.plot, rank: p.dept ? rankOf(p.done[p.dept] || 0) : 0 }; this.hookNow('card', p, c); return c; }
+  card(p) { const c = { id: p.id, name: p.name, look: p.look, dept: DEPTS[p.dept]?.plain?.includes(p.post) ? null : p.dept, plot: p.plot, rank: 0 }; this.hookNow('card', p, c); return c; }
   me(p) { const m = { t: 'me', money: p.money, hp: Math.round(p.hp), dept: p.dept, post: p.post || null, done: p.done, wanted: p.wanted, task: p.task, cars: p.garage }; this.hookNow('me', p, m); this.send(p, m); }
 
   /* ---------- arriving and leaving ---------- */
@@ -246,7 +246,10 @@ export class Game {
   }
 
   /* ---------- jobs ---------- */
+  // who can be seen on duty. Agents in plain clothes never are
+  inSight(dept) { return this.onDuty(dept).filter((p) => !DEPTS[dept].plain?.includes(p.post)); }
   onDuty(dept) { return [...this.players.values()].filter((p) => p.dept === dept); }
+  law() { return [...this.players.values()].filter((p) => isLaw(p.dept)); } // police and FIB on duty
   dutyChanged() { this.all({ t: 'city', ...this.cityInfo() }); }
   callView(c) { return { id: c.id, kind: c.kind, dept: c.dept, x: r2(c.x), z: r2(c.z), step: c.step, taken: c.taken, place: c.place, note: c.note, at: c.at, who: c.who || null, look: c.look, a: c.a, hidden: c.hidden || false, y: c.y || 0, goal: c.goal && c.step ? c.goal : null, node: c.node, legs: c.legs?.length, leg: c.leg, on: c.on, spot: c.spot, bonus: c.bonus || undefined }; }
   sendCalls(p) { this.send(p, { t: 'calls', list: [...this.calls.values()].filter((c) => this.hearsOf(p, c)).map((c) => this.callView(c)) }); }
@@ -291,7 +294,7 @@ export class Game {
   }
   // services with more than one kind of post, like ambulance crews and the ward, each get their own calls
   feedCalls(now) {
-    for (const [dept, post] of Object.entries(DEPTS).flatMap(([d, v]) => (v.posts ? Object.keys(v.posts).map((k) => [d, k]) : [[d, null]]))) {
+    for (const [dept, post] of Object.entries(DEPTS).flatMap(([d, v]) => (v.posts && !v.plain ? Object.keys(v.posts).map((k) => [d, k]) : [[d, null]]))) {
       const key = post ? `${dept}:${post}` : dept, n = this.onDuty(dept).filter((p) => !post || p.post === post).length, open = [...this.calls.values()].filter((c) => c.dept === dept && (!post || (TASKS[c.kind].post || 'street') === post));
       const want = n ? Math.min(6, 2 + n) : ['roads', 'fire', 'utility'].includes(key) && this.players.size ? 1 : 0;
       if (open.filter((c) => !c.taken).length < want && now > (this.spawnAt[key] || 0)) { this.makeCall(dept, post); this.spawnAt[key] = now + (n ? 5 : 45) * 1000; }
@@ -310,7 +313,7 @@ export class Game {
   paced(p, title, secs) { const k = `${p.id} ${title}`, now = Date.now(), last = this.paces.get(k) || 0; this.paces.set(k, now); if (this.paces.size > 5000) for (const [x, t] of this.paces) if (now - t > 600000) this.paces.delete(x); return Math.min(1, (now - last) / (secs * 1000)); }
   async pay(p, dept, full, title, secs = 0) {
     const base = secs ? Math.max(1, Math.round(full * this.paced(p, title, secs))) : full; this.toil(p);
-    const before = rankOf(p.done[dept] || 0), w = await bank.wage(this.db, p.id, dept, Math.round(base * this.learned(p, dept) * this.bonus()), `${title}, ${DEPTS[dept].name}`, this.policy, this.rankIn(p, dept)); p.money = w.money; p.done[dept] = w.done; this.treasury = w.treasury; this.me(p); this.send(p, { t: 'paid', net: w.net, tax: w.tax, title, cut: w.cut < 1 ? w.cut : undefined });
+    const before = rankOf(p.done[dept] || 0), w = await bank.wage(this.db, p.id, dept, Math.round(base * this.learned(p, dept) * this.bonus()), `${title}, ${DEPTS[dept].name}`, this.policy); p.money = w.money; p.done[dept] = w.done; this.treasury = w.treasury; this.me(p); this.send(p, { t: 'paid', net: w.net, tax: w.tax, title, cut: w.cut < 1 ? w.cut : undefined });
     await this.rise(p, dept, before); if (p.loan > 0) await this.payBack(p, w.net); return w;
   }
   spot(c) { const s = TASKS[c.kind].steps[c.step]; if (!s?.to) return c.goal && c.step ? c.goal : c; return PLACES[c.dept][s.to]; }
@@ -339,7 +342,7 @@ export class Game {
       if (c.kind === 'downed') { const v = this.players.get(c.who); if (!v?.downed) { this.endCall(c, 'They are fine now'); continue; } c.x = v.x; c.y = v.y; c.z = v.z; }
       if (c.kind === 'clinic') { const v = this.players.get(c.who); if (!v || v.downed || v.hp >= 95 || dist(v, PLACES.medical.counter) > 34) this.endCall(c, 'The patient left'); else { c.x = v.x; c.y = v.y; c.z = v.z; } }
       if (c.kind === 'report' && !this.players.has(c.who)) this.endCall(c, 'The caller left');
-      if (c.kind === 'breakdown') { const v = this.cars.get(c.car); if (!v) this.endCall(c, 'The owner has called the car home'); else if (v.cond >= 60) this.endCall(c, 'It runs again'); else { c.x = v.x; c.y = v.y; c.z = v.z; } }
+      if (c.kind === 'breakdown') { const v = this.cars.get(c.car); if (!v) this.endCall(c, 'The owner has called the car home'); else if (v.cond >= 60 && this.tankOf(v) >= 3) this.endCall(c, 'It runs again'); else { c.x = v.x; c.y = v.y; c.z = v.z; } }
     }
   }
 
@@ -366,7 +369,7 @@ export class Game {
       d.fast = sp > (this.policy.limit / 3.6) * 1.34 && !excused && sp > (limitAt(v.x, v.z, this.policy.limit) / 3.6) * 1.34 ? d.fast + dt : 0;
       if (d.fast > 1.5 && now - (d.ticketAt || 0) > 90000) {
         d.ticketAt = now;
-        if (this.onDuty('police').length) { this.offence(d, 'Speeding', FEES.speeding); this.toast(d, 'You were caught speeding. Police can now fine you.', 'bad'); } else d.queue = d.queue.then(async () => { const r = await bank.feeUpTo(this.db, d.id, fineFor(FEES.camera, this.policy), 'Speed camera fine'); d.money = r.money; this.me(d); this.toast(d, `Speed camera: ${r.paid} fine`, 'bad'); }).catch((e) => this.log('fine failed', e));
+        if (this.law().length) { this.offence(d, 'Speeding', FEES.speeding); this.toast(d, 'You were caught speeding. Police can now fine you.', 'bad'); } else d.queue = d.queue.then(async () => { const r = await bank.feeUpTo(this.db, d.id, fineFor(FEES.camera, this.policy), 'Speed camera fine'); d.money = r.money; this.me(d); this.toast(d, `Speed camera: ${r.paid} fine`, 'bad'); }).catch((e) => this.log('fine failed', e));
       }
     }
   }
@@ -481,13 +484,13 @@ const ACTIONS = {
 
   async duty(p, m) {
     if (!m.dept) { need(p.dept, 'You are not on duty'); this.goOff(p); this.toast(p, 'You are off duty'); return; }
-    need(Object.hasOwn(DEPTS, m.dept), 'No such service'); need(!p.downed, 'You are hurt'); need(!p.dept, 'Go off duty first'); need(dist(p, PLACES[m.dept].duty) < 8, `Report at ${DEPTS[m.dept].full}`);
-    this.hookNow('beforeDuty', p, m.dept); await this.mayWork(p, m.dept); const posts = DEPTS[m.dept].posts; p.dept = m.dept; p.post = posts ? (Object.hasOwn(posts, m.post) ? m.post : Object.keys(posts)[0]) : null; this.sendCalls(p); this.spawnAt[p.post ? `${m.dept}:${p.post}` : m.dept] = 0; this.me(p); this.all({ t: 'who', who: this.card(p) }); this.dutyChanged(); this.toast(p, `You are on duty: ${titleOf(m.dept, this.rankIn(p, m.dept), this.isLead(p, m.dept))}`, 'good');
+    need(Object.hasOwn(DEPTS, m.dept), 'No such service'); need(!p.downed, 'You are hurt'); need(!p.dept, 'Go off duty first'); need(!p.cuffed && !p.escort, 'Not right now'); need(dist(p, PLACES[m.dept].duty) < 8, `Report at ${DEPTS[m.dept].full}`);
+    this.hookNow('beforeDuty', p, m.dept); await this.mayWork(p, m.dept); const posts = DEPTS[m.dept].posts; p.dept = m.dept; p.post = posts ? (Object.hasOwn(posts, m.post) ? m.post : Object.keys(posts)[0]) : null; this.sendCalls(p); this.spawnAt[p.post ? `${m.dept}:${p.post}` : m.dept] = this.spawnAt[m.dept] = 0; this.me(p); this.all({ t: 'who', who: this.card(p) }); this.dutyChanged(); this.toast(p, `You are on duty: ${this.titleIn(p, m.dept) || DEPTS[m.dept].role}`, 'good');
   },
   workCar(p, m = {}) {
-    need(p.dept, 'Go on duty first'); const own = fleetOf(p.dept, p.post), type = m.type ?? carOf(p.dept, p.post); need(type, 'This service has no car'); need(typeof type === 'string' && Object.hasOwn(own, type), 'Your service has no such vehicle'); need(this.isLead(p, p.dept) || this.rankIn(p, p.dept) >= own[type], `You need the rank of ${DEPTS[p.dept].ranks[own[type]]} for that`); need(!p.car, 'You are already in a car'); need(dist(p, PLACES[p.dept].duty) < 75, `Work cars are kept at ${DEPTS[p.dept].full}`);
+    need(p.dept, 'Go on duty first'); const own = fleetOf(p.dept, p.post), type = m.type ?? carOf(p.dept, p.post); need(type, 'This service has no car'); need(typeof type === 'string' && Object.hasOwn(own, type), 'Your service has no such vehicle'); need(!isOrg(p.dept) || this.may(p, own[type]), 'Your rank may not take that vehicle'); need(!p.car, 'You are already in a car'); need(dist(p, PLACES[p.dept].duty) < 75, `Work cars are kept at ${DEPTS[p.dept].full}`);
     for (const [k, v] of this.cars) if (v.work === p.id) { need(!v.seats.some(Boolean), 'Someone is sitting in your work car'); this.cars.delete(k); }
-    const s = this.freeSpot(type === 'taxi' ? PLACES.transport.rank : PLACES[p.dept].garage) || this.kerb(p); need(s, 'The garage is full, try again in a moment'); const v = this.addCar({ type, color: 0, ...s, work: p.id, dept: p.dept }); this.send(p, { t: 'mark', x: v.x, z: v.z, text: CAR_SPEC[v.type].name }); this.toast(p, `Your ${CAR_SPEC[v.type].name.toLowerCase()} is ready`, 'good');
+    const s = this.freeSpot(type === 'taxi' ? PLACES.transport.rank : PLACES[p.dept].garage) || this.kerb(p); need(s, 'The garage is full, try again in a moment'); const v = this.addCar({ type, color: DEPTS[p.dept].paint || 0, ...s, work: p.id, dept: p.dept }); this.send(p, { t: 'mark', x: v.x, z: v.z, text: CAR_SPEC[v.type].name }); this.toast(p, `Your ${CAR_SPEC[v.type].name.toLowerCase()} is ready`, 'good');
   },
   take(p, m) { const c = this.calls.get(m.id); need(c, 'That call is closed'); need(p.dept === c.dept, `Only ${DEPTS[c.dept].name} can take that`); need(!TASKS[c.kind].post || TASKS[c.kind].post === p.post, 'That is for the other team at the hospital'); need(!c.taken, 'A colleague has it'); need(c.who !== p.id, 'You cannot answer your own call'); if (p.task) this.dropTask(p, 'changed task'); c.taken = p.id; c.takenAt = Date.now(); p.task = c.id; this.pushCall(c); this.me(p); },
   drop(p) { need(p.task, 'You have no task'); this.dropTask(p, 'dropped'); this.me(p); },
@@ -502,8 +505,8 @@ const ACTIONS = {
   },
   async help(p, m) {
     const kind = { medical: 'downed', police: 'report', roads: 'breakdown' }[m.dept]; need(kind, 'Choose a service'); need(kind !== 'downed', 'Medics are called by themselves when you are hurt');
-    if (kind === 'breakdown') { const v = [...this.cars.values()].find((x) => x.owner === p.id && x.cond !== undefined && dist(p, x) < 8); need(v && v.cond < 40, 'Stand next to your broken car'); need(this.onDuty('roads').some((q) => q !== p), 'No road engineer is on duty. Market Row sells repair kits.'); need(![...this.calls.values()].some((c) => c.car === v.id), 'Help is on its way'); this.addCall('breakdown', { x: v.x, z: v.z, car: v.id, who: p.id, note: `${p.name} (#${p.id}) needs help with a car` }); this.toast(p, 'Roads & Traffic knows. Stay with your car.', 'good'); return; }
-    need(Date.now() - (p.helpAt || 0) > 300000, 'You called a few minutes ago'); need(this.onDuty('police').some((q) => q !== p), 'No officer is on duty right now'); p.helpAt = Date.now();
+    if (kind === 'breakdown') { const v = [...this.cars.values()].find((x) => x.owner === p.id && x.cond !== undefined && dist(p, x) < 8); const out = v && this.tankOf(v) < 3; need(v && (v.cond < 40 || out), 'Stand next to your broken car'); need(this.onDuty('roads').some((q) => q !== p), out ? 'No road engineer is on duty. The general store sells fuel cans, and any bay brings your car back.' : 'No road engineer is on duty. Market Row sells repair kits.'); need(![...this.calls.values()].some((c) => c.car === v.id), 'Help is on its way'); this.addCall('breakdown', { x: v.x, z: v.z, car: v.id, who: p.id, note: `${p.name} (#${p.id}) ${out ? 'has run out of fuel' : 'needs help with a car'}` }); this.toast(p, 'Roads & Traffic knows. Stay with your car.', 'good'); return; }
+    need(Date.now() - (p.helpAt || 0) > 300000, 'You called a few minutes ago'); need(this.law().some((q) => q !== p), 'No officer is on duty right now'); p.helpAt = Date.now();
     this.addCall('report', { x: p.x, z: p.z, who: p.id, hidden: true, note: `${p.name} (#${p.id}) asks for an officer` }); this.toast(p, 'Police are on their way. Stay close.', 'good');
   },
   async taxi(p, m) {
@@ -511,10 +514,10 @@ const ACTIONS = {
     p.money = await bank.fee(this.db, p.id, cost, 'Taxi'); this.place(p, g.x, g.z, g.h); this.me(p); this.toast(p, `Taxi: ${cost}`);
   },
   async fine(p, m) {
-    need(p.dept === 'police', 'Only police can fine'); const q = this.players.get(m.id); need(q && q !== p && dist(p, q) < 8, 'Get closer'); need(q.wanted.length, `${q.name} has done nothing wrong`); need(q.wanted.some((w) => w.fine), 'That needs an arrest, not a fine'); need(Math.abs(q.sp) < 4, 'They have to stop first');
+    need(isLaw(p.dept), 'Only police can fine'); const q = this.players.get(m.id); need(q && q !== p && dist(p, q) < 8, 'Get closer'); need(q.wanted.length, `${q.name} has done nothing wrong`); need(q.wanted.some((w) => w.fine), 'That needs an arrest, not a fine'); need(Math.abs(q.sp) < 4, 'They have to stop first');
     const due = q.wanted.filter((w) => w.fine), total = due.reduce((s, w) => s + w.fine, 0), what = due.map((w) => w.what).join(', '); q.wanted = q.wanted.filter((w) => !w.fine); await this.record(q.id, what, 'fined', p.id);
     const r = await bank.feeUpTo(this.db, q.id, total, `Fine: ${what}`); q.money = r.money; this.me(q); this.toast(q, `Officer ${p.name} fined you ${r.paid}: ${what}`, 'bad'); await this.hook('fined', q, due);
-    if (r.paid > 0) await this.pay(p, 'police', Math.min(60, r.paid), 'Fine issued');
+    if (r.paid > 0) await this.pay(p, p.dept, Math.min(60, r.paid), 'Fine issued');
   },
 
   // City Hall desk: read an application, check it against the rules, decide. The server keeps the answer to itself.
@@ -541,9 +544,9 @@ const ACTIONS = {
   chat(p, m) {
     const now = Date.now(); p.chat = p.chat.filter((t) => now - t < 10000); need(p.chat.length < 6, 'Slow down a little'); p.chat.push(now);
     this.speak(p); const text = this.mask(String(m.text ?? '').replace(/[\p{Cc}\p{Cf}]/gu, ' ').trim().slice(0, 200)); if (!text) return;
-    const ch = ['near', 'city', 'dept'].includes(m.ch) ? m.ch : 'near'; need(ch !== 'dept' || p.dept, 'You are not on duty');
+    const ch = ['near', 'city', 'dept', 'org'].includes(m.ch) ? m.ch : 'near', gang = ch === 'org' && isGang(p.org?.id) ? p.org.id : null; need(ch !== 'dept' || p.dept, 'You are not on duty'); need(ch !== 'org' || gang, 'You are in no gang');
     const me = text.startsWith('/me '); const out = { t: 'chat', ch, id: p.id, name: p.name, dept: ch === 'dept' ? p.dept : null, me, text: me ? text.slice(4) : text };
-    for (const q of this.players.values()) if (ch === 'city' || (ch === 'dept' && q.dept === p.dept) || (ch === 'near' && dist(p, q) < 45)) if (this.hears(q, p)) { this.send(q, out); q.heard.push({ at: now, id: p.id, name: p.name, ch, text }); if (q.heard.length > 80) q.heard.shift(); }
+    for (const q of this.players.values()) if (ch === 'city' || (ch === 'dept' && q.dept === p.dept) || (gang && q.org?.id === gang) || (ch === 'near' && dist(p, q) < 45)) if (this.hears(q, p)) { this.send(q, out); q.heard.push({ at: now, id: p.id, name: p.name, ch, text }); if (q.heard.length > 80) q.heard.shift(); }
   },
   async pay(p, m) { const a = m.amount, to = m.to; need(Number.isSafeInteger(a) && Number.isInteger(to), 'Enter a whole amount'); const r = await bank.send(this.db, p.id, to, a, this.conf.gifts); p.money = r.fromMoney; this.me(p); this.toast(p, `Sent ${a} to ${r.toName}`, 'good'); const q = this.players.get(to); if (q) { q.money = r.toMoney; this.me(q); this.toast(q, `${p.name} sent ${a} to your account`, 'good'); } },
   async ledger(p) { this.send(p, { t: 'ledger', list: await this.db.q('SELECT extract(epoch FROM at) * 1000 AS at, delta, bank, balance, reason FROM ledger WHERE citizen_id = $1 ORDER BY id DESC LIMIT 30', [p.id]) }); },

@@ -1,6 +1,7 @@
 // The reception of an office: who is there, what they can do for you, who is on duty, and a message for the leader.
 import React, { useEffect, useState } from 'react';
 import { DEPTS } from '../../../shared/jobs.js';
+import { isOrg } from '../../../shared/orgs.js';
 import { RECEPTIONS, RING, atReception } from '../../../shared/reception.js';
 import { PLACES } from '../../../shared/city.js';
 import { set, useStore } from '../store.js';
@@ -13,7 +14,7 @@ export function Reception({ g }) {
   const now = d?.id === id ? d : null, org = r.org, D = DEPTS[org], back = <button className="btn ghost" onClick={() => setPage('main')}><Icon name="back" /> Back</button>;
   const go = (q) => { if (q.call) { g.net.send({ t: q.call, dept: org }); close(); } else if (q.way) { const w = PLACES[q.way].door; set({ waypoint: { x: w.x, z: w.z }, panel: null, target: null }); } else if (q.page) setPage(q.page); else set({ panel: q.panel, target: q.target ?? null }); };
   const say = page === 'wanted' ? (me.wanted.length ? 'Let me look. Yes, there is something.' : 'Let me look. Nothing at all, you are fine.') : page === 'note' ? 'Write it down, I make sure it is read.' : page === 'about' ? r.about : hi;
-  const others = now?.duty.length || 0, work = org && (now?.mine ? ['Start work', `You belong to ${D.full}.`, 'duty'] : ['Work here', D.role ? `Become ${/^[aeiou]/i.test(D.role) ? 'an' : 'a'} ${D.role.toLowerCase()}. ${r.about}` : r.about, 'duty']);
+  const others = now?.duty.length || 0, work = org && (isOrg(org) ? (me.org?.id === org ? ['Start work', `You belong to ${D.full}.`, 'duty'] : ['How to join', 'The team chooses its people itself. See who is on duty and how it works.', 'org']) : ['Work here', D.role ? `Become ${/^[aeiou]/i.test(D.role) ? 'an' : 'a'} ${D.role.toLowerCase()}. ${r.about}` : r.about, 'duty']);
   return <Panel kind="clerkp" title={r.title} sub="Reception" onClose={close} foot={page === 'main' ? <button className="btn ghost" onClick={close}>Goodbye</button> : back}>
     <div className="clerk"><img src={thumb(`clerk_${r.id}`)} alt="" /><div><b>{r.name}</b><p>{say}</p></div></div>
     {page === 'wanted' && me.wanted.length > 0 && <><ul className="calls">{me.wanted.map((w, i) => <li key={i}><div><b>{w.what}</b><small>{w.jail ? 'An officer may arrest you for this' : `An officer may fine you ${w.fine}`}</small></div></li>)}</ul><p className="note">Only an officer can settle it. Ask for one here, and it is over sooner.</p></>}

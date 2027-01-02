@@ -1,7 +1,7 @@
 // Everyone has one garage, and it opens at every free bay of every car park and at home. What decides where a car is are the cars that stand in the city right
 // now (this.outs): one that is not there and not towed is in its owner's garage. So a crash or a restart at any moment leaves no car lost and none doubled.
 import { CARS } from '../../shared/catalog.js';
-import { GOES, PARKED, kindOf, outWith, bayAt, bayNear, fills, homeAt, openTo, stands } from '../../shared/parking.js';
+import { GOES, PARKED, kindOf, bayAt, bayNear, fills, homeAt, openTo, stands } from '../../shared/parking.js';
 import { GAR, SETS, garageDim, garageSet, homeGate, isFlat, isGarage } from '../../shared/homes.js';
 import * as bank from '../bank.js';
 import { dueFor } from './justice.js';
@@ -22,9 +22,9 @@ const methods = {
   },
   // a car that is new to someone stands outside if there is room and they do not have too many out
   bringOut(p, g, spots) { const s = this.outNow(p) < this.conf.carsOut && this.freeSpot(spots); if (!s) return false; this.carOnRoad(p, g, s); return true; },
-  carOnRoad(p, g, s) { const old = this.outCar(g.id); if (old) { this.emptyCar(old); this.cars.delete(old.id); } const v = this.addCar({ type: g.type, color: g.color, x: s.x, z: s.z, h: s.h, ...(s.y !== undefined && { y: s.y }), owner: p.id, garage: g.id, cond: g.cond ?? 100, tank: outWith(old ? old.tank : g.tank), keys: new Set(g.keys) }); this.tellGarage(p.id); return v; },
+  carOnRoad(p, g, s) { const old = this.outCar(g.id); if (old) { this.emptyCar(old); this.cars.delete(old.id); } const v = this.addCar({ type: g.type, color: g.color, x: s.x, z: s.z, h: s.h, ...(s.y !== undefined && { y: s.y }), owner: p.id, garage: g.id, cond: g.cond ?? 100, tank: this.outFull(g, old ? old.tank : g.tank), keys: new Set(g.keys) }); this.tellGarage(p.id); return v; },
   // may this car be called home? Not from under somebody, and not away from the police
-  mayCall(p, v) { if (!v) return; need(!v.recall, 'One moment'); need(!v.seats.some(Boolean), 'Someone is sitting in it'); need(!v.free && Math.abs(v.v) < 1.5, 'It has to stand still'); need(!p.wanted.some((w) => w.jail) && !p.loot, 'Not while the police are looking for you'); need(!p.race && !p.test, 'Not right now'); },
+  mayCall(p, v) { if (!v) return; need(!v.recall, 'One moment'); need(!v.filling, 'It is being filled right now'); need(!v.seats.some(Boolean), 'Someone is sitting in it'); need(!v.free && Math.abs(v.v) < 1.5, 'It has to stand still'); need(!p.wanted.some((w) => w.jail) && !p.loot, 'Not while the police are looking for you'); need(!p.race && !p.test, 'Not right now'); },
   // a helicopter does not come out in a car park, nor a boat at a front door
   fits(type, o) { const k = kindOf(type); need(o ? o.k.for === k : k === 'car', `That one is kept at ${GOES[k]}`); },
   // whoever took it out stands beside the driver's door
