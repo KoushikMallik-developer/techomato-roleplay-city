@@ -29,9 +29,9 @@ export const touchdown = (v) => Math.max(0, (v - 3.4) * 1.7);
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v), S0 = {}, S1 = {}, S2 = {}, STEP = 1 / 60, G = 9.81, OUT = { jx: 0, jz: 0 };
 
 // what is below a helicopter: ground, bridge, or the top of something solid, like a roof. Nothing higher than half a metre above it
-export function floorAt(x, z, y, solids, out = S0) { surface(x, z, y, out); out.roof = false; const top = roofAt(x, z); if (top !== null && top <= y + 0.5 && top > out.y) { out.y = top; out.roof = true; out.nx = out.nz = 0; out.ny = 1; out.water = null; } for (const s of solids) if (s.y1 <= y + 0.5 && s.y1 > out.y && inside(s, x, z)) { out.y = s.y1; out.roof = true; out.nx = out.nz = 0; out.ny = 1; out.water = null; } return out; }
+export function floorAt(x, z, y, solids, out = S0) { surface(x, z, y, out); out.roof = false; const top = roofAt(x, z); if (top !== null && top <= y + 0.5 && top > out.y) { out.y = top; out.roof = true; out.nx = out.nz = 0; out.ny = 1; out.water = null; } const deck = y < 1e4 ? city.deckY(x, z, y + 0.5) : -Infinity; /* landing places on roofs, steps, jetties */ if (deck > out.y) { out.y = deck; out.roof = true; out.nx = out.nz = 0; out.ny = 1; out.water = null; } for (const s of solids) if (s.y1 <= y + 0.5 && s.y1 > out.y && inside(s, x, z)) { out.y = s.y1; out.roof = true; out.nx = out.nz = 0; out.ny = 1; out.water = null; } return out; }
 // the roof over a public building one can walk into, whose walls are the only solid things
-export const roofAt = (x, z) => { const r = city.roomAt(x, z); return r?.site ? r.site.y + city.LAND + (r.inside?.base || 0) + (r.h || 9) : null; };
+export const roofAt = (x, z) => { const r = city.roomAt(x, z); return r?.roof ? null : r?.site ? r.site.y + city.LAND + (r.inside?.base || 0) + (r.h || 9) : null; };
 const inside = (s, x, z) => (s.W === undefined ? x > s.x0 && x < s.x1 && z > s.z0 && z < s.z1 : city.inBox(s, x, z));
 // where there is water under a boat, how high it stands, and how deep it is. tall: what has to fit under a bridge
 export function waterAt(x, z, y, tall = 0, out = S0) { surface(x, z, y + tall, out); return out.water === null || out.deck ? null : { level: out.water, deep: out.water - out.y }; }

@@ -18,3 +18,7 @@ test('the lift takes the team on duty up and everybody down', async () => {
   const c = await city(); after(() => c.app.close()); const a = await enter(c, 'roof', 'Roof Er'), g = c.game, p = g.players.get(a.id), { up, top } = PLACES.police.roof, go = () => { a.send({ t: 'roof' }); return new Promise((r) => setTimeout(r, 60)); };
   g.put(p, up.x, up.z, 0, up.y); await go(); assert.ok(Math.abs(p.y - up.y) < 0.2, 'not without a badge'); p.dept = 'police'; await go(); assert.ok(Math.abs(p.y - top.y) < 0.2 && Math.hypot(p.x - top.x, p.z - top.z) < 1); p.dept = null; await go(); assert.ok(p.y < up.y + 1 && Math.hypot(p.x - PLACES.police.door.x, p.z - PLACES.police.door.z) < 1);
 });
+test('a helicopter stands on the landing places', async () => {
+  const { floorAt } = await import('../shared/craft.js'), { PLACES, solidsNear } = await import('../shared/city.js'); assert.equal(PLACES.pads.length, 4);
+  for (const p of PLACES.pads) { const near = solidsNear(p.x, p.z, 7, []); assert.ok(Math.abs(floorAt(p.x, p.z, p.y + 0.4, near, {}).y - p.y) < 0.03, p.id); assert.equal(near.filter((s) => s.y1 > p.y + 0.3 && s.y0 < p.y + 5 && Math.hypot(s.x - p.x, s.z - p.z) < 6.5).length, 0, `${p.id} is free`); }
+});
