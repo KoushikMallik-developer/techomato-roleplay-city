@@ -2,7 +2,7 @@
 // box for every building, simple trees, bridges and the lights of the streets. It is drawn first, in a scene of its own, and everything near goes on top.
 // tools/world/far.mjs works out what is in public/assets/map/far.*; the squares that are there for real are left out here, by the numbers in `mask`.
 import * as THREE from 'three';
-import { P } from '../../../shared/city.js'; import { ROADS, along, hash2 } from '../../../shared/world.js'; import { FAR } from './farplan.js';
+import { P } from '../../../shared/city.js'; import { ROADS, along, hash2, landY } from '../../../shared/world.js'; import { FAR } from './farplan.js';
 import { grab } from './grab.js'; import { Pictures } from './load.js';
 
 const SIDE = 128, CHUNK = 24, HEAD = `
@@ -59,7 +59,7 @@ export class Far {
       }`, fragmentShader: `${HEAD} varying vec3 vN, vC, vL; varying vec4 vS;
       #include <fog_pars_fragment>
       float h2(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233)) + vS.y * 40.0) * 43758.5453); }
-      void main(){ vec3 a = vC, glow = vec3(0.0); if (vL.z < 0.5 && vL.y < vS.z - 0.4) { vec2 g = vS.x > 1.5 ? vec2(1.7, 3.5) : vS.x > 0.5 ? vec2(2.9, 3.5) : vec2(3.6, 3.0), u = vec2(vL.x, vL.y - 0.4) / g, f = fract(u), w = fwidth(u); float part = vS.x > 1.5 ? 0.72 : vS.x > 0.5 ? 0.27 : 0.16, thin = smoothstep(0.25, 0.7, max(w.x, w.y));
+      void main(){ vec3 a = vC, glow = vec3(0.0); if (vS.x < 2.5 && vL.z < 0.5 && vL.y < vS.z - 0.4) { vec2 g = vS.x > 1.5 ? vec2(1.7, 3.5) : vS.x > 0.5 ? vec2(2.9, 3.5) : vec2(3.6, 3.0), u = vec2(vL.x, vL.y - 0.4) / g, f = fract(u), w = fwidth(u); float part = vS.x > 1.5 ? 0.72 : vS.x > 0.5 ? 0.27 : 0.16, thin = smoothstep(0.25, 0.7, max(w.x, w.y));
           float in1 = vS.x > 1.5 ? step(0.05, f.x) * step(0.2, f.y) : step(0.27, f.x) * step(f.x, 0.73) * step(0.25, f.y) * step(f.y, 0.78); in1 = mix(in1, part, thin); float some = vS.x > 1.5 ? 0.24 : 0.4, on = mix(step(h2(floor(vS.x > 1.5 ? u * vec2(0.4, 1.0) : u)), some), some * 0.55, vS.x > 1.5 ? smoothstep(0.35, 1.0, max(w.x * 0.4, w.y)) : thin);
           a = mix(a, vS.x > 1.5 ? vec3(0.07, 0.1, 0.13) : vec3(0.045, 0.05, 0.055), in1 * 0.85); glow = vec3(1.0, 0.72, 0.4) * in1 * on * uNight * 0.6; }
         gl_FragColor = vec4(lit(a, normalize(vN)) + glow, 1.0); ${END}
@@ -109,6 +109,8 @@ export class Far {
     const from = this.small ? 250 : 1500; for (const t of this.towns) t.g.instanceCount = Math.ceil(t.n * Math.max(this.small ? 0.14 : 0.3, Math.min(1, 1 - (t.b.distanceToPoint(p) - from) / (from * 2)))); }
   // the whole picture: first what is far, then the scene on top of it. away: inside a room outside the city, where only the sky is needed
   paint(renderer, scene, cam, away = false) {
+    // high above the ground everything is far away: the nearer edge of the picture moves out, so that thin things on the ground (paving, lines) don't flicker through each other
+    const up = away ? 0 : cam.position.y - landY(cam.position.x, cam.position.z), near = this.eye ??= cam.near, want = up > 12 ? Math.min(0.5, near + (up - 12) / 60) : near; if (Math.abs(want - cam.near) > cam.near * 0.08 || (want === near && cam.near !== near)) { cam.near = want; cam.updateProjectionMatrix(); }
     const c = this.cam; if (c.fov !== cam.fov || c.aspect !== cam.aspect) { c.fov = cam.fov; c.aspect = cam.aspect; c.updateProjectionMatrix(); } cam.updateMatrixWorld(); cam.matrixWorld.decompose(c.position, c.quaternion, c.scale); this.root.visible = !away; if (this.woods && !away) this.thin(c.position); const was = renderer.autoClear;
     renderer.render(this.scene, c); renderer.autoClear = false; renderer.clearDepth(); renderer.render(scene, cam); renderer.autoClear = was;
   }
